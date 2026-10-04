@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import '../services/audio_service.dart';
 
 class MusicPlayerPage extends StatefulWidget {
@@ -29,7 +28,7 @@ class MusicPlayerPage extends StatefulWidget {
 
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
   final GlobalAudioService _audioService = GlobalAudioService();
-  late AudioPlayer _player;
+  AudioPlayer? _player;
 
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
@@ -40,18 +39,22 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   @override
   void initState() {
     super.initState();
-    _player = _audioService.audioPlayer;
     _initializePlayer();
   }
 
   Future<void> _initializePlayer() async {
     try {
-      await _player.setAudioSource(
+      final player = await _audioService.player;
+      if (!mounted) return;
+
+      _player = player;
+
+      await player.setAudioSource(
         AudioSource.uri(
           Uri.parse(widget.mediaUrl),
           tag: MediaItem(
             id: widget.mediaUrl,
-            album: "Loopin",
+            album: 'Loopin',
             title: widget.title,
             artist: widget.artist,
             artUri: Uri.parse(widget.imageUrl),
@@ -59,36 +62,39 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         ),
       );
 
-      _player.play();
-      _isPlaying = true;
+      if (!mounted) return;
+      await player.play();
 
-      _player.durationStream.listen((d) {
-        if (d != null) setState(() => _duration = d);
+      player.durationStream.listen((d) {
+        if (mounted && d != null) setState(() => _duration = d);
       });
 
-      _player.positionStream.listen((p) {
-        setState(() => _position = p);
+      player.positionStream.listen((p) {
+        if (mounted) setState(() => _position = p);
       });
 
-      _player.playerStateStream.listen((state) {
-        setState(() => _isPlaying = state.playing);
+      player.playerStateStream.listen((state) {
+        if (mounted) setState(() => _isPlaying = state.playing);
       });
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error loading song: $e")),
+        SnackBar(content: Text('Error loading song: $e')),
       );
     }
   }
 
   String formatDuration(Duration d) {
-    String twoDigits(int n) => n.toString().padLeft(2,"0");
+    String twoDigits(int n) => n.toString().padLeft(2, '0');
     final minutes = twoDigits(d.inMinutes.remainder(60));
     final seconds = twoDigits(d.inSeconds.remainder(60));
-    return "$minutes:$seconds";
+    return '$minutes:$seconds';
   }
 
   @override
   Widget build(BuildContext context) {
+    final player = _player;
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -146,7 +152,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                     child: Text(
                       widget.title,
                       style: const TextStyle(
-                          color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600),
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -155,7 +164,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(
-                20, MediaQuery.of(context).padding.top + 150, 20, 20),
+              20,
+              MediaQuery.of(context).padding.top + 150,
+              20,
+              20,
+            ),
             child: Column(
               children: [
                 ClipRRect(
@@ -175,69 +188,99 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                 ),
                 Text(
                   widget.artist,
-                  style: const TextStyle(color: Colors.pinkAccent, fontSize: 18),
+                  style: const TextStyle(
+                    color: Colors.pinkAccent,
+                    fontSize: 18,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 const Spacer(),
                 Slider(
-                  
                   min: 0,
-                  max: _duration.inSeconds.toDouble(),
-                  value: _position.inSeconds.clamp(0, _duration.inSeconds).toDouble(),
-                  onChanged: (value) {
-                    _player.seek(Duration(seconds: value.toInt()));
-                  },
+                  max: _duration.inSeconds > 0
+                      ? _duration.inSeconds.toDouble()
+                      : 1,
+                  value: _position.inSeconds
+                      .clamp(0, _duration.inSeconds)
+                      .toDouble(),
+                  onChanged: player == null
+                      ? null
+                      : (value) {
+                          player.seek(Duration(seconds: value.toInt()));
+                        },
                   activeColor: Colors.pinkAccent,
                   inactiveColor: Colors.white24,
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(formatDuration(_position),
-                        style: const TextStyle(color: Colors.white70)),
-                    Text(formatDuration(_duration),
-                        style: const TextStyle(color: Colors.white70)),
+                    Text(
+                      formatDuration(_position),
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                    Text(
+                      formatDuration(_duration),
+                      style: const TextStyle(color: Colors.white70),
+                    ),
                   ],
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
-                      icon: Icon(Icons.shuffle_rounded,
-                          color: _isShuffle ? Colors.pinkAccent : Colors.grey),
-                      onPressed: () {
-                        setState(() => _isShuffle = !_isShuffle);
-                        _player.setShuffleModeEnabled(_isShuffle);
-                      },
+                      icon: Icon(
+                        Icons.shuffle_rounded,
+                        color: _isShuffle ? Colors.pinkAccent : Colors.grey,
+                      ),
+                      onPressed: player == null
+                          ? null
+                          : () {
+                              setState(() => _isShuffle = !_isShuffle);
+                              player.setShuffleModeEnabled(_isShuffle);
+                            },
                     ),
                     const SizedBox(width: 5),
                     IconButton(
                       iconSize: 40,
-                      icon: const Icon(Icons.skip_previous, color: Colors.pinkAccent),
+                      icon: const Icon(
+                        Icons.skip_previous,
+                        color: Colors.pinkAccent,
+                      ),
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Previous not available")),
+                          const SnackBar(
+                            content: Text('Previous not available'),
+                          ),
                         );
                       },
                     ),
                     IconButton(
                       iconSize: 60,
                       icon: Icon(
-                        _isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                        _isPlaying
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_fill,
                         color: Colors.pinkAccent,
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _isPlaying ? _player.pause() : _player.play();
-                        });
-                      },
+                      onPressed: player == null
+                          ? null
+                          : () {
+                              if (_isPlaying) {
+                                player.pause();
+                              } else {
+                                player.play();
+                              }
+                            },
                     ),
                     IconButton(
                       iconSize: 40,
-                      icon: const Icon(Icons.skip_next, color: Colors.pinkAccent),
+                      icon: const Icon(
+                        Icons.skip_next,
+                        color: Colors.pinkAccent,
+                      ),
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Next not available")),
+                          const SnackBar(content: Text('Next not available')),
                         );
                       },
                     ),
@@ -247,10 +290,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                         Icons.repeat,
                         color: _isRepeat ? Colors.pinkAccent : Colors.grey,
                       ),
-                      onPressed: () {
-                        setState(() => _isRepeat = !_isRepeat);
-                        _player.setLoopMode(_isRepeat ? LoopMode.one : LoopMode.off);
-                      },
+                      onPressed: player == null
+                          ? null
+                          : () {
+                              setState(() => _isRepeat = !_isRepeat);
+                              player.setLoopMode(
+                                _isRepeat ? LoopMode.one : LoopMode.off,
+                              );
+                            },
                     ),
                   ],
                 ),

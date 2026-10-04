@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
@@ -16,21 +19,30 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
+  final Map<String, Future<String?>> _artworkCache = {};
 
   static const _languages = [
-    ('Malayalam', Icons.language_rounded),
-    ('Hindi', Icons.music_note_rounded),
-    ('Tamil', Icons.library_music_rounded),
-    ('Telugu', Icons.graphic_eq_rounded),
-    ('English', Icons.public_rounded),
+    ('Malayalam', 'Malayalam music'),
+    ('Hindi', 'Hindi music'),
+    ('Tamil', 'Tamil music'),
+    ('Telugu', 'Telugu music'),
+    ('English', 'English music'),
   ];
 
   static const _moods = [
-    ('Chill', 'Late-night & laid-back'),
-    ('Romantic', 'For the feelings'),
-    ('Workout', 'Energy on repeat'),
-    ('Lofi', 'Slow down'),
-    ('Trending', 'What is playing now'),
+    ('Chill', 'Late-night & laid-back', 'chill music'),
+    ('Romantic', 'For the feelings', 'romantic songs'),
+    ('Workout', 'Energy on repeat', 'workout music'),
+    ('Lofi', 'Slow down', 'lofi music'),
+    ('Trending', 'What is playing now', 'trending music'),
+  ];
+
+  static const _artists = [
+    ('A. R. Rahman', 'A. R. Rahman'),
+    ('Anirudh', 'Anirudh Ravichander'),
+    ('Sushin Shyam', 'Sushin Shyam'),
+    ('Vineeth Sreenivasan', 'Vineeth Sreenivasan'),
+    ('Shaan Rahman', 'Shaan Rahman'),
   ];
 
   @override
@@ -106,86 +118,82 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _featured() {
+    const cards = [
+      ('Malayalam Essentials', 'A place to start', 'Malayalam hits'),
+      ('Night Drive', 'Neon lights. Good music.', 'night drive music'),
+      ('Loopin Mix', 'Your music, your loop.', 'lofi music'),
+    ];
+
     return SizedBox(
       height: 190,
-      child: ListView(
+      child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         scrollDirection: Axis.horizontal,
-        children: [
-          _featuredCard(
-            'Malayalam Essentials',
-            'A place to start',
-            Icons.music_note_rounded,
-          ),
-          _featuredCard(
-            'Night Drive',
-            'Neon lights. Good music.',
-            Icons.nightlight_round,
-          ),
-          _featuredCard(
-            'Loopin Mix',
-            'Your music, your loop.',
-            Icons.all_inclusive_rounded,
-          ),
-        ],
+        itemCount: cards.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, index) {
+          final card = cards[index];
+          return _featuredCard(card.$1, card.$2, card.$3);
+        },
       ),
     );
   }
 
-  Widget _featuredCard(String title, String subtitle, IconData icon) {
+  Widget _featuredCard(String title, String subtitle, String query) {
     return Container(
       width: 285,
-      margin: const EdgeInsets.only(right: 12),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.only(right: 0),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.surfaceElevated,
-            AppColors.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
         border: Border.all(color: Colors.white10),
+        color: AppColors.surfaceElevated,
       ),
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned(
-            right: -12,
-            bottom: -18,
-            child: Icon(
-              icon,
-              size: 120,
-              color: AppColors.accent.withOpacity(.13),
+          _categoryImage(query),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withOpacity(.08),
+                  Colors.black.withOpacity(.82),
+                ],
+              ),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'LOOPIN',
-                style: TextStyle(
-                  color: AppColors.accent,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2,
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'LOOPIN',
+                  style: TextStyle(
+                    color: AppColors.accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
+                const Spacer(),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                subtitle,
-                style: const TextStyle(color: AppColors.muted),
-              ),
-            ],
+                const SizedBox(height: 5),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -194,7 +202,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _languageRow() {
     return SizedBox(
-      height: 105,
+      height: 112,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         scrollDirection: Axis.horizontal,
@@ -210,22 +218,32 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             child: Container(
-              width: 88,
+              width: 104,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: Colors.white10),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Icon(item.$2, color: AppColors.accent),
-                  const SizedBox(height: 8),
-                  Text(
-                    item.$1,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
+                  _categoryImage(item.$2),
+                  _imageOverlay(),
+                  Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        item.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -238,7 +256,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _moodRow() {
     return SizedBox(
-      height: 130,
+      height: 138,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         scrollDirection: Axis.horizontal,
@@ -246,37 +264,54 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, index) {
           final mood = _moods[index];
-          return Container(
-            width: 150,
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white10),
+          return GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SearchPage(initialQuery: mood.$1),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Icon(
-                  index.isEven
-                      ? Icons.auto_awesome_rounded
-                      : Icons.headphones_rounded,
-                  color: AppColors.accent,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  mood.$1,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  mood.$2,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
+            child: Container(
+              width: 160,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _categoryImage(mood.$3),
+                  _imageOverlay(),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(
+                          mood.$1,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          mood.$2,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -285,45 +320,36 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _artistsRow() {
-    const artists = [
-      'A. R. Rahman',
-      'Anirudh',
-      'Sushin Shyam',
-      'Vineeth Sreenivasan',
-      'Shaan Rahman',
-    ];
-
     return SizedBox(
-      height: 125,
+      height: 138,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         scrollDirection: Axis.horizontal,
-        itemCount: artists.length,
+        itemCount: _artists.length,
         separatorBuilder: (_, __) => const SizedBox(width: 18),
         itemBuilder: (_, index) {
+          final artist = _artists[index];
           return GestureDetector(
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: artists[index]),
+                builder: (_) => SearchPage(initialQuery: artist.$1),
               ),
             ),
             child: SizedBox(
-              width: 76,
+              width: 86,
               child: Column(
                 children: [
-                  CircleAvatar(
-                    radius: 34,
-                    backgroundColor: AppColors.surfaceElevated,
-                    child: Icon(
-                      Icons.person_rounded,
-                      color: index == 0 ? AppColors.accent : Colors.white54,
-                      size: 30,
+                  ClipOval(
+                    child: SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: _categoryImage(artist.$2),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    artists[index],
+                    artist.$1,
                     maxLines: 2,
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
@@ -336,6 +362,86 @@ class _HomePageState extends State<HomePage> {
         },
       ),
     );
+  }
+
+  Widget _categoryImage(String query) {
+    return FutureBuilder<String?>(
+      future: _artworkFuture(query),
+      builder: (context, snapshot) {
+        final url = snapshot.data;
+        if (url == null || url.isEmpty) {
+          return Container(color: AppColors.surfaceElevated);
+        }
+
+        return Image.network(
+          url,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, __, ___) {
+            return Container(color: AppColors.surfaceElevated);
+          },
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return Container(color: AppColors.surfaceElevated);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _imageOverlay() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withOpacity(.02),
+            Colors.black.withOpacity(.78),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _artworkFuture(String query) {
+    return _artworkCache.putIfAbsent(query, () => _fetchArtwork(query));
+  }
+
+  Future<String?> _fetchArtwork(String query) async {
+    final uri = Uri.https('itunes.apple.com', '/search', {
+      'term': query,
+      'media': 'music',
+      'entity': 'song',
+      'country': 'IN',
+      'limit': '5',
+    });
+
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(uri);
+      final response = await request.close();
+      if (response.statusCode != 200) return null;
+
+      final body = await response.transform(const Utf8Decoder()).join();
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      final results = data['results'];
+      if (results is! List) return null;
+
+      for (final result in results) {
+        if (result is Map) {
+          final artwork = (result['artworkUrl100'] ?? '').toString();
+          if (artwork.isNotEmpty) {
+            return artwork.replaceFirst('100x100', '600x600');
+          }
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Widget _recentlyPlayed() {

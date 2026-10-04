@@ -35,7 +35,7 @@ object OriginIsland {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isVivoDevice()) return
 
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        ensureChannel(manager, context)
+        ensureChannel(manager)
 
         if (Build.VERSION.SDK_INT >= 33 &&
             !manager.areNotificationsEnabled()
@@ -125,7 +125,6 @@ object OriginIsland {
             .setContentTitle(title)
             .setContentText(content)
             .setOngoing(true)
-            .setSilent(true)
             .setOnlyAlertOnce(true)
             .setExtras(extras)
             .build()
@@ -140,7 +139,6 @@ object OriginIsland {
         runCatching {
             val end = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setSilent(true)
                 .setExtras(Bundle().apply {
                     putInt("notification.superx.operation", OP_END)
                 })
@@ -150,7 +148,7 @@ object OriginIsland {
         }
     }
 
-    private fun ensureChannel(manager: NotificationManager, context: Context) {
+    private fun ensureChannel(manager: NotificationManager) {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,

@@ -11,6 +11,7 @@ class GlobalAudioService {
 
   late final Future<void> ready;
   AudioPlayer? _player;
+  ConcatenatingAudioSource? _playlist;
 
   final _queueController = StreamController<List<Song>>.broadcast();
   final _currentIndexController = StreamController<int?>.broadcast();
@@ -67,13 +68,17 @@ class GlobalAudioService {
       );
     }).toList();
 
-    await player.setAudioSources(
-      sources,
-      initialIndex: initialIndex.clamp(0, sources.length - 1),
+    final safeIndex = initialIndex.clamp(0, sources.length - 1);
+    final playlist = ConcatenatingAudioSource(children: sources);
+    _playlist = playlist;
+
+    await player.setAudioSource(
+      playlist,
+      initialIndex: safeIndex,
       initialPosition: Duration.zero,
     );
 
-    _currentIndex = initialIndex.clamp(0, songs.length - 1);
+    _currentIndex = safeIndex;
     _currentIndexController.add(_currentIndex);
   }
 
@@ -119,12 +124,19 @@ class GlobalAudioService {
 
   Future<void> removeFromQueue(int index) async {
     final player = await this.player;
-    if (index < 0 || index >= _queue.length || _queue.length == 1) return;
+    final playlist = _playlist;
+    if (playlist == null ||
+        index < 0 ||
+        index >= _queue.length ||
+        _queue.length == 1) {
+      return;
+    }
 
-    final sourceIndex = index;
-    await player.removeAudioSourceAt(sourceIndex);
+    await playlist.removeAt(index);
     _queue = List.of(_queue)..removeAt(index);
     _queueController.add(List.unmodifiable(_queue));
+    _currentIndex = player.currentIndex;
+    _currentIndexController.add(_currentIndex);
   }
 
   void dispose() {

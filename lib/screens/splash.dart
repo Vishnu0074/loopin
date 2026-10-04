@@ -1,43 +1,52 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:loopin/screens/sectest.dart';
-import 'package:loopin/screens/testpage.dart';
-
 import 'home.dart';
 
-class Splashscreen extends StatefulWidget {
-  const Splashscreen({super.key});
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
 
   @override
-  State<Splashscreen> createState() => _SplashscreenState();
+  State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashscreenState extends State<Splashscreen> {
+class _SplashScreenState extends State<SplashScreen> {
+  Timer? _timer;
+
+  @override
   void initState() {
     super.initState();
-    // Delay 3 seconds, then navigate to HomePage
-    Timer(Duration(seconds: 3), () {
+    _timer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => HomePage()),
+        MaterialPageRoute(builder: (_) => const HomePage()),
       );
     });
   }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: Color(0xff0d0d0d),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-                height: 100,
-                width: 200,
-                child: Image.asset("assets/images/Lloopin.png")),
-            SizedBox(height: 0,),
-            Text("Because one play is never enough!",style: TextStyle(color: Colors.white),)
+            SizedBox(
+              height: 100,
+              width: 200,
+              child: Image(image: AssetImage("assets/images/Lloopin.png")),
+            ),
+            Text(
+              "Because one play is never enough!",
+              style: TextStyle(color: Colors.white),
+            ),
           ],
         ),
       ),

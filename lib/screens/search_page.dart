@@ -33,9 +33,17 @@ class _SearchPageState extends State<SearchPage> {
     if (_search.text.isNotEmpty) _load(_search.text);
   }
 
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   Future<void> _load(String query) async {
     final clean = query.trim();
     if (clean.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+
     setState(() => _loading = true);
     try {
       final songs = await _api.search(clean);
@@ -57,9 +65,15 @@ class _SearchPageState extends State<SearchPage> {
     try {
       await _audio.playSong(song, context: _songs);
       if (!mounted) return;
+
       await Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to play this song right now.')),
       );
     } finally {
       if (mounted) setState(() => _playingId = null);
@@ -105,50 +119,86 @@ class _SearchPageState extends State<SearchPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (_, index) {
                           final song = _songs[index];
-                          final isPlaying = _playingId == song.id;
+                          final isOpening = _playingId == song.id;
+                          final isBusy = _playingId != null;
 
-                          return Card(
+                          return Material(
                             color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(16),
                             clipBehavior: Clip.antiAlias,
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.all(8),
-                              onTap: isPlaying ? null : () => _play(song),
-                              leading: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.network(
-                                  song.imageUrl,
-                                  width: 58,
-                                  height: 58,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              title: Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: SizedBox(
-                                width: 44,
-                                height: 44,
-                                child: Center(
-                                  child: isPlaying
-                                      ? const SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
+                            child: InkWell(
+                              onTap: isBusy ? null : () => _play(song),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Image.network(
+                                        song.imageUrl,
+                                        width: 58,
+                                        height: 58,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => Container(
+                                          width: 58,
+                                          height: 58,
+                                          color: AppColors.surfaceElevated,
+                                          child: const Icon(
+                                            Icons.music_note_rounded,
+                                            color: AppColors.muted,
                                           ),
-                                        )
-                                      : const Icon(
-                                          Icons.play_circle_fill,
-                                          color: AppColors.accent,
-                                          size: 34,
                                         ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            song.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            song.artist,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: AppColors.muted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 44,
+                                      height: 44,
+                                      child: Center(
+                                        child: isOpening
+                                            ? const SizedBox(
+                                                width: 22,
+                                                height: 22,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : Icon(
+                                                Icons.play_circle_fill,
+                                                color: isBusy
+                                                    ? Colors.white24
+                                                    : AppColors.accent,
+                                                size: 34,
+                                              ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

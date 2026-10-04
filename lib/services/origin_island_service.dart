@@ -3,6 +3,16 @@ import 'package:flutter/services.dart';
 class OriginIslandService {
   static const _channel = MethodChannel('com.example.loopin/origin_island');
 
+  static Future<void> requestNotificationPermission() async {
+    try {
+      await _channel.invokeMethod<void>('requestNotificationPermission');
+    } on MissingPluginException {
+      // iOS and non-Android targets do not need this permission.
+    } on PlatformException {
+      // Best-effort permission request.
+    }
+  }
+
   static Future<void> update({
     required String title,
     required String artist,
@@ -29,7 +39,7 @@ class OriginIslandService {
     try {
       await _channel.invokeMethod<void>('clear');
     } on MissingPluginException {
-      // Not available outside Android.
+      // Best-effort cleanup.
     } on PlatformException {
       // Best-effort cleanup.
     }

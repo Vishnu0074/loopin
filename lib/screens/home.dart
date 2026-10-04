@@ -5,6 +5,7 @@ import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'search_page.dart';
+import 'mini_player.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -35,6 +36,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       body: SafeArea(
         child: CustomScrollView(
           slivers: [

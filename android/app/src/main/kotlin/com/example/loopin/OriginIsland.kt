@@ -32,7 +32,7 @@ object OriginIsland {
         durationMs: Long,
         isPlaying: Boolean,
     ) {
-        if (!isVivoDevice()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isVivoDevice()) return
 
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(manager, context)
@@ -134,6 +134,8 @@ object OriginIsland {
     }
 
     fun clear(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isVivoDevice()) return
+
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
             val end = Notification.Builder(context, CHANNEL_ID)
@@ -149,7 +151,6 @@ object OriginIsland {
     }
 
     private fun ensureChannel(manager: NotificationManager, context: Context) {
-        if (Build.VERSION.SDK_INT < 26) return
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,

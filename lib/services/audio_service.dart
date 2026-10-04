@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 import '../models/song.dart';
+import 'origin_island_service.dart';
 
 class GlobalAudioService {
   static final GlobalAudioService _instance = GlobalAudioService._internal();
@@ -15,6 +16,12 @@ class GlobalAudioService {
 
   final _queueController = StreamController<List<Song>>.broadcast();
   final _currentIndexController = StreamController<int?>.broadcast();
+
+  StreamSubscription<int?>? _indexSubscription;
+  StreamSubscription<PlayerState>? _playerStateSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
+  DateTime? _lastOriginIslandUpdate;
+  bool _originPermissionRequested = false;
 
   List<Song> _queue = const [];
   int? _currentIndex;
@@ -31,10 +38,25 @@ class GlobalAudioService {
       androidNotificationChannelName: 'Loopin Playback',
       androidNotificationOngoing: true,
     );
+
     _player = AudioPlayer();
-    _player!.currentIndexStream.listen((index) {
+
+    _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
       _currentIndexController.add(index);
+      unawaited(_syncOriginIsland(force: true));
+    });
+
+    _playerStateSubscription = _player!.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.completed) {
+        unawaited(OriginIslandService.clear());
+      } else {
+        unawaited(_syncOriginIsland(force: true));
+      }
+    });
+
+    _positionSubscription = _player!.positionStream.listen((_) {
+      unawaited(_syncOriginIsland());
     });
   }
 
@@ -80,14 +102,23 @@ class GlobalAudioService {
 
     _currentIndex = safeIndex;
     _currentIndexController.add(_currentIndex);
+    await _syncOriginIsland(force: true);
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
     final songs = context ?? [song];
     final index = songs.indexWhere((item) => item.id == song.id);
+
     await setQueue(songs, initialIndex: index < 0 ? 0 : index);
+
+    if (!_originPermissionRequested) {
+      _originPermissionRequested = true;
+      await OriginIslandService.requestNotificationPermission();
+    }
+
     final player = await this.player;
     await player.play();
+    await _syncOriginIsland(force: true);
   }
 
   Future<void> next() async {
@@ -137,9 +168,43 @@ class GlobalAudioService {
     _queueController.add(List.unmodifiable(_queue));
     _currentIndex = player.currentIndex;
     _currentIndexController.add(_currentIndex);
+    await _syncOriginIsland(force: true);
+  }
+
+  Future<void> _syncOriginIsland({bool force = false}) async {
+    if (_queue.isEmpty || _currentIndex == null) return;
+
+    final now = DateTime.now();
+    if (!force &&
+        _lastOriginIslandUpdate != null &&
+        now.difference(_lastOriginIslandUpdate!) <
+            const Duration(seconds: 2)) {
+      return;
+    }
+
+    final index = _currentIndex!;
+    if (index < 0 || index >= _queue.length) return;
+
+    final player = _player;
+    if (player == null) return;
+
+    _lastOriginIslandUpdate = now;
+    final song = _queue[index];
+
+    await OriginIslandService.update(
+      title: song.title,
+      artist: song.artist,
+      position: player.position,
+      duration: player.duration,
+      isPlaying: player.playing,
+    );
   }
 
   void dispose() {
+    _indexSubscription?.cancel();
+    _playerStateSubscription?.cancel();
+    _positionSubscription?.cancel();
+    unawaited(OriginIslandService.clear());
     _queueController.close();
     _currentIndexController.close();
     _player?.dispose();

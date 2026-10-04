@@ -24,6 +24,7 @@ class _SearchPageState extends State<SearchPage> {
 
   List<Song> _songs = const [];
   bool _loading = false;
+  String? _playingId;
 
   @override
   void initState() {
@@ -50,12 +51,19 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _play(Song song) async {
-    await _audio.playSong(song, context: _songs);
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
-    );
+    if (_playingId != null) return;
+
+    setState(() => _playingId = song.id);
+    try {
+      await _audio.playSong(song, context: _songs);
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+      );
+    } finally {
+      if (mounted) setState(() => _playingId = null);
+    }
   }
 
   @override
@@ -97,10 +105,14 @@ class _SearchPageState extends State<SearchPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (_, index) {
                           final song = _songs[index];
+                          final isPlaying = _playingId == song.id;
+
                           return Card(
                             color: AppColors.surface,
+                            clipBehavior: Clip.antiAlias,
                             child: ListTile(
                               contentPadding: const EdgeInsets.all(8),
+                              onTap: isPlaying ? null : () => _play(song),
                               leading: ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
                                 child: Image.network(
@@ -110,11 +122,34 @@ class _SearchPageState extends State<SearchPage> {
                                   fit: BoxFit.cover,
                                 ),
                               ),
-                              title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.play_circle_fill, color: AppColors.accent, size: 34),
-                                onPressed: () => _play(song),
+                              title: Text(
+                                song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Center(
+                                  child: isPlaying
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.play_circle_fill,
+                                          color: AppColors.accent,
+                                          size: 34,
+                                        ),
+                                ),
                               ),
                             ),
                           );

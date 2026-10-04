@@ -12,11 +12,13 @@ class MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final audio = GlobalAudioService();
 
-    return StreamBuilder<List<dynamic>>(
-      stream: _combine(audio),
-      builder: (context, snapshot) {
-        final index = audio.currentIndex;
+    return StreamBuilder<int?>(
+      stream: audio.currentIndexStream,
+      initialData: audio.currentIndex,
+      builder: (context, indexSnapshot) {
+        final index = indexSnapshot.data;
         final queue = audio.queue;
+
         if (index == null || index < 0 || index >= queue.length) {
           return const SizedBox.shrink();
         }
@@ -70,7 +72,9 @@ class MiniPlayer extends StatelessWidget {
                       ),
                     ),
                     StreamBuilder<PlayerState>(
-                      stream: audio.player.then((p) => p.playerStateStream).asStream().asyncExpand((s) => s),
+                      stream: audio.player.then((player) => player.playerStateStream).asStream().asyncExpand(
+                        (stream) => stream,
+                      ),
                       builder: (context, state) {
                         final playing = state.data?.playing ?? false;
                         return IconButton(
@@ -83,9 +87,7 @@ class MiniPlayer extends StatelessWidget {
                             }
                           },
                           icon: Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
+                            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                             color: AppColors.accent,
                           ),
                         );
@@ -103,12 +105,5 @@ class MiniPlayer extends StatelessWidget {
         );
       },
     );
-  }
-
-  Stream<List<dynamic>> _combine(GlobalAudioService audio) async* {
-    yield [audio.queue, audio.currentIndex];
-    await for (final _ in audio.queueStream) {
-      yield [audio.queue, audio.currentIndex];
-    }
   }
 }

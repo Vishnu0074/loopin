@@ -1,10 +1,8 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'search_page.dart';
@@ -20,6 +18,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
   final Map<String, Future<String?>> _artworkCache = {};
+  final _api = MonochromeApi();
 
   static const _languages = [
     ('Malayalam', 'Malayalam music'),
@@ -140,7 +139,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _featuredCard(String title, String subtitle, String query) {
-    return Container(
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => SearchPage(initialQuery: query)),
+      ),
+      child: Container(
       width: 285,
       margin: const EdgeInsets.only(right: 0),
       clipBehavior: Clip.antiAlias,
@@ -196,6 +201,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -409,39 +415,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<String?> _fetchArtwork(String query) async {
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': query,
-      'media': 'music',
-      'entity': 'song',
-      'country': 'IN',
-      'limit': '5',
-    });
-
-    final client = HttpClient();
     try {
-      final request = await client.getUrl(uri);
-      final response = await request.close();
-      if (response.statusCode != 200) return null;
-
-      final body = await response.transform(const Utf8Decoder()).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      final results = data['results'];
-      if (results is! List) return null;
-
-      for (final result in results) {
-        if (result is Map) {
-          final artwork = (result['artworkUrl100'] ?? '').toString();
-          if (artwork.isNotEmpty) {
-            return artwork.replaceFirst('100x100', '600x600');
-          }
-        }
+      final songs = await _api.search(query);
+      for (final song in songs) {
+        if (song.imageUrl.isNotEmpty) return song.imageUrl;
       }
-      return null;
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
+    } catch (_) {}
+    return null;
   }
 
   Widget _recentlyPlayed() {

@@ -143,7 +143,7 @@ class _HomePageState extends State<HomePage> {
       borderRadius: BorderRadius.circular(24),
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => SearchPage(initialQuery: query)),
+        MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)),
       ),
       child: Container(
       width: 285,

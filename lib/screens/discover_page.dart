@@ -72,7 +72,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _songs = songs;
         _loading = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _songs = const [];
@@ -140,8 +140,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   icon: Icons.cloud_off_rounded,
                   title: 'Nothing loaded',
                   message: _error!,
-                  action: 'Try again',
-                  onAction: () => _load(_controller.text),
+                  action: 'View diagnostics',
+                  onAction: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage())),
                 ),
               )
             else if (_songs.isEmpty)

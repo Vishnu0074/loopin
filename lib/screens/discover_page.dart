@@ -110,6 +110,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
         title: const Text('Discover'),
         actions: [
           IconButton(
+            tooltip: 'Diagnostics',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DebugConsolePage()),
+            ),
+            icon: const Icon(Icons.bug_report_outlined),
+          ),
+          IconButton(
             tooltip: 'Queue',
             onPressed: () => Navigator.push(
               context,

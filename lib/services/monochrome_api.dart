@@ -87,6 +87,7 @@ class MonochromeApi {
       'cover',
       'image',
       'thumbnail',
+      'artwork',
     ]);
     final mediaUrl = _string(nested, const [
       'streamUrl',
@@ -100,6 +101,10 @@ class MonochromeApi {
       'url',
       'sourceUrl',
       'source_url',
+      'playbackUrl',
+      'playback_url',
+      'stream',
+      'audio',
     ]);
 
     if (title.isEmpty || mediaUrl.isEmpty) return null;
@@ -117,11 +122,11 @@ class MonochromeApi {
   String _artist(Map<String, dynamic> item) {
     final direct = _string(
       item,
-      const ['artist', 'artistName', 'artist_name', 'artists'],
+      const ['artist', 'artistName', 'artist_name', 'artists', 'artistNames', 'artist_names'],
     );
     if (direct.isNotEmpty) return direct;
 
-    final artists = item['artists'];
+    final artists = item['artists'] ?? item['artistNames'] ?? item['artist_names'];
     if (artists is List && artists.isNotEmpty) {
       return artists.map((artist) {
         if (artist is Map) {

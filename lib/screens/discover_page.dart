@@ -5,6 +5,7 @@ import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import 'debug_console_page.dart';
 
 class DiscoverPage extends StatefulWidget {
   final String? initialQuery;

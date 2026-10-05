@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:dart_des/dart_des.dart';
-import 'package:saavn_play/saavn_play.dart';
+import 'package:http/http.dart' as http;
 
 import '../models/song.dart';
 import 'debug_log_service.dart';
@@ -9,46 +9,99 @@ import 'debug_log_service.dart';
 final _debugLog = LoopinDebugLogService.instance;
 
 class MonochromeApi {
+  static const _baseUrl = 'https://www.jiosaavn.com/api.php';
   static const _jioSaavnDesKey = '38346591';
-  static final SaavnPlayClient _client = SaavnPlayClient();
 
   Future<List<Song>> search(String query) async {
     final stopwatch = Stopwatch()..start();
     _debugLog.info('JIOSAAVN SEARCH start: query="${query}"');
 
     try {
-      final response = await _client.search.songs(query, page: 0, limit: 20);
-      final results = response.results;
+      final uri = Uri.parse(_baseUrl).replace(
+        queryParameters: {
+          '__call': 'search.getResults',
+          'q': query,
+          'n': '20',
+          'p': '1',
+          '_format': 'json',
+          '_marker': '0',
+          'cc': 'in',
+          'ctx': 'web6dot0',
+          'api_version': '4',
+        },
+      );
+
+      _debugLog.info('JIOSAAVN SEARCH GET: ${uri}');
+      final response = await http.get(
+        uri,
+        headers: const {'User-Agent': 'Mozilla/5.0'},
+      );
 
       _debugLog.info(
-        'JIOSAAVN SEARCH response: total=${response.total} start=${response.start} '
-        'returned=${results.length} elapsed=${stopwatch.elapsedMilliseconds}ms',
+        'JIOSAAVN SEARCH HTTP: status=${response.statusCode} '
+        'bytes=${response.bodyBytes.length} elapsed=${stopwatch.elapsedMilliseconds}ms',
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('JioSaavn search HTTP ${response.statusCode}: ${_preview(response.body)}');
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw const FormatException('JioSaavn search response is not an object');
+      }
+
+      final songsNode = decoded['results'];
+      final results = songsNode is List
+          ? songsNode
+          : decoded['songs'] is Map && decoded['songs']['data'] is List
+              ? decoded['songs']['data'] as List
+              : const [];
+
+      _debugLog.info(
+        'JIOSAAVN SEARCH response: total=${decoded['total'] ?? decoded['songs']?['total'] ?? 'unknown'} '
+        'returned=${results.length}',
       );
 
       final songs = <Song>[];
       final seen = <String>{};
 
-      for (final item in results) {
-        if (item.id.isEmpty || item.title.trim().isEmpty) {
-          _debugLog.warning('JIOSAAVN SEARCH skipped malformed result');
-          continue;
-        }
-        if (!seen.add(item.id)) continue;
+      for (final raw in results) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+
+        final id = _string(item, 'id');
+        final title = _firstString(item, ['song', 'title', 'name']);
+        if (id.isEmpty || title.isEmpty || !seen.add(id)) continue;
+
+        final moreInfo = item['more_info'] is Map
+            ? Map<String, dynamic>.from(item['more_info'] as Map)
+            : <String, dynamic>{};
+
+        final artist = _firstString(item, [
+          'primary_artists',
+          'singers',
+          'artist',
+          'subtitle',
+        ]);
+        final album = _firstString(item, ['album']);
+        final image = _firstString(item, ['image']);
 
         songs.add(
           Song(
-            id: item.id,
-            title: item.title,
-            artist: item.subtitle.trim().isEmpty ? 'Unknown Artist' : item.subtitle.trim(),
-            album: item.moreInfo?.album.trim().isEmpty == true ? null : item.moreInfo?.album,
-            imageUrl: item.image,
+            id: id,
+            title: title,
+            artist: artist.isEmpty ? 'Unknown Artist' : artist,
+            album: album.isEmpty ? _string(moreInfo, 'album') : album,
+            imageUrl: image,
             mediaUrl: '',
           ),
         );
       }
 
       _debugLog.success(
-        'JIOSAAVN SEARCH parsed ${songs.length} songs elapsed=${stopwatch.elapsedMilliseconds}ms',
+        'JIOSAAVN SEARCH parsed ${songs.length} songs '
+        'elapsed=${stopwatch.elapsedMilliseconds}ms',
       );
       return songs;
     } catch (error, stack) {
@@ -80,14 +133,42 @@ class MonochromeApi {
         return null;
       }
 
-      _debugLog.info('JIOSAAVN PLAY requesting song details for id=${song.id}');
-      final detailsResponse = await _client.songs.detailsById([song.id]);
-      final rawSong = detailsResponse[song.id];
+      final uri = Uri.parse(_baseUrl).replace(
+        queryParameters: {
+          '__call': 'song.getDetails',
+          'pids': song.id,
+          '_format': 'json',
+          '_marker': '0',
+          'cc': 'in',
+          'ctx': 'web6dot0',
+          'api_version': '4',
+        },
+      );
 
+      _debugLog.info('JIOSAAVN PLAY details GET: ${uri}');
+      final response = await http.get(
+        uri,
+        headers: const {'User-Agent': 'Mozilla/5.0'},
+      );
+
+      _debugLog.info(
+        'JIOSAAVN PLAY details HTTP: status=${response.statusCode} '
+        'bytes=${response.bodyBytes.length} elapsed=${stopwatch.elapsedMilliseconds}ms',
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('JioSaavn details HTTP ${response.statusCode}: ${_preview(response.body)}');
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw const FormatException('JioSaavn details response is not an object');
+      }
+
+      final rawSong = decoded[song.id];
       if (rawSong is! Map) {
         _debugLog.error(
-          'JIOSAAVN PLAY song details missing for id=${song.id}; '
-          'keys=${detailsResponse.keys.toList()}',
+          'JIOSAAVN PLAY details missing for id=${song.id}; keys=${decoded.keys.toList()}',
         );
         return null;
       }
@@ -97,7 +178,10 @@ class MonochromeApi {
           ? Map<String, dynamic>.from(data['more_info'] as Map)
           : <String, dynamic>{};
 
-      final encrypted = _string(moreInfo, 'encrypted_media_url');
+      final encrypted = _firstString(moreInfo, [
+        'encrypted_media_url',
+        'encrypted_media_path',
+      ]);
       final is320 = _string(moreInfo, '320kbps').toLowerCase() == 'true';
 
       _debugLog.info(
@@ -164,15 +248,28 @@ class MonochromeApi {
   }
 
   String _upgradeTo320(String url) {
-    final upgraded = url.replaceFirst('_96.', '_320.').replaceFirst('_96_', '_320_');
+    final upgraded = url
+        .replaceFirst('_96.', '_320.')
+        .replaceFirst('_96_', '_320_')
+        .replaceFirst('_160.', '_320.')
+        .replaceFirst('_160_', '_320_');
+
     if (upgraded != url) {
-      _debugLog.info('JIOSAAVN PLAY upgraded stream to 320kbps');
+      _debugLog.info('JIOSAAVN PLAY upgraded stream URL to 320kbps variant');
     }
     return upgraded;
   }
 
   String _string(Map<String, dynamic> map, String key) {
     return map[key]?.toString().trim() ?? '';
+  }
+
+  String _firstString(Map<String, dynamic> map, Iterable<String> keys) {
+    for (final key in keys) {
+      final value = _string(map, key);
+      if (value.isNotEmpty) return value;
+    }
+    return '';
   }
 
   String? _firstHttpUrl(Iterable<String> values) {

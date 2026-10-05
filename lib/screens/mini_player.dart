@@ -45,6 +45,12 @@ class MiniPlayer extends StatelessWidget {
                         width: 48,
                         height: 48,
                         fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 48,
+                          height: 48,
+                          color: AppColors.surface,
+                          child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -71,25 +77,44 @@ class MiniPlayer extends StatelessWidget {
                         ],
                       ),
                     ),
-                    StreamBuilder<PlayerState>(
-                      stream: audio.player.then((player) => player.playerStateStream).asStream().asyncExpand(
-                        (stream) => stream,
-                      ),
-                      builder: (context, state) {
-                        final playing = state.data?.playing ?? false;
-                        return IconButton(
-                          onPressed: () async {
-                            final player = await audio.player;
-                            if (playing) {
-                              await player.pause();
-                            } else {
-                              await player.play();
-                            }
+                    FutureBuilder(
+                      future: audio.player,
+                      builder: (context, playerSnapshot) {
+                        final player = playerSnapshot.data;
+                        if (player == null) {
+                          return const SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            ),
+                          );
+                        }
+
+                        return StreamBuilder<PlayerState>(
+                          stream: player.playerStateStream,
+                          initialData: player.playerState,
+                          builder: (context, state) {
+                            final playing = state.data?.playing ?? false;
+                            return IconButton(
+                              tooltip: playing ? 'Pause' : 'Play',
+                              onPressed: () async {
+                                if (playing) {
+                                  await player.pause();
+                                } else {
+                                  await player.play();
+                                }
+                              },
+                              icon: Icon(
+                                playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                color: AppColors.accent,
+                              ),
+                            );
                           },
-                          icon: Icon(
-                            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: AppColors.accent,
-                          ),
                         );
                       },
                     ),

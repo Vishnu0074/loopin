@@ -1,14 +1,13 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
-import 'search_page.dart';
-import 'mini_player.dart';
+import 'discover_page.dart';
+import 'library_page.dart';
+import 'settings_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -20,6 +19,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
   final Map<String, Future<String?>> _artworkCache = {};
+  final _api = MonochromeApi();
 
   static const _languages = [
     ('Malayalam', 'Malayalam music'),
@@ -48,20 +48,19 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      bottomNavigationBar: const MiniPlayer(),
-      body: SafeArea(
+            body: SafeArea(
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _header(context)),
-            SliverToBoxAdapter(child: _sectionTitle('Made for you', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Made for you', 'See all', () => _openDiscover('Malayalam hits'))),
             SliverToBoxAdapter(child: _featured()),
-            SliverToBoxAdapter(child: _sectionTitle('Browse by language', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Browse by language', 'See all', () => _openDiscover('music'))),
             SliverToBoxAdapter(child: _languageRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Play by mood', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Play by mood', 'See all', () => _openDiscover('music'))),
             SliverToBoxAdapter(child: _moodRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Popular artists', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Popular artists', 'See all', () => _openDiscover('artists'))),
             SliverToBoxAdapter(child: _artistsRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Recently played', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Current queue', 'See all', () => _openLibrary())),
             SliverToBoxAdapter(child: _recentlyPlayed()),
             const SliverToBoxAdapter(child: SizedBox(height: 120)),
           ],
@@ -81,13 +80,13 @@ class _HomePageState extends State<HomePage> {
             tooltip: 'Search',
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const SearchPage()),
+              MaterialPageRoute(builder: (_) => const DiscoverPage()),
             ),
             icon: const Icon(Icons.search_rounded),
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () {},
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
@@ -95,7 +94,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _sectionTitle(String title, String action) {
+  Widget _sectionTitle(String title, String action, VoidCallback onAction) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
       child: Row(
@@ -106,7 +105,7 @@ class _HomePageState extends State<HomePage> {
           ),
           const Spacer(),
           TextButton(
-            onPressed: () {},
+            onPressed: onAction,
             child: Text(
               action,
               style: const TextStyle(color: AppColors.muted),
@@ -140,7 +139,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _featuredCard(String title, String subtitle, String query) {
-    return Container(
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => SearchPage(initialQuery: query)),
+      ),
+      child: Container(
       width: 285,
       margin: const EdgeInsets.only(right: 0),
       clipBehavior: Clip.antiAlias,
@@ -197,6 +202,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -210,11 +216,12 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, index) {
           final item = _languages[index];
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(18),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: item.$1),
+                builder: (_) => DiscoverPage(initialQuery: item.$1),
               ),
             ),
             child: Container(
@@ -254,6 +261,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openDiscover(String query) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)));
+  }
+
+  void _openLibrary() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const LibraryPage()));
+  }
+
   Widget _moodRow() {
     return SizedBox(
       height: 138,
@@ -264,11 +279,12 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, index) {
           final mood = _moods[index];
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(20),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: mood.$1),
+                builder: (_) => DiscoverPage(initialQuery: mood.$1),
               ),
             ),
             child: Container(
@@ -329,11 +345,12 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 18),
         itemBuilder: (_, index) {
           final artist = _artists[index];
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(44),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: artist.$1),
+                builder: (_) => DiscoverPage(initialQuery: artist.$1),
               ),
             ),
             child: SizedBox(
@@ -409,39 +426,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<String?> _fetchArtwork(String query) async {
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': query,
-      'media': 'music',
-      'entity': 'song',
-      'country': 'IN',
-      'limit': '5',
-    });
-
-    final client = HttpClient();
     try {
-      final request = await client.getUrl(uri);
-      final response = await request.close();
-      if (response.statusCode != 200) return null;
-
-      final body = await response.transform(const Utf8Decoder()).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      final results = data['results'];
-      if (results is! List) return null;
-
-      for (final result in results) {
-        if (result is Map) {
-          final artwork = (result['artworkUrl100'] ?? '').toString();
-          if (artwork.isNotEmpty) {
-            return artwork.replaceFirst('100x100', '600x600');
-          }
-        }
+      final songs = await _api.search(query);
+      for (final song in songs) {
+        if (song.imageUrl.isNotEmpty) return song.imageUrl;
       }
-      return null;
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
+    } catch (_) {}
+    return null;
   }
 
   Widget _recentlyPlayed() {
@@ -454,7 +445,7 @@ class _HomePageState extends State<HomePage> {
           return const Padding(
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Text(
-              'Your recently played songs will appear here.',
+              'Your current queue will appear here.',
               style: TextStyle(color: AppColors.muted),
             ),
           );

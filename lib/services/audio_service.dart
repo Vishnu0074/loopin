@@ -8,6 +8,7 @@ import '../models/song.dart';
 import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
+import 'recommendation_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -20,6 +21,8 @@ class GlobalAudioService {
 
   final _queueController = StreamController<List<Song>>.broadcast();
   final _currentIndexController = StreamController<int?>.broadcast();
+  final _recommendations = RecommendationService();
+  Future<void>? _recommendationJob;
 
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
@@ -48,11 +51,21 @@ class GlobalAudioService {
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
       _currentIndexController.add(index);
+      final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
+      if (song != null) {
+        _recommendations.recordPlay(song);
+        unawaited(_ensureRecommendations());
+      }
       unawaited(_syncOriginIsland(force: true));
     });
 
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
+        final index = _currentIndex;
+        if (index != null && index >= 0 && index < _queue.length) {
+          _recommendations.recordCompletion(_queue[index]);
+        }
+        unawaited(_ensureRecommendations());
         unawaited(OriginIslandService.clear());
       } else {
         unawaited(_syncOriginIsland(force: true));
@@ -152,46 +165,69 @@ class GlobalAudioService {
     }
     await _syncOriginIsland(force: true);
 
-    if (context != null) {
-      unawaited(_appendContext(context, skipId: song.id));
-    }
+    unawaited(_ensureRecommendations());
   }
 
-  Future<void> _appendContext(List<Song> songs, {required String skipId}) async {
-    final playlist = _playlist;
-    if (playlist == null) return;
+  Future<void> _ensureRecommendations() {
+    if (_recommendationJob != null) return _recommendationJob!;
+    _recommendationJob = _populateRecommendations().whenComplete(() {
+      _recommendationJob = null;
+    });
+    return _recommendationJob!;
+  }
 
-    for (final song in songs.where((item) => item.id != skipId)) {
+  Future<void> _populateRecommendations() async {
+    final currentIndex = _currentIndex;
+    if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
+
+    final remaining = _queue.length - currentIndex - 1;
+    if (remaining >= 3) return;
+
+    final current = _queue[currentIndex];
+    final existingIds = _queue.map((song) => song.id).toSet();
+    final recommendations = await _recommendations.buildRecommendations(
+      current,
+      excludeIds: existingIds,
+      limit: 6,
+    );
+
+    final playlist = _playlist;
+    if (playlist == null || recommendations.isEmpty) return;
+
+    for (final candidate in recommendations) {
       try {
-        final mediaUrl = await MonochromeApi().resolveStream(song);
+        final mediaUrl = await MonochromeApi().resolveStream(candidate);
         if (mediaUrl == null) continue;
 
-        final playableSong = Song(
-          id: song.id,
-          title: song.title,
-          artist: song.artist,
-          album: song.album,
-          imageUrl: song.imageUrl,
+        final playable = Song(
+          id: candidate.id,
+          title: candidate.title,
+          artist: candidate.artist,
+          album: candidate.album,
+          imageUrl: candidate.imageUrl,
           mediaUrl: mediaUrl,
-          isrc: song.isrc,
+          isrc: candidate.isrc,
         );
 
         await playlist.add(
           AudioSource.uri(
-            Uri.parse(playableSong.mediaUrl),
+            Uri.parse(playable.mediaUrl),
             tag: MediaItem(
-              id: playableSong.id,
-              album: playableSong.album ?? 'Loopin',
-              title: playableSong.title,
-              artist: playableSong.artist,
-              artUri: Uri.tryParse(playableSong.imageUrl),
+              id: playable.id,
+              album: playable.album ?? 'Loopin',
+              title: playable.title,
+              artist: playable.artist,
+              artUri: Uri.tryParse(playable.imageUrl),
             ),
           ),
         );
 
-        _queue = [..._queue, playableSong];
+        _queue = [..._queue, playable];
         _queueController.add(List.unmodifiable(_queue));
-      } catch (_) {}
+        _audioLog.success('AUDIO recommendation queued: "\${playable.title}"');
+      } catch (error) {
+        _audioLog.warning('AUDIO recommendation failed: \${error}');
+      }
     }
   }
 

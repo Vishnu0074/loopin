@@ -6,7 +6,9 @@ import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'search_page.dart';
-import 'mini_player.dart';
+import 'discover_page.dart';
+import 'library_page.dart';
+import 'settings_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -47,20 +49,19 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      bottomNavigationBar: const MiniPlayer(),
-      body: SafeArea(
+            body: SafeArea(
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _header(context)),
-            SliverToBoxAdapter(child: _sectionTitle('Made for you', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Made for you', 'See all', () => _openDiscover('Malayalam hits'))),
             SliverToBoxAdapter(child: _featured()),
-            SliverToBoxAdapter(child: _sectionTitle('Browse by language', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Browse by language', 'See all', () => _openDiscover('music'))),
             SliverToBoxAdapter(child: _languageRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Play by mood', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Play by mood', 'See all', () => _openDiscover('music'))),
             SliverToBoxAdapter(child: _moodRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Popular artists', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Popular artists', 'See all', () => _openDiscover('artists'))),
             SliverToBoxAdapter(child: _artistsRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Recently played', 'See all')),
+            SliverToBoxAdapter(child: _sectionTitle('Current queue', 'See all', () => _openLibrary())),
             SliverToBoxAdapter(child: _recentlyPlayed()),
             const SliverToBoxAdapter(child: SizedBox(height: 120)),
           ],
@@ -86,7 +87,7 @@ class _HomePageState extends State<HomePage> {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () {},
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
@@ -94,7 +95,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _sectionTitle(String title, String action) {
+  Widget _sectionTitle(String title, String action, VoidCallback onAction) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
       child: Row(
@@ -105,7 +106,7 @@ class _HomePageState extends State<HomePage> {
           ),
           const Spacer(),
           TextButton(
-            onPressed: () {},
+            onPressed: onAction,
             child: Text(
               action,
               style: const TextStyle(color: AppColors.muted),
@@ -216,7 +217,8 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, index) {
           final item = _languages[index];
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(18),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(

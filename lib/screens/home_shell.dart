@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
 import 'discover_page.dart';
 import 'home.dart';
 import 'library_page.dart';

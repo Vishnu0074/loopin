@@ -18,7 +18,12 @@ class AppTheme {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: scheme.copyWith(primary: AppColors.accent, secondary: AppColors.accent, surface: AppColors.surface),
-      appBarTheme: const AppBarTheme(backgroundColor: AppColors.background, foregroundColor: AppColors.text, elevation: 0),
+      appBarTheme: const AppBarTheme(backgroundColor: AppColors.background, foregroundColor: AppColors.text, elevation: 0, centerTitle: false),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: AppColors.background,
+        indicatorColor: AppColors.surfaceElevated,
+        labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      ),
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,

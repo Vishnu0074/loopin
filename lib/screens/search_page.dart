@@ -1,10 +1,8 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 
@@ -19,7 +17,7 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   final _search = TextEditingController();
-  final _api = _ITunesApi();
+  final _api = MonochromeApi();
   final _audio = GlobalAudioService();
 
   List<Song> _songs = const [];
@@ -209,40 +207,5 @@ class _SearchPageState extends State<SearchPage> {
         ],
       ),
     );
-  }
-}
-
-class _ITunesApi {
-  Future<List<Song>> search(String term) async {
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': term,
-      'media': 'music',
-      'entity': 'song',
-      'country': 'IN',
-      'limit': '30',
-    });
-    final client = HttpClient();
-    try {
-      final request = await client.getUrl(uri);
-      final reply = await request.close();
-      if (reply.statusCode != 200) throw Exception('API error');
-      final body = await reply.transform(const Utf8Decoder()).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      final items = data['results'];
-      if (items is! List) return const [];
-      return items.whereType<Map>().map((item) {
-        final art = (item['artworkUrl100'] ?? '').toString();
-        return Song(
-          id: (item['trackId'] ?? '').toString(),
-          title: (item['trackName'] ?? 'Unknown Title').toString(),
-          artist: (item['artistName'] ?? 'Unknown Artist').toString(),
-          album: (item['collectionName'] ?? 'Loopin').toString(),
-          imageUrl: art.replaceFirst('100x100', '600x600'),
-          mediaUrl: (item['previewUrl'] ?? '').toString(),
-        );
-      }).where((song) => song.mediaUrl.isNotEmpty).toList();
-    } finally {
-      client.close();
-    }
   }
 }

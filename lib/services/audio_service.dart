@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 import '../models/song.dart';
+import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 
 class GlobalAudioService {
@@ -106,10 +107,22 @@ class GlobalAudioService {
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
-    final songs = context ?? [song];
-    final index = songs.indexWhere((item) => item.id == song.id);
+    final mediaUrl = await MonochromeApi().resolveStream(song);
+    if (mediaUrl == null) {
+      throw StateError('No playable stream was found for "undefined".');
+    }
 
-    await setQueue(songs, initialIndex: index < 0 ? 0 : index);
+    final playableSong = Song(
+      id: song.id,
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+      imageUrl: song.imageUrl,
+      mediaUrl: mediaUrl,
+      isrc: song.isrc,
+    );
+
+    await setQueue([playableSong]);
 
     if (!_originPermissionRequested) {
       _originPermissionRequested = true;
@@ -119,6 +132,48 @@ class GlobalAudioService {
     final player = await this.player;
     await player.play();
     await _syncOriginIsland(force: true);
+
+    if (context != null) {
+      unawaited(_appendContext(context, skipId: song.id));
+    }
+  }
+
+  Future<void> _appendContext(List<Song> songs, {required String skipId}) async {
+    final playlist = _playlist;
+    if (playlist == null) return;
+
+    for (final song in songs.where((item) => item.id != skipId)) {
+      try {
+        final mediaUrl = await MonochromeApi().resolveStream(song);
+        if (mediaUrl == null) continue;
+
+        final playableSong = Song(
+          id: song.id,
+          title: song.title,
+          artist: song.artist,
+          album: song.album,
+          imageUrl: song.imageUrl,
+          mediaUrl: mediaUrl,
+          isrc: song.isrc,
+        );
+
+        await playlist.add(
+          AudioSource.uri(
+            Uri.parse(playableSong.mediaUrl),
+            tag: MediaItem(
+              id: playableSong.id,
+              album: playableSong.album ?? 'Loopin',
+              title: playableSong.title,
+              artist: playableSong.artist,
+              artUri: Uri.tryParse(playableSong.imageUrl),
+            ),
+          ),
+        );
+
+        _queue = [..._queue, playableSong];
+        _queueController.add(List.unmodifiable(_queue));
+      } catch (_) {}
+    }
   }
 
   Future<void> next() async {

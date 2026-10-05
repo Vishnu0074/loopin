@@ -26,7 +26,7 @@ class MonochromeApi {
 
     final songs = records.map(_songFromRecord).whereType<Song>().toList(growable: false);
     _debugLog.success('SEARCH parsed ${songs.length} songs from ${records.length} records');
-    final seen = <String>{};
+      final seen = <String>{};
     return songs.where((song) => seen.add(song.id)).toList(growable: false);
   }
 
@@ -76,7 +76,7 @@ class MonochromeApi {
       final request = await client.getUrl(uri).timeout(const Duration(seconds: 10));
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       request.headers.set(HttpHeaders.userAgentHeader, 'Loopin/1.0');
-      final response = await request.close().timeout(const Duration(seconds: 12));
+        final response = await request.close().timeout(const Duration(seconds: 12));
       _debugLog.info('HTTP ${response.statusCode} ${response.reasonPhrase ?? ''} <- $uri');
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('HTTP ${response.statusCode}', uri: uri);

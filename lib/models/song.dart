@@ -5,6 +5,7 @@ class Song {
   final String imageUrl;
   final String mediaUrl;
   final String? album;
+  final String? isrc;
 
   const Song({
     required this.id,
@@ -13,5 +14,6 @@ class Song {
     required this.imageUrl,
     required this.mediaUrl,
     this.album,
+    this.isrc,
   });
 }

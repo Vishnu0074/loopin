@@ -17,7 +17,6 @@ dependencies:
   just_audio: ^0.9.36
   just_audio_background: ^0.0.1-beta.10
   audio_service: ^0.18.10
-  saavn_play: ^1.0.0
   dart_des: ^1.0.2
 
 dev_dependencies:

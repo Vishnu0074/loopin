@@ -165,10 +165,12 @@ class MonochromeApi {
         throw const FormatException('JioSaavn details response is not an object');
       }
 
-      final rawSong = decoded[song.id];
+      final songsNode = decoded['songs'];
+      final rawSong = songsNode is List && songsNode.isNotEmpty ? songsNode.first : null;
       if (rawSong is! Map) {
         _debugLog.error(
-          'JIOSAAVN PLAY details missing for id=${song.id}; keys=${decoded.keys.toList()}',
+          'JIOSAAVN PLAY details missing for id=${song.id}; keys=${decoded.keys.toList()} '
+          'songsType=${songsNode.runtimeType}',
         );
         return null;
       }

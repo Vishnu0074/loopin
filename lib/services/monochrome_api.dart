@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models/song.dart';
+import 'debug_log_service.dart';
+
+final _debugLog = LoopinDebugLogService.instance;
 
 class MonochromeApi {
   static const _searchBaseUrl = 'https://tracks.monochrome.st';
@@ -13,6 +16,7 @@ class MonochromeApi {
   ];
 
   Future<List<Song>> search(String query) async {
+    _debugLog.info('SEARCH start: query="$query"');
     final uri = Uri.parse(_searchBaseUrl).replace(
       path: '/search/tracks',
       queryParameters: {'q': query},
@@ -21,41 +25,65 @@ class MonochromeApi {
     final records = _records(decoded);
 
     final songs = records.map(_songFromRecord).whereType<Song>().toList(growable: false);
+    _debugLog.success('SEARCH parsed ${songs.length} songs from ${records.length} records');
     final seen = <String>{};
     return songs.where((song) => seen.add(song.id)).toList(growable: false);
   }
 
   Future<String?> resolveStream(Song song) async {
-    if (_isHttpUrl(song.mediaUrl)) return song.mediaUrl;
-
-    final isrc = song.isrc?.trim();
-    if (isrc == null || isrc.isEmpty) return null;
-
-    final tidalId = await _findTidalTrackId(isrc);
-    if (tidalId == null) return null;
-
-    for (final base in _playbackBases) {
-      final direct = await _resolveTrackManifest(base, tidalId);
-      if (direct != null) return direct;
-
-      final legacy = await _resolveLegacyTrack(base, tidalId);
-      if (legacy != null) return legacy;
+    _debugLog.info('PLAY resolve: "${song.title}" id=${song.id} isrc=${song.isrc ?? 'none'} mediaUrl=${song.mediaUrl.isEmpty ? 'empty' : 'present'}');
+    if (_isHttpUrl(song.mediaUrl)) {
+      _debugLog.success('PLAY using mediaUrl already present');
+      return song.mediaUrl;
     }
 
+    final isrc = song.isrc?.trim();
+    if (isrc == null || isrc.isEmpty) {
+      _debugLog.error('PLAY cannot resolve stream: song has no ISRC');
+      return null;
+    }
+
+    final tidalId = await _findTidalTrackId(isrc);
+    if (tidalId == null) {
+      _debugLog.error('PLAY could not find Tidal track id for ISRC $isrc');
+      return null;
+    }
+    _debugLog.info('PLAY resolved Tidal id=$tidalId');
+
+    for (final base in _playbackBases) {
+      _debugLog.info('PLAY trying resolver $base');
+      final direct = await _resolveTrackManifest(base, tidalId);
+      if (direct != null) {
+        _debugLog.success('PLAY resolver returned direct stream URL');
+        return direct;
+      }
+
+      final legacy = await _resolveLegacyTrack(base, tidalId);
+      if (legacy != null) {
+        _debugLog.success('PLAY legacy resolver returned direct stream URL');
+        return legacy;
+      }
+    }
+
+    _debugLog.error('PLAY all playback resolvers failed');
     return null;
   }
 
   Future<dynamic> _getJson(Uri uri) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
+      _debugLog.info('HTTP GET $uri');
       final request = await client.getUrl(uri).timeout(const Duration(seconds: 10));
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       request.headers.set(HttpHeaders.userAgentHeader, 'Loopin/1.0');
       final response = await request.close().timeout(const Duration(seconds: 12));
+      _debugLog.info('HTTP ${response.statusCode} ${response.reasonPhrase ?? ''} <- $uri');
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('HTTP ${response.statusCode}', uri: uri);
       }
-      return jsonDecode(await response.transform(const Utf8Decoder()).join());
+      final body = await response.transform(const Utf8Decoder()).join();
+      _debugLog.info('HTTP body (${body.length} chars): ${body.length > 4000 ? '${body.substring(0, 4000)}…' : body}');
+      return jsonDecode(body);
     } finally {
       client.close(force: true);
     }
@@ -83,7 +111,9 @@ class MonochromeApi {
           final id = _string(items.first, const ['id', 'trackId', 'track_id']);
           if (id.isNotEmpty) return id;
         }
-      } catch (_) {}
+      } catch (error) {
+        _debugLog.warning('TIDAL search failed on $base: $error');
+      }
     }
     return null;
   }
@@ -116,7 +146,8 @@ class MonochromeApi {
       final manifestUri = _manifestUri(decoded);
       if (manifestUri == null) return null;
       return _directUrlFromManifest(await _getText(Uri.parse(manifestUri)));
-    } catch (_) {
+    } catch (error) {
+      _debugLog.warning('Manifest resolver failed on $base: $error');
       return null;
     }
   }
@@ -142,7 +173,8 @@ class MonochromeApi {
       final manifest = _string(data, const ['manifest']);
       if (manifest.isEmpty) return null;
       return _directUrlFromManifest(_decodeBase64(manifest) ?? manifest);
-    } catch (_) {
+    } catch (error) {
+      _debugLog.warning('Legacy resolver failed on $base: $error');
       return null;
     }
   }
@@ -150,13 +182,17 @@ class MonochromeApi {
   Future<String> _getText(Uri uri) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
+      _debugLog.info('HTTP TEXT GET $uri');
       final request = await client.getUrl(uri).timeout(const Duration(seconds: 10));
       request.headers.set(HttpHeaders.userAgentHeader, 'Loopin/1.0');
       final response = await request.close().timeout(const Duration(seconds: 15));
+      _debugLog.info('HTTP TEXT ${response.statusCode} ${response.reasonPhrase ?? ''} <- $uri');
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('HTTP ${response.statusCode}', uri: uri);
       }
-      return response.transform(const Utf8Decoder()).join();
+      final body = await response.transform(const Utf8Decoder()).join();
+      _debugLog.info('HTTP TEXT body (${body.length} chars): ${body.length > 4000 ? '${body.substring(0, 4000)}…' : body}');
+      return body;
     } finally {
       client.close(force: true);
     }

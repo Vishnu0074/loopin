@@ -1,0 +1,360 @@
+import 'package:flutter/material.dart';
+
+import '../models/song.dart';
+import '../services/audio_service.dart';
+import '../services/monochrome_api.dart';
+import '../theme/app_theme.dart';
+import 'music_player_page.dart';
+
+class DiscoverPage extends StatefulWidget {
+  final String? initialQuery;
+
+  const DiscoverPage({super.key, this.initialQuery});
+
+  @override
+  State<DiscoverPage> createState() => _DiscoverPageState();
+}
+
+class _DiscoverPageState extends State<DiscoverPage> {
+  final _controller = TextEditingController();
+  final _api = MonochromeApi();
+  final _audio = GlobalAudioService();
+
+  List<Song> _songs = const [];
+  bool _loading = false;
+  String? _error;
+  String? _openingId;
+
+  static const _quickSearches = [
+    'Malayalam hits',
+    'A. R. Rahman',
+    'Anirudh',
+    'Vineeth Sreenivasan',
+    'lofi',
+    'romantic songs',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.text = widget.initialQuery ?? '';
+    if (_controller.text.trim().isNotEmpty) {
+      _load(_controller.text);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) {
+      setState(() {
+        _songs = const [];
+        _error = null;
+      });
+      return;
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final songs = await _api.search(clean);
+      if (!mounted) return;
+      setState(() {
+        _songs = songs;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _songs = const [];
+        _loading = false;
+        _error = 'We couldn’t load music right now.';
+      });
+    }
+  }
+
+  Future<void> _play(Song song) async {
+    if (_openingId != null) return;
+
+    setState(() => _openingId = song.id);
+    try {
+      await _audio.playSong(song, context: _songs);
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This track could not be played. Try another one.')),
+      );
+    } finally {
+      if (mounted) setState(() => _openingId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Discover'),
+        actions: [
+          IconButton(
+            tooltip: 'Queue',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+            ),
+            icon: const Icon(Icons.queue_music_rounded),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _load(_controller.text),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _hero()),
+            SliverToBoxAdapter(child: _searchBox()),
+            if (_controller.text.trim().isEmpty && !_loading)
+              SliverToBoxAdapter(child: _quickSearchSection()),
+            if (_loading)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _emptyState(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Nothing loaded',
+                  message: _error!,
+                  action: 'Try again',
+                  onAction: () => _load(_controller.text),
+                ),
+              )
+            else if (_songs.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _emptyState(
+                  icon: Icons.music_note_rounded,
+                  title: 'Find your next repeat',
+                  message: 'Search for a song, artist or album and build your listening queue.',
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                sliver: SliverList.separated(
+                  itemCount: _songs.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, index) => _songTile(_songs[index], index),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hero() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'What do you want to hear?',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Explore songs, artists and albums. Tap any track to start a queue.',
+            style: TextStyle(color: AppColors.muted, height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _searchBox() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: TextField(
+        controller: _controller,
+        textInputAction: TextInputAction.search,
+        onSubmitted: _load,
+        decoration: InputDecoration(
+          hintText: 'Search music...',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _controller.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear',
+                  onPressed: () {
+                    _controller.clear();
+                    setState(() {
+                      _songs = const [];
+                      _error = null;
+                    });
+                  },
+                  icon: const Icon(Icons.close_rounded),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickSearchSection() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Try something',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _quickSearches
+                .map(
+                  (query) => ActionChip(
+                    label: Text(query),
+                    onPressed: () {
+                      _controller.text = query;
+                      _load(query);
+                    },
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _songTile(Song song, int index) {
+    final opening = _openingId == song.id;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _openingId == null ? () => _play(song) : null,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      song.imageUrl,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        width: 64,
+                        height: 64,
+                        color: AppColors.surfaceElevated,
+                        child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                      ),
+                    ),
+                  ),
+                  if (opening)
+                    const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                    ),
+                    if (song.album != null && song.album!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        song.album!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white38, fontSize: 11),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.play_circle_fill_rounded,
+                color: opening ? Colors.white24 : AppColors.accent,
+                size: 34,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyState({
+    required IconData icon,
+    required String title,
+    required String message,
+    String? action,
+    VoidCallback? onAction,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 48, color: Colors.white24),
+            const SizedBox(height: 16),
+            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
+            if (action != null) ...[
+              const SizedBox(height: 18),
+              FilledButton(onPressed: onAction, child: Text(action)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

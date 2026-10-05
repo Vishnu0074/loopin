@@ -12,11 +12,12 @@ class MonochromeApi {
       queryParameters: {'q': query},
     );
 
-    final client = HttpClient();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
-      final request = await client.getUrl(uri);
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 15));
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close();
+      final response = await request.close().timeout(const Duration(seconds: 15));
 
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
@@ -29,11 +30,14 @@ class MonochromeApi {
       final decoded = jsonDecode(body);
       final records = _records(decoded);
 
-      return records
+      final songs = records
           .map(_songFromRecord)
           .whereType<Song>()
-          .where((song) => song.mediaUrl.isNotEmpty)
+          .where(_isPlayable)
           .toList(growable: false);
+
+      final seen = <String>{};
+      return songs.where((song) => seen.add(song.id)).toList(growable: false);
     } finally {
       client.close(force: true);
     }
@@ -117,6 +121,11 @@ class MonochromeApi {
       imageUrl: imageUrl,
       mediaUrl: mediaUrl,
     );
+  }
+
+  bool _isPlayable(Song song) {
+    final uri = Uri.tryParse(song.mediaUrl);
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
   }
 
   String _artist(Map<String, dynamic> item) {

@@ -5,7 +5,6 @@ import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
-import 'search_page.dart';
 import 'discover_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
@@ -81,7 +80,7 @@ class _HomePageState extends State<HomePage> {
             tooltip: 'Search',
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const SearchPage()),
+              MaterialPageRoute(builder: (_) => const DiscoverPage()),
             ),
             icon: const Icon(Icons.search_rounded),
           ),
@@ -222,7 +221,7 @@ class _HomePageState extends State<HomePage> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: item.$1),
+                builder: (_) => DiscoverPage(initialQuery: item.$1),
               ),
             ),
             child: Container(
@@ -262,6 +261,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openDiscover(String query) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)));
+  }
+
+  void _openLibrary() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const LibraryPage()));
+  }
+
   Widget _moodRow() {
     return SizedBox(
       height: 138,
@@ -277,7 +284,7 @@ class _HomePageState extends State<HomePage> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: mood.$1),
+                builder: (_) => DiscoverPage(initialQuery: mood.$1),
               ),
             ),
             child: Container(
@@ -343,7 +350,7 @@ class _HomePageState extends State<HomePage> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => SearchPage(initialQuery: artist.$1),
+                builder: (_) => DiscoverPage(initialQuery: artist.$1),
               ),
             ),
             child: SizedBox(
@@ -438,7 +445,7 @@ class _HomePageState extends State<HomePage> {
           return const Padding(
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             child: Text(
-              'Your recently played songs will appear here.',
+              'Your current queue will appear here.',
               style: TextStyle(color: AppColors.muted),
             ),
           );

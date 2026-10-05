@@ -270,7 +270,8 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, index) {
           final mood = _moods[index];
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(20),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
@@ -335,7 +336,8 @@ class _HomePageState extends State<HomePage> {
         separatorBuilder: (_, __) => const SizedBox(width: 18),
         itemBuilder: (_, index) {
           final artist = _artists[index];
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(44),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(

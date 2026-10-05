@@ -7,6 +7,9 @@ import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
 import 'monochrome_api.dart';
 import 'origin_island_service.dart';
+import 'debug_log_service.dart';
+
+final _audioLog = LoopinDebugLogService.instance;
 
 class GlobalAudioService {
   static final GlobalAudioService _instance = GlobalAudioService._internal();
@@ -72,7 +75,11 @@ class GlobalAudioService {
   int? get currentIndex => _currentIndex;
 
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
-    if (songs.isEmpty) return;
+    _audioLog.info('AUDIO setQueue: ${songs.length} song(s)');
+    if (songs.isEmpty) {
+      _audioLog.warning('AUDIO setQueue skipped because queue is empty');
+      return;
+    }
     final player = await this.player;
 
     _queue = List.of(songs);
@@ -95,22 +102,27 @@ class GlobalAudioService {
     final playlist = ConcatenatingAudioSource(children: sources);
     _playlist = playlist;
 
+    _audioLog.info('AUDIO loading playlist into just_audio');
     await player.setAudioSource(
       playlist,
       initialIndex: safeIndex,
       initialPosition: Duration.zero,
     );
 
+    _audioLog.success('AUDIO playlist loaded; initialIndex=$safeIndex');
     _currentIndex = safeIndex;
     _currentIndexController.add(_currentIndex);
     await _syncOriginIsland(force: true);
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
+    _audioLog.info('AUDIO play requested: "${song.title}" by ${song.artist}');
     final mediaUrl = await MonochromeApi().resolveStream(song);
     if (mediaUrl == null) {
-      throw StateError('No playable stream was found for "undefined".');
+      _audioLog.error('AUDIO no playable stream returned for "${song.title}"');
+      throw StateError('No playable stream was found for "${song.title}".');
     }
+    _audioLog.success('AUDIO stream resolved: ${mediaUrl.substring(0, mediaUrl.length > 180 ? 180 : mediaUrl.length)}');
 
     final playableSong = Song(
       id: song.id,
@@ -130,7 +142,14 @@ class GlobalAudioService {
     }
 
     final player = await this.player;
-    await player.play();
+    _audioLog.info('AUDIO calling just_audio.play()');
+    try {
+      await player.play();
+      _audioLog.success('AUDIO playback started');
+    } catch (error) {
+      _audioLog.error('AUDIO playback failed: $error');
+      rethrow;
+    }
     await _syncOriginIsland(force: true);
 
     if (context != null) {

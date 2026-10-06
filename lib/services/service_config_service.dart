@@ -30,7 +30,7 @@ class ServiceConfigService {
   Future<ServiceConfig?> get(String key, {bool forceRefresh = false}) async {
     try {
       if (forceRefresh || _cache == null || _at == null ||
-          DateTime.now().difference(_at!) > const Duration(minutes: 5)) {
+          DateTime.now().difference(_at!) > const Duration(seconds: 30)) {
         final d = await _api.get('/catalog/config/', authenticated: false);
         final raw = Map<String, dynamic>.from(d['services'] ?? {});
         _cache = {

@@ -143,21 +143,21 @@ class RecommendationService {
     title = title
         .replaceAll(
           RegExp(
-            r'\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^)]*)\\)',
+            r'\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^)]*)\)',
             caseSensitive: false,
           ),
           ' ',
         )
         .replaceAll(
           RegExp(
-            r'\[(?:[^\\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^\\]]*)\\]',
+            r'\[(?:[^\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^\]]*)\]',
             caseSensitive: false,
           ),
           ' ',
         )
         .replaceAll(
           RegExp(
-            r'\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|karaoke(?:\\s+version)?|edit)\\b',
+            r'\b(?:official\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\s*up|lo[- ]?fi|club\s+mix|extended|radio\s+edit|live\s+version|karaoke(?:\s+version)?|edit)\b',
             caseSensitive: false,
           ),
           ' ',
@@ -170,7 +170,7 @@ class RecommendationService {
   String _canonicalArtist(String value) {
     final normalized = _normalize(value);
     final artists = normalized
-        .split(RegExp(r'\s+(?:feat|ft|featuring)\\s+|\\s*(?:,|&|\\+|/|;)\\s*'))
+        .split(RegExp(r'\s+(?:feat|ft|featuring)\s+|\s*(?:,|&|\+|/|;)\s*'))
         .map((artist) => artist.trim())
         .where((artist) => artist.isNotEmpty)
         .toSet()

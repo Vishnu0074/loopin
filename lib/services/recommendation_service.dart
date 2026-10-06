@@ -105,11 +105,19 @@ class RecommendationService {
     return selected;
   }
 
-  void _sendEvent(Song song,String type,{double position=0}){_backend.post('/listening/events/',{'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'','event_type':type,'position_seconds':position,'duration_seconds':0}).catchError((_){return <String,dynamic>{};});}
+  Future<void> _sendEvent(Song song,String type,{double position=0}) async {
+    if (!await _services.enabled('listening_sync')) return;
+    try {
+      await _backend.post('/listening/events/', {
+        'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'',
+        'event_type':type,'position_seconds':position,'duration_seconds':0
+      });
+    } catch (_) {}
+  }
 
   Future<void> recordLike(Song song)=>_sendEventAsync(song,'like');
   Future<void> recordDislike(Song song)=>_sendEventAsync(song,'dislike');
-  Future<Map<String,dynamic>> _sendEventAsync(Song song,String type)async{try{return await _backend.post('/listening/events/',{'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'','event_type':type});}catch(_){return {};}}
+  Future<Map<String,dynamic>> _sendEventAsync(Song song,String type)async{if(!await _services.enabled('listening_sync'))return {};try{return await _backend.post('/listening/events/',{'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'','event_type':type});}catch(_){return {};}}
 
   double _score(Song current, Song candidate) {
     final currentArtist = _normalize(current.artist);

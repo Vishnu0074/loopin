@@ -54,7 +54,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Future<void> _load(String query) async {
     if (!await _services.enabled('search')) {
-      if (mounted) setState(() { _songs = const []; _error = await _services.message('search'); });
+      final message = await _services.message('search');
+      if (mounted) setState(() { _songs = const []; _error = message; });
       return;
     }
     final clean = query.trim();

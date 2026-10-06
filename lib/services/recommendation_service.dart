@@ -2,12 +2,16 @@ import 'dart:math';
 import '../models/song.dart';
 import 'debug_log_service.dart';
 import 'monochrome_api.dart';
+import 'auth_service.dart';
+import 'service_config_service.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
 class RecommendationService {
   static final RecommendationService _instance = RecommendationService._internal();
   final MonochromeApi _api = MonochromeApi();
+  final AuthService _backend = AuthService();
+  final ServiceConfigService _services = ServiceConfigService();
   final Map<String, _Taste> _tasteByKey = {};
   final Map<String, DateTime> _recentlyPlayed = {};
   final Map<String, int> _plays = {};
@@ -28,9 +32,8 @@ class RecommendationService {
     if (album.isNotEmpty) {
       _tasteByKey['album:$album'] = (_tasteByKey['album:$album'] ?? _Taste()).boost(amount: .6);
     }
-    _recommendationLog.info(
-      'RECOMMENDER play: "${song.title}" artist="${song.artist}" plays=${_plays[song.id]}',
-    );
+    _recommendationLog.info('RECOMMENDER play: "${song.title}" artist="${song.artist}" plays=${_plays[song.id]}');
+    _sendEvent(song,'play');
   }
 
   void recordCompletion(Song song) {
@@ -39,18 +42,16 @@ class RecommendationService {
     if (artist.isNotEmpty) {
       _tasteByKey['artist:$artist'] = (_tasteByKey['artist:$artist'] ?? _Taste()).boost(amount: .35);
     }
-    _recommendationLog.info(
-      'RECOMMENDER completion: "${song.title}" completionCount=${_completions[song.id]}',
-    );
+    _recommendationLog.info('RECOMMENDER completion: "${song.title}" completionCount=${_completions[song.id]}');
+    _sendEvent(song,'complete');
   }
 
   void recordSkip(Song song, {required Duration listened}) {
     if (listened < const Duration(seconds: 20)) {
       _skips[song.id] = (_skips[song.id] ?? 0) + 1;
     }
-    _recommendationLog.info(
-      'RECOMMENDER skip: "${song.title}" listened=${listened.inSeconds}s skips=${_skips[song.id] ?? 0}',
-    );
+    _recommendationLog.info('RECOMMENDER skip: "${song.title}" listened=${listened.inSeconds}s skips=${_skips[song.id] ?? 0}');
+    _sendEvent(song,'skip',position:listened.inSeconds.toDouble());
   }
 
   Future<List<Song>> buildRecommendations(
@@ -75,6 +76,17 @@ class RecommendationService {
       }
     }
 
+    if (await _services.enabled('recommendations')) {
+      try {
+        final payload = candidates.where((song)=>!excluded.contains(song.id)).map((song)=>{'id':song.id,'title':song.title,'artist':song.artist,'album':song.album ?? ''}).toList();
+        final response = await _backend.post('/recommendations/rank/', {'candidates':payload,'limit':limit});
+        final rankedIds = (response['recommendations'] as List? ?? const []).map((e)=>e['id'].toString()).toList();
+        final byId = {for(final song in candidates) song.id:song};
+        final remote = rankedIds.map((id)=>byId[id]).whereType<Song>().where((song)=>!excluded.contains(song.id)).take(limit).toList();
+        if(remote.isNotEmpty) return remote;
+      } catch(error) { _recommendationLog.warning('RECOMMENDER backend ranking unavailable: $error'); }
+    }
+
     final ranked = candidates
         .where((song) => !excluded.contains(song.id))
         .map((song) => _ScoredSong(song, _score(current, song)))
@@ -92,6 +104,12 @@ class RecommendationService {
     );
     return selected;
   }
+
+  void _sendEvent(Song song,String type,{double position=0}){_backend.post('/listening/events/',{'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'','event_type':type,'position_seconds':position,'duration_seconds':0}).catchError((_){return <String,dynamic>{};});}
+
+  Future<void> recordLike(Song song)=>_sendEventAsync(song,'like');
+  Future<void> recordDislike(Song song)=>_sendEventAsync(song,'dislike');
+  Future<Map<String,dynamic>> _sendEventAsync(Song song,String type)async{try{return await _backend.post('/listening/events/',{'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'','event_type':type});}catch(_){return {};}}
 
   double _score(Song current, Song candidate) {
     final currentArtist = _normalize(current.artist);

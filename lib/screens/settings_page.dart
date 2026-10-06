@@ -1,2 +1,76 @@
-import 'package:flutter/material.dart';import '../theme/app_theme.dart';import '../services/auth_service.dart';import 'audio_settings_page.dart';import 'admin_page.dart';
-class SettingsPage extends StatefulWidget{const SettingsPage({super.key});@override State<SettingsPage> createState()=>_SettingsPageState();}class _SettingsPageState extends State<SettingsPage>{bool staff=false;@override void initState(){super.initState();AuthService().restore().then((u){if(mounted)setState(()=>staff=u?.isStaff==true);});}@override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Settings')),body:ListView(padding:const EdgeInsets.fromLTRB(20,8,20,32),children:[const Text('Playback',style:TextStyle(fontSize:14,color:AppColors.muted,fontWeight:FontWeight.w700)),const SizedBox(height:8),_card(children:[ListTile(leading:const Icon(Icons.graphic_eq_rounded),title:const Text('Audio quality & effects'),subtitle:const Text('Quality, balance, mono and equalizer'),trailing:const Icon(Icons.chevron_right_rounded),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AudioSettingsPage()))),const Divider(height:1,color:AppColors.divider),const ListTile(leading:Icon(Icons.notifications_none_rounded),title:Text('Notifications'),subtitle:Text('Playback controls and updates'),trailing:Icon(Icons.chevron_right_rounded))]),if(staff)...[const SizedBox(height:24),const Text('Administration',style:TextStyle(fontSize:14,color:AppColors.muted,fontWeight:FontWeight.w700)),const SizedBox(height:8),_card(children:[ListTile(leading:const Icon(Icons.admin_panel_settings_outlined),title:const Text('Loopin Admin'),subtitle:const Text('Switch app services on or off'),trailing:const Icon(Icons.chevron_right_rounded),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const AdminPage())))])],const SizedBox(height:24),const Text('About',style:TextStyle(fontSize:14,color:AppColors.muted,fontWeight:FontWeight.w700)),const SizedBox(height:8),_card(children:const[ ListTile(leading:Icon(Icons.info_outline_rounded),title:Text('About Loopin'),subtitle:Text('A simple place for music you want to repeat.')),ListTile(leading:Icon(Icons.shield_outlined),title:Text('Privacy'),subtitle:Text('Your account data and listening settings are stored securely.'))])]);Widget _card({required List<Widget> children})=>Material(color:AppColors.surface,borderRadius:BorderRadius.circular(20),clipBehavior:Clip.antiAlias,child:Column(children:children));}
+import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+import '../services/auth_service.dart';
+import 'audio_settings_page.dart';
+import 'admin_page.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  bool staff = false;
+  @override void initState() {
+    super.initState();
+    AuthService().restore().then((u) {
+      if (mounted) setState(() => staff = u?.isStaff == true);
+    });
+  }
+
+  @override Widget build(BuildContext context) {
+    final children = <Widget>[
+      const Text('Playback', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      _card(children: [
+        ListTile(
+          leading: const Icon(Icons.graphic_eq_rounded),
+          title: const Text('Audio quality & effects'),
+          subtitle: const Text('Quality, balance, mono and equalizer'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AudioSettingsPage())),
+        ),
+        const Divider(height: 1, color: AppColors.divider),
+        const ListTile(
+          leading: Icon(Icons.notifications_none_rounded),
+          title: Text('Notifications'),
+          subtitle: Text('Playback controls and updates'),
+          trailing: Icon(Icons.chevron_right_rounded),
+        ),
+      ]),
+    ];
+    if (staff) {
+      children.addAll([
+        const SizedBox(height: 24),
+        const Text('Administration', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        _card(children: [
+          ListTile(
+            leading: const Icon(Icons.admin_panel_settings_outlined),
+            title: const Text('Loopin Admin'),
+            subtitle: const Text('Switch app services on or off'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())),
+          ),
+        ]),
+      ]);
+    }
+    children.addAll([
+      const SizedBox(height: 24),
+      const Text('About', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      _card(children: const [
+        ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('About Loopin'), subtitle: Text('A simple place for music you want to repeat.')),
+        ListTile(leading: Icon(Icons.shield_outlined), title: Text('Privacy'), subtitle: Text('Your account data and listening settings are stored securely.')),
+      ]),
+    ]);
+    return Scaffold(appBar: AppBar(title: const Text('Settings')), body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: children);
+  }
+
+  Widget _card({required List<Widget> children}) => Material(
+    color: AppColors.surface,
+    borderRadius: BorderRadius.circular(20),
+    clipBehavior: Clip.antiAlias,
+    child: Column(children: children),
+  );
+}

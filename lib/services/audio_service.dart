@@ -255,6 +255,7 @@ class GlobalAudioService {
 
   Future<void> next() async {
     final player = await this.player;
+    final index=_currentIndex; if(index!=null&&index>=0&&index<_queue.length) _recommendations.recordSkip(_queue[index], listened: player.position);
     if (player.hasNext) {
       await player.seekToNext();
       await player.play();

@@ -6,6 +6,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
+import 'lyrics_page.dart';
 
 class MusicPlayerPage extends StatefulWidget {
   const MusicPlayerPage({super.key});
@@ -18,6 +19,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
+  final Set<String> _dislikedIds = {};
   @override void initState() { super.initState(); _init(); }
   Future<void> _init() async {
     final player = await _audio.player;
@@ -175,27 +177,59 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) => IconButton(onPressed: onTap, icon: Icon(icon, color: active ? AppColors.accent : Colors.white70));
 
   Widget _secondaryActions() => Row(children: [
-    _actionTile(_likedIds.contains(_current?.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, _likedIds.contains(_current?.id) ? 'Liked' : 'Like', () async {
-      final song = _current;
-      if (song == null) return;
-      final liked = await _recommendations.toggleLike(song);
-      if (!mounted) return;
-      setState(() {
-        if (liked) _likedIds.add(song.id); else _likedIds.remove(song.id);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(liked ? 'Saved to liked songs.' : 'Removed from liked songs.')));
-    }),
+    _actionTile(
+      _likedIds.contains(_current?.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+      _likedIds.contains(_current?.id) ? 'Liked' : 'Like',
+      () async {
+        final song = _current;
+        if (song == null) return;
+        try {
+          final liked = await _recommendations.toggleLike(song);
+          if (!mounted) return;
+          setState(() {
+            if (liked) {
+              _likedIds.add(song.id);
+              _dislikedIds.remove(song.id);
+            } else {
+              _likedIds.remove(song.id);
+            }
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(liked ? 'Saved to liked songs.' : 'Removed from liked songs.')),
+          );
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+        }
+      },
+    ),
     const SizedBox(width: 10),
-    _actionTile(Icons.thumb_down_off_alt_rounded, 'Dislike', () async {
-      final song = _current;
-      if (song == null) return;
-      await _recommendations.recordDislike(song);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will recommend less like this.')));
-    }),
+    _actionTile(
+      _dislikedIds.contains(_current?.id) ? Icons.thumb_down_rounded : Icons.thumb_down_off_alt_rounded,
+      _dislikedIds.contains(_current?.id) ? 'Disliked' : 'Dislike',
+      () async {
+        final song = _current;
+        if (song == null) return;
+        try {
+          await _recommendations.recordDislike(song);
+          if (!mounted) return;
+          setState(() {
+            _dislikedIds.add(song.id);
+            _likedIds.remove(song.id);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will recommend less like this.')));
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+        }
+      },
+    ),
     const SizedBox(width: 10),
     _actionTile(Icons.timer_outlined, 'Timer'),
     const SizedBox(width: 10),
-    _actionTile(Icons.lyrics_outlined, 'Lyrics'),
+    _actionTile(Icons.lyrics_outlined, 'Lyrics', () {
+      final song = _current;
+      if (song == null) return;
+      Navigator.push(context, MaterialPageRoute(builder: (_) => LyricsPage(song: song)));
+    }),
   ]);
 
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) => Expanded(child: Material(

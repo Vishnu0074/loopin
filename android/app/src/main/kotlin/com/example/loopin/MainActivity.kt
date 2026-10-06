@@ -58,7 +58,14 @@ class MainActivity : AudioServiceActivity() {
                         0, sessionId,
                         DynamicsProcessing.Config.Builder(
                             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                            2, false, false, false, false
+                            2,
+                            false,
+                            0,
+                            false,
+                            0,
+                            false,
+                            0,
+                            false
                         ).build()
                     )
             }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
@@ -6,6 +7,12 @@ import '../services/service_config_service.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+
+enum CategoryLayoutMode {
+  mosaic, // Instagram Explore asymmetrical quilted layout
+  waterfall, // Masonry dynamic staggered heights
+  grid, // Classic uniform 2-column
+}
 
 class CategoryGridPage extends StatefulWidget {
   final String title;
@@ -39,8 +46,8 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   bool _hasMore = true;
   int _currentPage = 1;
   String? _error;
-  String? _playingSongId;
   String? _openingSongId;
+  CategoryLayoutMode _layoutMode = CategoryLayoutMode.mosaic;
 
   @override
   void initState() {
@@ -178,7 +185,6 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
       await _audio.playSong(song, context: contextList);
       if (mounted) {
         setState(() {
-          _playingSongId = song.id;
           _openingSongId = null;
         });
         if (openPlayer) {
@@ -208,6 +214,17 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
           SnackBar(
             content: Text('Shuffling ${widget.title} queue (${list.length} tracks)'),
             duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Playing ${widget.title} queue (${list.length} tracks)'),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -281,7 +298,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         icon: Container(
           padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.55),
+            color: Colors.black.withValues(alpha: 0.55),
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white12),
           ),
@@ -298,7 +315,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
           icon: Container(
             padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.55),
+              color: Colors.black.withValues(alpha: 0.55),
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white12),
             ),
@@ -354,9 +371,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.black.withOpacity(0.3),
+                    Colors.black.withValues(alpha: 0.3),
                     Colors.transparent,
-                    AppColors.background.withOpacity(0.85),
+                    AppColors.background.withValues(alpha: 0.85),
                     AppColors.background,
                   ],
                   stops: const [0.0, 0.35, 0.8, 1.0],
@@ -476,18 +493,33 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                 ),
               ),
               const Spacer(),
-              const Icon(
-                Icons.grid_view_rounded,
-                size: 18,
-                color: AppColors.accent,
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                'Reels Grid',
-                style: TextStyle(
-                  color: AppColors.accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+              // Layout Selector Glass Pill
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _layoutButton(
+                      mode: CategoryLayoutMode.mosaic,
+                      icon: Icons.auto_awesome_mosaic_rounded,
+                      tooltip: 'Explore Mosaic',
+                    ),
+                    _layoutButton(
+                      mode: CategoryLayoutMode.waterfall,
+                      icon: Icons.view_quilt_rounded,
+                      tooltip: 'Waterfall Staggered',
+                    ),
+                    _layoutButton(
+                      mode: CategoryLayoutMode.grid,
+                      icon: Icons.grid_view_rounded,
+                      tooltip: 'Classic Grid',
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -497,28 +529,110 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     );
   }
 
-  Widget _songGrid() {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 14,
-          crossAxisSpacing: 14,
-          childAspectRatio: 0.74,
+  Widget _layoutButton({
+    required CategoryLayoutMode mode,
+    required IconData icon,
+    required String tooltip,
+  }) {
+    final isSelected = _layoutMode == mode;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: () => setState(() => _layoutMode = mode),
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: isSelected ? Colors.white : AppColors.muted,
+          ),
         ),
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final song = _filteredSongs[index];
-          return _reelsCard(song, index);
-        }, childCount: _filteredSongs.length),
       ),
     );
   }
 
-  Widget _reelsCard(Song song, int index) {
-    final isOpening = _openingSongId == song.id;
+  Widget _songGrid() {
+    switch (_layoutMode) {
+      case CategoryLayoutMode.mosaic:
+        return SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverGrid(
+            gridDelegate: SliverQuiltedGridDelegate(
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              repeatPattern: QuiltedGridRepeatPattern.inverted,
+              pattern: const [
+                QuiltedGridTile(2, 2),
+                QuiltedGridTile(1, 1),
+                QuiltedGridTile(1, 1),
+                QuiltedGridTile(1, 1),
+                QuiltedGridTile(1, 1),
+                QuiltedGridTile(1, 1),
+              ],
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final song = _filteredSongs[index];
+                final isBig = (index % 6 == 0);
+                return _reelsCard(song, index, isBig: isBig);
+              },
+              childCount: _filteredSongs.length,
+            ),
+          ),
+        );
 
-    return StreamBuilder<List<Song>>(
+      case CategoryLayoutMode.waterfall:
+        return SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverMasonryGrid.count(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            itemBuilder: (context, index) {
+              final song = _filteredSongs[index];
+              final isTall = (index % 3 == 0) || (index % 5 == 1);
+              return _reelsCard(song, index, isTall: isTall);
+            },
+            childCount: _filteredSongs.length,
+          ),
+        );
+
+      case CategoryLayoutMode.grid:
+        return SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 0.74,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final song = _filteredSongs[index];
+                return _reelsCard(song, index);
+              },
+              childCount: _filteredSongs.length,
+            ),
+          ),
+        );
+    }
+  }
+
+  Widget _reelsCard(
+    Song song,
+    int index, {
+    bool isBig = false,
+    bool isTall = false,
+  }) {
+    final isOpening = _openingSongId == song.id;
+    final cardContent = StreamBuilder<List<Song>>(
       stream: _audio.queueStream,
       initialData: _audio.queue,
       builder: (context, queueSnap) {
@@ -536,7 +650,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
 
             return Material(
               color: AppColors.surface,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(isBig ? 24 : 18),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => _playSong(song, openPlayer: true),
@@ -549,9 +663,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                         color: AppColors.surfaceElevated,
-                        child: const Icon(
+                        child: Icon(
                           Icons.music_note_rounded,
-                          size: 48,
+                          size: isBig ? 64 : 36,
                           color: AppColors.muted,
                         ),
                       ),
@@ -561,19 +675,19 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                       },
                     ),
 
-                    // Modern Gradient Shade
+                    // Modern Multi-Stop Gradient
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Colors.black.withOpacity(0.1),
+                            Colors.black.withValues(alpha: 0.15),
                             Colors.transparent,
-                            Colors.black.withOpacity(0.7),
-                            Colors.black.withOpacity(0.95),
+                            Colors.black.withValues(alpha: isBig ? 0.65 : 0.75),
+                            Colors.black.withValues(alpha: 0.95),
                           ],
-                          stops: const [0.0, 0.4, 0.75, 1.0],
+                          stops: const [0.0, 0.35, 0.7, 1.0],
                         ),
                       ),
                     ),
@@ -582,64 +696,45 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                     if (isPlayingThis)
                       Container(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(isBig ? 24 : 18),
                           border: Border.all(
                             color: AppColors.accent,
-                            width: 2.5,
+                            width: isBig ? 3.0 : 2.5,
                           ),
                         ),
                       ),
 
                     // Top Indicators
                     Positioned(
-                      top: 10,
-                      left: 10,
-                      right: 10,
+                      top: isBig ? 12 : 8,
+                      left: isBig ? 12 : 8,
+                      right: isBig ? 12 : 8,
                       child: Row(
                         children: [
-                          if (song.durationSeconds != null &&
-                              song.durationSeconds! > 0)
+                          if (isBig)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.65),
+                                color: Colors.black.withValues(alpha: 0.7),
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.white10),
-                              ),
-                              child: Text(
-                                _formatDuration(song.durationSeconds),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
+                                border: Border.all(
+                                  color: AppColors.accent.withValues(alpha: 0.4),
                                 ),
-                              ),
-                            ),
-                          const Spacer(),
-                          if (isPlayingThis)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.accent,
-                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    Icons.graphic_eq_rounded,
+                                    Icons.star_rounded,
                                     size: 12,
-                                    color: Colors.white,
+                                    color: Colors.amber,
                                   ),
                                   SizedBox(width: 4),
                                   Text(
-                                    'PLAYING',
+                                    'FEATURED',
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontSize: 9,
@@ -649,10 +744,84 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                                   ),
                                 ],
                               ),
+                            )
+                          else if (song.durationSeconds != null &&
+                              song.durationSeconds! > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.65),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.white10),
+                              ),
+                              child: Text(
+                                _formatDuration(song.durationSeconds),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          if (isPlayingThis)
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isBig ? 8 : 6,
+                                vertical: isBig ? 4 : 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.graphic_eq_rounded,
+                                    size: 11,
+                                    color: Colors.white,
+                                  ),
+                                  if (isBig) ...[
+                                    const SizedBox(width: 4),
+                                    const Text(
+                                      'PLAYING',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                         ],
                       ),
                     ),
+
+                    // Play Icon Glow in Center for Big Tile
+                    if (isBig && !isOpening)
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.black.withValues(alpha: 0.5),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            size: 28,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
 
                     // Play Center Indicator on Opening
                     if (isOpening)
@@ -660,12 +829,12 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                         child: Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.7),
+                            color: Colors.black.withValues(alpha: 0.75),
                             shape: BoxShape.circle,
                           ),
                           child: const SizedBox(
-                            width: 24,
-                            height: 24,
+                            width: 22,
+                            height: 22,
                             child: CircularProgressIndicator(
                               color: AppColors.accent,
                               strokeWidth: 2.5,
@@ -676,36 +845,38 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
 
                     // Bottom Details
                     Positioned(
-                      left: 12,
-                      right: 12,
-                      bottom: 12,
+                      left: isBig ? 14 : 10,
+                      right: isBig ? 14 : 10,
+                      bottom: isBig ? 14 : 10,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             song.title,
-                            maxLines: 1,
+                            maxLines: isBig ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: isPlayingThis
                                   ? AppColors.accent
                                   : Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                              fontSize: isBig ? 15 : 12,
+                              fontWeight: isBig
+                                  ? FontWeight.w800
+                                  : FontWeight.w700,
                               shadows: const [
                                 Shadow(color: Colors.black, blurRadius: 4),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Text(
                             song.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontSize: isBig ? 12 : 10.5,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -720,9 +891,58 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         );
       },
     );
+
+    if (_layoutMode == CategoryLayoutMode.waterfall) {
+      return AspectRatio(
+        aspectRatio: isTall ? 0.62 : 0.82,
+        child: cardContent,
+      );
+    }
+    return cardContent;
   }
 
   Widget _skeletonGrid() {
+    if (_layoutMode == CategoryLayoutMode.mosaic) {
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        sliver: SliverGrid(
+          gridDelegate: SliverQuiltedGridDelegate(
+            crossAxisCount: 3,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            pattern: const [
+              QuiltedGridTile(2, 2),
+              QuiltedGridTile(1, 1),
+              QuiltedGridTile(1, 1),
+              QuiltedGridTile(1, 1),
+              QuiltedGridTile(1, 1),
+              QuiltedGridTile(1, 1),
+            ],
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: AppColors.accent,
+                    strokeWidth: 2,
+                  ),
+                ),
+              ),
+            ),
+            childCount: 6,
+          ),
+        ),
+      );
+    }
+
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       sliver: SliverGrid(

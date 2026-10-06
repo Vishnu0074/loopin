@@ -133,11 +133,50 @@ class RecommendationService {
   }
 
   String _trackFamilyKey(Song song) {
-    final title = _normalize(song.title)
-        .replaceAll(RegExp(r'\\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|edit|version)\\b', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'\\s+'), ' ')
+    final title = _canonicalTitle(song.title);
+    final artist = _canonicalArtist(song.artist);
+    return '$title|$artist';
+  }
+
+  String _canonicalTitle(String value) {
+    var title = _normalize(value);
+    title = title
+        .replaceAll(
+          RegExp(
+            r'\\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^)]*)\\)',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            r'\\[(?:[^\\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^\\]]*)\\]',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            r'\\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|karaoke(?:\\s+version)?|edit)\\b',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    return title + '|' + _normalize(song.artist);
+    return title;
+  }
+
+  String _canonicalArtist(String value) {
+    final normalized = _normalize(value);
+    final artists = normalized
+        .split(RegExp(r'\s+(?:feat|ft|featuring)\\s+|\\s*(?:,|&|\\+|/|;)\\s*'))
+        .map((artist) => artist.trim())
+        .where((artist) => artist.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    return artists.join(',');
   }
 
   Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
@@ -256,8 +295,8 @@ class RecommendationService {
   }
 
   String _normalize(String value) => value.toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9\\s]'), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9\s'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
 

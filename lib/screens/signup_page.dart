@@ -10,12 +10,31 @@ class SignupPage extends StatefulWidget {
   State<SignupPage> createState() => _SignupPageState();
 }
 
-class _SignupPageState extends State<SignupPage> {
+class _SignupPageState extends State<SignupPage>
+    with SingleTickerProviderStateMixin {
   final email = TextEditingController();
   final phone = TextEditingController();
   final pass = TextEditingController();
   final confirm = TextEditingController();
+  late final AnimationController _intro;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
   bool obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _intro = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _fade = CurvedAnimation(parent: _intro, curve: Curves.easeOut);
+    _slide = Tween<Offset>(
+      begin: const Offset(0, .12),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _intro, curve: Curves.easeOutCubic));
+    _intro.forward();
+  }
 
   @override
   void dispose() {
@@ -23,7 +42,23 @@ class _SignupPageState extends State<SignupPage> {
     phone.dispose();
     pass.dispose();
     confirm.dispose();
+    _intro.dispose();
     super.dispose();
+  }
+
+  Widget _musicMark(String text, double top, double left, {double size = 18}) {
+    return Positioned(
+      top: top,
+      left: left,
+      child: Text(
+        text,
+        style: TextStyle(
+          color: Colors.white.withOpacity(.16),
+          fontSize: size,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
   }
 
   @override
@@ -34,89 +69,177 @@ class _SignupPageState extends State<SignupPage> {
         backgroundColor: AppColors.background,
         title: const Text('Create account'),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 10, 24, 30),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 12),
-                  const Text('Create your account.', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  const Text('Email and phone are used for your Loopin account.', style: TextStyle(color: Colors.white60)),
-                  const SizedBox(height: 30),
-                  TextField(
-                    controller: email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email address', prefixIcon: Icon(Icons.email_outlined)),
+      body: Stack(
+        children: [
+          _musicMark('♫⋆', 86, 28, size: 20),
+          _musicMark('♪', 205, 16, size: 18),
+          _musicMark('₊˚♬', 350, 28, size: 17),
+          _musicMark('ﾟ.', 510, 42, size: 15),
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 10, 24, 30),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 430),
+                  child: FadeTransition(
+                    opacity: _fade,
+                    child: SlideTransition(
+                      position: _slide,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 8),
+                          Center(
+                            child: Image.asset(
+                              'assets/images/Lloopin.png',
+                              height: 68,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Center(
+                            child: Text(
+                              'LOOPIN',
+                              style: TextStyle(
+                                fontSize: 44,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 8,
+                                height: .95,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          const Center(
+                            child: Text(
+                              '♫  Your music. Your loop.  ♬',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 13,
+                                letterSpacing: .4,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 44),
+                          const Text(
+                            'Create your account.',
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          const Text(
+                            'Join Loopin and make every play count.',
+                            style: TextStyle(color: Colors.white60),
+                          ),
+                          const SizedBox(height: 28),
+                          TextField(
+                            controller: email,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              labelText: 'Email address',
+                              prefixIcon: Icon(Icons.email_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: phone,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Phone number',
+                              prefixIcon: Icon(Icons.phone_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: pass,
+                            obscureText: obscure,
+                            decoration: const InputDecoration(
+                              labelText: 'Password (8+ characters)',
+                              prefixIcon: Icon(Icons.lock_outline),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: confirm,
+                            obscureText: obscure,
+                            decoration: const InputDecoration(
+                              labelText: 'Confirm password',
+                              prefixIcon: Icon(Icons.lock_outline),
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          BlocConsumer<AuthBloc, AuthState>(
+                            listener: (context, state) {
+                              if (state is AuthUnauthenticated &&
+                                  state.message != null) {
+                                final message = state.message!;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(message)),
+                                );
+                                if (message.startsWith('Account created')) {
+                                  Navigator.pop(context, email.text.trim());
+                                }
+                              }
+                            },
+                            builder: (context, state) {
+                              final loading = state is AuthLoading;
+                              return SizedBox(
+                                width: double.infinity,
+                                height: 54,
+                                child: FilledButton(
+                                  onPressed: loading
+                                      ? null
+                                      : () {
+                                          final emailValue = email.text.trim();
+                                          final phoneValue = phone.text.trim();
+                                          final password = pass.text;
+                                          final confirmation = confirm.text;
+                                          if (emailValue.isEmpty ||
+                                              phoneValue.isEmpty ||
+                                              password.isEmpty ||
+                                              confirmation.isEmpty) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Complete all fields to create your account.',
+                                                ),
+                                              ),
+                                            );
+                                            return;
+                                          }
+                                          context.read<AuthBloc>().add(
+                                            SignupSubmitted(
+                                              emailValue,
+                                              phoneValue,
+                                              password,
+                                              confirmation,
+                                            ),
+                                          );
+                                        },
+                                  child: loading
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text('Create account'),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: phone,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Phone number', prefixIcon: Icon(Icons.phone_outlined)),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: pass,
-                    obscureText: obscure,
-                    decoration: const InputDecoration(labelText: 'Password (8+ characters)', prefixIcon: Icon(Icons.lock_outline)),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: confirm,
-                    obscureText: obscure,
-                    decoration: const InputDecoration(labelText: 'Confirm password', prefixIcon: Icon(Icons.lock_outline)),
-                  ),
-                  const SizedBox(height: 24),
-                  BlocConsumer<AuthBloc, AuthState>(
-                    listener: (context, state) {
-                      if (state is AuthUnauthenticated && state.message != null) {
-                        final message = state.message!;
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-                        if (message.startsWith('Account created')) {
-                          Navigator.pop(context, email.text.trim());
-                        }
-                      }
-                    },
-                    builder: (context, state) {
-                      final loading = state is AuthLoading;
-                      return SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: FilledButton(
-                          onPressed: loading
-                              ? null
-                              : () {
-                                  final emailValue = email.text.trim();
-                                  final phoneValue = phone.text.trim();
-                                  final password = pass.text;
-                                  final confirmation = confirm.text;
-                                  if (emailValue.isEmpty || phoneValue.isEmpty || password.isEmpty || confirmation.isEmpty) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Complete all fields to create your account.')),
-                                    );
-                                    return;
-                                  }
-                                  context.read<AuthBloc>().add(
-                                    SignupSubmitted(emailValue, phoneValue, password, confirmation),
-                                  );
-                                },
-                          child: loading
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Create account'),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

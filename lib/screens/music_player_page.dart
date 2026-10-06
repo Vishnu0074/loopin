@@ -235,7 +235,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _nextTile(int number, Song song) => ListTile(
     contentPadding: EdgeInsets.zero, dense: true,
     leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 42, height: 42, fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded)))),
+      errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
     title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
     subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 11)),
     trailing: Text(number.toString().padLeft(2, '0'), style: const TextStyle(color: Colors.white24, fontSize: 11)),
@@ -289,7 +289,7 @@ class _QueueSheet extends StatelessWidget {
                   selected: active, selectedTileColor: AppColors.surfaceElevated,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded)))),
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
                   title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
                   subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
                   trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),

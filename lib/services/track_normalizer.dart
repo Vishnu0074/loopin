@@ -1,26 +1,71 @@
+import 'dart:convert';
 import '../models/song.dart';
 
 class TrackNormalizer {
-  /// Unescapes common HTML entities from raw strings returned by APIs (e.g. JioSaavn).
+  /// Unescapes common HTML entities, Unicode escape sequences, percent-encoded
+  /// characters, and double-encoded Mojibake from raw strings returned by APIs.
   static String unescapeHtml(String input) {
     if (input.isEmpty) return input;
-    return input
+
+    var text = input;
+
+    // 1. Fix double-encoded UTF-8 / Mojibake (e.g. Malayalam / Tamil UTF-8 decoded as Latin-1)
+    try {
+      if (text.contains(RegExp(r'[\u00C0-\u00DF][\u0080-\u00BF]|[\u00E0-\u00EF][\u0080-\u00BF]{2}'))) {
+        final bytes = latin1.encode(text);
+        final decoded = utf8.decode(bytes, allowMalformed: true);
+        if (decoded.isNotEmpty && !decoded.contains('\uFFFD')) {
+          text = decoded;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Decode percent-encoded UTF-8 characters (e.g. %E0%B4%95)
+    if (text.contains('%')) {
+      try {
+        text = Uri.decodeComponent(text);
+      } catch (_) {}
+    }
+
+    // 3. Decode literal slash-u Unicode escapes (e.g. \u0d24 or \u0D15 or \u{0D15})
+    if (text.contains(r'\u')) {
+      text = text.replaceAllMapped(RegExp(r'\\u\{([0-9a-fA-F]+)\}'), (m) {
+        final code = int.tryParse(m[1] ?? '', radix: 16);
+        return code != null ? String.fromCharCode(code) : m[0]!;
+      });
+      text = text.replaceAllMapped(RegExp(r'\\u([0-9a-fA-F]{4})'), (m) {
+        final code = int.tryParse(m[1] ?? '', radix: 16);
+        return code != null ? String.fromCharCode(code) : m[0]!;
+      });
+    }
+
+    // 4. Decode HTML decimal & hex entities (e.g. &#3374; or &#x0D2E;)
+    text = text
+        .replaceAllMapped(RegExp(r'&#(\d+);?'), (m) {
+          final code = int.tryParse(m[1] ?? '');
+          return code != null ? String.fromCharCode(code) : m[0]!;
+        })
+        .replaceAllMapped(RegExp(r'&#[xX]([0-9a-fA-F]+);?'), (m) {
+          final code = int.tryParse(m[1] ?? '', radix: 16);
+          return code != null ? String.fromCharCode(code) : m[0]!;
+        });
+
+    // 5. Decode standard named HTML entities
+    text = text
         .replaceAll('&quot;', '"')
         .replaceAll('&#039;', "'")
+        .replaceAll('&#39;', "'")
         .replaceAll('&apos;', "'")
         .replaceAll('&amp;', '&')
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>')
         .replaceAll('&nbsp;', ' ')
-        .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
-          final code = int.tryParse(m[1] ?? '');
-          return code != null ? String.fromCharCode(code) : m[0]!;
-        })
-        .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
-          final code = int.tryParse(m[1] ?? '', radix: 16);
-          return code != null ? String.fromCharCode(code) : m[0]!;
-        })
+        .replaceAll('&copy;', '©')
+        .replaceAll('&reg;', '®')
+        .replaceAll('&trade;', '™')
         .trim();
+
+    return text;
   }
 
   /// Normalizes a song title to its canonical base representation by stripping

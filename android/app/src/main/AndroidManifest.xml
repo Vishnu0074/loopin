@@ -56,6 +56,8 @@
         <!-- Home Screen Widgets -->
         <receiver
             android:name=".NowPlayingWidgetProvider"
+            android:label="@string/widget_now_playing_title"
+            android:description="@string/widget_now_playing_desc"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -67,6 +69,8 @@
 
         <receiver
             android:name=".StatsWidgetProvider"
+            android:label="@string/widget_stats_title"
+            android:description="@string/widget_stats_desc"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -78,6 +82,8 @@
 
         <receiver
             android:name=".LyricsWidgetProvider"
+            android:label="@string/widget_lyrics_title"
+            android:description="@string/widget_lyrics_desc"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

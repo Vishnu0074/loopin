@@ -7,6 +7,7 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- Brand Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -23,11 +24,12 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="LOOPIN LISTENING STATS"
-            android:textColor="#F59E0B"
+            android:textColor="#FF4081"
             android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- 3 Metrics Grid -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -65,7 +67,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Played"
-                android:textColor="#9E9EA8"
+                android:textColor="#A09AA8"
                 android:textSize="10sp" />
         </LinearLayout>
 
@@ -100,7 +102,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Today"
-                android:textColor="#9E9EA8"
+                android:textColor="#A09AA8"
                 android:textSize="10sp" />
         </LinearLayout>
 
@@ -134,11 +136,12 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Streak"
-                android:textColor="#9E9EA8"
+                android:textColor="#A09AA8"
                 android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Top Track Info -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -155,7 +158,7 @@
             android:background="@drawable/widget_bg_dark"
             android:gravity="center"
             android:text="★"
-            android:textColor="#80CBC4"
+            android:textColor="#FF4081"
             android:textSize="10sp"
             android:textStyle="bold" />
 

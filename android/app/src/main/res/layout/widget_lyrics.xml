@@ -7,6 +7,7 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -23,7 +24,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="LOOPIN LIVE LYRICS"
-            android:textColor="#EC4899"
+            android:textColor="#FF4081"
             android:textSize="10sp"
             android:textStyle="bold" />
 
@@ -37,10 +38,11 @@
             android:gravity="end"
             android:maxLines="1"
             android:text="No Song Playing"
-            android:textColor="#9E9EA8"
+            android:textColor="#A09AA8"
             android:textSize="10sp" />
     </LinearLayout>
 
+    <!-- Lyrics Text Container -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -55,7 +57,7 @@
             android:layout_height="match_parent"
             android:ellipsize="end"
             android:gravity="center_vertical"
-            android:lineSpacingMultiplier="1.2"
+            android:lineSpacingMultiplier="1.25"
             android:maxLines="4"
             android:text="Play a song with lyrics to see live verses right on your home screen."
             android:textColor="#FFFFFF"

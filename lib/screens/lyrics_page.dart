@@ -105,12 +105,22 @@ class _LyricsPageState extends State<LyricsPage> {
         _activeLineIndex = _calculateActiveLine(_audio.currentPosition);
       });
 
-      final lines = data.text.split('\n').where((l) => l.trim().isNotEmpty).toList();
-      final preview = lines.take(4).join('\n');
-      await HomeWidgetService.updateLyrics(
-        song: '${widget.song.title} · ${widget.song.artist}',
-        text: preview.isNotEmpty ? preview : data.text,
-      );
+      if (_activeLineIndex != null && _activeLineIndex! >= 0 && _activeLineIndex! < data.lines.length) {
+        final currentLine = data.lines[_activeLineIndex!].text.trim();
+        final nextLine = (_activeLineIndex! + 1 < data.lines.length) ? data.lines[_activeLineIndex! + 1].text.trim() : '';
+        final textToShow = nextLine.isNotEmpty ? '$currentLine\n$nextLine' : currentLine;
+        await HomeWidgetService.updateLyrics(
+          song: '${widget.song.title} · ${widget.song.artist}',
+          text: textToShow.isNotEmpty ? textToShow : data.text,
+        );
+      } else {
+        final lines = data.text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+        final preview = lines.take(4).join('\n');
+        await HomeWidgetService.updateLyrics(
+          song: '${widget.song.title} · ${widget.song.artist}',
+          text: preview.isNotEmpty ? preview : data.text,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -340,63 +350,38 @@ class _LyricsPageState extends State<LyricsPage> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: InkWell(
         onTap: hasTimestamp ? () => _onLineTap(line, index) : null,
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          padding: EdgeInsets.symmetric(
-            horizontal: isActive ? 12 : 6,
-            vertical: isActive ? 10 : 4,
-          ),
-          decoration: BoxDecoration(
-            color: isActive ? AppColors.accent.withValues(alpha: 0.12) : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-            border: isActive ? Border.all(color: AppColors.accent.withValues(alpha: 0.35)) : null,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (isActive)
-                Container(
-                  width: 4,
-                  height: 24,
-                  margin: const EdgeInsets.only(right: 12),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent,
-                    borderRadius: BorderRadius.circular(4),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.accent.withValues(alpha: 0.8),
-                        blurRadius: 8,
-                        spreadRadius: 1,
+        borderRadius: BorderRadius.circular(8),
+        splashColor: Colors.white10,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeInOut,
+            style: TextStyle(
+              fontSize: isActive ? 22 : 18,
+              fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+              height: 1.65, // Generous line height for Malayalam / Indic glyphs
+              letterSpacing: 0.2,
+              color: isActive
+                  ? Colors.white
+                  : isPast
+                      ? Colors.white.withValues(alpha: 0.28)
+                      : Colors.white.withValues(alpha: 0.45),
+              shadows: isActive
+                  ? [
+                      Shadow(
+                        color: Colors.white.withValues(alpha: 0.6),
+                        blurRadius: 10,
                       ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: Text(
-                  line.text,
-                  style: TextStyle(
-                    fontSize: isActive ? 22 : 17,
-                    fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-                    height: 1.5,
-                    letterSpacing: 0.2,
-                    color: isActive
-                        ? Colors.white
-                        : isPast
-                            ? Colors.white.withValues(alpha: 0.4)
-                            : Colors.white.withValues(alpha: 0.65),
-                    shadows: isActive
-                        ? [
-                            Shadow(
-                              color: AppColors.accent.withValues(alpha: 0.6),
-                              blurRadius: 12,
-                            ),
-                          ]
-                        : null,
-                  ),
-                ),
-              ),
-            ],
+                      Shadow(
+                        color: AppColors.accent.withValues(alpha: 0.4),
+                        blurRadius: 16,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Text(line.text),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
 import 'home_widget_service.dart';
+import 'lyrics_service.dart';
 import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
@@ -24,6 +25,10 @@ class GlobalAudioService {
   final _queueController = StreamController<List<Song>>.broadcast();
   final _currentIndexController = StreamController<int?>.broadcast();
   final _recommendations = RecommendationService();
+  final _lyricsService = LyricsService();
+  LyricsData? _currentLyricsData;
+  String? _currentLyricsSongId;
+  int? _lastWidgetLyricIndex;
   Future<void>? _recommendationJob;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
@@ -57,6 +62,7 @@ class GlobalAudioService {
         _recommendations.recordPlay(song);
         unawaited(StatsService().recordSongPlayed(song));
         unawaited(_ensureRecommendations());
+        unawaited(_fetchLyricsForWidget(song));
       }
       unawaited(_syncOriginIsland(force: true));
     });
@@ -74,6 +80,7 @@ class GlobalAudioService {
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
       unawaited(_syncOriginIsland());
+      _updateWidgetLyricsLine();
       final index = _currentIndex;
       if (index != null && index >= 0 && index < _queue.length) {
         unawaited(StatsService().recordActiveProgress(pos, _queue[index]));
@@ -395,7 +402,9 @@ class GlobalAudioService {
     if (_queue.isEmpty || _currentIndex == null) return;
     final now = DateTime.now();
     if (!force && _lastOriginIslandUpdate != null &&
-        now.difference(_lastOriginIslandUpdate!) < const Duration(seconds: 2)) return;
+        now.difference(_lastOriginIslandUpdate!) < const Duration(seconds: 2)) {
+      return;
+    }
     final index = _currentIndex!;
     if (index < 0 || index >= _queue.length) return;
     final player = _player;
@@ -417,6 +426,78 @@ class GlobalAudioService {
     );
   }
 
+  Future<void> _fetchLyricsForWidget(Song song) async {
+    _currentLyricsSongId = song.id;
+    _currentLyricsData = null;
+    _lastWidgetLyricIndex = null;
+    try {
+      final data = await _lyricsService.fetch(song);
+      if (_currentLyricsSongId == song.id) {
+        _currentLyricsData = data;
+        _updateWidgetLyricsLine();
+      }
+    } catch (_) {
+      if (_currentLyricsSongId == song.id) {
+        unawaited(HomeWidgetService.updateLyrics(
+          song: '${song.title} · ${song.artist}',
+          text: 'Enjoy music on Loopin',
+        ));
+      }
+    }
+  }
+
+  void _updateWidgetLyricsLine() {
+    final song = (_currentIndex != null && _currentIndex! >= 0 && _currentIndex! < _queue.length)
+        ? _queue[_currentIndex!]
+        : null;
+    if (song == null) return;
+    final data = _currentLyricsData;
+    if (data == null || data.lines.isEmpty) {
+      if (_lastWidgetLyricIndex == null) {
+        _lastWidgetLyricIndex = 0;
+        unawaited(HomeWidgetService.updateLyrics(
+          song: '${song.title} · ${song.artist}',
+          text: 'Playing on Loopin',
+        ));
+      }
+      return;
+    }
+
+    if (!data.isSynced) {
+      if (_lastWidgetLyricIndex == null) {
+        _lastWidgetLyricIndex = 0;
+        final preview = data.text.split('\n').where((l) => l.trim().isNotEmpty).take(4).join('\n');
+        unawaited(HomeWidgetService.updateLyrics(
+          song: '${song.title} · ${song.artist}',
+          text: preview.isNotEmpty ? preview : data.text,
+        ));
+      }
+      return;
+    }
+
+    final pos = _player?.position ?? Duration.zero;
+    int? active;
+    for (var i = 0; i < data.lines.length; i++) {
+      final line = data.lines[i];
+      if (line.time != null && line.time! <= pos) {
+        active = i;
+      } else if (line.time != null && line.time! > pos) {
+        break;
+      }
+    }
+
+    if (active != null && active != _lastWidgetLyricIndex) {
+      _lastWidgetLyricIndex = active;
+      final currentLine = data.lines[active].text.trim();
+      final nextLine = (active + 1 < data.lines.length) ? data.lines[active + 1].text.trim() : '';
+      final textToShow = nextLine.isNotEmpty ? '$currentLine\n$nextLine' : currentLine;
+      unawaited(HomeWidgetService.updateLyrics(
+        song: '${song.title} · ${song.artist}',
+        text: textToShow.isNotEmpty ? textToShow : '♪',
+      ));
+    }
+  }
+
   void dispose() {
     _indexSubscription?.cancel();
     _playerStateSubscription?.cancel();
@@ -427,6 +508,10 @@ class GlobalAudioService {
       title: 'Nothing Playing',
       artist: 'Tap to open Loopin',
       isPlaying: false,
+    ));
+    unawaited(HomeWidgetService.updateLyrics(
+      song: 'No Song Playing',
+      text: 'Play a song with lyrics to see live verses right on your home screen.',
     ));
     _queueController.close();
     _currentIndexController.close();

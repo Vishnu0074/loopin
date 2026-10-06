@@ -6,7 +6,9 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_lyrics"
+    android:previewLayout="@layout/widget_lyrics"
+    android:previewImage="@drawable/widget_preview_lyrics"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:description="@string/app_name">
+    android:description="@string/widget_lyrics_desc">
 </appwidget-provider>

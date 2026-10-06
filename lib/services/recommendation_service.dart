@@ -79,7 +79,16 @@ class RecommendationService {
     if (await _services.enabled('recommendations')) {
       try {
         final payload = candidates.where((song)=>!excluded.contains(song.id)).map((song)=>{'id':song.id,'title':song.title,'artist':song.artist,'album':song.album ?? ''}).toList();
-        final response = await _backend.post('/recommendations/rank/', {'candidates':payload,'limit':limit});
+        final response = await _backend.post('/recommendations/next/', {
+          'current': {
+            'id': current.id,
+            'title': current.title,
+            'artist': current.artist,
+            'album': current.album ?? '',
+          },
+          'candidates': payload,
+          'limit': limit,
+        });
         final rankedIds = (response['recommendations'] as List? ?? const []).map((e)=>e['id'].toString()).toList();
         final byId = {for(final song in candidates) song.id:song};
         final remote = rankedIds.map((id)=>byId[id]).whereType<Song>().where((song)=>!excluded.contains(song.id)).take(limit).toList();

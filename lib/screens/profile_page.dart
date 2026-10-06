@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/auth_bloc.dart';
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
@@ -62,11 +64,38 @@ class _ProfilePageState extends State<ProfilePage> {
               _field(Icons.phone_outlined, 'Phone', user.phoneNumber),
               _field(Icons.alternate_email_rounded, 'Username', user.username),
               _field(Icons.badge_outlined, 'Account', user.isStaff ? 'Staff / Admin' : 'Listener'),
+              const SizedBox(height: 28),
+              OutlinedButton.icon(
+                onPressed: _logout,
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Log out'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  foregroundColor: Colors.redAccent,
+                ),
+              ),
             ],
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need to sign in again to access your account.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Log out')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    context.read<AuthBloc>().add(const LogoutRequested());
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Widget _field(IconData icon, String title, String value) => Card(

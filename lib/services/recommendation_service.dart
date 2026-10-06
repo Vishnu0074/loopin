@@ -296,8 +296,8 @@ class RecommendationService {
   }
 
   String _normalize(String value) => value.toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9\\s]'), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
 

@@ -284,8 +284,12 @@ class GlobalAudioService {
     _lastOriginIslandUpdate = now;
     final song = _queue[index];
     await OriginIslandService.update(
-      title: song.title, artist: song.artist, position: player.position,
-      duration: player.duration, isPlaying: player.playing,
+      mediaId: song.id,
+      title: song.title,
+      artist: song.artist,
+      position: player.position,
+      duration: player.duration,
+      isPlaying: player.playing,
     );
     await HomeWidgetService.updateNowPlaying(
       title: song.title,

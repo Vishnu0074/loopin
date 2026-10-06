@@ -32,8 +32,10 @@ class MainActivity : AudioServiceActivity() {
                 "update" -> {
                     OriginIsland.update(
                         this,
+                        call.argument<String>("mediaId").orEmpty(),
                         call.argument<String>("title").orEmpty(),
                         call.argument<String>("artist").orEmpty(),
+                        null,
                         call.argument<Number>("positionMs")?.toLong() ?: 0L,
                         call.argument<Number>("durationMs")?.toLong() ?: 0L,
                         call.argument<Boolean>("isPlaying") ?: false,

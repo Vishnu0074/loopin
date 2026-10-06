@@ -46,5 +46,6 @@ class AuthService {
   Future<Map<String,dynamic>> get(String path,{bool authenticated=true})=>_request('GET',path,authenticated:authenticated);
   Future<Map<String,dynamic>> patch(String path,Map<String,dynamic> body)=>_request('PATCH',path,body:body);
   Future<Map<String,dynamic>> post(String path,Map<String,dynamic> body,{bool authenticated=true})=>_request('POST',path,body:body,authenticated:authenticated);
+  Future<void> delete(String path) async { await _request('DELETE',path); }
   Future<void> logout() async {await _storage.delete(key:_access);await _storage.delete(key:_refresh);}
 }

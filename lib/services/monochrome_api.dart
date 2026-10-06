@@ -3,6 +3,7 @@ import 'package:dart_des/dart_des.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
 import 'debug_log_service.dart';
+import 'track_normalizer.dart';
 
 final _debugLog = LoopinDebugLogService.instance;
 
@@ -66,17 +67,32 @@ class MonochromeApi {
             ? Map<String, dynamic>.from(item['more_info'] as Map)
             : <String, dynamic>{};
         final artist = _firstString(item, ['primary_artists', 'singers', 'artist', 'subtitle']);
-        final album = _firstString(item, ['album']) .isNotEmpty
+        final album = _firstString(item, ['album']).isNotEmpty
             ? _firstString(item, ['album'])
             : _string(more, 'album');
+
+        final encrypted = _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']).isNotEmpty
+            ? _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url'])
+            : _firstString(item, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']);
+        var mediaUrl = '';
+        if (encrypted.isNotEmpty) {
+          final decrypted = _decryptMediaUrl(encrypted);
+          if (_isHttpUrl(decrypted)) {
+            mediaUrl = _selectQuality(decrypted, 'auto', _string(more, '320kbps').toLowerCase() == 'true');
+          }
+        }
+        if (mediaUrl.isEmpty) {
+          mediaUrl = _firstHttpUrl([_string(more, 'media_preview_url'), _string(more, 'vlink'), _string(item, 'media_preview_url')]) ?? '';
+        }
+
         songs.add(Song(
           id: id,
           title: title,
           artist: artist.isEmpty ? 'Unknown Artist' : artist,
           album: album.isEmpty ? null : album,
           imageUrl: _firstString(item, ['image']),
-          mediaUrl: '',
-          language: _firstString(item, ['language']) .isNotEmpty
+          mediaUrl: mediaUrl,
+          language: _firstString(item, ['language']).isNotEmpty
               ? _firstString(item, ['language'])
               : _string(more, 'language'),
           durationSeconds: int.tryParse(_firstString(item, ['duration']).isNotEmpty
@@ -99,7 +115,9 @@ class MonochromeApi {
 
   Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {
     try {
-      if (_isHttpUrl(song.mediaUrl)) return song.mediaUrl;
+      if (_isHttpUrl(song.mediaUrl)) {
+        return _selectQuality(song.mediaUrl, quality, true);
+      }
       if (song.id.trim().isEmpty) return null;
       final uri = Uri.parse(_baseUrl).replace(queryParameters: {
         '__call': 'song.getDetails',
@@ -114,14 +132,27 @@ class MonochromeApi {
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       if (decoded is! Map) return null;
+
       final songs = decoded['songs'];
-      final rawSong = songs is List && songs.isNotEmpty ? songs.first : null;
-      if (rawSong is! Map) return null;
+      Map? rawSong;
+      if (songs is List && songs.isNotEmpty && songs.first is Map) {
+        rawSong = songs.first as Map;
+      } else if (songs is Map && songs.isNotEmpty) {
+        rawSong = songs.values.firstWhere((v) => v is Map, orElse: () => null) as Map?;
+      } else if (decoded[song.id] is Map) {
+        rawSong = decoded[song.id] as Map;
+      } else if (decoded['data'] is List && (decoded['data'] as List).isNotEmpty) {
+        rawSong = (decoded['data'] as List).first as Map?;
+      }
+
+      if (rawSong == null) return null;
       final data = Map<String, dynamic>.from(rawSong);
       final more = data['more_info'] is Map ? Map<String, dynamic>.from(data['more_info'] as Map) : <String, dynamic>{};
-      final encrypted = _firstString(more, ['encrypted_media_url', 'encrypted_media_path']);
+      final encrypted = _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']).isNotEmpty
+          ? _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url'])
+          : _firstString(data, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']);
       final is320 = _string(more, '320kbps').toLowerCase() == 'true';
-      if (encrypted.isEmpty) return _firstHttpUrl([_string(more, 'media_preview_url'), _string(more, 'vlink')]);
+      if (encrypted.isEmpty) return _firstHttpUrl([_string(more, 'media_preview_url'), _string(more, 'vlink'), _string(data, 'media_preview_url')]);
       final decrypted = _decryptMediaUrl(encrypted);
       if (!_isHttpUrl(decrypted)) return null;
       return _selectQuality(decrypted, quality, is320);
@@ -173,7 +204,8 @@ class MonochromeApi {
 
   String _replaceQuality(String url, String quality) => url.replaceFirst(RegExp(r'_(96|160|320)(?=[._])'), '_$quality');
 
-  String _string(Map<String, dynamic> map, String key) => map[key]?.toString().trim() ?? '';
+  String _string(Map<String, dynamic> map, String key) =>
+      TrackNormalizer.unescapeHtml(map[key]?.toString().trim() ?? '');
 
   String _firstString(Map<String, dynamic> map, Iterable<String> keys) {
     for (final key in keys) {
@@ -184,7 +216,9 @@ class MonochromeApi {
   }
 
   String? _firstHttpUrl(Iterable<String> values) {
-    for (final value in values) if (_isHttpUrl(value)) return value;
+    for (final value in values) {
+      if (_isHttpUrl(value)) return value;
+    }
     return null;
   }
 

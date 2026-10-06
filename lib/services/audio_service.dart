@@ -12,6 +12,7 @@ import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
 import 'service_config_service.dart';
+import 'track_normalizer.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -106,9 +107,17 @@ class GlobalAudioService {
     final mediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (mediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
     final playableSong = Song(
-      id: song.id, title: song.title, artist: song.artist, album: song.album,
-      imageUrl: song.imageUrl, mediaUrl: mediaUrl, isrc: song.isrc,
-      language: song.language, durationSeconds: song.durationSeconds, tempo: song.tempo, lyricsId: song.lyricsId,
+      id: song.id,
+      title: TrackNormalizer.unescapeHtml(song.title),
+      artist: TrackNormalizer.unescapeHtml(song.artist),
+      album: song.album != null ? TrackNormalizer.unescapeHtml(song.album!) : null,
+      imageUrl: song.imageUrl,
+      mediaUrl: mediaUrl,
+      isrc: song.isrc,
+      language: song.language,
+      durationSeconds: song.durationSeconds,
+      tempo: song.tempo,
+      lyricsId: song.lyricsId,
     );
     await setQueue([playableSong]);
     if (!_originPermissionRequested) {
@@ -135,10 +144,11 @@ class GlobalAudioService {
     final playlist = _playlist;
     if (playlist == null) return;
 
-    // IDs are excluded by the backend, while family keys prevent a different
-    // JioSaavn ID for the same song/remix/version from entering the queue.
+    // IDs are excluded by the backend, while family keys prevent different
+    // JioSaavn IDs for the same song, movie tag variation, or remix from entering the queue.
     final blockedIds = _queue.map((song) => song.id).toSet();
-    final blockedFamilies = _queue.map(_trackFamilyKey).toSet();
+    final blockedFamilies = _queue.map(TrackNormalizer.trackFamilyKey).toSet()
+      ..addAll(_recommendations.getRecentFamilyKeys());
 
     var attempts = 0;
     while (attempts < 4 && _queue.length - currentIndex - 1 < 10) {
@@ -149,6 +159,7 @@ class GlobalAudioService {
         recommendations = await _recommendations.buildRecommendations(
           current,
           excludeIds: blockedIds,
+          excludeFamilyKeys: blockedFamilies,
           limit: 30,
         );
       } catch (error) {
@@ -163,9 +174,13 @@ class GlobalAudioService {
         final filtered = <Song>[];
 
         for (final candidate in batch) {
-          final family = _trackFamilyKey(candidate);
-          if (blockedIds.contains(candidate.id) || blockedFamilies.contains(family)) {
+          final family = TrackNormalizer.trackFamilyKey(candidate);
+          if (blockedIds.contains(candidate.id) ||
+              blockedFamilies.contains(family) ||
+              _queue.any((s) => TrackNormalizer.isDuplicate(s, candidate)) ||
+              filtered.any((s) => TrackNormalizer.isDuplicate(s, candidate))) {
             blockedIds.add(candidate.id);
+            blockedFamilies.add(family);
             continue;
           }
           // Reserve the candidate before stream resolution so duplicate variants
@@ -181,55 +196,53 @@ class GlobalAudioService {
           try {
             final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: _audioSettings.quality);
             if (mediaUrl == null) {
-              blockedFamilies.remove(_trackFamilyKey(candidate));
+              blockedFamilies.remove(TrackNormalizer.trackFamilyKey(candidate));
               return null;
             }
             return Song(
-              id: candidate.id, title: candidate.title, artist: candidate.artist,
-              album: candidate.album, imageUrl: candidate.imageUrl, mediaUrl: mediaUrl,
-              isrc: candidate.isrc, language: candidate.language,
-              durationSeconds: candidate.durationSeconds, tempo: candidate.tempo,
+              id: candidate.id,
+              title: TrackNormalizer.unescapeHtml(candidate.title),
+              artist: TrackNormalizer.unescapeHtml(candidate.artist),
+              album: candidate.album != null ? TrackNormalizer.unescapeHtml(candidate.album!) : null,
+              imageUrl: candidate.imageUrl,
+              mediaUrl: mediaUrl,
+              isrc: candidate.isrc,
+              language: candidate.language,
+              durationSeconds: candidate.durationSeconds,
+              tempo: candidate.tempo,
               lyricsId: candidate.lyricsId,
             );
           } catch (error) {
-            blockedFamilies.remove(_trackFamilyKey(candidate));
+            blockedFamilies.remove(TrackNormalizer.trackFamilyKey(candidate));
             _audioLog.warning('AUDIO recommendation resolve failed: ' + error.toString());
             return null;
           }
         }));
 
+        final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
           await playlist.add(AudioSource.uri(Uri.parse(playable.mediaUrl), tag: MediaItem(
-            id: playable.id, album: playable.album ?? 'Loopin', title: playable.title,
-            artist: playable.artist, artUri: Uri.tryParse(playable.imageUrl),
+            id: playable.id,
+            album: playable.album ?? 'Loopin',
+            title: playable.title,
+            artist: playable.artist,
+            artUri: Uri.tryParse(playable.imageUrl),
           )));
           _queue = [..._queue, playable];
+          newlyAdded.add(playable);
           added++;
         }
+
+        if (newlyAdded.isNotEmpty) {
+          _recommendations.recordQueueGenerated(newlyAdded);
+        }
+
         if (added >= 12) break;
       }
 
       _queueController.add(List.unmodifiable(_queue));
       if (added == 0) continue;
     }
-  }
-
-  String _trackFamilyKey(Song song) {
-    var title = song.title.toLowerCase().trim();
-
-    // Treat common alternate-release labels as the same track family.
-    title = title
-        .replaceAll(RegExp(r'\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lofi|lo-fi|club|extended|radio)[^)]*)\)', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\[(?:[^\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lofi|lo-fi|club|extended|radio)[^\]]*)\]', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\b(?:official\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\s*up|lo[- ]?fi|club\s+mix|extended|radio\s+edit|live\s+version|edit)\b', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\s+', caseSensitive: false), ' ')
-        .trim();
-
-    final artist = song.artist
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    return '$title|$artist';
   }
 
   Future<void> applyAudioSettings(AudioSettings settings) async {

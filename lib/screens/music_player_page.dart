@@ -11,7 +11,8 @@ import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 
 class MusicPlayerPage extends StatefulWidget {
-  const MusicPlayerPage({super.key});
+  final Song? initialSong;
+  const MusicPlayerPage({super.key, this.initialSong});
   @override State<MusicPlayerPage> createState() => _MusicPlayerPageState();
 }
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
@@ -46,7 +47,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Song? get _current {
     final index = _audio.currentIndex;
     final queue = _audio.queue;
-    if (index == null || index < 0 || index >= queue.length) return null;
+    if (index == null || index < 0 || index >= queue.length) return widget.initialSong;
     return queue[index];
   }
   String _duration(Duration value) => value.inMinutes.toString().padLeft(2, '0') + ':' + value.inSeconds.remainder(60).toString().padLeft(2, '0');

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
+import '../services/playlist_service.dart';
 import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
@@ -22,6 +24,43 @@ class _HomePageState extends State<HomePage> {
   final Map<String, Future<String?>> _artworkCache = {};
   final _api = MonochromeApi();
   final _services = ServiceConfigService();
+  final _playlistService = PlaylistService();
+
+  Map<String, dynamic> _stats = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    try {
+      final data = await _playlistService.stats();
+      if (mounted) {
+        setState(() => _stats = data);
+      }
+      final hours = (data['total_played_hours'] as num?)?.toInt() ?? 0;
+      final mins = (data['daily_minutes'] as num?)?.toInt() ?? 0;
+      final streak = (data['listening_streak_days'] as num?)?.toInt() ?? 0;
+      final topSongs = (data['top_songs'] as List? ?? const [])
+          .whereType<Map>()
+          .toList();
+      final topTrack = topSongs.isNotEmpty
+          ? '${topSongs.first['title'] ?? ''} · ${topSongs.first['artist'] ?? ''}'
+          : 'Keep listening on Loopin';
+      final topPlays = topSongs.isNotEmpty
+          ? (topSongs.first['plays']?.toString() ?? '★')
+          : '★';
+      await HomeWidgetService.updateStats(
+        totalPlayedHours: hours,
+        dailyMinutes: mins,
+        listeningStreakDays: streak,
+        topTrack: topTrack,
+        topPlays: topPlays,
+      );
+    } catch (_) {}
+  }
 
   static const _languages = [
     ('Malayalam', 'Malayalam music'),
@@ -50,22 +89,58 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-            body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: _header(context)),
-            SliverToBoxAdapter(child: _sectionTitle('Made for you', 'See all', () => _openDiscover('Malayalam hits'))),
-            SliverToBoxAdapter(child: _featured()),
-            SliverToBoxAdapter(child: _sectionTitle('Browse by language', 'See all', () => _openDiscover('music'))),
-            SliverToBoxAdapter(child: _languageRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Play by mood', 'See all', () => _openDiscover('music'))),
-            SliverToBoxAdapter(child: _moodRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Popular artists', 'See all', () => _openDiscover('artists'))),
-            SliverToBoxAdapter(child: _artistsRow()),
-            SliverToBoxAdapter(child: _sectionTitle('Current queue', 'See all', () => _openLibrary())),
-            SliverToBoxAdapter(child: _recentlyPlayed()),
-            const SliverToBoxAdapter(child: SizedBox(height: 120)),
-          ],
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _loadStats,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _header(context)),
+              SliverToBoxAdapter(child: _usageStats()),
+              const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                  'Made for you',
+                  'See all',
+                  () => _openDiscover('Malayalam hits'),
+                ),
+              ),
+              SliverToBoxAdapter(child: _featured()),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                  'Browse by language',
+                  'See all',
+                  () => _openDiscover('music'),
+                ),
+              ),
+              SliverToBoxAdapter(child: _languageRow()),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                  'Play by mood',
+                  'See all',
+                  () => _openDiscover('music'),
+                ),
+              ),
+              SliverToBoxAdapter(child: _moodRow()),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                  'Popular artists',
+                  'See all',
+                  () => _openDiscover('artists'),
+                ),
+              ),
+              SliverToBoxAdapter(child: _artistsRow()),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                  'Current queue',
+                  'See all',
+                  () => _openLibrary(),
+                ),
+              ),
+              SliverToBoxAdapter(child: _recentlyPlayed()),
+              const SliverToBoxAdapter(child: SizedBox(height: 120)),
+            ],
+          ),
         ),
       ),
     );
@@ -73,7 +148,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _header(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
       child: Row(
         children: [
           Image.asset('assets/images/Lloopin.png', height: 34),
@@ -88,11 +163,214 @@ class _HomePageState extends State<HomePage> {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsPage()),
+            ),
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _usageStats() {
+    final hours = _stats['total_played_hours'] ?? 0;
+    final daily = _stats['daily_minutes'] ?? 0;
+    final streak = _stats['listening_streak_days'] ?? 0;
+    final topSongs = (_stats['top_songs'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (streak > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 14,
+                          color: AppColors.accent,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$streak d streak',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _statItem(
+                    icon: Icons.access_time_filled_rounded,
+                    label: 'Total Played',
+                    value: '$hours h',
+                  ),
+                ),
+                Container(width: 1, height: 42, color: AppColors.divider),
+                Expanded(
+                  child: _statItem(
+                    icon: Icons.graphic_eq_rounded,
+                    label: 'Today',
+                    value: '$daily min',
+                  ),
+                ),
+                Container(width: 1, height: 42, color: AppColors.divider),
+                Expanded(
+                  child: _statItem(
+                    icon: Icons.bolt_rounded,
+                    label: 'Streak',
+                    value: '$streak d',
+                  ),
+                ),
+              ],
+            ),
+            if (topSongs.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const Divider(color: AppColors.divider, height: 1),
+              const SizedBox(height: 12),
+              const Text(
+                'Top on Repeat',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...topSongs.take(2).map((item) {
+                final title = item['title']?.toString() ?? 'Unknown';
+                final artist = item['artist']?.toString() ?? '';
+                final plays = item['plays']?.toString() ?? '0';
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _openDiscover('$title $artist'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white10),
+                          ),
+                          child: Text(
+                            plays,
+                            style: const TextStyle(
+                              color: AppColors.accent,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              if (artist.isNotEmpty)
+                                Text(
+                                  artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 20,
+                          color: AppColors.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statItem({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: AppColors.accent, size: 20),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.muted,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 
@@ -108,10 +386,7 @@ class _HomePageState extends State<HomePage> {
           const Spacer(),
           TextButton(
             onPressed: onAction,
-            child: Text(
-              action,
-              style: const TextStyle(color: AppColors.muted),
-            ),
+            child: Text(action, style: const TextStyle(color: AppColors.muted)),
           ),
         ],
       ),
@@ -148,62 +423,59 @@ class _HomePageState extends State<HomePage> {
         MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)),
       ),
       child: Container(
-      width: 285,
-      margin: const EdgeInsets.only(right: 0),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white10),
-        color: AppColors.surfaceElevated,
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _categoryImage(query),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withOpacity(.08),
-                  Colors.black.withOpacity(.82),
+        width: 285,
+        margin: const EdgeInsets.only(right: 0),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.white10),
+          color: AppColors.surfaceElevated,
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _categoryImage(query),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withOpacity(.08),
+                    Colors.black.withOpacity(.82),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'LOOPIN',
+                    style: TextStyle(
+                      color: AppColors.accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(subtitle, style: const TextStyle(color: Colors.white70)),
                 ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'LOOPIN',
-                  style: TextStyle(
-                    color: AppColors.accent,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  subtitle,
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -264,11 +536,17 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openDiscover(String query) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)),
+    );
   }
 
   void _openLibrary() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const LibraryPage()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LibraryPage()),
+    );
   }
 
   Widget _moodRow() {
@@ -488,7 +766,9 @@ class _HomePageState extends State<HomePage> {
                               song.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             Text(
                               song.artist,
@@ -514,13 +794,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _play(Song song, List<Song> contextSongs) async {
-    await _audio.playSong(song, context: contextSongs);
+    _audio.playSong(song, context: contextSongs).catchError((_) {});
     if (!mounted) return;
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const MusicPlayerPage(),
-      ),
+      MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: song)),
     );
   }
 }

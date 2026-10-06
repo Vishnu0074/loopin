@@ -12,13 +12,13 @@ class LoopinApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Loopin',
-      theme: AppTheme.dark(),
-      home: BlocProvider(
-        create: (_) => AuthBloc(AuthService())..add(const AuthStarted()),
-        child: const _AuthGate(),
+    return BlocProvider(
+      create: (_) => AuthBloc(AuthService())..add(const AuthStarted()),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Loopin',
+        theme: AppTheme.dark(),
+        home: const _AuthGate(),
       ),
     );
   }

@@ -58,7 +58,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
   Future<void> _load(String query) async {
     if (!await _services.enabled('search')) {
       final message = await _services.message('search');
-      if (mounted) setState(() { _songs = const []; _error = message; });
+      if (mounted)
+        setState(() {
+          _songs = const [];
+          _error = message;
+        });
       return;
     }
     final clean = query.trim();
@@ -99,7 +103,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
     if (_loadingMore || !_hasMore || _controller.text.trim().isEmpty) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await _api.searchPage(_controller.text.trim(), page: _nextPage, limit: 20);
+      final page = await _api.searchPage(
+        _controller.text.trim(),
+        page: _nextPage,
+        limit: 20,
+      );
       if (!mounted) return;
       final existing = _songs.map((song) => song.id).toSet();
       final fresh = page.where((song) => existing.add(song.id)).toList();
@@ -115,24 +123,33 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Future<void> _play(Song song) async {
-    if (_openingId != null) return;
-
     setState(() => _openingId = song.id);
-    try {
-      await _audio.playSong(song, context: _songs);
-      if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This track could not be played. Try another one.')),
-      );
-    } finally {
-      if (mounted) setState(() => _openingId = null);
-    }
+    _audio.playSong(song, context: _songs).catchError((e) {
+      if (mounted) {
+        final msg = e
+            .toString()
+            .replaceFirst('Bad state: ', '')
+            .replaceFirst('Exception: ', '');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              msg.isNotEmpty
+                  ? msg
+                  : 'This track could not be played. Try another one.',
+            ),
+          ),
+        );
+      }
+    });
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MusicPlayerPage(initialSong: song),
+      ),
+    );
+
+    if (mounted) setState(() => _openingId = null);
   }
 
   @override
@@ -181,7 +198,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   title: 'Nothing loaded',
                   message: _error!,
                   action: 'View diagnostics',
-                  onAction: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage())),
+                  onAction: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const DebugConsolePage()),
+                  ),
                 ),
               )
             else if (_songs.isEmpty)
@@ -190,7 +210,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 child: _emptyState(
                   icon: Icons.music_note_rounded,
                   title: 'Find your next repeat',
-                  message: 'Search for a song, artist or album and build your listening queue.',
+                  message:
+                      'Search for a song, artist or album and build your listening queue.',
                 ),
               )
             else
@@ -202,21 +223,27 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   itemBuilder: (_, index) => _songTile(_songs[index], index),
                 ),
               ),
-              if (_hasMore)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
-                    child: OutlinedButton.icon(
-                      onPressed: _loadingMore ? null : _loadMore,
-                      icon: _loadingMore
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.expand_more_rounded),
-                      label: Text(_loadingMore ? 'Loading more…' : 'Load more songs'),
+            if (_hasMore)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
+                  child: OutlinedButton.icon(
+                    onPressed: _loadingMore ? null : _loadMore,
+                    icon: _loadingMore
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.expand_more_rounded),
+                    label: Text(
+                      _loadingMore ? 'Loading more…' : 'Load more songs',
                     ),
                   ),
-                )
-              else
-                const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                ),
+              )
+            else
+              const SliverToBoxAdapter(child: SizedBox(height: 120)),
           ],
         ),
       ),
@@ -231,9 +258,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
         children: [
           Text(
             'What do you want to hear?',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
           const Text(
@@ -312,7 +339,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: _openingId == null ? () => _play(song) : null,
+        onTap: () => _play(song),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Row(
@@ -331,7 +358,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                         width: 64,
                         height: 64,
                         color: AppColors.surfaceElevated,
-                        child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                        child: const Icon(
+                          Icons.music_note_rounded,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
                   ),
@@ -359,7 +389,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 13,
+                      ),
                     ),
                     if (song.album != null && song.album!.isNotEmpty) ...[
                       const SizedBox(height: 3),
@@ -367,7 +400,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                         song.album!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white38, fontSize: 11),
+                        style: const TextStyle(
+                          color: Colors.white38,
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ],
@@ -400,9 +436,17 @@ class _DiscoverPageState extends State<DiscoverPage> {
           children: [
             Icon(icon, size: 48, color: Colors.white24),
             const SizedBox(height: 16),
-            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.muted, height: 1.4),
+            ),
             if (action != null) ...[
               const SizedBox(height: 18),
               FilledButton(onPressed: onAction, child: Text(action)),

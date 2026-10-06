@@ -4,6 +4,7 @@ import 'debug_log_service.dart';
 import 'monochrome_api.dart';
 import 'auth_service.dart';
 import 'service_config_service.dart';
+import 'track_normalizer.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
@@ -14,6 +15,9 @@ class RecommendationService {
   final ServiceConfigService _services = ServiceConfigService();
   final Map<String, _Taste> _tasteByKey = {};
   final Map<String, DateTime> _recentlyPlayed = {};
+  final Map<String, DateTime> _recentlyQueued = {};
+  final Map<String, DateTime> _queuedFamilyKeys = {};
+  final Map<String, int> _queueGeneratedCounts = {};
   final Map<String, int> _plays = {};
   final Map<String, int> _completions = {};
   final Map<String, int> _skips = {};
@@ -44,12 +48,56 @@ class RecommendationService {
     _sendEvent(song, 'skip', position: listened.inSeconds.toDouble());
   }
 
+  /// Records auto-generated songs added to the queue to learn algorithm weights
+  /// and prevent repeating duplicates in subsequent queue generations.
+  void recordQueueGenerated(Iterable<Song> songs) {
+    final now = DateTime.now();
+    for (final song in songs) {
+      if (song.id.isEmpty) continue;
+      _recentlyQueued[song.id] = now;
+      final family = TrackNormalizer.trackFamilyKey(song);
+      _queuedFamilyKeys[family] = now;
+      _queueGeneratedCounts[song.id] = (_queueGeneratedCounts[song.id] ?? 0) + 1;
+
+      // Gentle reinforcement to current session taste profile
+      final artist = _normalize(song.artist);
+      if (artist.isNotEmpty) {
+        _tasteByKey['artist:' + artist] = (_tasteByKey['artist:' + artist] ?? _Taste()).boost(amount: 0.1);
+      }
+      _sendEvent(song, 'queue_generate');
+    }
+    _recommendationLog.info('Recorded ${songs.length} generated queue songs for algorithm learning');
+  }
+
+  Set<String> getRecentFamilyKeys({Duration maxAge = const Duration(hours: 3)}) {
+    final cutoff = DateTime.now().subtract(maxAge);
+    return _queuedFamilyKeys.entries
+        .where((e) => e.value.isAfter(cutoff))
+        .map((e) => e.key)
+        .toSet();
+  }
+
   Future<List<Song>> buildRecommendations(
     Song current, {
     Iterable<String> excludeIds = const [],
+    Iterable<String> excludeFamilyKeys = const [],
     int limit = 30,
   }) async {
-    final excluded = {...excludeIds, current.id};
+    final currentFamily = TrackNormalizer.trackFamilyKey(current);
+    final cutoff = DateTime.now().subtract(const Duration(hours: 2));
+
+    final excluded = <String>{
+      ...excludeIds,
+      current.id,
+      ..._recentlyQueued.entries.where((e) => e.value.isAfter(cutoff)).map((e) => e.key),
+    };
+
+    final blockedFamilies = <String>{
+      ...excludeFamilyKeys,
+      currentFamily,
+      ..._queuedFamilyKeys.entries.where((e) => e.value.isAfter(cutoff)).map((e) => e.key),
+    };
+
     if (await _services.enabled('recommendations')) {
       try {
         final response = await _backend.post('/recommendations/next/', {
@@ -66,17 +114,29 @@ class RecommendationService {
           'limit': max(30, limit),
         });
         final raw = response['recommendations'] as List? ?? const [];
-        final remote = raw.whereType<Map>().map((item) => Song(
-          id: item['id']?.toString() ?? '',
-          title: item['title']?.toString() ?? '',
-          artist: item['artist']?.toString() ?? 'Unknown Artist',
-          album: item['album']?.toString(),
-          imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
-          mediaUrl: '',
-          language: item['language']?.toString(),
-          durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
-          tempo: double.tryParse(item['tempo']?.toString() ?? ''),
-        )).where((song) => song.id.isNotEmpty && song.title.isNotEmpty && !excluded.contains(song.id)).toList();
+        final remote = <Song>[];
+        final seenRemoteFamilies = Set<String>.from(blockedFamilies);
+
+        for (final item in raw.whereType<Map>()) {
+          final s = Song(
+            id: item['id']?.toString() ?? '',
+            title: TrackNormalizer.unescapeHtml(item['title']?.toString() ?? ''),
+            artist: TrackNormalizer.unescapeHtml(item['artist']?.toString() ?? 'Unknown Artist'),
+            album: item['album'] != null ? TrackNormalizer.unescapeHtml(item['album'].toString()) : null,
+            imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
+            mediaUrl: '',
+            language: item['language']?.toString(),
+            durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
+            tempo: double.tryParse(item['tempo']?.toString() ?? ''),
+          );
+          if (s.id.isEmpty || s.title.isEmpty || excluded.contains(s.id)) continue;
+          final fam = TrackNormalizer.trackFamilyKey(s);
+          if (seenRemoteFamilies.contains(fam)) continue;
+          if (remote.any((existing) => TrackNormalizer.isDuplicate(existing, s))) continue;
+          seenRemoteFamilies.add(fam);
+          remote.add(s);
+        }
+
         if (remote.isNotEmpty) {
           _recommendationLog.success('Backend recommendations: ' + remote.length.toString() + ' songs');
           return remote;
@@ -86,33 +146,59 @@ class RecommendationService {
       }
     }
 
-    final candidates = <Song>{};
+    final candidatePool = <Song>[];
+    final candidateFamilies = Set<String>.from(blockedFamilies);
+
+    void addCandidate(Song song) {
+      if (song.id.isEmpty || song.title.isEmpty || excluded.contains(song.id)) return;
+      final fam = TrackNormalizer.trackFamilyKey(song);
+      if (candidateFamilies.contains(fam)) return;
+      if (candidatePool.any((existing) => TrackNormalizer.isDuplicate(existing, song))) return;
+      candidateFamilies.add(fam);
+      candidatePool.add(song);
+    }
+
     for (var page = 1; page <= 3; page++) {
       for (final query in <String>[
         current.artist,
         if ((current.album ?? '').trim().isNotEmpty) current.album!,
         if ((current.language ?? '').trim().isNotEmpty) current.language! + ' songs',
-        current.title + ' ' + current.artist,
+        TrackNormalizer.normalizeTitle(current.title) + ' ' + TrackNormalizer.primaryArtist(current.artist),
       ]) {
         try {
-          candidates.addAll(await _api.searchPage(query, page: page, limit: 20));
+          final fetched = await _api.searchPage(query, page: page, limit: 20);
+          for (final song in fetched) {
+            addCandidate(song);
+          }
         } catch (error) {
           _recommendationLog.warning('Fallback recommendation search failed: ' + error.toString());
         }
       }
     }
 
-    final ranked = candidates.where((song) => !excluded.contains(song.id))
-        .map((song) => _ScoredSong(song, _score(current, song))).toList()
+    final ranked = candidatePool
+        .map((song) => _ScoredSong(song, _score(current, song)))
+        .toList()
       ..sort((a, b) => b.score.compareTo(a.score));
 
     final result = <Song>[];
     final artists = <String, int>{};
+    final selectedFamilies = Set<String>.from(blockedFamilies);
+
     for (final item in ranked) {
-      final artist = _normalize(item.song.artist);
-      if ((artists[artist] ?? 0) >= 3) continue;
-      result.add(item.song);
-      artists[artist] = (artists[artist] ?? 0) + 1;
+      final song = item.song;
+      final family = TrackNormalizer.trackFamilyKey(song);
+      if (selectedFamilies.contains(family)) continue;
+      if (result.any((existing) => TrackNormalizer.isDuplicate(existing, song))) continue;
+
+      final artist = _normalize(TrackNormalizer.primaryArtist(song.artist));
+      if (artist.isNotEmpty && (artists[artist] ?? 0) >= 2) continue;
+
+      result.add(song);
+      selectedFamilies.add(family);
+      if (artist.isNotEmpty) {
+        artists[artist] = (artists[artist] ?? 0) + 1;
+      }
       if (result.length >= limit) break;
     }
     return result;
@@ -230,12 +316,22 @@ class RecommendationService {
       if (age < const Duration(hours: 1)) score -= 80;
       else if (age < const Duration(days: 1)) score -= 35;
     }
+    final recentQueued = _recentlyQueued[candidate.id];
+    if (recentQueued != null) {
+      final queueAge = DateTime.now().difference(recentQueued);
+      if (queueAge < const Duration(hours: 1)) score -= 75;
+      else if (queueAge < const Duration(hours: 3)) score -= 35;
+    }
+    final queuedCount = _queueGeneratedCounts[candidate.id] ?? 0;
+    if (queuedCount > 0) score -= min(queuedCount * 15, 60);
+
     return score + candidate.id.hashCode.remainder(17) / 10.0;
   }
 
-  String _normalize(String value) => value.toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9\\s]'), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+  String _normalize(String value) => TrackNormalizer.unescapeHtml(value)
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
 

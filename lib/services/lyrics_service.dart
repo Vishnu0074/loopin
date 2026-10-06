@@ -37,22 +37,45 @@ class LyricsService {
 
     final decoded = jsonDecode(response.body);
     if (decoded is! Map) throw StateError('Lyrics response was invalid.');
-    final rawLyrics = decoded['lyrics'];
+
+    final root = Map<String, dynamic>.from(decoded);
+    final rawLyrics = root['lyrics'];
     String text = '';
     String? copyright;
 
     if (rawLyrics is String) {
       text = rawLyrics;
     } else if (rawLyrics is Map) {
-      text = (rawLyrics['lyrics'] ?? rawLyrics['text'] ?? rawLyrics['lyrics_text'] ?? '').toString();
-      copyright = rawLyrics['copyright']?.toString();
+      final lyricsMap = Map<String, dynamic>.from(rawLyrics);
+      text = _firstText(lyricsMap, [
+        'lyrics', 'text', 'lyrics_text', 'lyrics_html', 'lyrics_body', 'snippet',
+      ]);
+      copyright = lyricsMap['copyright']?.toString();
     }
+
     if (text.trim().isEmpty) {
-      text = (decoded['lyrics_text'] ?? decoded['text'] ?? '').toString();
+      text = _firstText(root, [
+        'lyrics_text', 'lyrics_html', 'lyrics_body', 'text', 'lyrics_snippet',
+      ]);
     }
+
+    if (text.trim().isEmpty && root['data'] is Map) {
+      text = _firstText(Map<String, dynamic>.from(root['data'] as Map), [
+        'lyrics', 'lyrics_text', 'lyrics_html', 'text',
+      ]);
+    }
+
     text = _clean(text);
     if (text.isEmpty) throw StateError('Lyrics are not available for this song.');
     return LyricsData(text: text, copyright: copyright);
+  }
+
+  String _firstText(Map<String, dynamic> map, Iterable<String> keys) {
+    for (final key in keys) {
+      final value = map[key];
+      if (value is String && value.trim().isNotEmpty) return value;
+    }
+    return '';
   }
 
   String _clean(String value) => value

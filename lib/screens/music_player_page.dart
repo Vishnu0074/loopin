@@ -185,9 +185,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       () async {
         final song = _current;
         if (song == null) return;
-        try {
-          final liked = await _recommendations.toggleLike(song);
-          if (!mounted) return;
+        final liked = !_likedIds.contains(song.id);
+
+        // Optimistic UI: update the player immediately and let the backend sync
+        // happen in the background. Roll back only if that request fails.
+        _recommendations.setLikeLocally(song.id, liked);
+        if (mounted) {
           setState(() {
             if (liked) {
               _likedIds.add(song.id);
@@ -199,8 +202,23 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(liked ? 'Saved to liked songs.' : 'Removed from liked songs.')),
           );
+        }
+
+        try {
+          await _recommendations.syncLike(song, liked);
         } catch (error) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+          _recommendations.setLikeLocally(song.id, !liked);
+          if (!mounted) return;
+          setState(() {
+            if (liked) {
+              _likedIds.remove(song.id);
+            } else {
+              _likedIds.add(song.id);
+            }
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not sync like: $error')),
+          );
         }
       },
     ),

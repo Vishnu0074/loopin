@@ -129,7 +129,7 @@ class GlobalAudioService {
   Future<void> _populateRecommendations() async {
     final currentIndex = _currentIndex;
     if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
-    if (_queue.length - currentIndex - 1 >= 5) return;
+    if (_queue.length - currentIndex - 1 >= 10) return;
 
     final playlist = _playlist;
     if (playlist == null) return;
@@ -140,7 +140,7 @@ class GlobalAudioService {
     final blockedFamilies = _queue.map(_trackFamilyKey).toSet();
 
     var attempts = 0;
-    while (attempts < 4 && _queue.length - currentIndex - 1 < 10) {
+    while (attempts < 8 && _queue.length - currentIndex - 1 < 50) {
       attempts++;
       final current = _queue[_currentIndex ?? currentIndex];
       List<Song> recommendations;
@@ -148,7 +148,7 @@ class GlobalAudioService {
         recommendations = await _recommendations.buildRecommendations(
           current,
           excludeIds: blockedIds,
-          limit: 30,
+          limit: 50,
         );
       } catch (error) {
         _audioLog.warning('Recommendation page failed: ' + error.toString());
@@ -157,7 +157,7 @@ class GlobalAudioService {
       if (recommendations.isEmpty) return;
 
       var added = 0;
-      for (var offset = 0; offset < recommendations.length && added < 12; offset += 4) {
+      for (var offset = 0; offset < recommendations.length && added < 50; offset += 4) {
         final batch = recommendations.skip(offset).take(4).toList();
         final filtered = <Song>[];
 
@@ -205,7 +205,7 @@ class GlobalAudioService {
           _queue = [..._queue, playable];
           added++;
         }
-        if (added >= 12) break;
+        if (added >= 50) break;
       }
 
       _queueController.add(List.unmodifiable(_queue));

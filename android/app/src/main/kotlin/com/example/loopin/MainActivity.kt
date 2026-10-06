@@ -54,7 +54,13 @@ class MainActivity : AudioServiceActivity() {
                 dynamics?.release()
                 equalizer = Equalizer(0, sessionId)
                 effectSessionId = sessionId
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) dynamics = DynamicsProcessing(0, sessionId, null)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) dynamics = DynamicsProcessing(
+                        0, sessionId,
+                        DynamicsProcessing.Config.Builder(
+                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                            2, false, false, false, false
+                        ).build()
+                    )
             }
             equalizer?.let { eq ->
                 eq.enabled = call.argument<Boolean>("equalizerEnabled") ?: false

@@ -171,10 +171,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     return result;
   }
 
-  Future<void> _playSong(Song song, {bool openPlayer = false}) async {
+  Future<void> _playSong(Song song, {bool openPlayer = false, List<Song>? customContext}) async {
     setState(() => _openingSongId = song.id);
     try {
-      await _audio.playSong(song, context: _filteredSongs);
+      final contextList = customContext ?? _filteredSongs;
+      await _audio.playSong(song, context: contextList);
       if (mounted) {
         setState(() {
           _playingSongId = song.id;
@@ -200,8 +201,18 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   Future<void> _playAll({bool shuffle = false}) async {
     if (_filteredSongs.isEmpty) return;
     final list = List<Song>.from(_filteredSongs);
-    if (shuffle) list.shuffle();
-    await _playSong(list.first, openPlayer: true);
+    if (shuffle) {
+      list.shuffle();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Shuffling ${widget.title} queue (${list.length} tracks)'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+    await _playSong(list.first, openPlayer: true, customContext: list);
   }
 
   String _formatDuration(int? seconds) {

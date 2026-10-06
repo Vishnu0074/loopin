@@ -69,3 +69,101 @@ class HistoryView(APIView):
     def get(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
         rows=ListeningEvent.objects.filter(user=request.user).order_by('-created_at')[:200]; return Response(ListeningEventSerializer(rows,many=True).data)
+
+class StatsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not service_is_enabled('listening_sync'):
+            return service_disabled_response('listening_sync')
+
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.db.models import Count, Max
+
+        user = request.user
+        events = ListeningEvent.objects.filter(user=user)
+
+        # 1. Total listening duration
+        play_events = events.filter(event_type__in=['play', 'complete', 'skip'])
+        total_seconds = 0
+        for ev in play_events:
+            dur = ev.duration_seconds or 0
+            pos = ev.position_seconds or 0
+            if ev.event_type == 'complete':
+                total_seconds += (dur if dur > 0 else 180)
+            elif ev.event_type == 'skip':
+                total_seconds += (pos if pos > 0 else 30)
+            elif ev.event_type == 'play':
+                total_seconds += (dur if dur > 0 else 180)
+
+        total_hours = round(total_seconds / 3600.0, 1)
+
+        # 2. Daily minutes
+        now = timezone.now()
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_events = play_events.filter(created_at__gte=today_start)
+        today_seconds = 0
+        for ev in today_events:
+            dur = ev.duration_seconds or 0
+            pos = ev.position_seconds or 0
+            if ev.event_type == 'complete':
+                today_seconds += (dur if dur > 0 else 180)
+            elif ev.event_type == 'skip':
+                today_seconds += (pos if pos > 0 else 30)
+            elif ev.event_type == 'play':
+                today_seconds += (dur if dur > 0 else 180)
+
+        daily_minutes = round(today_seconds / 60.0)
+
+        # 3. Streak
+        event_dates = sorted(
+            set(events.values_list('created_at__date', flat=True)),
+            reverse=True
+        )
+        streak = 0
+        if event_dates:
+            today_date = now.date()
+            yesterday_date = today_date - timedelta(days=1)
+            if event_dates[0] in (today_date, yesterday_date):
+                current_expected = event_dates[0]
+                for d in event_dates:
+                    if d == current_expected:
+                        streak += 1
+                        current_expected -= timedelta(days=1)
+                    else:
+                        break
+
+        # 4. Top songs
+        top_song_rows = (
+            play_events.exclude(song_id='')
+            .values('song_id', 'title', 'artist')
+            .annotate(plays=Count('id'), latest=Max('created_at'))
+            .order_by('-plays', '-latest')[:10]
+        )
+
+        top_songs = []
+        for row in top_song_rows:
+            sample_event = events.filter(song_id=row['song_id']).exclude(metadata={}).first()
+            img = ''
+            if sample_event and isinstance(sample_event.metadata, dict):
+                img = sample_event.metadata.get('image_url', '')
+            top_songs.append({
+                'song_id': row['song_id'],
+                'title': row['title'] or 'Unknown Track',
+                'artist': row['artist'] or 'Unknown Artist',
+                'plays': row['plays'],
+                'image_url': img,
+            })
+
+        total_likes = LikedSong.objects.filter(user=user).count()
+        total_plays_count = play_events.filter(event_type__in=['play', 'complete']).count()
+
+        return Response({
+            'total_played_hours': total_hours,
+            'daily_minutes': int(daily_minutes),
+            'listening_streak_days': streak,
+            'total_plays': total_plays_count,
+            'total_likes': total_likes,
+            'top_songs': top_songs,
+        })

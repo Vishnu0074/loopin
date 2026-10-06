@@ -13,6 +13,7 @@ import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
+import 'stats_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -55,6 +56,7 @@ class GlobalAudioService {
       final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _recommendations.recordPlay(song);
+        unawaited(StatsService().recordSongPlayed(song));
         unawaited(_ensureRecommendations());
       }
       unawaited(_syncOriginIsland(force: true));
@@ -71,7 +73,13 @@ class GlobalAudioService {
         unawaited(_syncOriginIsland(force: true));
       }
     });
-    _positionSubscription = _player!.positionStream.listen((_) => unawaited(_syncOriginIsland()));
+    _positionSubscription = _player!.positionStream.listen((pos) {
+      unawaited(_syncOriginIsland());
+      final index = _currentIndex;
+      if (index != null && index >= 0 && index < _queue.length) {
+        unawaited(StatsService().recordActiveProgress(pos, _queue[index]));
+      }
+    });
   }
 
   Future<AudioPlayer> get player async { await ready; return _player!; }
@@ -119,6 +127,22 @@ class GlobalAudioService {
       tempo: song.tempo,
       lyricsId: song.lyricsId,
     );
+
+    final remainingContext = <Song>[];
+    if (context != null && context.isNotEmpty) {
+      final startIndex = context.indexWhere((s) => s.id == song.id || TrackNormalizer.isDuplicate(s, song));
+      final orderedList = startIndex >= 0
+          ? [...context.skip(startIndex + 1), ...context.take(startIndex)]
+          : context.where((s) => s.id != song.id && !TrackNormalizer.isDuplicate(s, song)).toList();
+
+      for (final candidate in orderedList) {
+        if (!remainingContext.any((existing) => TrackNormalizer.isDuplicate(existing, candidate)) &&
+            !TrackNormalizer.isDuplicate(song, candidate)) {
+          remainingContext.add(candidate);
+        }
+      }
+    }
+
     await setQueue([playableSong]);
     if (!_originPermissionRequested) {
       _originPermissionRequested = true;
@@ -127,7 +151,82 @@ class GlobalAudioService {
     final player = await this.player;
     await player.play();
     await _syncOriginIsland(force: true);
-    unawaited(_ensureRecommendations());
+
+    if (remainingContext.isNotEmpty) {
+      unawaited(_populateContextQueue(remainingContext, quality));
+    } else {
+      unawaited(_ensureRecommendations());
+    }
+  }
+
+  Future<void> _populateContextQueue(List<Song> candidates, String quality) async {
+    final playlist = _playlist;
+    if (playlist == null || candidates.isEmpty) return;
+
+    final blockedIds = _queue.map((s) => s.id).toSet();
+    final blockedFamilies = _queue.map(TrackNormalizer.trackFamilyKey).toSet();
+
+    for (var offset = 0; offset < candidates.length && offset < 40; offset += 4) {
+      final batch = candidates.skip(offset).take(4).toList();
+      final filtered = <Song>[];
+
+      for (final candidate in batch) {
+        final family = TrackNormalizer.trackFamilyKey(candidate);
+        if (blockedIds.contains(candidate.id) ||
+            blockedFamilies.contains(family) ||
+            _queue.any((s) => TrackNormalizer.isDuplicate(s, candidate))) {
+          continue;
+        }
+        blockedIds.add(candidate.id);
+        blockedFamilies.add(family);
+        filtered.add(candidate);
+      }
+
+      if (filtered.isEmpty) continue;
+
+      final resolved = await Future.wait(filtered.map((candidate) async {
+        try {
+          final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: quality);
+          if (mediaUrl == null) return null;
+          return Song(
+            id: candidate.id,
+            title: TrackNormalizer.unescapeHtml(candidate.title),
+            artist: TrackNormalizer.unescapeHtml(candidate.artist),
+            album: candidate.album != null ? TrackNormalizer.unescapeHtml(candidate.album!) : null,
+            imageUrl: candidate.imageUrl,
+            mediaUrl: mediaUrl,
+            isrc: candidate.isrc,
+            language: candidate.language,
+            durationSeconds: candidate.durationSeconds,
+            tempo: candidate.tempo,
+            lyricsId: candidate.lyricsId,
+          );
+        } catch (_) {
+          return null;
+        }
+      }));
+
+      final newlyAdded = <Song>[];
+      for (final playable in resolved.whereType<Song>()) {
+        await playlist.add(AudioSource.uri(
+          Uri.parse(playable.mediaUrl),
+          tag: MediaItem(
+            id: playable.id,
+            album: playable.album ?? 'Loopin',
+            title: playable.title,
+            artist: playable.artist,
+            artUri: Uri.tryParse(playable.imageUrl),
+          ),
+        ));
+        _queue = [..._queue, playable];
+        newlyAdded.add(playable);
+      }
+
+      if (newlyAdded.isNotEmpty) {
+        _queueController.add(List.unmodifiable(_queue));
+        _recommendations.recordQueueGenerated(newlyAdded);
+      }
+    }
   }
 
   Future<void> _ensureRecommendations() {

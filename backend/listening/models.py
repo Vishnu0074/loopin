@@ -6,6 +6,7 @@ class ListeningEvent(models.Model):
     EVENT_CHOICES = [
         ('play', 'Play'), ('complete', 'Complete'), ('skip', 'Skip'),
         ('like', 'Like'), ('dislike', 'Dislike'), ('search', 'Search'), ('queue_add', 'Queue add'),
+        ('queue_generate', 'Queue generate'), ('recommendation', 'Recommendation'),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='listening_events')
     song_id = models.CharField(max_length=128)

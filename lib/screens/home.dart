@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
@@ -9,6 +10,7 @@ import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'discover_page.dart';
+import 'category_grid_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
 
@@ -25,6 +27,7 @@ class _HomePageState extends State<HomePage> {
   final _api = MonochromeApi();
   final _services = ServiceConfigService();
   final _playlistService = PlaylistService();
+  StreamSubscription<int?>? _indexSub;
 
   Map<String, dynamic> _stats = const {};
 
@@ -32,6 +35,15 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadStats();
+    _indexSub = _audio.currentIndexStream.listen((_) {
+      if (mounted) _loadStats();
+    });
+  }
+
+  @override
+  void dispose() {
+    _indexSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadStats() async {
@@ -102,7 +114,11 @@ class _HomePageState extends State<HomePage> {
                 child: _sectionTitle(
                   'Made for you',
                   'See all',
-                  () => _openDiscover('Malayalam hits'),
+                  () => _openCategory(
+                    'Made for you',
+                    'Malayalam hits',
+                    subtitle: 'Personalized Mix',
+                  ),
                 ),
               ),
               SliverToBoxAdapter(child: _featured()),
@@ -110,7 +126,11 @@ class _HomePageState extends State<HomePage> {
                 child: _sectionTitle(
                   'Browse by language',
                   'See all',
-                  () => _openDiscover('music'),
+                  () => _openCategory(
+                    'Browse by language',
+                    'Indian music hits',
+                    subtitle: 'Regional Hits',
+                  ),
                 ),
               ),
               SliverToBoxAdapter(child: _languageRow()),
@@ -118,7 +138,11 @@ class _HomePageState extends State<HomePage> {
                 child: _sectionTitle(
                   'Play by mood',
                   'See all',
-                  () => _openDiscover('music'),
+                  () => _openCategory(
+                    'Play by mood',
+                    'trending mood music',
+                    subtitle: 'Curated Moods',
+                  ),
                 ),
               ),
               SliverToBoxAdapter(child: _moodRow()),
@@ -126,7 +150,11 @@ class _HomePageState extends State<HomePage> {
                 child: _sectionTitle(
                   'Popular artists',
                   'See all',
-                  () => _openDiscover('artists'),
+                  () => _openCategory(
+                    'Popular artists',
+                    'top artists songs',
+                    subtitle: 'Trending Artists',
+                  ),
                 ),
               ),
               SliverToBoxAdapter(child: _artistsRow()),
@@ -418,10 +446,7 @@ class _HomePageState extends State<HomePage> {
   Widget _featuredCard(String title, String subtitle, String query) {
     return InkWell(
       borderRadius: BorderRadius.circular(24),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => DiscoverPage(initialQuery: query)),
-      ),
+      onTap: () => _openCategory(title, query, subtitle: subtitle),
       child: Container(
         width: 285,
         margin: const EdgeInsets.only(right: 0),
@@ -492,11 +517,10 @@ class _HomePageState extends State<HomePage> {
           final item = _languages[index];
           return InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => DiscoverPage(initialQuery: item.$1),
-              ),
+            onTap: () => _openCategory(
+              item.$1,
+              item.$2,
+              subtitle: '${item.$1} Music & Hits',
             ),
             child: Container(
               width: 104,
@@ -535,6 +559,25 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openCategory(
+    String title,
+    String query, {
+    String? subtitle,
+    String? bannerImageUrl,
+  }) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CategoryGridPage(
+          title: title,
+          query: query,
+          subtitle: subtitle,
+          bannerImageUrl: bannerImageUrl,
+        ),
+      ),
+    );
+  }
+
   void _openDiscover(String query) {
     Navigator.push(
       context,
@@ -561,12 +604,7 @@ class _HomePageState extends State<HomePage> {
           final mood = _moods[index];
           return InkWell(
             borderRadius: BorderRadius.circular(20),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => DiscoverPage(initialQuery: mood.$1),
-              ),
-            ),
+            onTap: () => _openCategory(mood.$1, mood.$3, subtitle: mood.$2),
             child: Container(
               width: 160,
               clipBehavior: Clip.antiAlias,
@@ -627,11 +665,10 @@ class _HomePageState extends State<HomePage> {
           final artist = _artists[index];
           return InkWell(
             borderRadius: BorderRadius.circular(44),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => DiscoverPage(initialQuery: artist.$1),
-              ),
+            onTap: () => _openCategory(
+              artist.$1,
+              artist.$2,
+              subtitle: 'Top Tracks by ${artist.$1}',
             ),
             child: SizedBox(
               width: 86,

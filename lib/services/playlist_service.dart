@@ -1,6 +1,7 @@
 import '../models/song.dart';
 import '../models/playlist.dart';
 import 'auth_service.dart';
+import 'stats_service.dart';
 
 class PlaylistService {
   final AuthService _api=AuthService();
@@ -11,5 +12,5 @@ class PlaylistService {
   Future<void> removeSong(int id,String songId) async { await _api.delete('/listening/playlists/$id/songs/?song_id=${Uri.encodeComponent(songId)}'); }
   Future<void> reorder(int id,List<String> ids) async { await _api.patch('/listening/playlists/$id/reorder/',{'song_ids':ids}); }
   Future<Map<String,dynamic>> sources() => _api.get('/listening/playlists/sources/');
-  Future<Map<String,dynamic>> stats() => _api.get('/listening/stats/');
+  Future<Map<String,dynamic>> stats() => StatsService().getCombinedStats();
 }

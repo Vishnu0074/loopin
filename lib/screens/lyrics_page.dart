@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/song.dart';
+import '../services/home_widget_service.dart';
 import '../services/lyrics_service.dart';
 import '../theme/app_theme.dart';
 
@@ -29,6 +30,12 @@ class _LyricsPageState extends State<LyricsPage> {
       final data = await _service.fetch(widget.song);
       if (!mounted) return;
       setState(() { _data = data; _loading = false; });
+      final lines = data.text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+      final preview = lines.take(4).join('\n');
+      await HomeWidgetService.updateLyrics(
+        song: '${widget.song.title} · ${widget.song.artist}',
+        text: preview.isNotEmpty ? preview : data.text,
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() { _error = error; _loading = false; });

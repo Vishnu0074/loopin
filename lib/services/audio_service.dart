@@ -3,6 +3,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
+import 'home_widget_service.dart';
 import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
@@ -286,6 +287,11 @@ class GlobalAudioService {
       title: song.title, artist: song.artist, position: player.position,
       duration: player.duration, isPlaying: player.playing,
     );
+    await HomeWidgetService.updateNowPlaying(
+      title: song.title,
+      artist: song.artist,
+      isPlaying: player.playing,
+    );
   }
 
   void dispose() {
@@ -294,6 +300,11 @@ class GlobalAudioService {
     _positionSubscription?.cancel();
     _audioSessionSubscription?.cancel();
     unawaited(OriginIslandService.clear());
+    unawaited(HomeWidgetService.updateNowPlaying(
+      title: 'Nothing Playing',
+      artist: 'Tap to open Loopin',
+      isPlaying: false,
+    ));
     _queueController.close();
     _currentIndexController.close();
     _player?.dispose();

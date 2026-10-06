@@ -12,6 +12,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
     private val originIslandChannel = "com.example.loopin/origin_island"
+    private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val notificationRequestCode = 4102
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
@@ -40,6 +41,33 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 "clear" -> { OriginIsland.clear(this); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, homeWidgetsChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateNowPlaying" -> {
+                    val title = call.argument<String>("title") ?: "Nothing Playing"
+                    val artist = call.argument<String>("artist") ?: "Tap to open Loopin"
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                    LoopinWidgetManager.updateNowPlaying(this, title, artist, isPlaying)
+                    result.success(null)
+                }
+                "updateStats" -> {
+                    val hours = call.argument<Number>("totalPlayedHours")?.toInt() ?: 0
+                    val mins = call.argument<Number>("dailyMinutes")?.toInt() ?: 0
+                    val streak = call.argument<Number>("listeningStreakDays")?.toInt() ?: 0
+                    val topTrack = call.argument<String>("topTrack") ?: "Keep listening on Loopin"
+                    val topPlays = call.argument<String>("topPlays") ?: "★"
+                    LoopinWidgetManager.updateStats(this, hours, mins, streak, topTrack, topPlays)
+                    result.success(null)
+                }
+                "updateLyrics" -> {
+                    val song = call.argument<String>("song") ?: "No Song Playing"
+                    val text = call.argument<String>("text") ?: "Play a song with lyrics to see live verses right on your home screen."
+                    LoopinWidgetManager.updateLyrics(this, song, text)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

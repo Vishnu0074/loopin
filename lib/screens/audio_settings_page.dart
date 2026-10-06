@@ -79,7 +79,8 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
     if (hz == null) return freqKey;
     if (hz >= 1000) {
       final khz = hz / 1000.0;
-      return (khz % 1 == 0 ? khz.toInt().toString() : khz.toStringAsFixed(1)) + ' kHz';
+      final khzStr = khz % 1 == 0 ? khz.toInt().toString() : khz.toStringAsFixed(1);
+      return '$khzStr kHz';
     }
     return '${hz.toInt()} Hz';
   }
@@ -107,7 +108,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
           Card(child: Column(children: ['auto', '96', '160', '320'].map((q) => RadioListTile<String>(
             value: q, groupValue: s.quality,
             onChanged: (v) { if (v != null) _save(s.copyWith(quality: v)); },
-            title: Text(q == 'auto' ? 'Automatic' : q + ' kbps'),
+            title: Text(q == 'auto' ? 'Automatic' : '$q kbps'),
           )).toList())),
           const SizedBox(height: 24),
           const Text('STEREO BALANCE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white54)),
@@ -121,7 +122,15 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
             )),
             const Text('R', style: TextStyle(fontWeight: FontWeight.w800)),
           ]),
-          Center(child: Text(s.balance.abs() < .05 ? 'Center' : s.balance < 0 ? 'Left ' + (-s.balance * 100).round().toString() + '%' : 'Right ' + (s.balance * 100).round().toString() + '%')),
+          Center(
+            child: Text(
+              s.balance.abs() < .05
+                  ? 'Center'
+                  : s.balance < 0
+                      ? 'Left ${(-s.balance * 100).round()}%'
+                      : 'Right ${(s.balance * 100).round()}%',
+            ),
+          ),
           const SizedBox(height: 16),
           SwitchListTile(
             value: s.mono, onChanged: (v) => _save(s.copyWith(mono: v)),

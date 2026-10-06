@@ -6,7 +6,7 @@ import '../models/auth_user.dart';
 class AuthException implements Exception { final String message; const AuthException(this.message); @override String toString()=>message; }
 
 class AuthService {
-  static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api.onrender.com/api');
+  static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api-y2jg.onrender.com/api');
   static const _storage=FlutterSecureStorage();
   static const _access='loopin_access_token', _refresh='loopin_refresh_token';
 

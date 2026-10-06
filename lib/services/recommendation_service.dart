@@ -143,21 +143,21 @@ class RecommendationService {
     title = title
         .replaceAll(
           RegExp(
-            r'\\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^)]*)\\)',
+            r'\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^)]*)\\)',
             caseSensitive: false,
           ),
           ' ',
         )
         .replaceAll(
           RegExp(
-            r'\\[(?:[^\\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^\\]]*)\\]',
+            r'\[(?:[^\\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^\\]]*)\\]',
             caseSensitive: false,
           ),
           ' ',
         )
         .replaceAll(
           RegExp(
-            r'\\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|karaoke(?:\\s+version)?|edit)\\b',
+            r'\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|karaoke(?:\\s+version)?|edit)\\b',
             caseSensitive: false,
           ),
           ' ',

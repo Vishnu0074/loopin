@@ -54,7 +54,7 @@ class _AdminPageState extends State<AdminPage> {
           ))),
           const SizedBox(height: 30),
           Row(children: [
-            const Expanded(child: Text('Liked songs', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+            const Expanded(child: Text('Liked songs', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
             Text(likes.length.toString(), style: const TextStyle(color: Colors.white54)),
           ]),
           const SizedBox(height: 10),
@@ -66,7 +66,7 @@ class _AdminPageState extends State<AdminPage> {
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(like['image_url']?.toString() ?? '', width: 48, height: 48, fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => const SizedBox(width: 48, height: 48, child: ColoredBox(color: Color(0xff1c1c1c), child: Icon(Icons.music_note_rounded))),
-              ),
+              )),
               title: Text(like['title']?.toString() ?? 'Unknown song', maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text((like['artist']?.toString() ?? 'Unknown artist') + ' • ' + (like['email']?.toString() ?? 'Unknown user'), maxLines: 2, overflow: TextOverflow.ellipsis),
             ))),

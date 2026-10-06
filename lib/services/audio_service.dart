@@ -142,7 +142,7 @@ class GlobalAudioService {
     if (!await ServiceConfigService().enabled('streaming')) throw StateError('Music streaming is temporarily unavailable.');
     if (!await ServiceConfigService().enabled('high_quality_audio') && _audioSettings.quality == '320') _audioSettings = _audioSettings.copyWith(quality: 'auto');
     _audioLog.info('AUDIO play requested: "${song.title}" by ${song.artist}');
-    final quality = await _services.enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
+    final quality = await ServiceConfigService().enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
     final mediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (mediaUrl == null) {
       _audioLog.error('AUDIO no playable stream returned for "${song.title}"');

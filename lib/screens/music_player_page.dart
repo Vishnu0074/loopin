@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
-
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/recommendation_service.dart';
@@ -11,34 +9,35 @@ import '../theme/app_theme.dart';
 
 class MusicPlayerPage extends StatefulWidget {
   const MusicPlayerPage({super.key});
-  @override
-  State<MusicPlayerPage> createState() => _MusicPlayerPageState();
+  @override State<MusicPlayerPage> createState() => _MusicPlayerPageState();
 }
-
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
   final _audio = GlobalAudioService();
+  final _recommendations = RecommendationService();
   AudioPlayer? _player;
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
-
-  @override
-  void initState() { super.initState(); _init(); }
-
+  Set<String> _likedIds = {};
+  @override void initState() { super.initState(); _init(); }
   Future<void> _init() async {
     final player = await _audio.player;
+    final ids = await _recommendations.loadLikedIds();
     if (!mounted) return;
     _player = player;
-    _indexSub = _audio.currentIndexStream.listen((_) { if (mounted) setState(() {}); });
+    _likedIds = ids;
+    _indexSub = _audio.currentIndexStream.listen((_) async {
+      if (!mounted) return;
+      final song = _current;
+      if (song != null) {
+        final ids = await _recommendations.loadLikedIds();
+        if (mounted) setState(() => _likedIds = ids);
+      }
+      if (mounted) setState(() {});
+    });
     _queueSub = _audio.queueStream.listen((_) { if (mounted) setState(() {}); });
     setState(() {});
   }
-
-  @override
-  void dispose() {
-    _indexSub?.cancel();
-    _queueSub?.cancel();
-    super.dispose();
-  }
+  @override void dispose() { _indexSub?.cancel(); _queueSub?.cancel(); super.dispose(); }
 
   Song? get _current {
     final index = _audio.currentIndex;
@@ -46,459 +45,266 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (index == null || index < 0 || index >= queue.length) return null;
     return queue[index];
   }
+  String _duration(Duration value) => value.inMinutes.toString().padLeft(2, '0') + ':' + value.inSeconds.remainder(60).toString().padLeft(2, '0');
 
-  String _duration(Duration value) {
-    final minutes = value.inMinutes.toString().padLeft(2, '0');
-    final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '${minutes}:${seconds}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  @override Widget build(BuildContext context) {
     final song = _current;
     final player = _player;
-    if (song == null) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(child: Text('Nothing is playing')),
-      );
-    }
-
+    if (song == null) return const Scaffold(backgroundColor: AppColors.background, body: Center(child: Text('Nothing is playing')));
     return Scaffold(
       backgroundColor: Colors.black,
       body: StreamBuilder<SequenceState?>(
         stream: player?.sequenceStateStream,
-        builder: (context, _) {
-          final active = _current ?? song;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              _background(active),
-              SafeArea(
-                child: Column(
-                  children: [
-                    _header(),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
-                        child: Column(
-                          children: [
-                            _artwork(active),
-                            const SizedBox(height: 24),
-                            _metadata(active),
-                            const SizedBox(height: 20),
-                            _progress(player),
-                            const SizedBox(height: 8),
-                            _mainControls(player),
-                            const SizedBox(height: 18),
-                            _secondaryActions(),
-                            const SizedBox(height: 22),
-                            _upNext(),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _background(Song song) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.network(song.imageUrl, fit: BoxFit.cover),
-        BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45),
-          child: Container(color: Colors.black.withOpacity(.76)),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.black.withOpacity(.15),
-                Colors.black.withOpacity(.48),
-                Colors.black.withOpacity(.97),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _header() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 31),
-          ),
-          const Expanded(
-            child: Column(
-              children: [
-                Text('LOOPIN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 3)),
-                SizedBox(height: 3),
-                Text('NOW PLAYING', style: TextStyle(fontSize: 9, color: Colors.white54, letterSpacing: 1.8)),
-              ],
-            ),
-          ),
-          IconButton(onPressed: _showQueue, icon: const Icon(Icons.queue_music_rounded)),
-        ],
-      ),
-    );
-  }
-
-  Widget _artwork(Song song) {
-    return Hero(
-      tag: 'player-art-${song.id}',
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 390),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(.5), blurRadius: 42, offset: const Offset(0, 18)),
+        builder: (context, _) => Stack(
+          fit: StackFit.expand,
+          children: [
+            _background(_current ?? song),
+            SafeArea(child: Column(children: [
+              _header(),
+              Expanded(child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
+                child: Column(children: [
+                  _artwork(_current ?? song),
+                  const SizedBox(height: 24),
+                  _metadata(_current ?? song),
+                  const SizedBox(height: 20),
+                  _progress(player),
+                  const SizedBox(height: 8),
+                  _mainControls(player),
+                  const SizedBox(height: 18),
+                  _secondaryActions(),
+                  const SizedBox(height: 22),
+                  _upNext(),
+                ]),
+              )),
+            ])),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Image.network(
-              song.imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const ColoredBox(
-                color: AppColors.surfaceElevated,
-                child: Icon(Icons.music_note_rounded, size: 80),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
 
-  Widget _metadata(Song song) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 25, height: 1.12, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 7),
-              Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.accent, fontSize: 15, fontWeight: FontWeight.w600)),
-              if ((song.album ?? '').isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(song.album!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
-              ],
-            ],
-          ),
-        ),
-        IconButton(onPressed: _showSongActions, icon: const Icon(Icons.more_horiz_rounded)),
-      ],
-    );
-  }
+  Widget _background(Song song) => Stack(fit: StackFit.expand, children: [
+    Image.network(song.imageUrl, fit: BoxFit.cover),
+    BackdropFilter(filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45), child: Container(color: Colors.black.withOpacity(.76))),
+    DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [Colors.black.withOpacity(.15), Colors.black.withOpacity(.48), Colors.black.withOpacity(.97)],
+    ))),
+  ]);
 
-  Widget _progress(AudioPlayer? player) {
-    return StreamBuilder<Duration>(
-      stream: player?.positionStream,
-      initialData: Duration.zero,
-      builder: (context, positionSnapshot) {
-        return StreamBuilder<Duration?>(
-          stream: player?.durationStream,
-          builder: (context, durationSnapshot) {
-            final position = positionSnapshot.data ?? Duration.zero;
-            final duration = durationSnapshot.data ?? Duration.zero;
-            final max = duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
-            final value = position.inMilliseconds.clamp(0, max.toInt()).toDouble();
-            return Column(
-              children: [
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                  ),
-                  child: Slider(
-                    min: 0, max: max, value: value,
-                    activeColor: AppColors.accent, inactiveColor: Colors.white24,
-                    onChanged: player == null ? null : (v) => player.seek(Duration(milliseconds: v.toInt())),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(_duration(position), style: const TextStyle(color: Colors.white54, fontSize: 11)),
-                    Text(_duration(duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
+  Widget _header() => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+    child: Row(children: [
+      IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 31)),
+      const Expanded(child: Column(children: [
+        Text('LOOPIN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 3)),
+        SizedBox(height: 3), Text('NOW PLAYING', style: TextStyle(fontSize: 9, color: Colors.white54, letterSpacing: 1.8)),
+      ])),
+      IconButton(onPressed: _showQueue, icon: const Icon(Icons.queue_music_rounded)),
+    ]),
+  );
+
+  Widget _artwork(Song song) => Hero(tag: 'player-art-' + song.id, child: Container(
+    constraints: const BoxConstraints(maxWidth: 390),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withOpacity(.5), blurRadius: 42, offset: const Offset(0, 18))]),
+    child: ClipRRect(borderRadius: BorderRadius.circular(28), child: AspectRatio(aspectRatio: 1, child: Image.network(
+      song.imageUrl, fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 80)),
+    ))),
+  ));
+
+  Widget _metadata(Song song) => Row(children: [
+    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 25, height: 1.12, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 7),
+      Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.accent, fontSize: 15, fontWeight: FontWeight.w600)),
+      if ((song.album ?? '').isNotEmpty) ...[const SizedBox(height: 4), Text(song.album!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12))],
+    ])),
+    IconButton(onPressed: _showSongActions, icon: const Icon(Icons.more_horiz_rounded)),
+  ]);
+
+  Widget _progress(AudioPlayer? player) => StreamBuilder<Duration>(
+    stream: player?.positionStream, initialData: Duration.zero,
+    builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+      stream: player?.durationStream,
+      builder: (context, durationSnapshot) {
+        final position = positionSnapshot.data ?? Duration.zero;
+        final duration = durationSnapshot.data ?? Duration.zero;
+        final max = duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
+        final value = position.inMilliseconds.clamp(0, max.toInt()).toDouble();
+        return Column(children: [
+          SliderTheme(data: SliderTheme.of(context).copyWith(trackHeight: 3, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5), overlayShape: const RoundSliderOverlayShape(overlayRadius: 14)),
+            child: Slider(min: 0, max: max, value: value, activeColor: AppColors.accent, inactiveColor: Colors.white24, onChanged: player == null ? null : (v) => player.seek(Duration(milliseconds: v.toInt())))),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(_duration(position), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+            Text(_duration(duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+          ]),
+        ]);
       },
-    );
-  }
+    ),
+  );
 
-  Widget _mainControls(AudioPlayer? player) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        _modeButton(Icons.shuffle_rounded, player?.shuffleModeEnabled == true, player == null ? null : _audio.toggleShuffle),
-        IconButton(iconSize: 38, onPressed: player == null ? null : _audio.previous, icon: const Icon(Icons.skip_previous_rounded)),
-        StreamBuilder<PlayerState>(
-          stream: player?.playerStateStream,
-          builder: (context, snapshot) {
-            final state = snapshot.data;
-            final playing = state?.playing ?? false;
-            final loading = state?.processingState == ProcessingState.loading || state?.processingState == ProcessingState.buffering;
-            return GestureDetector(
-              onTap: player == null ? null : () => playing ? player.pause() : player.play(),
-              child: Container(
-                width: 74, height: 74,
-                decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
-                child: Center(
-                  child: loading
-                      ? const SizedBox(width: 25, height: 25, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                      : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 40),
-                ),
-              ),
-            );
-          },
-        ),
-        IconButton(iconSize: 38, onPressed: player == null ? null : _audio.next, icon: const Icon(Icons.skip_next_rounded)),
-        _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
-      ],
-    );
-  }
-
-  Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) {
-    return IconButton(onPressed: onTap, icon: Icon(icon, color: active ? AppColors.accent : Colors.white70));
-  }
-
-  Widget _secondaryActions() {
-    return Row(
-      children: [
-        _actionTile(Icons.favorite_border_rounded, 'Like', () async { final song=_current; if(song!=null){ await RecommendationService().recordLike(song); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Added to your taste profile.'))); } }),
-        const SizedBox(width: 10),
-        _actionTile(Icons.thumb_down_off_alt_rounded, 'Dislike', () async { final song=_current; if(song!=null){ await RecommendationService().recordDislike(song); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('We will recommend less like this.'))); } }),
-        const SizedBox(width: 10),
-        _actionTile(Icons.timer_outlined, 'Timer'),
-        const SizedBox(width: 10),
-        _actionTile(Icons.lyrics_outlined, 'Lyrics'),
-      ],
-    );
-  }
-
-  Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) {
-    return Expanded(
-      child: Material(
-        color: Colors.white.withOpacity(.08),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap ?? () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(label + ' is coming next in Loopin.')),
-          ),
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            child: Column(
-              children: [
-                Icon(icon, size: 19, color: Colors.white70),
-                const SizedBox(height: 5),
-                Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60)),
-              ],
-            ),
+  Widget _mainControls(AudioPlayer? player) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      _modeButton(Icons.shuffle_rounded, player?.shuffleModeEnabled == true, player == null ? null : _audio.toggleShuffle),
+      IconButton(iconSize: 38, onPressed: player == null ? null : _audio.previous, icon: const Icon(Icons.skip_previous_rounded)),
+      GestureDetector(
+        onTap: player == null ? null : () async {
+          final playing = player.playing;
+          if (playing) await player.pause(); else await player.play();
+        },
+        child: Container(width: 74, height: 74, decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+          child: StreamBuilder<PlayerState>(
+            stream: player?.playerStateStream,
+            builder: (context, snapshot) {
+              final state = snapshot.data;
+              final loading = state?.processingState == ProcessingState.loading || state?.processingState == ProcessingState.buffering;
+              return Center(child: loading ? const SizedBox(width: 25, height: 25, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) : Icon(state?.playing == true ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 40));
+            },
           ),
         ),
       ),
-    );
-  }
+      IconButton(iconSize: 38, onPressed: player == null ? null : _audio.next, icon: const Icon(Icons.skip_next_rounded)),
+      _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
+    ],
+  );
+
+  Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) => IconButton(onPressed: onTap, icon: Icon(icon, color: active ? AppColors.accent : Colors.white70));
+
+  Widget _secondaryActions() => Row(children: [
+    _actionTile(_likedIds.contains(_current?.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, _likedIds.contains(_current?.id) ? 'Liked' : 'Like', () async {
+      final song = _current;
+      if (song == null) return;
+      final liked = await _recommendations.toggleLike(song);
+      if (!mounted) return;
+      setState(() {
+        if (liked) _likedIds.add(song.id); else _likedIds.remove(song.id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(liked ? 'Saved to liked songs.' : 'Removed from liked songs.')));
+    }),
+    const SizedBox(width: 10),
+    _actionTile(Icons.thumb_down_off_alt_rounded, 'Dislike', () async {
+      final song = _current;
+      if (song == null) return;
+      await _recommendations.recordDislike(song);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will recommend less like this.')));
+    }),
+    const SizedBox(width: 10),
+    _actionTile(Icons.timer_outlined, 'Timer'),
+    const SizedBox(width: 10),
+    _actionTile(Icons.lyrics_outlined, 'Lyrics'),
+  ]);
+
+  Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) => Expanded(child: Material(
+    color: Colors.white.withOpacity(.08), borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      onTap: onTap ?? () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label + ' is coming next in Loopin.'))),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Column(children: [
+        Icon(icon, size: 19, color: Colors.white70), const SizedBox(height: 5),
+        Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60)),
+      ])),
+    ),
+  ));
 
   Widget _upNext() {
     final index = _audio.currentIndex ?? -1;
     final queue = _audio.queue;
     final next = index >= 0 && index + 1 < queue.length ? queue.skip(index + 1).take(3).toList() : <Song>[];
-
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 15, 10, 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(.3),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withOpacity(.08)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Expanded(child: Text('UP NEXT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.8))),
-              TextButton(onPressed: _showQueue, child: const Text('See all')),
-            ],
-          ),
-          if (next.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(0, 8, 0, 14),
-              child: Row(
-                children: [
-                  Icon(Icons.auto_awesome_rounded, size: 18, color: Colors.white54),
-                  SizedBox(width: 10),
-                  Expanded(child: Text('Building your next songs…', style: TextStyle(color: Colors.white54, fontSize: 12))),
-                ],
-              ),
-            )
-          else
-            ...next.asMap().entries.map((entry) => _nextTile(entry.key + 1, entry.value)),
-        ],
-      ),
+      width: double.infinity, padding: const EdgeInsets.fromLTRB(16, 15, 10, 8),
+      decoration: BoxDecoration(color: Colors.black.withOpacity(.3), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white.withOpacity(.08))),
+      child: Column(children: [
+        Row(children: [
+          const Expanded(child: Text('UP NEXT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.8))),
+          TextButton(onPressed: _showQueue, child: const Text('See all')),
+        ]),
+        if (next.isEmpty)
+          const Padding(padding: EdgeInsets.fromLTRB(0, 8, 0, 14), child: Row(children: [
+            Icon(Icons.auto_awesome_rounded, size: 18, color: Colors.white54), SizedBox(width: 10),
+            Expanded(child: Text('Building your next songs…', style: TextStyle(color: Colors.white54, fontSize: 12))),
+          ]))
+        else ...next.asMap().entries.map((entry) => _nextTile(entry.key + 1, entry.value)),
+      ]),
     );
   }
 
-  Widget _nextTile(int number, Song song) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(9),
-        child: Image.network(
-          song.imageUrl, width: 42, height: 42, fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(
-            color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 17),
-          )),
-        ),
-      ),
-      title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-      subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Colors.white54, fontSize: 11)),
-      trailing: Text(number.toString().padLeft(2, '0'), style: const TextStyle(color: Colors.white24, fontSize: 11)),
-      onTap: () async {
-        final index = _audio.queue.indexOf(song);
-        if (index < 0) return;
-        final player = await _audio.player;
-        await player.seek(Duration.zero, index: index);
-        await player.play();
-      },
-    );
-  }
+  Widget _nextTile(int number, Song song) => ListTile(
+    contentPadding: EdgeInsets.zero, dense: true,
+    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 42, height: 42, fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded)))),
+    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+    subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+    trailing: Text(number.toString().padLeft(2, '0'), style: const TextStyle(color: Colors.white24, fontSize: 11)),
+    onTap: () async {
+      final index = _audio.queue.indexOf(song);
+      if (index < 0) return;
+      final player = await _audio.player;
+      await player.seek(Duration.zero, index: index);
+      await player.play();
+    },
+  );
 
   void _showQueue() {
-    showModalBottomSheet<void>(
-      context: context, backgroundColor: AppColors.surface, isScrollControlled: true,
-      builder: (_) => const _QueueSheet(),
-    );
+    showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, isScrollControlled: true, builder: (_) => const _QueueSheet());
   }
 
   void _showSongActions() {
-    showModalBottomSheet<void>(
-      context: context, backgroundColor: AppColors.surface,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.queue_music_rounded),
-              title: const Text('Open queue'),
-              onTap: () { Navigator.pop(sheetContext); _showQueue(); },
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: const Text('Share'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming next in Loopin.')));
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, builder: (sheetContext) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.queue_music_rounded), title: const Text('Open queue'), onTap: () { Navigator.pop(sheetContext); _showQueue(); }),
+        ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming next in Loopin.'))); }),
+      ]),
+    ));
   }
 }
 
 class _QueueSheet extends StatelessWidget {
   const _QueueSheet();
-
-  @override
-  Widget build(BuildContext context) {
+  @override Widget build(BuildContext context) {
     final audio = GlobalAudioService();
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * .72,
-        child: Column(
-          children: [
-            const SizedBox(height: 12),
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10))),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-              child: Row(
-                children: [
-                  const Expanded(child: Text('Up next', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-                  Text((audio.queue.length > 0 ? audio.queue.length - 1 : 0).toString() + ' tracks',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                ],
-              ),
-            ),
-            Expanded(
-              child: StreamBuilder<List<Song>>(
-                stream: audio.queueStream, initialData: audio.queue,
-                builder: (context, snapshot) {
-                  final songs = snapshot.data ?? const <Song>[];
-                  if (songs.isEmpty) return const Center(child: Text('Your queue is empty', style: TextStyle(color: AppColors.muted)));
-                  return ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: songs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 2),
-                    itemBuilder: (_, index) {
-                      final song = songs[index];
-                      final active = index == audio.currentIndex;
-                      return ListTile(
-                        selected: active,
-                        selectedTileColor: AppColors.surfaceElevated,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(9),
-                          child: Image.network(
-                            song.imageUrl, width: 50, height: 50, fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(
-                              color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded),
-                            )),
-                          ),
-                        ),
-                        title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-                        subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent)
-                            : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
-                        onTap: () async {
-                          final player = await audio.player;
-                          await player.seek(Duration.zero, index: index);
-                          await player.play();
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return SafeArea(child: SizedBox(
+      height: MediaQuery.of(context).size.height * .72,
+      child: Column(children: [
+        const SizedBox(height: 12),
+        Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10))),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 12), child: Row(children: [
+          const Expanded(child: Text('Up next', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+          Text((audio.queue.length > 0 ? audio.queue.length - 1 : 0).toString() + ' tracks', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        ])),
+        Expanded(child: StreamBuilder<List<Song>>(
+          stream: audio.queueStream, initialData: audio.queue,
+          builder: (context, snapshot) {
+            final songs = snapshot.data ?? const <Song>[];
+            if (songs.isEmpty) return const Center(child: Text('Your queue is empty', style: TextStyle(color: AppColors.muted)));
+            return ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 12), itemCount: songs.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 2),
+              itemBuilder: (_, index) {
+                final song = songs[index]; final active = index == audio.currentIndex;
+                return ListTile(
+                  selected: active, selectedTileColor: AppColors.surfaceElevated,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded)))),
+                  title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+                  subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
+                  onTap: () async {
+                    final player = await audio.player;
+                    await player.seek(Duration.zero, index: index);
+                    await player.play();
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                );
+              },
+            );
+          },
+        )),
+      ]),
+    ));
   }
 }

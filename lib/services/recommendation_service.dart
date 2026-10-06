@@ -17,6 +17,7 @@ class RecommendationService {
   final Map<String, int> _plays = {};
   final Map<String, int> _completions = {};
   final Map<String, int> _skips = {};
+  final Set<String> _likedIds = {};
 
   factory RecommendationService() => _instance;
   RecommendationService._internal();
@@ -27,58 +28,38 @@ class RecommendationService {
     final artist = _normalize(song.artist);
     final album = _normalize(song.album ?? '');
     if (artist.isNotEmpty) {
-      _tasteByKey['artist:$artist'] = (_tasteByKey['artist:$artist'] ?? _Taste()).boost();
+      final key = 'artist:' + artist;
+      _tasteByKey[key] = (_tasteByKey[key] ?? _Taste()).boost();
     }
     if (album.isNotEmpty) {
-      _tasteByKey['album:$album'] = (_tasteByKey['album:$album'] ?? _Taste()).boost(amount: .6);
+      final key = 'album:' + album;
+      _tasteByKey[key] = (_tasteByKey[key] ?? _Taste()).boost(amount: .6);
     }
-    _recommendationLog.info('RECOMMENDER play: "${song.title}" artist="${song.artist}" plays=${_plays[song.id]}');
-    _sendEvent(song,'play');
+    _sendEvent(song, 'play');
   }
 
   void recordCompletion(Song song) {
     _completions[song.id] = (_completions[song.id] ?? 0) + 1;
-    final artist = _normalize(song.artist);
-    if (artist.isNotEmpty) {
-      _tasteByKey['artist:$artist'] = (_tasteByKey['artist:$artist'] ?? _Taste()).boost(amount: .35);
-    }
-    _recommendationLog.info('RECOMMENDER completion: "${song.title}" completionCount=${_completions[song.id]}');
-    _sendEvent(song,'complete');
+    final key = 'artist:' + _normalize(song.artist);
+    _tasteByKey[key] = (_tasteByKey[key] ?? _Taste()).boost(amount: .35);
+    _sendEvent(song, 'complete');
   }
 
   void recordSkip(Song song, {required Duration listened}) {
     if (listened < const Duration(seconds: 20)) {
       _skips[song.id] = (_skips[song.id] ?? 0) + 1;
     }
-    _recommendationLog.info('RECOMMENDER skip: "${song.title}" listened=${listened.inSeconds}s skips=${_skips[song.id] ?? 0}');
-    _sendEvent(song,'skip',position:listened.inSeconds.toDouble());
+    _sendEvent(song, 'skip', position: listened.inSeconds.toDouble());
   }
 
   Future<List<Song>> buildRecommendations(
     Song current, {
     Iterable<String> excludeIds = const [],
-    int limit = 6,
+    int limit = 30,
   }) async {
     final excluded = {...excludeIds, current.id};
-    final candidates = <Song>{};
-    final queries = <String>[
-      current.artist,
-      if ((current.album ?? '').trim().isNotEmpty) current.album!,
-      '${current.title} ${current.artist}',
-    ];
-
-    for (final query in queries.take(3)) {
-      try {
-        final results = await _api.search(query);
-        candidates.addAll(results);
-      } catch (error) {
-        _recommendationLog.warning('RECOMMENDER candidate search failed for "${query}": ${error}');
-      }
-    }
-
     if (await _services.enabled('recommendations')) {
       try {
-        final payload = candidates.where((song)=>!excluded.contains(song.id)).map((song)=>{'id':song.id,'title':song.title,'artist':song.artist,'album':song.album ?? ''}).toList();
         final response = await _backend.post('/recommendations/next/', {
           'current': {
             'id': current.id,
@@ -86,47 +67,96 @@ class RecommendationService {
             'artist': current.artist,
             'album': current.album ?? '',
           },
-          'candidates': payload,
-          'limit': limit,
+          'limit': max(30, limit),
         });
-        final rankedIds = (response['recommendations'] as List? ?? const []).map((e)=>e['id'].toString()).toList();
-        final byId = {for(final song in candidates) song.id:song};
-        final remote = rankedIds.map((id)=>byId[id]).whereType<Song>().where((song)=>!excluded.contains(song.id)).take(limit).toList();
-        if(remote.isNotEmpty) return remote;
-      } catch(error) { _recommendationLog.warning('RECOMMENDER backend ranking unavailable: $error'); }
+        final raw = response['recommendations'] as List? ?? const [];
+        final remote = raw.whereType<Map>().map((item) => Song(
+          id: item['id']?.toString() ?? '',
+          title: item['title']?.toString() ?? '',
+          artist: item['artist']?.toString() ?? 'Unknown Artist',
+          album: item['album']?.toString(),
+          imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        )).where((song) => song.id.isNotEmpty && song.title.isNotEmpty && !excluded.contains(song.id)).toList();
+        if (remote.isNotEmpty) {
+          _recommendationLog.success('Backend recommendations: ' + remote.length.toString() + ' songs');
+          return remote;
+        }
+      } catch (error) {
+        _recommendationLog.warning('Backend recommendation request failed: ' + error.toString());
+      }
     }
 
-    final ranked = candidates
-        .where((song) => !excluded.contains(song.id))
-        .map((song) => _ScoredSong(song, _score(current, song)))
-        .toList()
+    final candidates = <Song>{};
+    for (final query in <String>[
+      current.artist,
+      if ((current.album ?? '').trim().isNotEmpty) current.album!,
+      current.title + ' ' + current.artist,
+    ]) {
+      try {
+        candidates.addAll(await _api.search(query));
+      } catch (error) {
+        _recommendationLog.warning('Fallback recommendation search failed: ' + error.toString());
+      }
+    }
+    final ranked = candidates.where((song) => !excluded.contains(song.id))
+        .map((song) => _ScoredSong(song, _score(current, song))).toList()
       ..sort((a, b) => b.score.compareTo(a.score));
-
-    final selected = <Song>[];
-    for (final item in ranked) {
-      if (selected.length >= limit) break;
-      selected.add(item.song);
-    }
-
-    _recommendationLog.success(
-      'RECOMMENDER generated ${selected.length} next song(s) for "${current.title}" from ${candidates.length} candidate(s)',
-    );
-    return selected;
+    return ranked.take(limit).map((item) => item.song).toList();
   }
 
-  Future<void> _sendEvent(Song song,String type,{double position=0}) async {
+  Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
     if (!await _services.enabled('listening_sync')) return;
     try {
       await _backend.post('/listening/events/', {
-        'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'',
-        'event_type':type,'position_seconds':position,'duration_seconds':0
+        'song_id': song.id, 'title': song.title, 'artist': song.artist,
+        'album': song.album ?? '', 'event_type': type,
+        'position_seconds': position, 'duration_seconds': 0,
+        'metadata': {'image_url': song.imageUrl},
       });
     } catch (_) {}
   }
 
-  Future<void> recordLike(Song song)=>_sendEventAsync(song,'like');
-  Future<void> recordDislike(Song song)=>_sendEventAsync(song,'dislike');
-  Future<Map<String,dynamic>> _sendEventAsync(Song song,String type)async{if(!await _services.enabled('listening_sync'))return {};try{return await _backend.post('/listening/events/',{'song_id':song.id,'title':song.title,'artist':song.artist,'album':song.album??'','event_type':type});}catch(_){return {};}}
+  Future<bool> toggleLike(Song song) async {
+    if (!await _services.enabled('listening_sync')) return _likedIds.contains(song.id);
+    try {
+      final response = await _backend.post('/listening/likes/', {
+        'song_id': song.id, 'title': song.title, 'artist': song.artist,
+        'album': song.album ?? '', 'image_url': song.imageUrl,
+      });
+      final liked = response['liked'] == true;
+      if (liked) _likedIds.add(song.id); else _likedIds.remove(song.id);
+      return liked;
+    } catch (_) {
+      return _likedIds.contains(song.id);
+    }
+  }
+
+  Future<Set<String>> loadLikedIds() async {
+    try {
+      final response = await _backend.get('/listening/likes/');
+      final ids = (response['likes'] as List? ?? const []).whereType<Map>()
+          .map((item) => item['song_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty).toSet();
+      _likedIds..clear()..addAll(ids);
+    } catch (_) {}
+    return Set.unmodifiable(_likedIds);
+  }
+
+  Future<List<Song>> loadLikedSongs() async {
+    final response = await _backend.get('/listening/likes/');
+    return (response['likes'] as List? ?? const []).whereType<Map>().map((item) => Song(
+      id: item['song_id']?.toString() ?? '',
+      title: item['title']?.toString() ?? '',
+      artist: item['artist']?.toString() ?? 'Unknown Artist',
+      album: item['album']?.toString(),
+      imageUrl: item['image_url']?.toString() ?? '',
+      mediaUrl: '',
+    )).where((song) => song.id.isNotEmpty).toList();
+  }
+
+  Future<void> recordLike(Song song) async { await toggleLike(song); }
+  Future<void> recordDislike(Song song) => _sendEvent(song, 'dislike');
 
   double _score(Song current, Song candidate) {
     final currentArtist = _normalize(current.artist);
@@ -134,53 +164,27 @@ class RecommendationService {
     final currentAlbum = _normalize(current.album ?? '');
     final candidateAlbum = _normalize(candidate.album ?? '');
     var score = 0.0;
-
-    if (currentArtist.isNotEmpty && currentArtist == candidateArtist) {
-      score += 48;
-    } else if (_sharesToken(currentArtist, candidateArtist)) {
-      score += 18;
-    }
+    if (currentArtist.isNotEmpty && currentArtist == candidateArtist) score += 48;
     if (currentAlbum.isNotEmpty && currentAlbum == candidateAlbum) score += 32;
-
-    final artistTaste = _tasteByKey['artist:$candidateArtist'];
-    if (artistTaste != null) score += artistTaste.value * 24;
-    final albumTaste = _tasteByKey['album:$candidateAlbum'];
-    if (albumTaste != null) score += albumTaste.value * 10;
-
-    final plays = _plays[candidate.id] ?? 0;
-    final completions = _completions[candidate.id] ?? 0;
-    final skips = _skips[candidate.id] ?? 0;
-    score += min(plays, 5) * 4;
-    score += min(completions, 5) * 6;
-    score -= min(skips, 4) * 14;
-
+    if (_likedIds.contains(candidate.id)) score += 50;
+    score += (_tasteByKey['artist:' + candidateArtist]?.value ?? 0) * 24;
+    score += (_tasteByKey['album:' + candidateAlbum]?.value ?? 0) * 10;
+    score += min(_plays[candidate.id] ?? 0, 5) * 4;
+    score += min(_completions[candidate.id] ?? 0, 5) * 6;
+    score -= min(_skips[candidate.id] ?? 0, 4) * 14;
     final recent = _recentlyPlayed[candidate.id];
     if (recent != null) {
       final age = DateTime.now().difference(recent);
-      if (age < const Duration(hours: 1)) {
-        score -= 80;
-      } else if (age < const Duration(days: 1)) {
-        score -= 35;
-      }
+      if (age < const Duration(hours: 1)) score -= 80;
+      else if (age < const Duration(days: 1)) score -= 35;
     }
-
-    score += candidate.id.hashCode.remainder(7) / 10.0;
-    return score;
+    return score + candidate.id.hashCode.remainder(7) / 10.0;
   }
 
-  bool _sharesToken(String a, String b) {
-    if (a.isEmpty || b.isEmpty) return false;
-    final left = a.split(RegExp(r'\s+')).where((e) => e.length > 2).toSet();
-    final right = b.split(RegExp(r'\s+')).where((e) => e.length > 2).toSet();
-    return left.intersection(right).isNotEmpty;
-  }
-
-  String _normalize(String value) {
-    return value.toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
+  String _normalize(String value) => value.toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }
 
 class _Taste {

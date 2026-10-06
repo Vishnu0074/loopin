@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
+import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'discover_page.dart';
@@ -20,6 +21,7 @@ class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
   final Map<String, Future<String?>> _artworkCache = {};
   final _api = MonochromeApi();
+  final _services = ServiceConfigService();
 
   static const _languages = [
     ('Malayalam', 'Malayalam music'),
@@ -426,6 +428,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<String?> _fetchArtwork(String query) async {
+    if (!await _services.enabled('search')) return null;
     try {
       final songs = await _api.search(query);
       for (final song in songs) {

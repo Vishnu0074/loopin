@@ -22,6 +22,8 @@ class AuthService {
     try {
       if(method=='GET') {
         r=await http.get(uri,headers:headers).timeout(const Duration(seconds:20));
+      } else if(method=='DELETE') {
+        r=await http.delete(uri,headers:headers).timeout(const Duration(seconds:20));
       } else if(method=='PATCH') {
         r=await http.patch(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
       } else {

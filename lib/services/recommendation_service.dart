@@ -66,7 +66,7 @@ class RecommendationService {
           'limit': max(30, limit),
         });
         final raw = response['recommendations'] as List? ?? const [];
-        final remoteCandidates = raw.whereType<Map>().map((item) => Song(
+        final remote = raw.whereType<Map>().map((item) => Song(
           id: item['id']?.toString() ?? '',
           title: item['title']?.toString() ?? '',
           artist: item['artist']?.toString() ?? 'Unknown Artist',
@@ -76,9 +76,7 @@ class RecommendationService {
           language: item['language']?.toString(),
           durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
           tempo: double.tryParse(item['tempo']?.toString() ?? ''),
-          lyricsId: item['lyricsId']?.toString() ?? item['lyrics_id']?.toString(),
         )).where((song) => song.id.isNotEmpty && song.title.isNotEmpty && !excluded.contains(song.id)).toList();
-        final remote = _uniqueTrackFamilies(remoteCandidates);
         if (remote.isNotEmpty) {
           _recommendationLog.success('Backend recommendations: ' + remote.length.toString() + ' songs');
           return remote;
@@ -118,66 +116,6 @@ class RecommendationService {
       if (result.length >= limit) break;
     }
     return result;
-  }
-
-  List<Song> _uniqueTrackFamilies(Iterable<Song> songs) {
-    final seenIds = <String>{};
-    final seenFamilies = <String>{};
-    final result = <Song>[];
-    for (final song in songs) {
-      if (!seenIds.add(song.id)) continue;
-      if (!seenFamilies.add(_trackFamilyKey(song))) continue;
-      result.add(song);
-    }
-    return result;
-  }
-
-  String _trackFamilyKey(Song song) {
-    final title = _canonicalTitle(song.title);
-    final artist = _canonicalArtist(song.artist);
-    return '$title|$artist';
-  }
-
-  String _canonicalTitle(String value) {
-    var title = value.toLowerCase().trim();
-    title = title
-        .replaceAll(
-          RegExp(
-            r'\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^)]*)\)',
-            caseSensitive: false,
-          ),
-          ' ',
-        )
-        .replaceAll(
-          RegExp(
-            r'\[(?:[^\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lo[- ]?fi|club|extended|radio|karaoke|from)[^\]]*)\]',
-            caseSensitive: false,
-          ),
-          ' ',
-        )
-        .replaceAll(
-          RegExp(
-            r'\b(?:official\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\s*up|lo[- ]?fi|club\s+mix|extended|radio\s+edit|live\s+version|karaoke(?:\s+version)?|edit)\b',
-            caseSensitive: false,
-          ),
-          ' ',
-        )
-        .replaceAll(RegExp(r'\bfrom\s+quot.*'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    return title;
-  }
-
-  String _canonicalArtist(String value) {
-    final artists = value
-        .toLowerCase()
-        .split(RegExp(r'\s+(?:feat|ft|featuring)\s+|\s*(?:,|&|\+|/|;)\s*'))
-        .map(_normalize)
-        .where((artist) => artist.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
-    return artists.join(',');
   }
 
   Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
@@ -296,8 +234,8 @@ class RecommendationService {
   }
 
   String _normalize(String value) => value.toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9\\s]'), ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ')
       .trim();
 }
 

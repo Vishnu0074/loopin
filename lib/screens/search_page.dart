@@ -24,6 +24,9 @@ class _SearchPageState extends State<SearchPage> {
 
   List<Song> _songs = const [];
   bool _loading = false;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  int _nextPage = 3;
   String? _playingId;
 
   @override
@@ -54,8 +57,8 @@ class _SearchPageState extends State<SearchPage> {
 
     setState(() => _loading = true);
     try {
-      final songs = await _api.search(clean);
-      if (mounted) setState(() => _songs = songs);
+      final songs = await _api.search(clean, pages: 2);
+      if (mounted) setState(() { _songs = songs; _nextPage = 3; _hasMore = songs.isNotEmpty; });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -63,6 +66,25 @@ class _SearchPageState extends State<SearchPage> {
       );
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore || _search.text.trim().isEmpty) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _api.searchPage(_search.text.trim(), page: _nextPage, limit: 20);
+      if (!mounted) return;
+      final existing = _songs.map((song) => song.id).toSet();
+      final fresh = page.where((song) => existing.add(song.id)).toList();
+      setState(() {
+        _songs = [..._songs, ...fresh];
+        _nextPage++;
+        _hasMore = page.length >= 20 && fresh.isNotEmpty;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -122,10 +144,22 @@ class _SearchPageState extends State<SearchPage> {
                         ),
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                        itemCount: _songs.length,
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        itemCount: _songs.length + (_hasMore ? 1 : 0),
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (_, index) {
+                          if (index == _songs.length) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8, bottom: 24),
+                              child: OutlinedButton.icon(
+                                onPressed: _loadingMore ? null : _loadMore,
+                                icon: _loadingMore
+                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Icon(Icons.expand_more_rounded),
+                                label: Text(_loadingMore ? 'Loading more…' : 'Load more songs'),
+                              ),
+                            );
+                          }
                           final song = _songs[index];
                           final isOpening = _playingId == song.id;
                           final isBusy = _playingId != null;

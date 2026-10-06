@@ -162,6 +162,156 @@ class RecommendationService {
           ),
           ' ',
         )
+        .replaceAll(RegExp(r'\bfrom\s+quot.*
+  }
+
+  String _canonicalArtist(String value) {
+    final artists = value
+        .toLowerCase()
+        .split(RegExp(r'\s+(?:feat|ft|featuring)\s+|\s*(?:,|&|\+|/|;)\s*'))
+        .map(_normalize)
+        .where((artist) => artist.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    return artists.join(',');
+  }
+
+  Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
+    if (!await _services.enabled('listening_sync')) return;
+    try {
+      await _backend.post('/listening/events/', {
+        'song_id': song.id, 'title': song.title, 'artist': song.artist,
+        'album': song.album ?? '', 'event_type': type,
+        'position_seconds': position, 'duration_seconds': song.durationSeconds ?? 0,
+        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0},
+      });
+    } catch (_) {}
+  }
+
+  bool isLiked(String songId) => _likedIds.contains(songId);
+
+  void setLikeLocally(String songId, bool liked) {
+    if (liked) {
+      _likedIds.add(songId);
+    } else {
+      _likedIds.remove(songId);
+    }
+  }
+
+  Future<void> syncLike(Song song, bool liked) async {
+    if (!await _services.enabled('listening_sync')) {
+      throw StateError(await _services.message('listening_sync'));
+    }
+    try {
+      final response = await _backend.post('/listening/likes/', {
+        'song_id': song.id, 'title': song.title, 'artist': song.artist,
+        'album': song.album ?? '', 'image_url': song.imageUrl,
+      });
+      final serverLiked = response['liked'] == true;
+      if (serverLiked != liked) {
+        throw StateError('The server returned an unexpected like state.');
+      }
+      setLikeLocally(song.id, serverLiked);
+    } catch (error) {
+      throw StateError(error.toString());
+    }
+  }
+
+  Future<bool> toggleLike(Song song) async {
+    final liked = !isLiked(song.id);
+    setLikeLocally(song.id, liked);
+    try {
+      await syncLike(song, liked);
+      return liked;
+    } catch (error) {
+      setLikeLocally(song.id, !liked);
+      throw StateError(error.toString());
+    }
+  }
+
+  Future<Set<String>> loadLikedIds() async {
+    try {
+      final response = await _backend.get('/listening/likes/');
+      final ids = (response['likes'] as List? ?? const []).whereType<Map>()
+          .map((item) => item['song_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty).toSet();
+      _likedIds..clear()..addAll(ids);
+    } catch (_) {}
+    return Set<String>.from(_likedIds);
+  }
+
+  Future<List<Song>> loadLikedSongs() async {
+    final response = await _backend.get('/listening/likes/');
+    return (response['likes'] as List? ?? const []).whereType<Map>().map((item) => Song(
+      id: item['song_id']?.toString() ?? '', title: item['title']?.toString() ?? '',
+      artist: item['artist']?.toString() ?? 'Unknown Artist', album: item['album']?.toString(),
+      imageUrl: item['image_url']?.toString() ?? '', mediaUrl: '',
+    )).where((song) => song.id.isNotEmpty).toList();
+  }
+
+  Future<void> recordLike(Song song) => toggleLike(song).then((_) {});
+
+  Future<void> recordDislike(Song song) async {
+    if (!await _services.enabled('listening_sync')) throw StateError(await _services.message('listening_sync'));
+    await _backend.post('/listening/events/', {
+      'song_id': song.id, 'title': song.title, 'artist': song.artist,
+      'album': song.album ?? '', 'event_type': 'dislike',
+      'position_seconds': 0, 'duration_seconds': song.durationSeconds ?? 0,
+      'metadata': {'image_url': song.imageUrl},
+    });
+  }
+
+  double _score(Song current, Song candidate) {
+    final currentArtist = _normalize(current.artist);
+    final candidateArtist = _normalize(candidate.artist);
+    final currentLanguage = _normalize(current.language ?? '');
+    final candidateLanguage = _normalize(candidate.language ?? '');
+    var score = 0.0;
+    if (currentLanguage.isNotEmpty && candidateLanguage == currentLanguage) score += 25;
+    if (currentArtist == candidateArtist) score += 6;
+    if (_likedIds.contains(candidate.id)) score += 50;
+    score += (_tasteByKey['artist:' + candidateArtist]?.value ?? 0) * 18;
+    score += (_tasteByKey['album:' + _normalize(candidate.album ?? '')]?.value ?? 0) * 4;
+    final currentTempo = current.tempo ?? 0;
+    final candidateTempo = candidate.tempo ?? 0;
+    if (currentTempo > 0 && candidateTempo > 0) {
+      score += max(0, 18 - (currentTempo - candidateTempo).abs() * .35);
+    } else if (current.durationSeconds != null && candidate.durationSeconds != null) {
+      score += max(0, 12 - (current.durationSeconds! - candidate.durationSeconds!).abs() * .08);
+    }
+    score += min(_plays[candidate.id] ?? 0, 5) * 4;
+    score += min(_completions[candidate.id] ?? 0, 5) * 6;
+    score -= min(_skips[candidate.id] ?? 0, 4) * 18;
+    final recent = _recentlyPlayed[candidate.id];
+    if (recent != null) {
+      final age = DateTime.now().difference(recent);
+      if (age < const Duration(hours: 1)) score -= 80;
+      else if (age < const Duration(days: 1)) score -= 35;
+    }
+    return score + candidate.id.hashCode.remainder(17) / 10.0;
+  }
+
+  String _normalize(String value) => value.toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+}
+
+class _Taste {
+  double value = 0;
+  _Taste boost({double amount = 1}) {
+    value = min(5, value + amount);
+    return this;
+  }
+}
+
+class _ScoredSong {
+  final Song song;
+  final double score;
+  const _ScoredSong(this.song, this.score);
+}
+), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return title;

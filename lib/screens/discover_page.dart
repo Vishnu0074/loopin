@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
+import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'debug_console_page.dart';
@@ -20,6 +21,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final _controller = TextEditingController();
   final _api = MonochromeApi();
   final _audio = GlobalAudioService();
+  final _services = ServiceConfigService();
 
   List<Song> _songs = const [];
   bool _loading = false;
@@ -51,6 +53,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Future<void> _load(String query) async {
+    if (!await _services.enabled('search')) {
+      if (mounted) setState(() { _songs = const []; _error = await _services.message('search'); });
+      return;
+    }
     final clean = query.trim();
     if (clean.isEmpty) {
       setState(() {

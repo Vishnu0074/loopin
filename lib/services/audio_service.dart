@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
@@ -85,8 +84,16 @@ class GlobalAudioService {
   Future<AudioPlayer> get player async { await ready; return _player!; }
   Stream<List<Song>> get queueStream => _queueController.stream;
   Stream<int?> get currentIndexStream => _currentIndexController.stream;
+  Stream<Duration> get positionStream => _player?.positionStream ?? const Stream.empty();
+  Stream<PlayerState> get playerStateStream => _player?.playerStateStream ?? const Stream.empty();
+  Duration get currentPosition => _player?.position ?? Duration.zero;
   List<Song> get queue => List.unmodifiable(_queue);
   int? get currentIndex => _currentIndex;
+
+  Future<void> seek(Duration position) async {
+    final p = await player;
+    await p.seek(position);
+  }
 
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;

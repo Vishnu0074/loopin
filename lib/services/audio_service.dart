@@ -301,6 +301,11 @@ class GlobalAudioService {
   }
 
 
+  String _normalize(String value) => value.toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9\\s]'), ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ')
+      .trim();
+
   Future<void> applyAudioSettings(AudioSettings settings) async {
     _audioSettings = settings;
     final id = _player?.androidAudioSessionId;

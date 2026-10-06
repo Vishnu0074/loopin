@@ -56,7 +56,7 @@ class LyricsService {
   }
 
   String _clean(String value) => value
-      .replaceAll(RegExp(r'<br\\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
       .replaceAll(RegExp(r'<[^>]*>'), '')
       .replaceAll('&amp;', '&')
       .replaceAll('&quot;', '"')

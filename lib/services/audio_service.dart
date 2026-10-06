@@ -12,6 +12,7 @@ import 'recommendation_service.dart';
 import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
+import 'service_config_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -138,6 +139,8 @@ class GlobalAudioService {
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
+    if (!await ServiceConfigService().enabled('streaming')) throw StateError('Music streaming is temporarily unavailable.');
+    if (!await ServiceConfigService().enabled('high_quality_audio') && _audioSettings.quality == '320') _audioSettings = _audioSettings.copyWith(quality: 'auto');
     _audioLog.info('AUDIO play requested: "${song.title}" by ${song.artist}');
     final mediaUrl = await MonochromeApi().resolveStream(song, quality: _audioSettings.quality);
     if (mediaUrl == null) {

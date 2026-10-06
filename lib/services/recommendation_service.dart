@@ -66,7 +66,7 @@ class RecommendationService {
           'limit': max(30, limit),
         });
         final raw = response['recommendations'] as List? ?? const [];
-        final remote = raw.whereType<Map>().map((item) => Song(
+        final remoteCandidates = raw.whereType<Map>().map((item) => Song(
           id: item['id']?.toString() ?? '',
           title: item['title']?.toString() ?? '',
           artist: item['artist']?.toString() ?? 'Unknown Artist',
@@ -76,7 +76,9 @@ class RecommendationService {
           language: item['language']?.toString(),
           durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
           tempo: double.tryParse(item['tempo']?.toString() ?? ''),
+          lyricsId: item['lyricsId']?.toString() ?? item['lyrics_id']?.toString(),
         )).where((song) => song.id.isNotEmpty && song.title.isNotEmpty && !excluded.contains(song.id)).toList();
+        final remote = _uniqueTrackFamilies(remoteCandidates);
         if (remote.isNotEmpty) {
           _recommendationLog.success('Backend recommendations: ' + remote.length.toString() + ' songs');
           return remote;
@@ -116,6 +118,26 @@ class RecommendationService {
       if (result.length >= limit) break;
     }
     return result;
+  }
+
+  List<Song> _uniqueTrackFamilies(Iterable<Song> songs) {
+    final seenIds = <String>{};
+    final seenFamilies = <String>{};
+    final result = <Song>[];
+    for (final song in songs) {
+      if (!seenIds.add(song.id)) continue;
+      if (!seenFamilies.add(_trackFamilyKey(song))) continue;
+      result.add(song);
+    }
+    return result;
+  }
+
+  String _trackFamilyKey(Song song) {
+    final title = _normalize(song.title)
+        .replaceAll(RegExp(r'\\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|edit|version)\\b', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    return title + '|' + _normalize(song.artist);
   }
 
   Future<void> _sendEvent(Song song, String type, {double position = 0}) async {

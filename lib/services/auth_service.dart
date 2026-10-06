@@ -27,7 +27,7 @@ class AuthService {
       } else {
         r=await http.post(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
       }
-    } on Exception catch (error) {
+    } on Exception catch (_) {
       throw AuthException('Unable to reach Loopin right now. Please check your connection and try again.');
     }
     if(r.statusCode==401&&authenticated&&retry){final refreshed=await refreshAccessToken();if(refreshed)return _request(method,path,body:body,authenticated:true,retry:false);}

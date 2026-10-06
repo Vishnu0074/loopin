@@ -107,6 +107,7 @@ class GlobalAudioService {
     final playableSong = Song(
       id: song.id, title: song.title, artist: song.artist, album: song.album,
       imageUrl: song.imageUrl, mediaUrl: mediaUrl, isrc: song.isrc,
+      language: song.language, durationSeconds: song.durationSeconds, tempo: song.tempo, lyricsId: song.lyricsId,
     );
     await setQueue([playableSong]);
     if (!_originPermissionRequested) {
@@ -128,29 +129,63 @@ class GlobalAudioService {
   Future<void> _populateRecommendations() async {
     final currentIndex = _currentIndex;
     if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
-    if (_queue.length - currentIndex - 1 >= 3) return;
-    final current = _queue[currentIndex];
-    final existingIds = _queue.map((song) => song.id).toSet();
-    final recommendations = await _recommendations.buildRecommendations(current, excludeIds: existingIds, limit: 30);
+    if (_queue.length - currentIndex - 1 >= 5) return;
+
     final playlist = _playlist;
-    if (playlist == null || recommendations.isEmpty) return;
-    for (final candidate in recommendations.take(12)) {
+    if (playlist == null) return;
+
+    var attempts = 0;
+    while (attempts < 3 && _queue.length - currentIndex - 1 < 10) {
+      attempts++;
+      final current = _queue[_currentIndex ?? currentIndex];
+      final existingIds = _queue.map((song) => song.id).toSet();
+      List<Song> recommendations;
       try {
-        final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: _audioSettings.quality);
-        if (mediaUrl == null) continue;
-        final playable = Song(
-          id: candidate.id, title: candidate.title, artist: candidate.artist,
-          album: candidate.album, imageUrl: candidate.imageUrl, mediaUrl: mediaUrl, isrc: candidate.isrc,
+        recommendations = await _recommendations.buildRecommendations(
+          current,
+          excludeIds: existingIds,
+          limit: 30,
         );
-        await playlist.add(AudioSource.uri(Uri.parse(playable.mediaUrl), tag: MediaItem(
-          id: playable.id, album: playable.album ?? 'Loopin', title: playable.title,
-          artist: playable.artist, artUri: Uri.tryParse(playable.imageUrl),
-        )));
-        _queue = [..._queue, playable];
-        _queueController.add(List.unmodifiable(_queue));
       } catch (error) {
-        _audioLog.warning('AUDIO recommendation failed: ' + error.toString());
+        _audioLog.warning('Recommendation page failed: ' + error.toString());
+        return;
       }
+      if (recommendations.isEmpty) return;
+
+      var added = 0;
+      for (var offset = 0; offset < recommendations.length && added < 12; offset += 4) {
+        final batch = recommendations.skip(offset).take(4).toList();
+        final resolved = await Future.wait(batch.map((candidate) async {
+          try {
+            final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: _audioSettings.quality);
+            if (mediaUrl == null) return null;
+            return Song(
+              id: candidate.id, title: candidate.title, artist: candidate.artist,
+              album: candidate.album, imageUrl: candidate.imageUrl, mediaUrl: mediaUrl,
+              isrc: candidate.isrc, language: candidate.language,
+              durationSeconds: candidate.durationSeconds, tempo: candidate.tempo,
+              lyricsId: candidate.lyricsId,
+            );
+          } catch (error) {
+            _audioLog.warning('AUDIO recommendation resolve failed: ' + error.toString());
+            return null;
+          }
+        }));
+
+        for (final playable in resolved.whereType<Song>()) {
+          if (_queue.any((song) => song.id == playable.id)) continue;
+          await playlist.add(AudioSource.uri(Uri.parse(playable.mediaUrl), tag: MediaItem(
+            id: playable.id, album: playable.album ?? 'Loopin', title: playable.title,
+            artist: playable.artist, artUri: Uri.tryParse(playable.imageUrl),
+          )));
+          _queue = [..._queue, playable];
+          added++;
+        }
+        if (added >= 12) break;
+      }
+
+      _queueController.add(List.unmodifiable(_queue));
+      if (added == 0) return;
     }
   }
 

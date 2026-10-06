@@ -25,6 +25,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   List<Song> _songs = const [];
   bool _loading = false;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  int _nextPage = 3;
   String? _error;
   String? _openingId;
 
@@ -74,10 +77,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
     });
 
     try {
-      final songs = await _api.search(clean);
+      final songs = await _api.search(clean, pages: 2);
       if (!mounted) return;
       setState(() {
         _songs = songs;
+        _nextPage = 3;
+        _hasMore = songs.isNotEmpty;
         _loading = false;
       });
     } catch (error) {
@@ -87,6 +92,25 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _loading = false;
         _error = 'We couldn’t load music right now.';
       });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore || _controller.text.trim().isEmpty) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _api.searchPage(_controller.text.trim(), page: _nextPage, limit: 20);
+      if (!mounted) return;
+      final existing = _songs.map((song) => song.id).toSet();
+      final fresh = page.where((song) => existing.add(song.id)).toList();
+      setState(() {
+        _songs = [..._songs, ...fresh];
+        _nextPage++;
+        _hasMore = page.length >= 20 && fresh.isNotEmpty;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -171,13 +195,28 @@ class _DiscoverPageState extends State<DiscoverPage> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                 sliver: SliverList.separated(
                   itemCount: _songs.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (_, index) => _songTile(_songs[index], index),
                 ),
               ),
+              if (_hasMore)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
+                    child: OutlinedButton.icon(
+                      onPressed: _loadingMore ? null : _loadMore,
+                      icon: _loadingMore
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.expand_more_rounded),
+                      label: Text(_loadingMore ? 'Loading more…' : 'Load more songs'),
+                    ),
+                  ),
+                )
+              else
+                const SliverToBoxAdapter(child: SizedBox(height: 120)),
           ],
         ),
       ),

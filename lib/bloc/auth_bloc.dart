@@ -1,5 +1,106 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../models/auth_user.dart';import '../services/auth_service.dart';
-sealed class AuthEvent{const AuthEvent();}class AuthStarted extends AuthEvent{const AuthStarted();}class LoginSubmitted extends AuthEvent{final String email,password;const LoginSubmitted(this.email,this.password);}class SignupSubmitted extends AuthEvent{final String email,phone,password,confirm;const SignupSubmitted(this.email,this.phone,this.password,this.confirm);}class LogoutRequested extends AuthEvent{const LogoutRequested();}
-sealed class AuthState{const AuthState();}class AuthLoading extends AuthState{const AuthLoading();}class AuthUnauthenticated extends AuthState{final String? message;const AuthUnauthenticated([this.message]);}class AuthAuthenticated extends AuthState{final AuthUser user;const AuthAuthenticated(this.user);}
-class AuthBloc extends Bloc<AuthEvent,AuthState>{final AuthService service;AuthBloc(this.service):super(const AuthLoading()){on<AuthStarted>((e,emit)async{final u=await service.restore();emit(u==null?const AuthUnauthenticated():AuthAuthenticated(u));});on<LoginSubmitted>((e,emit)async{emit(const AuthLoading());try{emit(AuthAuthenticated(await service.login(e.email,e.password)));}catch(x){emit(AuthUnauthenticated(x.toString()));}});on<SignupSubmitted>((e,emit)async{emit(const AuthLoading());try{await service.register(email:e.email,phone:e.phone,password:e.password,passwordConfirm:e.confirm);emit(const AuthUnauthenticated('Account created successfully. Please sign in.'));}catch(x){emit(AuthUnauthenticated(x.toString()));}});on<LogoutRequested>((e,emit)async{await service.logout();emit(const AuthUnauthenticated());});}}
+import '../models/auth_user.dart';
+import '../services/auth_service.dart';
+
+sealed class AuthEvent {
+  const AuthEvent();
+}
+
+class AuthStarted extends AuthEvent {
+  const AuthStarted();
+}
+
+class LoginSubmitted extends AuthEvent {
+  final String email;
+  final String password;
+  const LoginSubmitted(this.email, this.password);
+}
+
+class SignupSubmitted extends AuthEvent {
+  final String email;
+  final String phone;
+  final String password;
+  final String confirm;
+  const SignupSubmitted(this.email, this.phone, this.password, this.confirm);
+}
+
+class GuestRequested extends AuthEvent {
+  const GuestRequested();
+}
+
+class LogoutRequested extends AuthEvent {
+  const LogoutRequested();
+}
+
+sealed class AuthState {
+  const AuthState();
+}
+
+class AuthChecking extends AuthState {
+  const AuthChecking();
+}
+
+class AuthLoading extends AuthState {
+  const AuthLoading();
+}
+
+class AuthUnauthenticated extends AuthState {
+  final String? message;
+  const AuthUnauthenticated([this.message]);
+}
+
+class AuthAuthenticated extends AuthState {
+  final AuthUser user;
+  const AuthAuthenticated(this.user);
+}
+
+class AuthGuest extends AuthState {
+  const AuthGuest();
+}
+
+class AuthBloc extends Bloc<AuthEvent, AuthState> {
+  final AuthService service;
+
+  AuthBloc(this.service) : super(const AuthChecking()) {
+    on<AuthStarted>((event, emit) async {
+      final user = await service.restore();
+      emit(user == null ? const AuthUnauthenticated() : AuthAuthenticated(user));
+    });
+
+    on<LoginSubmitted>((event, emit) async {
+      emit(const AuthLoading());
+      try {
+        emit(AuthAuthenticated(await service.login(event.email, event.password)));
+      } catch (error) {
+        emit(AuthUnauthenticated(error.toString()));
+      }
+    });
+
+    on<SignupSubmitted>((event, emit) async {
+      emit(const AuthLoading());
+      try {
+        await service.register(
+          email: event.email,
+          phone: event.phone,
+          password: event.password,
+          passwordConfirm: event.confirm,
+        );
+        emit(const AuthUnauthenticated(
+          'Account created successfully. Please sign in.',
+        ));
+      } catch (error) {
+        emit(AuthUnauthenticated(error.toString()));
+      }
+    });
+
+    on<GuestRequested>((event, emit) async {
+      await service.logout();
+      emit(const AuthGuest());
+    });
+
+    on<LogoutRequested>((event, emit) async {
+      await service.logout();
+      emit(const AuthUnauthenticated());
+    });
+  }
+}

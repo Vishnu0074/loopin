@@ -359,6 +359,21 @@ class _HomePageState extends State<HomePage> {
                   final title = item['title']?.toString() ?? 'Unknown';
                   final artist = item['artist']?.toString() ?? '';
                   final plays = item['plays']?.toString() ?? '0';
+                  final id =
+                      item['song_id']?.toString() ??
+                      item['id']?.toString() ??
+                      '';
+                  final imageUrl =
+                      item['image_url']?.toString() ??
+                      item['imageUrl']?.toString() ??
+                      '';
+                  final song = Song(
+                    id: id.isNotEmpty ? id : 'top_${title.hashCode}',
+                    title: title,
+                    artist: artist,
+                    imageUrl: imageUrl,
+                    mediaUrl: item['media_url']?.toString() ?? '',
+                  );
 
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
@@ -371,7 +386,7 @@ class _HomePageState extends State<HomePage> {
                       type: MaterialType.transparency,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () => _openDiscover('$title $artist'),
+                        onTap: () => _play(song, const []),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,

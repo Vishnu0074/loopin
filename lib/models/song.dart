@@ -6,6 +6,10 @@ class Song {
   final String mediaUrl;
   final String? album;
   final String? isrc;
+  final String? language;
+  final int? durationSeconds;
+  final double? tempo;
+  final String? lyricsId;
 
   const Song({
     required this.id,
@@ -15,5 +19,9 @@ class Song {
     required this.mediaUrl,
     this.album,
     this.isrc,
+    this.language,
+    this.durationSeconds,
+    this.tempo,
+    this.lyricsId,
   });
 }

@@ -40,7 +40,15 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _load(String query) async {
-    if (!await _services.enabled('search')) {\n      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(await _services.message('search'))));\n      return;\n    }\n    final clean = query.trim();
+    if (!await _services.enabled('search')) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(await _services.message('search'))),
+        );
+      }
+      return;
+    }
+    final clean = query.trim();
     if (clean.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
 

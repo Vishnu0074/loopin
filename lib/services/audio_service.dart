@@ -218,15 +218,15 @@ class GlobalAudioService {
 
     // Treat common alternate-release labels as the same track family.
     title = title
-        .replaceAll(RegExp(r'\\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lofi|lo-fi|club|extended|radio)[^)]*)\\)', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\\[(?:[^]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lofi|lo-fi|club|extended|radio)[^]]*)\\]', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|edit)\\b', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\\s+', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\((?:[^)]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lofi|lo-fi|club|extended|radio)[^)]*)\)', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\[(?:[^\]]*(?:remix|remaster|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped|lofi|lo-fi|club|extended|radio)[^\]]*)\]', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\b(?:official\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\s*up|lo[- ]?fi|club\s+mix|extended|radio\s+edit|live\s+version|edit)\b', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+', caseSensitive: false), ' ')
         .trim();
 
     final artist = song.artist
         .toLowerCase()
-        .replaceAll(RegExp(r'\\s+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return '$title|$artist';
   }

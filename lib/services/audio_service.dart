@@ -9,6 +9,9 @@ import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
+import '../models/audio_settings.dart';
+import 'audio_settings_service.dart';
+import 'audio_effects_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -29,6 +32,8 @@ class GlobalAudioService {
   StreamSubscription<Duration>? _positionSubscription;
   DateTime? _lastOriginIslandUpdate;
   bool _originPermissionRequested = false;
+  AudioSettings _audioSettings = const AudioSettings();
+  StreamSubscription<int?>? _audioSessionSubscription;
 
   List<Song> _queue = const [];
   int? _currentIndex;
@@ -47,6 +52,10 @@ class GlobalAudioService {
     );
 
     _player = AudioPlayer();
+    _audioSettings = await AudioSettingsService().load();
+    _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((id) {
+      if (id != null) unawaited(_applyNativeEffects(id));
+    });
 
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
@@ -130,7 +139,7 @@ class GlobalAudioService {
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
     _audioLog.info('AUDIO play requested: "${song.title}" by ${song.artist}');
-    final mediaUrl = await MonochromeApi().resolveStream(song);
+    final mediaUrl = await MonochromeApi().resolveStream(song, quality: _audioSettings.quality);
     if (mediaUrl == null) {
       _audioLog.error('AUDIO no playable stream returned for "${song.title}"');
       throw StateError('No playable stream was found for "${song.title}".');
@@ -196,7 +205,7 @@ class GlobalAudioService {
 
     for (final candidate in recommendations) {
       try {
-        final mediaUrl = await MonochromeApi().resolveStream(candidate);
+        final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: _audioSettings.quality);
         if (mediaUrl == null) continue;
 
         final playable = Song(
@@ -229,6 +238,16 @@ class GlobalAudioService {
         _audioLog.warning('AUDIO recommendation failed: \${error}');
       }
     }
+  }
+
+  Future<void> applyAudioSettings(AudioSettings settings) async {
+    _audioSettings = settings;
+    final id = _player?.androidAudioSessionId;
+    if (id != null) await _applyNativeEffects(id);
+  }
+
+  Future<void> _applyNativeEffects(int sessionId) async {
+    await AudioEffectsService().apply(sessionId: sessionId, settings: _audioSettings);
   }
 
   Future<void> next() async {
@@ -314,6 +333,7 @@ class GlobalAudioService {
     _indexSubscription?.cancel();
     _playerStateSubscription?.cancel();
     _positionSubscription?.cancel();
+    _audioSessionSubscription?.cancel();
     unawaited(OriginIslandService.clear());
     _queueController.close();
     _currentIndexController.close();

@@ -275,7 +275,7 @@ class GlobalAudioService {
   }
 
   String _canonicalTitle(String value) {
-    var title = value.toLowerCase().trim();
+    var title = _normalize(value);
     title = title
         .replaceAll(
           RegExp(
@@ -298,7 +298,10 @@ class GlobalAudioService {
           ),
           ' ',
         )
-        .replaceAll(RegExp(r'\bfrom\s+quot.*
+        .replaceAll(RegExp(r'\bfrom\s+quot.*'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return title;
   }
 
   String _canonicalArtist(String value) {

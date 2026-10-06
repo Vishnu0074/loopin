@@ -130,17 +130,43 @@ class RecommendationService {
     } catch (_) {}
   }
 
-  Future<bool> toggleLike(Song song) async {
-    if (!await _services.enabled('listening_sync')) throw StateError(await _services.message('listening_sync'));
+  bool isLiked(String songId) => _likedIds.contains(songId);
+
+  void setLikeLocally(String songId, bool liked) {
+    if (liked) {
+      _likedIds.add(songId);
+    } else {
+      _likedIds.remove(songId);
+    }
+  }
+
+  Future<void> syncLike(Song song, bool liked) async {
+    if (!await _services.enabled('listening_sync')) {
+      throw StateError(await _services.message('listening_sync'));
+    }
     try {
       final response = await _backend.post('/listening/likes/', {
         'song_id': song.id, 'title': song.title, 'artist': song.artist,
         'album': song.album ?? '', 'image_url': song.imageUrl,
       });
-      final liked = response['liked'] == true;
-      if (liked) _likedIds.add(song.id); else _likedIds.remove(song.id);
+      final serverLiked = response['liked'] == true;
+      if (serverLiked != liked) {
+        throw StateError('The server returned an unexpected like state.');
+      }
+      setLikeLocally(song.id, serverLiked);
+    } catch (error) {
+      throw StateError(error.toString());
+    }
+  }
+
+  Future<bool> toggleLike(Song song) async {
+    final liked = !isLiked(song.id);
+    setLikeLocally(song.id, liked);
+    try {
+      await syncLike(song, liked);
       return liked;
     } catch (error) {
+      setLikeLocally(song.id, !liked);
       throw StateError(error.toString());
     }
   }
@@ -153,7 +179,7 @@ class RecommendationService {
           .where((id) => id.isNotEmpty).toSet();
       _likedIds..clear()..addAll(ids);
     } catch (_) {}
-    return Set.unmodifiable(_likedIds);
+    return Set<String>.from(_likedIds);
   }
 
   Future<List<Song>> loadLikedSongs() async {

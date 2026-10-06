@@ -19,7 +19,17 @@ class AuthService {
     if(authenticated&&token!=null)headers['Authorization']='Bearer $token';
     final uri=Uri.parse('$baseUrl$path');
     http.Response r;
-    if(method=='GET') r=await http.get(uri,headers:headers); else if(method=='PATCH') r=await http.patch(uri,headers:headers,body:jsonEncode(body??{})); else r=await http.post(uri,headers:headers,body:jsonEncode(body??{}));
+    try {
+      if(method=='GET') {
+        r=await http.get(uri,headers:headers).timeout(const Duration(seconds:20));
+      } else if(method=='PATCH') {
+        r=await http.patch(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
+      } else {
+        r=await http.post(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
+      }
+    } on Exception catch (error) {
+      throw AuthException('Unable to reach Loopin right now. Please check your connection and try again.');
+    }
     if(r.statusCode==401&&authenticated&&retry){final refreshed=await refreshAccessToken();if(refreshed)return _request(method,path,body:body,authenticated:true,retry:false);}
     final data=_decode(r);
     if(r.statusCode<200||r.statusCode>=300)throw AuthException(data['detail']?.toString()??_firstError(data)??'Request failed (undefined).');

@@ -129,8 +129,8 @@ class MainActivity : AudioServiceActivity() {
                         balance <= -0.98 -> -90.0f
                         else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
                     }
-                    d.setInputGainByChannelIndex(0, leftDb)
-                    d.setInputGainByChannelIndex(1, rightDb)
+                    d.setInputGainbyChannel(0, leftDb)
+                    d.setInputGainbyChannel(1, rightDb)
                     d.enabled = true
                 }
             }

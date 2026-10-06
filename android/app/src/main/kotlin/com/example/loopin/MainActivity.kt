@@ -84,46 +84,56 @@ class MainActivity : AudioServiceActivity() {
                 dynamics?.release()
                 equalizer = Equalizer(0, sessionId)
                 effectSessionId = sessionId
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) dynamics = DynamicsProcessing(
-                        0, sessionId,
-                        DynamicsProcessing.Config.Builder(
-                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                            2,
-                            false,
-                            0,
-                            false,
-                            0,
-                            false,
-                            0,
-                            false
-                        ).build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val builder = DynamicsProcessing.Config.Builder(
+                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                        2,
+                        false,
+                        0,
+                        false,
+                        0,
+                        false,
+                        0,
+                        false
                     )
+                    dynamics = DynamicsProcessing(0, sessionId, builder.build())
+                    dynamics?.enabled = true
+                }
             }
             equalizer?.let { eq ->
-                eq.enabled = call.argument<Boolean>("equalizerEnabled") ?: false
-                val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
-                val range = eq.bandLevelRange
-                for (i in 0 until eq.numberOfBands.toInt()) {
-                    val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
-                    val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
-                    val gain = if (key == null) 0.0 else (bands[key] as? Number)?.toDouble() ?: 0.0
-                    val clamped = gain.coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
-                    eq.setBandLevel(i.toShort(), (clamped * 100).toInt().toShort())
+                val enabled = call.argument<Boolean>("equalizerEnabled") ?: false
+                eq.enabled = enabled
+                if (enabled) {
+                    val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
+                    val range = eq.bandLevelRange
+                    for (i in 0 until eq.numberOfBands.toInt()) {
+                        val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
+                        val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
+                        val gain = if (key == null) 0.0 else (bands[key] as? Number)?.toDouble() ?: 0.0
+                        val clamped = gain.coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
+                        eq.setBandLevel(i.toShort(), (clamped * 100).toInt().toShort())
+                    }
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val d = dynamics
-                if (d != null && d.channelCount >= 2) {
+                if (d != null) {
                     val balance = (call.argument<Number>("balance")?.toDouble() ?: 0.0).coerceIn(-1.0, 1.0)
-                    val leftDb = if (balance > 0) -12.0 * balance else 0.0
-                    val rightDb = if (balance < 0) 12.0 * balance else 0.0
-                    d.getChannelByChannelIndex(0).setInputGain(leftDb.toFloat())
-                    d.getChannelByChannelIndex(1).setInputGain(rightDb.toFloat())
-                    d.enabled = balance != 0.0
+                    val leftDb = when {
+                        balance <= 0.0 -> 0.0f
+                        balance >= 0.98 -> -90.0f
+                        else -> (20.0 * kotlin.math.log10(1.0 - balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    }
+                    val rightDb = when {
+                        balance >= 0.0 -> 0.0f
+                        balance <= -0.98 -> -90.0f
+                        else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    }
+                    d.setInputGainByChannelIndex(0, leftDb)
+                    d.setInputGainByChannelIndex(1, rightDb)
+                    d.enabled = true
                 }
             }
-            // Mono needs a channel-mixing audio processor; Android's public
-            // AudioEffect/DynamicsProcessing API does not expose stereo downmixing.
             result.success(null)
         } catch (e: Exception) {
             result.error("AUDIO_EFFECT", e.message, null)

@@ -298,6 +298,96 @@ class GlobalAudioService {
           ),
           ' ',
         )
+        .replaceAll(RegExp(r'\bfrom\s+quot.*
+  }
+
+  String _canonicalArtist(String value) {
+    final normalized = value
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    final artists = normalized
+        .split(RegExp(r'\s+(?:feat|ft|featuring)\s+|\s*(?:,|&|\+|/|;)\s*'))
+        .map((artist) => artist.trim())
+        .where((artist) => artist.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+
+    return artists.join(',');
+  }
+
+  Future<void> applyAudioSettings(AudioSettings settings) async {
+    _audioSettings = settings;
+    final id = _player?.androidAudioSessionId;
+    if (id != null) await _applyNativeEffects(id);
+  }
+
+  Future<void> _applyNativeEffects(int sessionId) async {
+    await AudioEffectsService().apply(sessionId: sessionId, settings: _audioSettings);
+  }
+
+  Future<void> next() async {
+    final player = await this.player;
+    final index = _currentIndex;
+    if (index != null && index >= 0 && index < _queue.length) {
+      _recommendations.recordSkip(_queue[index], listened: player.position);
+    }
+    if (player.hasNext) { await player.seekToNext(); await player.play(); }
+  }
+
+  Future<void> previous() async {
+    final player = await this.player;
+    if (player.position > const Duration(seconds: 3)) { await player.seek(Duration.zero); return; }
+    if (player.hasPrevious) { await player.seekToPrevious(); await player.play(); }
+  }
+
+  Future<void> toggleShuffle() async { final player = await this.player; await player.setShuffleModeEnabled(!player.shuffleModeEnabled); }
+  Future<void> toggleRepeat() async { final player = await this.player; await player.setLoopMode(player.loopMode == LoopMode.one ? LoopMode.off : LoopMode.one); }
+
+  Future<void> removeFromQueue(int index) async {
+    final player = await this.player;
+    final playlist = _playlist;
+    if (playlist == null || index < 0 || index >= _queue.length || _queue.length == 1) return;
+    await playlist.removeAt(index);
+    _queue = List.of(_queue)..removeAt(index);
+    _queueController.add(List.unmodifiable(_queue));
+    _currentIndex = player.currentIndex;
+    _currentIndexController.add(_currentIndex);
+    await _syncOriginIsland(force: true);
+  }
+
+  Future<void> _syncOriginIsland({bool force = false}) async {
+    if (_queue.isEmpty || _currentIndex == null) return;
+    final now = DateTime.now();
+    if (!force && _lastOriginIslandUpdate != null &&
+        now.difference(_lastOriginIslandUpdate!) < const Duration(seconds: 2)) return;
+    final index = _currentIndex!;
+    if (index < 0 || index >= _queue.length) return;
+    final player = _player;
+    if (player == null) return;
+    _lastOriginIslandUpdate = now;
+    final song = _queue[index];
+    await OriginIslandService.update(
+      title: song.title, artist: song.artist, position: player.position,
+      duration: player.duration, isPlaying: player.playing,
+    );
+  }
+
+  void dispose() {
+    _indexSubscription?.cancel();
+    _playerStateSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _audioSessionSubscription?.cancel();
+    unawaited(OriginIslandService.clear());
+    _queueController.close();
+    _currentIndexController.close();
+    _player?.dispose();
+  }
+}
+), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return title;

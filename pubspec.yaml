@@ -18,6 +18,8 @@ dependencies:
   just_audio_background: ^0.0.1-beta.10
   audio_service: ^0.18.10
   dart_des: ^1.0.2
+  flutter_bloc: ^9.1.1
+  flutter_secure_storage: ^9.2.4
 
 dev_dependencies:
   flutter_test:

@@ -72,7 +72,7 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
   );
 
   Widget _usersTab() => RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
-    Card(child: ListTile(leading: const Icon(Icons.people_alt_rounded), title: Text(totalUsers.toString() + ' / ' + (maxUsers == 0 ? '∞' : maxUsers.toString()) + ' users'), subtitle: const Text('Registration limit. Disabled accounts do not count toward the limit.'), trailing: IconButton(icon: const Icon(Icons.edit_rounded), onPressed: _editLimit))),
+    Card(child: ListTile(leading: const Icon(Icons.people_alt_rounded), title: Text(totalUsers.toString() + ' / ' + (maxUsers == 0 ? '∞' : maxUsers.toString()) + ' users'), subtitle: const Text('Registration limit for non-admin accounts.'), trailing: IconButton(icon: const Icon(Icons.edit_rounded), onPressed: _editLimit))),
     const SizedBox(height: 12),
     ...users.map((u) => Card(child: SwitchListTile(value: u['is_active'] == true, onChanged: u['is_staff'] == true ? null : (v) => _setUserActive(u, v), title: Text((u['email']?.toString().isNotEmpty == true) ? u['email'].toString() : u['username'].toString()), subtitle: Text(u['is_staff'] == true ? 'Administrator' : (u['is_active'] == true ? 'Active' : 'Disabled'))))),
   ]));

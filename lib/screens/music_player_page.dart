@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 
 class MusicPlayerPage extends StatefulWidget {
@@ -292,7 +293,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _secondaryActions() {
     return Row(
       children: [
-        _actionTile(Icons.favorite_border_rounded, 'Like'),
+        _actionTile(Icons.favorite_border_rounded, 'Like', () async { final song=_current; if(song!=null){ await RecommendationService().recordLike(song); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Added to your taste profile.'))); } }),
+        const SizedBox(width: 10),
+        _actionTile(Icons.thumb_down_off_alt_rounded, 'Dislike', () async { final song=_current; if(song!=null){ await RecommendationService().recordDislike(song); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('We will recommend less like this.'))); } }),
         const SizedBox(width: 10),
         _actionTile(Icons.timer_outlined, 'Timer'),
         const SizedBox(width: 10),
@@ -301,13 +304,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     );
   }
 
-  Widget _actionTile(IconData icon, String label) {
+  Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) {
     return Expanded(
       child: Material(
         color: Colors.white.withOpacity(.08),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+          onTap: onTap ?? () => ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(label + ' is coming next in Loopin.')),
           ),
           borderRadius: BorderRadius.circular(16),

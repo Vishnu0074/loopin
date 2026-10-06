@@ -311,7 +311,7 @@ class GlobalAudioService {
         .trim();
 
     final artists = normalized
-        .split(RegExp(r'\\s+(?:feat|ft|featuring)\\s+|\\s*(?:,|&|\\+|/|;)\\s*'))
+        .split(RegExp(r'\s+(?:feat|ft|featuring)\s+|\s*(?:,|&|\+|/|;)\s*'))
         .map((artist) => artist.trim())
         .where((artist) => artist.isNotEmpty)
         .toSet()

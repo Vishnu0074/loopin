@@ -116,7 +116,7 @@ class MonochromeApi {
     }
   }
 
-  Future<String?> resolveStream(Song song) async {
+  Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {
     final stopwatch = Stopwatch()..start();
     _debugLog.info(
       'JIOSAAVN PLAY resolve: title="${song.title}" id=${song.id}',
@@ -212,9 +212,9 @@ class MonochromeApi {
         return null;
       }
 
-      final playable = is320 ? _upgradeTo320(decrypted) : decrypted;
+      final playable = _selectQuality(decrypted, quality, is320);
       _debugLog.success(
-        'JIOSAAVN PLAY stream resolved: quality=${is320 ? '320kbps' : 'source'} '
+        'JIOSAAVN PLAY stream resolved: requested='+quality+' available320='+is320.toString()+' '
         'url=${_preview(playable)} elapsed=${stopwatch.elapsedMilliseconds}ms',
       );
       return playable;
@@ -249,16 +249,15 @@ class MonochromeApi {
     }
   }
 
-  String _upgradeTo320(String url) {
-    final upgraded = url
-        .replaceFirst('_96.', '_320.')
-        .replaceFirst('_96_', '_320_')
-        .replaceFirst('_160.', '_320.')
-        .replaceFirst('_160_', '_320_');
+  String _selectQuality(String url, String quality, bool has320) {
+    if (quality == 'auto') return has320 ? _replaceQuality(url, '320') : url;
+    if (quality == '320' && !has320) return url;
+    return _replaceQuality(url, quality);
+  }
 
-    if (upgraded != url) {
-      _debugLog.info('JIOSAAVN PLAY upgraded stream URL to 320kbps variant');
-    }
+  String _replaceQuality(String url, String quality) {
+    final upgraded = url.replaceFirst(RegExp(r'_(96|160|320)(?=[._])'), '_'+quality);
+    if (upgraded != url) _debugLog.info('JIOSAAVN PLAY selected '+quality+'kbps URL variant');
     return upgraded;
   }
 

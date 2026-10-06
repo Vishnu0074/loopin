@@ -162,7 +162,10 @@ class RecommendationService {
           ),
           ' ',
         )
-        .replaceAll(RegExp(r'\bfrom\s+quot.*
+        .replaceAll(RegExp(r'\bfrom\s+quot.*'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return title;
   }
 
   String _canonicalArtist(String value) {

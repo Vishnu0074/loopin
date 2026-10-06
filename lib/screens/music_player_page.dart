@@ -5,6 +5,8 @@ import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/recommendation_service.dart';
+import '../services/playlist_service.dart';
+import 'playlists_page.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 
@@ -223,6 +225,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       },
     ),
     const SizedBox(width: 10),
+    _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
+    const SizedBox(width: 10),
     _actionTile(Icons.timer_outlined, 'Timer'),
     const SizedBox(width: 10),
     _actionTile(Icons.lyrics_outlined, 'Lyrics', () {
@@ -284,6 +288,21 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   void _showQueue() {
     showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, isScrollControlled: true, builder: (_) => const _QueueSheet());
+  }
+
+  Future<void> _showPlaylistPicker() async {
+    final song=_current; if(song==null)return;
+    final api=PlaylistService();
+    try {
+      final playlists=await api.list();
+      if(!mounted)return;
+      await showModalBottomSheet(context:context,backgroundColor:AppColors.surface,builder:(sheet)=>SafeArea(child: Column(mainAxisSize:MainAxisSize.min,children:[
+        const Padding(padding:EdgeInsets.all(18),child:Align(alignment:Alignment.centerLeft,child:Text('Add to playlist',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)))),
+        if(playlists.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No playlists yet. Create one from Library.')),
+        ...playlists.map((p)=>ListTile(leading:const Icon(Icons.queue_music_rounded),title:Text(p.name),subtitle:Text(p.songCount.toString()+' songs'),onTap:()async{try{await api.addSong(p.id,song);if(sheet.mounted)Navigator.pop(sheet);if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Added to '+p.name)));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}})),
+        ListTile(leading:const Icon(Icons.add_rounded),title:const Text('Create new playlist'),onTap:(){Navigator.pop(sheet);Navigator.push(context,MaterialPageRoute(builder:(_)=>const PlaylistsPage()));}),
+      ])));
+    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString()))); }
   }
 
   void _showSongActions() {

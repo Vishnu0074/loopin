@@ -66,7 +66,7 @@ class RecommendationService {
           'limit': max(30, limit),
         });
         final raw = response['recommendations'] as List? ?? const [];
-        final remote = raw.whereType<Map>().map((item) => Song(
+        final remoteCandidates = raw.whereType<Map>().map((item) => Song(
           id: item['id']?.toString() ?? '',
           title: item['title']?.toString() ?? '',
           artist: item['artist']?.toString() ?? 'Unknown Artist',
@@ -76,7 +76,9 @@ class RecommendationService {
           language: item['language']?.toString(),
           durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
           tempo: double.tryParse(item['tempo']?.toString() ?? ''),
+          lyricsId: item['lyricsId']?.toString() ?? item['lyrics_id']?.toString(),
         )).where((song) => song.id.isNotEmpty && song.title.isNotEmpty && !excluded.contains(song.id)).toList();
+        final remote = _uniqueTrackFamilies(remoteCandidates);
         if (remote.isNotEmpty) {
           _recommendationLog.success('Backend recommendations: ' + remote.length.toString() + ' songs');
           return remote;
@@ -118,6 +120,26 @@ class RecommendationService {
     return result;
   }
 
+  List<Song> _uniqueTrackFamilies(Iterable<Song> songs) {
+    final seenIds = <String>{};
+    final seenFamilies = <String>{};
+    final result = <Song>[];
+    for (final song in songs) {
+      if (!seenIds.add(song.id)) continue;
+      if (!seenFamilies.add(_trackFamilyKey(song))) continue;
+      result.add(song);
+    }
+    return result;
+  }
+
+  String _trackFamilyKey(Song song) {
+    final title = _normalize(song.title)
+        .replaceAll(RegExp(r'\\b(?:official\\s+)?(?:remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\\s*up|lo[- ]?fi|club\\s+mix|extended|radio\\s+edit|live\\s+version|edit|version)\\b', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    return title + '|' + _normalize(song.artist);
+  }
+
   Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
     if (!await _services.enabled('listening_sync')) return;
     try {
@@ -130,17 +152,43 @@ class RecommendationService {
     } catch (_) {}
   }
 
-  Future<bool> toggleLike(Song song) async {
-    if (!await _services.enabled('listening_sync')) throw StateError(await _services.message('listening_sync'));
+  bool isLiked(String songId) => _likedIds.contains(songId);
+
+  void setLikeLocally(String songId, bool liked) {
+    if (liked) {
+      _likedIds.add(songId);
+    } else {
+      _likedIds.remove(songId);
+    }
+  }
+
+  Future<void> syncLike(Song song, bool liked) async {
+    if (!await _services.enabled('listening_sync')) {
+      throw StateError(await _services.message('listening_sync'));
+    }
     try {
       final response = await _backend.post('/listening/likes/', {
         'song_id': song.id, 'title': song.title, 'artist': song.artist,
         'album': song.album ?? '', 'image_url': song.imageUrl,
       });
-      final liked = response['liked'] == true;
-      if (liked) _likedIds.add(song.id); else _likedIds.remove(song.id);
+      final serverLiked = response['liked'] == true;
+      if (serverLiked != liked) {
+        throw StateError('The server returned an unexpected like state.');
+      }
+      setLikeLocally(song.id, serverLiked);
+    } catch (error) {
+      throw StateError(error.toString());
+    }
+  }
+
+  Future<bool> toggleLike(Song song) async {
+    final liked = !isLiked(song.id);
+    setLikeLocally(song.id, liked);
+    try {
+      await syncLike(song, liked);
       return liked;
     } catch (error) {
+      setLikeLocally(song.id, !liked);
       throw StateError(error.toString());
     }
   }
@@ -153,7 +201,7 @@ class RecommendationService {
           .where((id) => id.isNotEmpty).toSet();
       _likedIds..clear()..addAll(ids);
     } catch (_) {}
-    return Set.unmodifiable(_likedIds);
+    return Set<String>.from(_likedIds);
   }
 
   Future<List<Song>> loadLikedSongs() async {

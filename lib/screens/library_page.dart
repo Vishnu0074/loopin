@@ -4,6 +4,7 @@ import '../services/audio_service.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import 'playlists_page.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -40,6 +41,9 @@ class _LibraryPageState extends State<LibraryPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           children: [
+            Row(children: [const Expanded(child: Text('Playlists', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))), TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlaylistsPage())), child: const Text('Open'))]),
+            Card(child: ListTile(leading: const Icon(Icons.queue_music_rounded), title: const Text('Your playlists'), subtitle: const Text('Create, reorder and build playlists from search, likes and recent plays.'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlaylistsPage())))),
+            const SizedBox(height: 22),
             const Text('Liked songs', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             if (_loadingLikes)

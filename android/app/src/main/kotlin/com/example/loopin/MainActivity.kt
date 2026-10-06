@@ -12,6 +12,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
     private val originIslandChannel = "com.example.loopin/origin_island"
+    private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val notificationRequestCode = 4102
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
@@ -31,8 +32,10 @@ class MainActivity : AudioServiceActivity() {
                 "update" -> {
                     OriginIsland.update(
                         this,
+                        call.argument<String>("mediaId").orEmpty(),
                         call.argument<String>("title").orEmpty(),
                         call.argument<String>("artist").orEmpty(),
+                        null,
                         call.argument<Number>("positionMs")?.toLong() ?: 0L,
                         call.argument<Number>("durationMs")?.toLong() ?: 0L,
                         call.argument<Boolean>("isPlaying") ?: false,
@@ -40,6 +43,33 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 "clear" -> { OriginIsland.clear(this); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, homeWidgetsChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateNowPlaying" -> {
+                    val title = call.argument<String>("title") ?: "Nothing Playing"
+                    val artist = call.argument<String>("artist") ?: "Tap to open Loopin"
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                    LoopinWidgetManager.updateNowPlaying(this, title, artist, isPlaying)
+                    result.success(null)
+                }
+                "updateStats" -> {
+                    val hours = call.argument<Number>("totalPlayedHours")?.toInt() ?: 0
+                    val mins = call.argument<Number>("dailyMinutes")?.toInt() ?: 0
+                    val streak = call.argument<Number>("listeningStreakDays")?.toInt() ?: 0
+                    val topTrack = call.argument<String>("topTrack") ?: "Keep listening on Loopin"
+                    val topPlays = call.argument<String>("topPlays") ?: "★"
+                    LoopinWidgetManager.updateStats(this, hours, mins, streak, topTrack, topPlays)
+                    result.success(null)
+                }
+                "updateLyrics" -> {
+                    val song = call.argument<String>("song") ?: "No Song Playing"
+                    val text = call.argument<String>("text") ?: "Play a song with lyrics to see live verses right on your home screen."
+                    LoopinWidgetManager.updateLyrics(this, song, text)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -54,39 +84,56 @@ class MainActivity : AudioServiceActivity() {
                 dynamics?.release()
                 equalizer = Equalizer(0, sessionId)
                 effectSessionId = sessionId
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) dynamics = DynamicsProcessing(
-                        0, sessionId,
-                        DynamicsProcessing.Config.Builder(
-                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                            2, false, false, false, false
-                        ).build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val builder = DynamicsProcessing.Config.Builder(
+                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                        2,
+                        false,
+                        0,
+                        false,
+                        0,
+                        false,
+                        0,
+                        false
                     )
+                    dynamics = DynamicsProcessing(0, sessionId, builder.build())
+                    dynamics?.enabled = true
+                }
             }
             equalizer?.let { eq ->
-                eq.enabled = call.argument<Boolean>("equalizerEnabled") ?: false
-                val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
-                val range = eq.bandLevelRange
-                for (i in 0 until eq.numberOfBands.toInt()) {
-                    val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
-                    val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
-                    val gain = if (key == null) 0.0 else (bands[key] as? Number)?.toDouble() ?: 0.0
-                    val clamped = gain.coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
-                    eq.setBandLevel(i.toShort(), (clamped * 100).toInt().toShort())
+                val enabled = call.argument<Boolean>("equalizerEnabled") ?: false
+                eq.enabled = enabled
+                if (enabled) {
+                    val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
+                    val range = eq.bandLevelRange
+                    for (i in 0 until eq.numberOfBands.toInt()) {
+                        val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
+                        val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
+                        val gain = if (key == null) 0.0 else (bands[key] as? Number)?.toDouble() ?: 0.0
+                        val clamped = gain.coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
+                        eq.setBandLevel(i.toShort(), (clamped * 100).toInt().toShort())
+                    }
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val d = dynamics
-                if (d != null && d.channelCount >= 2) {
+                if (d != null) {
                     val balance = (call.argument<Number>("balance")?.toDouble() ?: 0.0).coerceIn(-1.0, 1.0)
-                    val leftDb = if (balance > 0) -12.0 * balance else 0.0
-                    val rightDb = if (balance < 0) 12.0 * balance else 0.0
-                    d.getChannelByChannelIndex(0).setInputGain(leftDb.toFloat())
-                    d.getChannelByChannelIndex(1).setInputGain(rightDb.toFloat())
-                    d.enabled = balance != 0.0
+                    val leftDb = when {
+                        balance <= 0.0 -> 0.0f
+                        balance >= 0.98 -> -90.0f
+                        else -> (20.0 * kotlin.math.log10(1.0 - balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    }
+                    val rightDb = when {
+                        balance >= 0.0 -> 0.0f
+                        balance <= -0.98 -> -90.0f
+                        else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    }
+                    d.setInputGainByChannelIndex(0, leftDb)
+                    d.setInputGainByChannelIndex(1, rightDb)
+                    d.enabled = true
                 }
             }
-            // Mono needs a channel-mixing audio processor; Android's public
-            // AudioEffect/DynamicsProcessing API does not expose stereo downmixing.
             result.success(null)
         } catch (e: Exception) {
             result.error("AUDIO_EFFECT", e.message, null)

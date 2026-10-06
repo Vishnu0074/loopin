@@ -14,6 +14,7 @@ class OriginIslandService {
   }
 
   static Future<void> update({
+    String? mediaId,
     required String title,
     required String artist,
     required Duration position,
@@ -22,6 +23,7 @@ class OriginIslandService {
   }) async {
     try {
       await _channel.invokeMethod<void>('update', {
+        'mediaId': mediaId ?? '',
         'title': title,
         'artist': artist,
         'positionMs': position.inMilliseconds,

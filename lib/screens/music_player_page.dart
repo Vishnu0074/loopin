@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/playlist_service.dart';
 import 'playlists_page.dart';
@@ -11,7 +12,8 @@ import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 
 class MusicPlayerPage extends StatefulWidget {
-  const MusicPlayerPage({super.key});
+  final Song? initialSong;
+  const MusicPlayerPage({super.key, this.initialSong});
   @override State<MusicPlayerPage> createState() => _MusicPlayerPageState();
 }
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
@@ -29,8 +31,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (!mounted) return;
     _player = player;
     _likedIds = ids;
+    _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
+      _preloadLyrics();
       final song = _current;
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();
@@ -38,15 +42,26 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       }
       if (mounted) setState(() {});
     });
-    _queueSub = _audio.queueStream.listen((_) { if (mounted) setState(() {}); });
+    _queueSub = _audio.queueStream.listen((_) {
+      _preloadLyrics();
+      if (mounted) setState(() {});
+    });
     setState(() {});
   }
   @override void dispose() { _indexSub?.cancel(); _queueSub?.cancel(); super.dispose(); }
 
+  void _preloadLyrics() {
+    final song = _current;
+    if (song != null) {
+      LyricsService.preload(song);
+    }
+    LyricsService.preloadQueue(_audio.queue, _audio.currentIndex ?? 0);
+  }
+
   Song? get _current {
     final index = _audio.currentIndex;
     final queue = _audio.queue;
-    if (index == null || index < 0 || index >= queue.length) return null;
+    if (index == null || index < 0 || index >= queue.length) return widget.initialSong;
     return queue[index];
   }
   String _duration(Duration value) => value.inMinutes.toString().padLeft(2, '0') + ':' + value.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -154,7 +169,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       _modeButton(Icons.shuffle_rounded, player?.shuffleModeEnabled == true, player == null ? null : _audio.toggleShuffle),
-      IconButton(iconSize: 38, onPressed: player == null ? null : _audio.previous, icon: const Icon(Icons.skip_previous_rounded)),
+      IconButton(iconSize: 38, onPressed: player == null ? null : () { _audio.previous(); _preloadLyrics(); }, icon: const Icon(Icons.skip_previous_rounded)),
       GestureDetector(
         onTap: player == null ? null : () async {
           final playing = player.playing;
@@ -171,7 +186,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ),
         ),
       ),
-      IconButton(iconSize: 38, onPressed: player == null ? null : _audio.next, icon: const Icon(Icons.skip_next_rounded)),
+      IconButton(iconSize: 38, onPressed: player == null ? null : () { _audio.next(); _preloadLyrics(); }, icon: const Icon(Icons.skip_next_rounded)),
       _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
     ],
   );
@@ -288,20 +303,23 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     );
   }
 
-  Widget _nextTile(int number, Song song) => ListTile(
-    contentPadding: EdgeInsets.zero, dense: true,
-    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 42, height: 42, fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
-    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-    subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 11)),
-    trailing: Text(number.toString().padLeft(2, '0'), style: const TextStyle(color: Colors.white24, fontSize: 11)),
-    onTap: () async {
-      final index = _audio.queue.indexOf(song);
-      if (index < 0) return;
-      final player = await _audio.player;
-      await player.seek(Duration.zero, index: index);
-      await player.play();
-    },
+  Widget _nextTile(int number, Song song) => Material(
+    type: MaterialType.transparency,
+    child: ListTile(
+      contentPadding: EdgeInsets.zero, dense: true,
+      leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 42, height: 42, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
+      title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+      subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+      trailing: Text(number.toString().padLeft(2, '0'), style: const TextStyle(color: Colors.white24, fontSize: 11)),
+      onTap: () async {
+        final index = _audio.queue.indexOf(song);
+        if (index < 0) return;
+        final player = await _audio.player;
+        await player.seek(Duration.zero, index: index);
+        await player.play();
+      },
+    ),
   );
 
   void _showQueue() {
@@ -314,21 +332,21 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     try {
       final playlists=await api.list();
       if(!mounted)return;
-      await showModalBottomSheet(context:context,backgroundColor:AppColors.surface,builder:(sheet)=>SafeArea(child: Column(mainAxisSize:MainAxisSize.min,children:[
+      await showModalBottomSheet(context:context,backgroundColor:AppColors.surface,builder:(sheet)=>SafeArea(child: Material(type: MaterialType.transparency, child: Column(mainAxisSize:MainAxisSize.min,children:[
         const Padding(padding:EdgeInsets.all(18),child:Align(alignment:Alignment.centerLeft,child:Text('Add to playlist',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)))),
         if(playlists.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No playlists yet. Create one from Library.')),
         ...playlists.map((p)=>ListTile(leading:const Icon(Icons.queue_music_rounded),title:Text(p.name),subtitle:Text(p.songCount.toString()+' songs'),onTap:()async{try{await api.addSong(p.id,song);if(sheet.mounted)Navigator.pop(sheet);if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Added to '+p.name)));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}})),
         ListTile(leading:const Icon(Icons.add_rounded),title:const Text('Create new playlist'),onTap:(){Navigator.pop(sheet);Navigator.push(context,MaterialPageRoute(builder:(_)=>const PlaylistsPage()));}),
-      ])));
+      ]))));
     } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString()))); }
   }
 
   void _showSongActions() {
     showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, builder: (sheetContext) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+      child: Material(type: MaterialType.transparency, child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.queue_music_rounded), title: const Text('Open queue'), onTap: () { Navigator.pop(sheetContext); _showQueue(); }),
         ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming next in Loopin.'))); }),
-      ]),
+      ])),
     ));
   }
 }
@@ -356,20 +374,23 @@ class _QueueSheet extends StatelessWidget {
               separatorBuilder: (_, __) => const SizedBox(height: 2),
               itemBuilder: (_, index) {
                 final song = songs[index]; final active = index == audio.currentIndex;
-                return ListTile(
-                  selected: active, selectedTileColor: AppColors.surfaceElevated,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
-                  title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-                  subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
-                  onTap: () async {
-                    final player = await audio.player;
-                    await player.seek(Duration.zero, index: index);
-                    await player.play();
-                    if (context.mounted) Navigator.pop(context);
-                  },
+                return Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    selected: active, selectedTileColor: AppColors.surfaceElevated,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
+                    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+                    subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
+                    onTap: () async {
+                      final player = await audio.player;
+                      await player.seek(Duration.zero, index: index);
+                      await player.play();
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                  ),
                 );
               },
             );

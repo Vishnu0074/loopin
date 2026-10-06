@@ -92,19 +92,7 @@ class _LoginPageState extends State<LoginPage>
                           const SizedBox(height: 16),
                           const Center(
                             child: Text(
-                              'LOOPIN',
-                              style: TextStyle(
-                                fontSize: 46,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 8,
-                                height: .95,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          const Center(
-                            child: Text(
-                              '♫  Because one play is never enough.  ♬',
+                              '♫ Because one play is never enough.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.white54,
@@ -143,7 +131,8 @@ class _LoginPageState extends State<LoginPage>
                               labelText: 'Password',
                               prefixIcon: const Icon(Icons.lock_outline),
                               suffixIcon: IconButton(
-                                onPressed: () => setState(() => obscure = !obscure),
+                                onPressed: () =>
+                                    setState(() => obscure = !obscure),
                                 icon: Icon(
                                   obscure
                                       ? Icons.visibility_outlined
@@ -175,8 +164,11 @@ class _LoginPageState extends State<LoginPage>
                                           : () {
                                               final email = id.text.trim();
                                               final password = pass.text;
-                                              if (email.isEmpty || password.isEmpty) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
+                                              if (email.isEmpty ||
+                                                  password.isEmpty) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
                                                   const SnackBar(
                                                     content: Text(
                                                       'Enter your email and password.',
@@ -207,10 +199,12 @@ class _LoginPageState extends State<LoginPage>
                                     child: OutlinedButton.icon(
                                       onPressed: loading
                                           ? null
-                                          : () => context
-                                              .read<AuthBloc>()
-                                              .add(const GuestRequested()),
-                                      icon: const Icon(Icons.person_outline_rounded),
+                                          : () => context.read<AuthBloc>().add(
+                                              const GuestRequested(),
+                                            ),
+                                      icon: const Icon(
+                                        Icons.person_outline_rounded,
+                                      ),
                                       label: const Text('Use the app as guest'),
                                     ),
                                   ),

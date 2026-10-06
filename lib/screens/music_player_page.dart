@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/playlist_service.dart';
 import 'playlists_page.dart';
@@ -30,8 +31,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (!mounted) return;
     _player = player;
     _likedIds = ids;
+    _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
+      _preloadLyrics();
       final song = _current;
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();
@@ -39,10 +42,21 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       }
       if (mounted) setState(() {});
     });
-    _queueSub = _audio.queueStream.listen((_) { if (mounted) setState(() {}); });
+    _queueSub = _audio.queueStream.listen((_) {
+      _preloadLyrics();
+      if (mounted) setState(() {});
+    });
     setState(() {});
   }
   @override void dispose() { _indexSub?.cancel(); _queueSub?.cancel(); super.dispose(); }
+
+  void _preloadLyrics() {
+    final song = _current;
+    if (song != null) {
+      LyricsService.preload(song);
+    }
+    LyricsService.preloadQueue(_audio.queue, _audio.currentIndex ?? 0);
+  }
 
   Song? get _current {
     final index = _audio.currentIndex;
@@ -155,7 +169,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       _modeButton(Icons.shuffle_rounded, player?.shuffleModeEnabled == true, player == null ? null : _audio.toggleShuffle),
-      IconButton(iconSize: 38, onPressed: player == null ? null : _audio.previous, icon: const Icon(Icons.skip_previous_rounded)),
+      IconButton(iconSize: 38, onPressed: player == null ? null : () { _audio.previous(); _preloadLyrics(); }, icon: const Icon(Icons.skip_previous_rounded)),
       GestureDetector(
         onTap: player == null ? null : () async {
           final playing = player.playing;
@@ -172,7 +186,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ),
         ),
       ),
-      IconButton(iconSize: 38, onPressed: player == null ? null : _audio.next, icon: const Icon(Icons.skip_next_rounded)),
+      IconButton(iconSize: 38, onPressed: player == null ? null : () { _audio.next(); _preloadLyrics(); }, icon: const Icon(Icons.skip_next_rounded)),
       _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
     ],
   );

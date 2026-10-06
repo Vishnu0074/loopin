@@ -40,8 +40,55 @@ class LyricsData {
 class LyricsService {
   static const _jioSaavnBaseUrl = 'https://www.jiosaavn.com/api.php';
   final MonochromeApi _api = MonochromeApi();
+  static final Map<String, LyricsData> _cache = {};
+  static final Map<String, Future<LyricsData>> _inFlight = {};
+
+  static LyricsData? getCached(Song song) {
+    final key = TrackNormalizer.trackFamilyKey(song);
+    return _cache[song.id] ?? _cache[key];
+  }
+
+  static void preload(Song song) {
+    LyricsService().fetch(song).ignore();
+  }
+
+  static void preloadQueue(List<Song> songs, [int currentIndex = 0]) {
+    if (songs.isEmpty) return;
+    if (currentIndex >= 0 && currentIndex < songs.length) {
+      preload(songs[currentIndex]);
+    }
+    if (currentIndex + 1 < songs.length) {
+      preload(songs[currentIndex + 1]);
+    }
+    if (currentIndex + 2 < songs.length) {
+      preload(songs[currentIndex + 2]);
+    }
+  }
 
   Future<LyricsData> fetch(Song song) async {
+    final key = TrackNormalizer.trackFamilyKey(song);
+    if (_cache.containsKey(song.id)) return _cache[song.id]!;
+    if (_cache.containsKey(key)) return _cache[key]!;
+
+    if (_inFlight.containsKey(song.id)) return _inFlight[song.id]!;
+    if (_inFlight.containsKey(key)) return _inFlight[key]!;
+
+    final future = _fetchInternal(song);
+    _inFlight[song.id] = future;
+    _inFlight[key] = future;
+
+    try {
+      final data = await future;
+      _cache[song.id] = data;
+      _cache[key] = data;
+      return data;
+    } finally {
+      _inFlight.remove(song.id);
+      _inFlight.remove(key);
+    }
+  }
+
+  Future<LyricsData> _fetchInternal(Song song) async {
     final cleanTitle = TrackNormalizer.normalizeTitle(song.title);
     final cleanArtist = TrackNormalizer.primaryArtist(song.artist);
 

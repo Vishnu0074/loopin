@@ -4,6 +4,11 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'auth_service.dart';
 import '../models/song.dart';
 
+typedef RealtimeCommandHandler = Future<void> Function(String command, Map<String, dynamic> payload);
+typedef RealtimeStateHandler = Future<void> Function(Map<String, dynamic> state);
+typedef RealtimeLyricsHandler = Future<void> Function(String? trackId, String? lyrics);
+typedef RealtimeQueueHandler = Future<void> Function(List<Map<String, dynamic>> queue);
+
 class RealtimePlayerService {
   static final RealtimePlayerService _instance = RealtimePlayerService._();
   factory RealtimePlayerService() => _instance;
@@ -17,16 +22,26 @@ class RealtimePlayerService {
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
   Future<void>? _connecting;
-  Future<void> Function(String command, Map<String, dynamic> payload)? _onCommand;
+  RealtimeCommandHandler? _onCommand;
+  RealtimeStateHandler? _onState;
+  RealtimeLyricsHandler? _onLyrics;
+  RealtimeQueueHandler? _onQueue;
 
   bool get connected => _channel != null;
 
   Future<void> connect({
-    Future<void> Function(String command, Map<String, dynamic> payload)? onCommand,
+    RealtimeCommandHandler? onCommand,
+    RealtimeStateHandler? onState,
+    RealtimeLyricsHandler? onLyrics,
+    RealtimeQueueHandler? onQueue,
   }) async {
     _onCommand = onCommand ?? _onCommand;
-    if (_channel != null || _connecting != null) return _connecting ?? Future.value();
-
+    _onState = onState ?? _onState;
+    _onLyrics = onLyrics ?? _onLyrics;
+    _onQueue = onQueue ?? _onQueue;
+    if (_channel != null || _connecting != null) {
+      return _connecting ?? Future.value();
+    }
     _connecting = _connectInternal();
     try {
       await _connecting;
@@ -38,23 +53,51 @@ class RealtimePlayerService {
   Future<void> _connectInternal() async {
     final token = await AuthService().accessToken();
     if (token == null || token.isEmpty) return;
-
     try {
-      final uri = Uri.parse(_socketBase).replace(
-        queryParameters: {'token': token},
-      );
+      final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token});
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
-
       _subscription = channel.stream.listen(
         (raw) async {
           try {
-            final data = raw is String ? jsonDecode(raw) : null;
-            if (data is Map && data['type'] == 'player_command') {
-              final command = data['command']?.toString();
-              if (command != null && _onCommand != null) {
-                await _onCommand!(command, Map<String, dynamic>.from(data));
-              }
+            final decoded = raw is String ? jsonDecode(raw) : raw;
+            if (decoded is! Map) return;
+            final data = Map<String, dynamic>.from(decoded);
+            switch (data['type']) {
+              case 'player_command':
+                final command = data['command']?.toString();
+                if (command != null && _onCommand != null) {
+                  await _onCommand!(command, data);
+                }
+                break;
+              case 'player_state':
+                if (_onState != null) {
+                  await _onState!({
+                    'track': data['track'],
+                    'position_ms': _asInt(data['position_ms']),
+                    'duration_ms': _asInt(data['duration_ms']),
+                    'playing': data['playing'] == true,
+                    'queue': data['queue'] is List ? data['queue'] : const [],
+                    'lyrics': data['lyrics'],
+                  });
+                }
+                break;
+              case 'lyrics':
+                if (_onLyrics != null) {
+                  await _onLyrics!(data['track_id']?.toString(), data['lyrics']?.toString());
+                }
+                break;
+              case 'queue':
+                if (_onQueue != null) {
+                  final queue = data['queue'] is List
+                      ? (data['queue'] as List)
+                          .whereType<Map>()
+                          .map((item) => Map<String, dynamic>.from(item))
+                          .toList()
+                      : <Map<String, dynamic>>[];
+                  await _onQueue!(queue);
+                }
+                break;
             }
           } catch (_) {}
         },
@@ -62,11 +105,15 @@ class RealtimePlayerService {
         onError: (_, __) => _reset(),
         cancelOnError: false,
       );
-
       channel.sink.add(jsonEncode({'action': 'subscribe'}));
     } catch (_) {
       _reset();
     }
+  }
+
+  static int _asInt(dynamic value) {
+    if (value is int) return value;
+    return int.tryParse('$value') ?? 0;
   }
 
   void _reset() {
@@ -86,38 +133,31 @@ class RealtimePlayerService {
     await connect();
     final channel = _channel;
     if (channel == null) return;
-
-    final payload = {
-      'action': 'state',
-      'state': {
-        'track': currentSong == null
-            ? null
-            : {
-                'id': currentSong.id,
-                'title': currentSong.title,
-                'artist': currentSong.artist,
-                'album': currentSong.album,
-                'image_url': currentSong.imageUrl,
-                'media_url': currentSong.mediaUrl,
-              },
-        'position_ms': position.inMilliseconds,
-        'duration_ms': (duration ?? Duration.zero).inMilliseconds,
-        'playing': playing,
-        'queue': queue
-            .map((song) => {
-                  'id': song.id,
-                  'title': song.title,
-                  'artist': song.artist,
-                  'image_url': song.imageUrl,
-                  'media_url': song.mediaUrl,
-                })
-            .toList(),
-        'lyrics': lyrics,
-      },
-    };
-
     try {
-      channel.sink.add(jsonEncode(payload));
+      channel.sink.add(jsonEncode({
+        'action': 'state',
+        'state': {
+          'track': currentSong == null ? null : {
+            'id': currentSong.id,
+            'title': currentSong.title,
+            'artist': currentSong.artist,
+            'album': currentSong.album,
+            'image_url': currentSong.imageUrl,
+            'media_url': currentSong.mediaUrl,
+          },
+          'position_ms': position.inMilliseconds,
+          'duration_ms': (duration ?? Duration.zero).inMilliseconds,
+          'playing': playing,
+          'queue': queue.map((song) => {
+            'id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'image_url': song.imageUrl,
+            'media_url': song.mediaUrl,
+          }).toList(),
+          'lyrics': lyrics,
+        },
+      }));
     } catch (_) {
       _reset();
     }
@@ -128,11 +168,7 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      channel.sink.add(jsonEncode({
-        'action': 'lyrics',
-        'track_id': trackId,
-        'lyrics': lyrics,
-      }));
+      channel.sink.add(jsonEncode({'action': 'lyrics', 'track_id': trackId, 'lyrics': lyrics}));
     } catch (_) {
       _reset();
     }
@@ -145,15 +181,27 @@ class RealtimePlayerService {
     try {
       channel.sink.add(jsonEncode({
         'action': 'queue',
-        'queue': queue
-            .map((song) => {
-                  'id': song.id,
-                  'title': song.title,
-                  'artist': song.artist,
-                  'image_url': song.imageUrl,
-                })
-            .toList(),
+        'queue': queue.map((song) => {
+          'id': song.id,
+          'title': song.title,
+          'artist': song.artist,
+          'image_url': song.imageUrl,
+          'media_url': song.mediaUrl,
+        }).toList(),
       }));
+    } catch (_) {
+      _reset();
+    }
+  }
+
+  Future<void> sendCommand(String action, {int? positionMs}) async {
+    await connect();
+    final channel = _channel;
+    if (channel == null) return;
+    try {
+      final payload = <String, dynamic>{'action': action};
+      if (action == 'seek') payload['position_ms'] = positionMs ?? 0;
+      channel.sink.add(jsonEncode(payload));
     } catch (_) {
       _reset();
     }

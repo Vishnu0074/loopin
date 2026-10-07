@@ -47,6 +47,7 @@ class GlobalAudioService {
   int _lastRealtimeRevision = 0;
   Future<void>? _realtimeSyncJob;
   bool _realtimeSyncPending = false;
+  bool _realtimeSyncForcePending = false;
 
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
@@ -449,6 +450,7 @@ class GlobalAudioService {
     if (_applyingRemoteState || _applyingRemoteCommand) return;
     if (_realtimeSyncJob != null) {
       _realtimeSyncPending = true;
+      _realtimeSyncForcePending = _realtimeSyncForcePending || force;
       return;
     }
     _realtimeSyncJob = _sendRealtimeSnapshot(force: force);
@@ -457,8 +459,10 @@ class GlobalAudioService {
     } finally {
       _realtimeSyncJob = null;
       if (_realtimeSyncPending) {
+        final pendingForce = _realtimeSyncForcePending;
         _realtimeSyncPending = false;
-        unawaited(_syncRealtime());
+        _realtimeSyncForcePending = false;
+        unawaited(_syncRealtime(force: pendingForce));
       }
     }
   }

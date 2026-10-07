@@ -585,6 +585,21 @@ class GlobalAudioService {
       if (_currentLyricsSongId == song.id) {
         _currentLyricsData = data;
         _updateWidgetLyricsLine();
+        final lyricsText = data.isSynced
+            ? data.lines
+                .where((line) => line.time != null)
+                .map((line) {
+                  final ms = line.time!.inMilliseconds;
+                  final minutes = ms ~/ 60000;
+                  final seconds = (ms ~/ 1000) % 60;
+                  final millis = ms % 1000;
+                  return '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${millis.toString().padLeft(3, '0')}] ${line.text}';
+                })
+                .join('\n')
+            : data.text;
+        if (lyricsText.trim().isNotEmpty) {
+          unawaited(_realtime.publishLyrics(song.id, lyricsText));
+        }
       }
     } catch (_) {
       if (_currentLyricsSongId == song.id) {

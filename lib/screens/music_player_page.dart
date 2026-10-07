@@ -24,6 +24,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
   final Set<String> _dislikedIds = {};
+  bool _changingTrack = false;
   @override void initState() { super.initState(); _init(); }
   Future<void> _init() async {
     final player = await _audio.player;
@@ -186,7 +187,19 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           ),
         ),
       ),
-      IconButton(iconSize: 38, onPressed: player == null ? null : () { _audio.next(); _preloadLyrics(); }, icon: const Icon(Icons.skip_next_rounded)),
+      IconButton(
+        iconSize: 38,
+        onPressed: player == null || _changingTrack ? null : () async {
+          setState(() => _changingTrack = true);
+          try {
+            await _audio.next();
+            _preloadLyrics();
+          } finally {
+            if (mounted) setState(() => _changingTrack = false);
+          }
+        },
+        icon: const Icon(Icons.skip_next_rounded),
+      ),
       _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
     ],
   );

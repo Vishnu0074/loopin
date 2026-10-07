@@ -1,6 +1,6 @@
 from django.urls import path
 from .lyrics_view import LyricsView
-from .views import AdminLikedSongsView, AdminListeningView, AudioSettingsView, EventView, HistoryView, LikesView, LyricsView, StatsView
+from .views import AdminLikedSongsView, AdminListeningView, AudioSettingsView, EventView, HistoryView, LikesView, StatsView
 
 urlpatterns = [
     path('events/', EventView.as_view()),

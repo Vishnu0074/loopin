@@ -28,3 +28,9 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: MEDIA_ROOT
+        value: "/var/data/media"
+    disk:
+      name: loopin-media
+      mountPath: /var/data
+      sizeGB: 1

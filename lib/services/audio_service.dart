@@ -401,7 +401,7 @@ class GlobalAudioService {
     final targetIndex = index == null ? -1 : index + 1;
     if (targetIndex >= 0 &&
         targetIndex < _queue.length &&
-        targetIndex < player.sequence.length) {
+        targetIndex < (player.sequence?.length ?? 0)) {
       await player.seek(Duration.zero, index: targetIndex);
       await player.play();
     }
@@ -420,7 +420,7 @@ class GlobalAudioService {
     }
 
     final targetIndex = _currentIndex == null ? -1 : _currentIndex! - 1;
-    if (targetIndex >= 0 && targetIndex < player.sequence.length) {
+    if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
       await player.seek(Duration.zero, index: targetIndex);
       await player.play();
     }
@@ -507,7 +507,7 @@ class GlobalAudioService {
         // playback index. Do NOT call setQueue(), which destroys the user's
         // upcoming queue and recreates it with a single song.
         final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
-        if (targetIndex >= 0 && targetIndex < player.sequence.length) {
+        if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
           await player.seek(remotePosition, index: targetIndex);
         } else {
           // A genuinely external track can still be adopted, but only as a

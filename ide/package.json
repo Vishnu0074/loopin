@@ -1,0 +1,160 @@
+{
+  "name": "loopin-vscode",
+  "displayName": "Loopin - Real-time Music & Synced Lyrics",
+  "description": "Stream live music player state, queue, synced LRC lyrics, and player controls directly in VS Code & Antigravity IDE connected to Loopin.",
+  "version": "0.1.0",
+  "publisher": "Loopin",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Loopin/loopin-vscode.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Themes"
+  ],
+  "keywords": [
+    "loopin",
+    "music",
+    "lyrics",
+    "synced lyrics",
+    "player",
+    "lrc",
+    "audio"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "loopin.login",
+        "title": "Loopin: Login",
+        "category": "Loopin",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "loopin.logout",
+        "title": "Loopin: Logout",
+        "category": "Loopin",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "loopin.reconnect",
+        "title": "Loopin: Reconnect WebSocket",
+        "category": "Loopin",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "loopin.togglePlay",
+        "title": "Loopin: Play / Pause",
+        "category": "Loopin",
+        "icon": "$(play)"
+      },
+      {
+        "command": "loopin.play",
+        "title": "Loopin: Play",
+        "category": "Loopin"
+      },
+      {
+        "command": "loopin.pause",
+        "title": "Loopin: Pause",
+        "category": "Loopin"
+      },
+      {
+        "command": "loopin.next",
+        "title": "Loopin: Next Track",
+        "category": "Loopin",
+        "icon": "$(chevron-right)"
+      },
+      {
+        "command": "loopin.previous",
+        "title": "Loopin: Previous Track",
+        "category": "Loopin",
+        "icon": "$(chevron-left)"
+      },
+      {
+        "command": "loopin.showSidebar",
+        "title": "Loopin: Focus Sidebar Player & Lyrics",
+        "category": "Loopin"
+      },
+      {
+        "command": "loopin.showLogs",
+        "title": "Loopin: Show Output Logs",
+        "category": "Loopin",
+        "icon": "$(output)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "loopin-activitybar",
+          "title": "Loopin Player",
+          "icon": "media/loopin-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "loopin-activitybar": [
+        {
+          "type": "webview",
+          "id": "loopin.playerView",
+          "name": "Now Playing & Lyrics"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Loopin",
+      "properties": {
+        "loopin.serverUrl": {
+          "type": "string",
+          "default": "https://loopin-api-xuaf.onrender.com",
+          "description": "Base HTTP/REST API URL for Loopin backend"
+        },
+        "loopin.wsUrl": {
+          "type": "string",
+          "default": "wss://loopin-api-xuaf.onrender.com/ws/player/",
+          "description": "WebSocket URL for Loopin player channel"
+        },
+        "loopin.statusBar.showCurrentSong": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the currently playing song in the VS Code status bar"
+        },
+        "loopin.statusBar.showControls": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show quick playback buttons (prev, play/pause, next) in status bar"
+        },
+        "loopin.autoScrollLyrics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scroll synced lyrics to keep the active line centered"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "build": "tsc -p ./"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.x",
+    "@types/vscode": "^1.85.0",
+    "@types/ws": "^8.5.14",
+    "@typescript-eslint/eslint-plugin": "^8.71.1",
+    "@typescript-eslint/parser": "^8.71.1",
+    "eslint": "^10.12.0",
+    "typescript": "^5.3.3"
+  }
+}

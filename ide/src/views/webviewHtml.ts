@@ -1,4 +1,4 @@
-export function getWebviewContent(): string {
+export function getWebviewContent(logoUri?: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -67,23 +67,28 @@ export function getWebviewContent(): string {
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      min-height: 28px;
     }
 
     .brand-logo {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      background: linear-gradient(135deg, #ff2a6d, #d90429);
       display: flex;
       align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 10px rgba(255, 42, 109, 0.45);
+      background: transparent;
+      height: 28px;
+    }
+
+    .brand-logo-img {
+      height: 24px;
+      max-width: 125px;
+      width: auto;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 8px rgba(255, 42, 109, 0.35));
     }
 
     .brand-logo svg {
-      width: 14px;
-      height: 14px;
+      width: 18px;
+      height: 18px;
       fill: #ffffff;
     }
 
@@ -531,6 +536,19 @@ export function getWebviewContent(): string {
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
 
+    .login-logo-container {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .login-logo-img {
+      width: 52px;
+      height: 52px;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 12px rgba(255, 42, 109, 0.4));
+    }
+
     .login-title {
       font-size: 1.1rem;
       font-weight: 700;
@@ -618,9 +636,8 @@ export function getWebviewContent(): string {
   <div class="top-bar">
     <div class="brand">
       <div class="brand-logo">
-        <svg viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+        ${logoUri ? `<img src="${logoUri}" alt="Loopin" class="brand-logo-img" />` : `<span class="brand-name">Loopin</span>`}
       </div>
-      <span class="brand-name">Loopin</span>
     </div>
 
     <div class="auth-actions">
@@ -707,6 +724,7 @@ export function getWebviewContent(): string {
     <!-- Login View -->
     <div id="login-view">
       <div class="login-card">
+        ${logoUri ? `<div class="login-logo-container"><img src="${logoUri}" alt="Loopin Logo" class="login-logo-img" /></div>` : ''}
         <div class="login-title">Sign in to Loopin</div>
         <div class="login-subtitle">Connect your VS Code extension to your live Loopin player</div>
         

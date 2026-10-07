@@ -65,7 +65,11 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
       localResourceRoots: [this.context.extensionUri]
     };
 
-    webviewView.webview.html = getWebviewContent();
+    const logoUri = webviewView.webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'Lloopin.png')
+    );
+
+    webviewView.webview.html = getWebviewContent(logoUri.toString());
 
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) {

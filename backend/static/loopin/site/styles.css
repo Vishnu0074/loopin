@@ -124,3 +124,5 @@ button:disabled {
 .lyrics-full-top{display:flex;align-items:center;justify-content:space-between;gap:25px;margin-bottom:45px}
 .lyrics-full-top h2{font:400 clamp(42px,6vw,80px)/.9 var(--serif);margin:0}
 @media(max-width:800px){.web-live-lyrics{margin-top:65px;padding-top:35px}.web-section-heading{align-items:flex-start;flex-direction:column;gap:20px}.web-lyrics-preview{max-height:360px}.lyrics-full-top{align-items:flex-start;flex-direction:column}}
+
+.web-player-actions{margin-top:14px}.live-like{border:1px solid #3a3437;background:#0d0d0d;border-radius:999px;padding:10px 18px;color:#aaa;cursor:pointer;transition:.2s}.live-like.is-liked{border-color:var(--pink);color:var(--pink);box-shadow:0 0 22px #ff07591f}.web-lyrics p.active{color:var(--pink)!important;text-shadow:0 0 28px #ff075955;transform:translateX(6px) scale(1.015)}

@@ -95,15 +95,21 @@
   <div class="installation-copy">
     <p class="overline reveal">03 / INSTALLATION</p>
     <h2 class="script-heading reveal-scale">Take Loopin<br><em>with you.</em></h2>
-    <p class="reveal">Download the latest Loopin Android app or install the Loopin VS Code extension.</p>
+    <p class="reveal">Download the latest Loopin Android app or install the Loopin VS Code extension. Each download is counted live so you can see how often the latest packages are being used.</p>
   </div>
   <div class="installation-actions reveal">
-    <a id="apkDownload" class="installation-card" href="#" download>
-      <span>ANDROID APP</span><strong>Download APK ↗</strong><small id="apkStatus">Loading latest build…</small>
+    <a id="apkDownload" class="installation-card" href="#" download aria-disabled="true">
+      <span>ANDROID APP</span><strong>Download APK ↗</strong><small id="apkStatus">Loading latest build…</small><small id="apkDownloads" class="installation-count">0 downloads</small>
     </a>
-    <a id="ideDownload" class="installation-card" href="#" target="_blank" rel="noopener noreferrer">
-      <span>DEVELOPER TOOL</span><strong>Loopin VS Code ↗</strong><small>VSIX extension package</small>
-    </a>
+    <div class="installation-card installation-ide">
+      <a id="ideDownload" class="installation-card-link" href="#" target="_blank" rel="noopener noreferrer" aria-label="Download Loopin VS Code extension">
+        <span>DEVELOPER TOOL</span><strong>Loopin VS Code ↗</strong><small>VSIX extension package</small><small id="ideDownloads" class="installation-count">0 downloads</small>
+      </a>
+      <div class="installation-instructions">
+        <b>Install in VS Code</b>
+        <p>After downloading the extension, click the <strong>three dots (⋯)</strong> at the top of the Extensions section, scroll to the bottom of the list, select <strong>Install from VSIX…</strong>, then choose the downloaded <strong>.vsix</strong> file.</p>
+      </div>
+    </div>
   </div>
 </section>
 

@@ -7,7 +7,25 @@ async function api(path,opts={}){const headers={'Content-Type':'application/json
 function authUI(){const b=$('#authButton');if(b)b.textContent=token?'Sign out':'Sign in';b?.addEventListener('click',()=>token?logout():location.href='/login/')}
 function logout(){token=null;refresh=null;localStorage.removeItem('loopin_access_token');localStorage.removeItem('loopin_refresh_token');ws?.close();location.reload()}
 function connect(){if(!token||ws?.readyState===1||ws?.readyState===0)return;ws=new WebSocket(WS+'?token='+encodeURIComponent(token));ws.onmessage=e=>{try{state=JSON.parse(e.data);window.dispatchEvent(new CustomEvent('loopin:state',{detail:state}))}catch{}};ws.onopen=()=>ws.send(JSON.stringify({action:'subscribe'}))}
-async function send(action,extra={}){\n  if(!token){location.href='/login/';return false;}\n  if(ws?.readyState!==1){connect();await new Promise(r=>setTimeout(r,250));}\n  if(ws?.readyState===1){ws.send(JSON.stringify({action,...extra}));return true;}\n  return false;\n}
+function waitForSocket(timeout=5000){
+  return new Promise(resolve=>{
+    if(ws?.readyState===1){resolve(true);return}
+    const started=Date.now();
+    const tick=()=>{
+      if(ws?.readyState===1){resolve(true);return}
+      if(Date.now()-started>=timeout){resolve(false);return}
+      setTimeout(tick,50);
+    };
+    connect();
+    tick();
+  });
+}
+async function send(action,extra={}){
+  if(!token){location.href='/login/';return false;}
+  if(!(await waitForSocket()))return false;
+  ws.send(JSON.stringify({action,...extra}));
+  return true;
+}
 window.Loopin={api,connect,send,getState:()=>state,authUI};
 authUI();connect();
 })();

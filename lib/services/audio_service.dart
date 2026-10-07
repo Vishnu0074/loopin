@@ -41,9 +41,19 @@ class GlobalAudioService {
   List<Song> _queue = const [];
   int? _currentIndex;
   final _realtime = RealtimePlayerService();
+  bool _applyingRemoteState = false;
+  DateTime? _lastRemoteSync;
 
   factory GlobalAudioService() => _instance;
-  GlobalAudioService._internal() { ready = _initialize(); unawaited(_realtime.connect(onCommand: _handleRealtimeCommand)); }
+  GlobalAudioService._internal() {
+    ready = _initialize();
+    unawaited(_realtime.connect(
+      onCommand: _handleRealtimeCommand,
+      onState: _handleRealtimeState,
+      onLyrics: _handleRealtimeLyrics,
+      onQueue: _handleRealtimeQueue,
+    ));
+  }
 
   Future<void> _initialize() async {
     await JustAudioBackground.init(
@@ -403,6 +413,8 @@ class GlobalAudioService {
   }
 
   Future<void> _syncRealtime() async {
+    if (_applyingRemoteState) return;
+    if (_lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 750)) return;
     final index = _currentIndex;
     final player = _player;
     final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
@@ -426,6 +438,93 @@ class GlobalAudioService {
               .join('\n')
           : _currentLyricsData?.text,
     );
+  }
+
+  Song? _songFromRealtime(dynamic value) {
+    if (value is! Map) return null;
+    final data = Map<String, dynamic>.from(value);
+    final id = data['id']?.toString();
+    final title = data['title']?.toString();
+    final artist = data['artist']?.toString();
+    final mediaUrl = data['media_url']?.toString();
+    if (id == null || id.isEmpty || title == null || artist == null || mediaUrl == null || mediaUrl.isEmpty) return null;
+    return Song(
+      id: id,
+      title: title,
+      artist: artist,
+      album: data['album']?.toString(),
+      imageUrl: data['image_url']?.toString() ?? '',
+      mediaUrl: mediaUrl,
+    );
+  }
+
+  Future<void> _handleRealtimeState(Map<String, dynamic> state) async {
+    if (_applyingRemoteState) return;
+    final remoteTrack = _songFromRealtime(state['track']);
+    final remotePlaying = state['playing'] == true;
+    final remotePosition = Duration(milliseconds: int.tryParse('${state['position_ms'] ?? 0}') ?? 0);
+    final localIndex = _currentIndex;
+    final localSong = localIndex != null && localIndex >= 0 && localIndex < _queue.length ? _queue[localIndex] : null;
+    final trackChanged = remoteTrack != null && (localSong == null || localSong.id != remoteTrack.id);
+    if (!trackChanged && localSong == null && remoteTrack == null) return;
+
+    _lastRemoteSync = DateTime.now();
+    _applyingRemoteState = true;
+    try {
+      if (trackChanged && remoteTrack != null) {
+        await setQueue([remoteTrack]);
+        final player = await this.player;
+        await player.seek(remotePosition);
+        if (remotePlaying) {
+          await player.play();
+        } else {
+          await player.pause();
+        }
+        return;
+      }
+
+      final player = await this.player;
+      if ((player.position - remotePosition).abs() > const Duration(milliseconds: 1200)) {
+        await player.seek(remotePosition);
+      }
+      if (remotePlaying != player.playing) {
+        if (remotePlaying) {
+          await player.play();
+        } else {
+          await player.pause();
+        }
+      }
+    } finally {
+      _applyingRemoteState = false;
+    }
+  }
+
+  Future<void> _handleRealtimeLyrics(String? trackId, String? lyrics) async {
+    if (lyrics == null || lyrics.isEmpty) return;
+    if (trackId != null && _currentIndex != null && _currentIndex! >= 0 && _currentIndex! < _queue.length && _queue[_currentIndex!].id != trackId) return;
+    _lastRemoteSync = DateTime.now();
+  }
+
+  Future<void> _handleRealtimeQueue(List<Map<String, dynamic>> remoteQueue) async {
+    if (remoteQueue.isEmpty || _applyingRemoteState) return;
+    final songs = remoteQueue.map(_songFromRealtime).toList();
+    if (songs.any((song) => song == null)) return;
+    final resolved = songs.whereType<Song>().toList();
+    final localIds = _queue.map((song) => song.id).toList();
+    final remoteIds = resolved.map((song) => song.id).toList();
+    if (localIds.length == remoteIds.length && List.generate(localIds.length, (i) => localIds[i] == remoteIds[i]).every((v) => v)) return;
+
+    final currentId = _currentIndex != null && _currentIndex! >= 0 && _currentIndex! < _queue.length ? _queue[_currentIndex!].id : null;
+    final nextIndex = currentId == null ? 0 : resolved.indexWhere((song) => song.id == currentId);
+    if (nextIndex < 0) return;
+
+    _lastRemoteSync = DateTime.now();
+    _applyingRemoteState = true;
+    try {
+      await setQueue(resolved, initialIndex: nextIndex);
+    } finally {
+      _applyingRemoteState = false;
+    }
   }
 
   Future<void> _handleRealtimeCommand(String command, Map<String, dynamic> payload) async {

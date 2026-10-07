@@ -1,3 +1,5 @@
+from django.db.models import F
+from django.http import HttpResponseRedirect
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -76,7 +78,33 @@ class InstallationConfigView(APIView):
             elif settings.apk_url:
                 apk_url = settings.apk_url
         ide_url = settings.ide_url if settings else 'https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix'
-        return Response({'apk_url': apk_url, 'ide_url': ide_url})
+        return Response({'apk_url': apk_url, 'ide_url': ide_url, 'apk_downloads': settings.apk_downloads if settings else 0, 'ide_downloads': settings.ide_downloads if settings else 0})
+
+
+class InstallationDownloadView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, kind):
+        settings = PlatformSettings.objects.first()
+        if settings is None:
+            return Response({'detail': 'Installation is not configured.'}, status=404)
+        if kind == 'apk':
+            if settings.apk_file:
+                target = request.build_absolute_uri(settings.apk_file.url)
+            elif settings.apk_url:
+                target = settings.apk_url
+            else:
+                return Response({'detail': 'APK is not available yet.'}, status=404)
+            PlatformSettings.objects.filter(pk=settings.pk).update(apk_downloads=F('apk_downloads') + 1)
+        elif kind == 'ide':
+            target = settings.ide_url
+            if not target:
+                return Response({'detail': 'VS Code extension is not configured.'}, status=404)
+            PlatformSettings.objects.filter(pk=settings.pk).update(ide_downloads=F('ide_downloads') + 1)
+        else:
+            return Response({'detail': 'Unknown installation type.'}, status=404)
+        return HttpResponseRedirect(target)
 
 
 class AdminServicesView(APIView):

@@ -75,6 +75,9 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
 
     async def _broadcast_lyrics(self, content):
         payload = {"type": "lyrics", "track_id": content.get("track_id"), "lyrics": content.get("lyrics")}
+        state = dict(self.state)
+        state["lyrics"] = payload.get("lyrics")
+        await self._broadcast_state(state)
         await self.channel_layer.group_send(self.group_name, {"type": "player.event", "payload": payload})
 
     async def _broadcast_queue(self, queue):
@@ -110,7 +113,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         elif payload.get("type") == "queue":
             merged["queue"] = payload.get("queue", [])
         elif payload.get("type") == "lyrics":
-            merged["lyrics"] = payload
+            merged["lyrics"] = payload.get("lyrics")
         return merged
 
     async def _authenticate(self):

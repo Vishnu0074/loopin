@@ -6,8 +6,8 @@ function save(d){token=d.access;refresh=d.refresh||refresh;localStorage.setItem(
 async function api(path,opts={}){const headers={'Content-Type':'application/json',...(opts.headers||{})};if(token)headers.Authorization='Bearer '+token;let r=await fetch(API+path,{...opts,headers});if(r.status===401&&refresh){const rr=await fetch(API+'/auth/token/refresh/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh})});if(rr.ok){save(await rr.json());headers.Authorization='Bearer '+token;r=await fetch(API+path,{...opts,headers})}}return r}
 function authUI(){const b=$('#authButton');if(b)b.textContent=token?'Sign out':'Sign in';b?.addEventListener('click',()=>token?logout():location.href='/login/')}
 function logout(){token=null;refresh=null;localStorage.removeItem('loopin_access_token');localStorage.removeItem('loopin_refresh_token');ws?.close();location.reload()}
-function connect(){if(!token||ws?.readyState===1)return;ws=new WebSocket(WS+'?token='+encodeURIComponent(token));ws.onmessage=e=>{try{state=JSON.parse(e.data);window.dispatchEvent(new CustomEvent('loopin:state',{detail:state}))}catch{}};ws.onopen=()=>ws.send(JSON.stringify({action:'subscribe'}))}
-function send(action,extra={}){if(ws?.readyState===1)ws.send(JSON.stringify({action,...extra}))}
+function connect(){if(!token||ws?.readyState===1||ws?.readyState===0)return;ws=new WebSocket(WS+'?token='+encodeURIComponent(token));ws.onmessage=e=>{try{state=JSON.parse(e.data);window.dispatchEvent(new CustomEvent('loopin:state',{detail:state}))}catch{}};ws.onopen=()=>ws.send(JSON.stringify({action:'subscribe'}))}
+async function send(action,extra={}){\n  if(!token){location.href='/login/';return false;}\n  if(ws?.readyState!==1){connect();await new Promise(r=>setTimeout(r,250));}\n  if(ws?.readyState===1){ws.send(JSON.stringify({action,...extra}));return true;}\n  return false;\n}
 window.Loopin={api,connect,send,getState:()=>state,authUI};
 authUI();connect();
 })();

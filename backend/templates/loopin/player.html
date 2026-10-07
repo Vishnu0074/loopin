@@ -29,7 +29,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
-let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,liked=false;
+let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,lyricsTrackId=null,liked=false,likeTrackId=null;
 const f=m=>{m=Math.max(0,Math.floor((m||0)/1000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
 function parseLyrics(text){return String(text||'').split(/\r?\n/).filter(Boolean).map(row=>{const m=row.match(/^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);if(!m)return{t:null,x:row};const q=m[3]||'';const ms=q.length===1?+q*100:q.length===2?+q*10:+q;return{t:(+m[1]*60+ +m[2])*1000+ms,x:m[4]}})}
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
@@ -45,21 +45,29 @@ function drawLyrics(){
 function updateLyrics(text){lyricLines=parseLyrics(text);lyricIndex=-1;drawLyrics()}
 async function loadLyrics(s){
   const t=s?.track||{};
-  if(!t.title||!t.artist)return;
-  const request=++lyricsRequest;
+  if(!t.id||!t.title||!t.artist)return;
+  if(String(t.id)!==String(lyricsTrackId)){
+    lyricsTrackId=t.id;
+    lyricLines=[];lyricIndex=-1;lyricPosition=Number(s.position_ms)||0;
+  }
   if(s.lyrics){updateLyrics(typeof s.lyrics==='string'?s.lyrics:s.lyrics?.lyrics);return;}
+  if(lyricLines.length)return;
+  const request=++lyricsRequest;
   liveLyrics.innerHTML='<p class="lyrics-empty">Loading lyrics…</p>';
   try{
-    const q=new URLSearchParams({title:t.title,artist:t.artist,duration:String(Math.round((Number(s.duration_ms)||0)/1000))});
+    const q=new URLSearchParams({title:t.title,artist:t.artist,album:t.album||'',duration:String(Math.round((Number(s.duration_ms)||0)/1000))});
     const r=await Loopin.api('/listening/lyrics/?'+q.toString());
     if(request!==lyricsRequest)return;
+    if(!r.ok)throw new Error('lyrics request failed');
     const d=await r.json();
     if(d.syncedLyrics||d.plainLyrics)updateLyrics(d.syncedLyrics||d.plainLyrics);
     else liveLyrics.innerHTML='<p class="lyrics-empty">Lyrics not available for this track.</p>';
   }catch{if(request===lyricsRequest)liveLyrics.innerHTML='<p class="lyrics-empty">Unable to load lyrics right now.</p>';}
 }
 async function loadLike(){
-  try{const r=await Loopin.api('/listening/likes/');if(!r.ok)return;const d=await r.json();liked=(d.likes||[]).some(x=>String(x.song_id)===String(current?.track?.id));renderLike();}catch{}
+  const id=current?.track?.id;if(!id||String(id)===String(likeTrackId))return;
+  likeTrackId=id;
+  try{const r=await Loopin.api('/listening/likes/');if(!r.ok)return;const d=await r.json();liked=(d.likes||[]).some(x=>String(x.song_id)===String(id));renderLike();}catch{}
 }
 function renderLike(){const b=document.getElementById('liveLike');if(b){b.textContent=liked?'♥ Liked':'♡ Like';b.classList.toggle('is-liked',liked)}}
 async function toggleLike(){

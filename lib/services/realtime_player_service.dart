@@ -22,6 +22,8 @@ class RealtimePlayerService {
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
   Future<void>? _connecting;
+  Timer? _reconnectTimer;
+  bool _disposed = false;
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
   RealtimeLyricsHandler? _onLyrics;
@@ -51,8 +53,12 @@ class RealtimePlayerService {
   }
 
   Future<void> _connectInternal() async {
+    if (_disposed) return;
     final token = await AuthService().accessToken();
-    if (token == null || token.isEmpty) return;
+    if (token == null || token.isEmpty) {
+      _scheduleReconnect();
+      return;
+    }
     try {
       final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token});
       final channel = WebSocketChannel.connect(uri);
@@ -112,6 +118,15 @@ class RealtimePlayerService {
     }
   }
 
+  void _scheduleReconnect() {
+    if (_disposed || _reconnectTimer != null) return;
+    _reconnectTimer = Timer(const Duration(seconds: 2), () async {
+      _reconnectTimer = null;
+      if (_disposed || _channel != null) return;
+      await connect();
+    });
+  }
+
   static int _asInt(dynamic value) {
     if (value is int) return value;
     return int.tryParse('$value') ?? 0;
@@ -121,6 +136,7 @@ class RealtimePlayerService {
     _subscription?.cancel();
     _subscription = null;
     _channel = null;
+    _scheduleReconnect();
   }
 
   Future<void> sync({
@@ -209,6 +225,9 @@ class RealtimePlayerService {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     await _subscription?.cancel();
     _subscription = null;
     await _channel?.sink.close();

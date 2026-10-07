@@ -8,6 +8,11 @@ load_dotenv(BASE_DIR/'.env')
 SECRET_KEY=os.getenv('SECRET_KEY','dev-only-secret-key')
 DEBUG=os.getenv('DEBUG','False').lower()=='true'
 ALLOWED_HOSTS=[h.strip() for h in os.getenv('ALLOWED_HOSTS','localhost,127.0.0.1').split(',') if h.strip()]
+if 'loopin-api-xuaf.onrender.com' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('loopin-api-xuaf.onrender.com')
+CSRF_TRUSTED_ORIGINS=[x.strip() for x in os.getenv('CSRF_TRUSTED_ORIGINS','').split(',') if x.strip()]
+if 'https://loopin-api-xuaf.onrender.com' not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append('https://loopin-api-xuaf.onrender.com')
 INSTALLED_APPS=['django.contrib.admin','django.contrib.auth','django.contrib.contenttypes','django.contrib.sessions','django.contrib.messages','django.contrib.staticfiles','corsheaders','rest_framework','rest_framework_simplejwt','channels','accounts','catalog','listening','recommendations','playlists','realtime']
 MIDDLEWARE=['corsheaders.middleware.CorsMiddleware','django.middleware.security.SecurityMiddleware','whitenoise.middleware.WhiteNoiseMiddleware','django.contrib.sessions.middleware.SessionMiddleware','django.middleware.common.CommonMiddleware','django.middleware.csrf.CsrfViewMiddleware','django.contrib.auth.middleware.AuthenticationMiddleware','django.contrib.messages.middleware.MessageMiddleware','django.middleware.clickjacking.XFrameOptionsMiddleware']
 ROOT_URLCONF='config.urls'; WSGI_APPLICATION='config.wsgi.application'; ASGI_APPLICATION='config.asgi.application'

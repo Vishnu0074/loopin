@@ -1,7 +1,7 @@
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import ServiceControl
+from .models import PlatformSettings, ServiceControl
 
 DEFAULT_SERVICES = {
     'streaming': ('Music streaming', True),
@@ -63,47 +63,39 @@ class PublicConfigView(APIView):
         })
 
 
+class InstallationConfigView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        settings = PlatformSettings.objects.first()
+        apk_url = ''
+        if settings:
+            if settings.apk_file:
+                apk_url = request.build_absolute_uri(settings.apk_file.url)
+            elif settings.apk_url:
+                apk_url = settings.apk_url
+        ide_url = settings.ide_url if settings else 'https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix'
+        return Response({'apk_url': apk_url, 'ide_url': ide_url})
+
+
 class AdminServicesView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
         rows = service_map()
-        return Response({
-            'services': [
-                {
-                    'key': row.key,
-                    'label': row.label,
-                    'enabled': row.enabled,
-                    'message': row.message,
-                    'updated_at': row.updated_at,
-                }
-                for row in rows.values()
-            ]
-        })
+        return Response({'services': [{'key': row.key, 'label': row.label, 'enabled': row.enabled, 'message': row.message, 'updated_at': row.updated_at} for row in rows.values()]})
 
     def patch(self, request):
         key = str(request.data.get('key', '')).strip()
         row = ServiceControl.objects.filter(key=key).first()
         if row is None:
             return Response({'detail': 'Unknown service'}, status=404)
-
         if 'enabled' in request.data:
             value = request.data['enabled']
-            if isinstance(value, bool):
-                row.enabled = value
-            elif isinstance(value, str) and value.lower() in {'true', 'false'}:
-                row.enabled = value.lower() == 'true'
-            else:
-                return Response({'detail': 'enabled must be a boolean.'}, status=400)
-
-        if 'message' in request.data:
-            row.message = str(request.data['message'])[:255]
-
+            if isinstance(value, bool): row.enabled = value
+            elif isinstance(value, str) and value.lower() in {'true', 'false'}: row.enabled = value.lower() == 'true'
+            else: return Response({'detail': 'enabled must be a boolean.'}, status=400)
+        if 'message' in request.data: row.message = str(request.data['message'])[:255]
         row.save(update_fields=['enabled', 'message', 'updated_at'])
-        return Response({
-            'key': row.key,
-            'label': row.label,
-            'enabled': row.enabled,
-            'message': row.message,
-            'updated_at': row.updated_at,
-        })
+        return Response({'key': row.key, 'label': row.label, 'enabled': row.enabled, 'message': row.message, 'updated_at': row.updated_at})

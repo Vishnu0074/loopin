@@ -127,7 +127,7 @@ class PlaylistSourcesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        liked = LikedSong.objects.filter(user=request.user).order_by('-created_at')[:100]
+        liked = LikedSong.objects.filter(user=request.user).order_by('-liked_at')[:100]
         recent = ListeningEvent.objects.filter(user=request.user).exclude(event_type__in=['like', 'dislike']).order_by('-created_at')[:100]
         recent_ids = set()
         recent_rows = []

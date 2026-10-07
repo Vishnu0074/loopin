@@ -111,3 +111,16 @@ button:disabled {
   background: var(--pink-soft);
   color: #050505;
 }
+
+/* Live lyrics on player + dedicated lyrics view */
+.web-live-lyrics{margin-top:100px;padding-top:55px;border-top:1px solid #242124}
+.web-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:30px;margin-bottom:35px}
+.web-section-heading h2{margin:10px 0 0;font:400 clamp(52px,7vw,95px)/.8 var(--serif)}
+.web-section-heading h2 em{color:var(--pink);font-style:normal}
+.web-lyrics-preview{max-width:900px;max-height:430px;overflow:auto;padding-right:20px;scroll-behavior:smooth}
+.web-lyrics-preview p{font-size:clamp(24px,3.2vw,46px)}
+.lyrics-empty{color:#555!important}
+.lyrics-full{min-height:60vh}
+.lyrics-full-top{display:flex;align-items:center;justify-content:space-between;gap:25px;margin-bottom:45px}
+.lyrics-full-top h2{font:400 clamp(42px,6vw,80px)/.9 var(--serif);margin:0}
+@media(max-width:800px){.web-live-lyrics{margin-top:65px;padding-top:35px}.web-section-heading{align-items:flex-start;flex-direction:column;gap:20px}.web-lyrics-preview{max-height:360px}.lyrics-full-top{align-items:flex-start;flex-direction:column}}

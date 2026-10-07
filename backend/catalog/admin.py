@@ -9,11 +9,13 @@ class ServiceControlAdmin(admin.ModelAdmin):
 
 @admin.register(PlatformSettings)
 class PlatformSettingsAdmin(admin.ModelAdmin):
-    list_display=('__str__','apk_file','apk_url','ide_url','updated_at')
+    list_display=('__str__','apk_file','apk_url','ide_url','apk_downloads','ide_downloads','updated_at')
     fieldsets=(
-        ('Installation downloads', {'fields': ('apk_file','apk_url','ide_url')}),
+        ('Installation downloads', {'fields': ('apk_file','apk_url','ide_url','apk_downloads','ide_downloads')}),
         ('Existing platform controls', {'fields': ('max_users',)}),
     )
+
+    readonly_fields=('apk_downloads','ide_downloads')
 
     def has_add_permission(self, request):
         return not PlatformSettings.objects.exists() and super().has_add_permission(request)

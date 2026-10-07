@@ -62,7 +62,8 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json(payload)
 
     async def _broadcast_state(self, state):
-        revision = int(self.state.get("revision", 0)) + 1
+        current_state = PLAYER_STATES.get(self.user.pk, self.state)
+        revision = int(current_state.get("revision", 0)) + 1
         payload = {
             "type": "player_state",
             "track": state.get("track", self.state.get("track")),

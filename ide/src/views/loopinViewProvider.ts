@@ -65,11 +65,15 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
       localResourceRoots: [this.context.extensionUri]
     };
 
+    const nonce = getNonce();
     const logoUri = webviewView.webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'Lloopin.png')
     );
 
-    webviewView.webview.html = getWebviewContent(logoUri.toString());
+    webviewView.webview.html = getWebviewContent(webviewView.webview, logoUri.toString(), nonce);
+
+    // Initial push once HTML is set
+    this.sendInitialState();
 
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) {
@@ -181,4 +185,13 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
       this._view.show(true);
     }
   }
+}
+
+function getNonce(): string {
+  let text = '';
+  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
 }

@@ -26,6 +26,7 @@
     "audio"
   ],
   "activationEvents": [
+    "onView:loopin.playerView",
     "onStartupFinished"
   ],
   "main": "./out/extension.js",

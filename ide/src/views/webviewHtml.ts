@@ -1,9 +1,16 @@
-export function getWebviewContent(logoUri?: string): string {
+import * as vscode from 'vscode';
+
+export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, nonce?: string): string {
+  const cspMeta = webview && nonce
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: http: data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  \${cspMeta}
   <title>Loopin</title>
   <style>
     :root {
@@ -744,7 +751,7 @@ export function getWebviewContent(logoUri?: string): string {
     </div>
   </div>
 
-  <script>
+  <script \${nonce ? \`nonce="\${nonce}"\` : ''}>
     const vscode = acquireVsCodeApi();
 
     // State

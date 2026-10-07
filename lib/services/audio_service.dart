@@ -81,6 +81,8 @@ class GlobalAudioService {
         unawaited(_ensureRecommendations());
         unawaited(_fetchLyricsForWidget(song));
       }
+      // Track transitions must bypass the normal realtime throttle.
+      unawaited(_syncRealtime(force: true));
       unawaited(_syncOriginIsland(force: true));
     });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
@@ -389,26 +391,28 @@ class GlobalAudioService {
 
   Future<void> next() async {
     final player = await this.player;
-    final index = _currentIndex;
+    final index = player.currentIndex ?? _currentIndex;
     if (index != null && index >= 0 && index < _queue.length) {
       _recommendations.recordSkip(_queue[index], listened: player.position);
     }
 
-    // Prefer the existing audio playlist so pressing Next never rebuilds the
-    // queue. This also recovers when just_audio's hasNext flag briefly lags
-    // behind the maintained Loopin queue.
-    if (player.hasNext) {
-      await player.seekToNext();
-      await player.play();
-      return;
-    }
-
-    final targetIndex = index == null ? -1 : index + 1;
+    var moved = false;
+    final targetIndex = index == null ? 0 : index + 1;
     if (targetIndex >= 0 &&
         targetIndex < _queue.length &&
         targetIndex < (player.sequence?.length ?? 0)) {
       await player.seek(Duration.zero, index: targetIndex);
+      moved = true;
+    } else if (player.hasNext) {
+      await player.seekToNext();
+      moved = true;
+    }
+
+    if (moved) {
+      _currentIndex = player.currentIndex ?? targetIndex;
+      _currentIndexController.add(_currentIndex);
       await player.play();
+      await _syncRealtime(force: true);
     }
   }
 

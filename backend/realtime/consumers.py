@@ -62,6 +62,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json(payload)
 
     async def _broadcast_state(self, state):
+        revision = int(self.state.get("revision", 0)) + 1
         payload = {
             "type": "player_state",
             "track": state.get("track", self.state.get("track")),
@@ -70,6 +71,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             "playing": bool(state.get("playing", self.state.get("playing", False))),
             "queue": state.get("queue", self.state.get("queue", [])),
             "lyrics": state.get("lyrics", self.state.get("lyrics")),
+            "revision": revision,
         }
         await self.channel_layer.group_send(self.group_name, {"type": "player.event", "payload": payload})
 
@@ -85,7 +87,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_send(self.group_name, {"type": "player.event", "payload": payload})
 
     async def _broadcast_command(self, command, extra=None):
-        payload = {"type": "player_command", "command": command}
+        payload = {"type": "player_command", "command": command, "revision": int(self.state.get("revision", 0))}
         if extra:
             payload.update(extra)
         await self.channel_layer.group_send(self.group_name, {"type": "player.event", "payload": payload})
@@ -114,6 +116,8 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             merged["queue"] = payload.get("queue", [])
         elif payload.get("type") == "lyrics":
             merged["lyrics"] = payload.get("lyrics")
+        if "revision" in payload:
+            merged["revision"] = int(payload["revision"])
         return merged
 
     async def _authenticate(self):

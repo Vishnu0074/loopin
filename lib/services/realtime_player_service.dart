@@ -79,6 +79,7 @@ class RealtimePlayerService {
                     'playing': data['playing'] == true,
                     'queue': data['queue'] is List ? data['queue'] : const [],
                     'lyrics': data['lyrics'],
+                    'revision': _asInt(data['revision']),
                   });
                 }
                 break;

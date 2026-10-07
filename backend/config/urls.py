@@ -1,4 +1,6 @@
 from django.contrib import admin
 from django.urls import include,path
 from rest_framework_simplejwt.views import TokenRefreshView
-urlpatterns=[path('admin/',admin.site.urls),path('api/auth/',include('accounts.urls')),path('api/auth/token/refresh/',TokenRefreshView.as_view()),path('api/catalog/',include('catalog.urls')),path('api/listening/',include('listening.urls')),path('api/recommendations/',include('recommendations.urls')),path('api/playlists/',include('playlists.urls'))]
+from .views import home, player, queue, lyrics, login, register, profile
+
+urlpatterns=[path('player/',player,name='player'),path('queue/',queue,name='queue'),path('lyrics/',lyrics,name='lyrics'),path('login/',login,name='login'),path('register/',register,name='register'),path('profile/',profile,name='profile'),path('',home,name='home'),path('admin/',admin.site.urls),path('api/auth/',include('accounts.urls')),path('api/auth/token/refresh/',TokenRefreshView.as_view()),path('api/catalog/',include('catalog.urls')),path('api/listening/',include('listening.urls')),path('api/recommendations/',include('recommendations.urls')),path('api/playlists/',include('playlists.urls'))]

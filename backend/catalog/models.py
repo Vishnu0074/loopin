@@ -12,5 +12,7 @@ class PlatformSettings(models.Model):
     apk_file = models.FileField(upload_to='loopin/install/', blank=True, null=True, help_text='Optional APK uploaded through Django admin.')
     apk_url = models.URLField(blank=True, help_text='Hosted APK URL used when no APK file is uploaded.')
     ide_url = models.URLField(default='https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix', blank=True)
+    apk_downloads = models.PositiveBigIntegerField(default=0)
+    ide_downloads = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
     def __str__(self): return f'Max users: {self.max_users or "Unlimited"}'

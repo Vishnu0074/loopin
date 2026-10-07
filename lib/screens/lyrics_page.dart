@@ -430,18 +430,8 @@ class _LyricsPageState extends State<LyricsPage> {
                   : isPast
                       ? Colors.white.withValues(alpha: 0.3)
                       : Colors.white.withValues(alpha: 0.55),
-              shadows: isActive
-                  ? [
-                      Shadow(
-                        color: AppColors.accent.withValues(alpha: 0.7),
-                        blurRadius: 18,
-                      ),
-                      Shadow(
-                        color: AppColors.accent.withValues(alpha: 0.35),
-                        blurRadius: 30,
-                      ),
-                    ]
-                  : null,
+              // Keep the active lyric clean: accent-pink text with no glow/shadow.
+              shadows: null,
             ),
             child: Text(
               line.text,

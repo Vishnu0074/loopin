@@ -14,6 +14,7 @@ import 'audio_effects_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
+import 'realtime_player_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -39,9 +40,10 @@ class GlobalAudioService {
   StreamSubscription<int?>? _audioSessionSubscription;
   List<Song> _queue = const [];
   int? _currentIndex;
+  final _realtime = RealtimePlayerService();
 
   factory GlobalAudioService() => _instance;
-  GlobalAudioService._internal() { ready = _initialize(); }
+  GlobalAudioService._internal() { ready = _initialize(); unawaited(_realtime.connect(onCommand: _handleRealtimeCommand)); }
 
   Future<void> _initialize() async {
     await JustAudioBackground.init(
@@ -67,6 +69,7 @@ class GlobalAudioService {
       unawaited(_syncOriginIsland(force: true));
     });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
+      unawaited(_syncRealtime());
       if (state.processingState == ProcessingState.completed) {
         final index = _currentIndex;
         if (index != null && index >= 0 && index < _queue.length) {
@@ -79,6 +82,7 @@ class GlobalAudioService {
       }
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
+      unawaited(_syncRealtime());
       unawaited(_syncOriginIsland());
       _updateWidgetLyricsLine();
       final index = _currentIndex;
@@ -398,6 +402,53 @@ class GlobalAudioService {
     await _syncOriginIsland(force: true);
   }
 
+  Future<void> _syncRealtime() async {
+    final index = _currentIndex;
+    final player = _player;
+    final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
+    if (player == null) return;
+    await _realtime.sync(
+      currentSong: song,
+      position: player.position,
+      duration: player.duration,
+      playing: player.playing,
+      queue: _queue,
+      lyrics: _currentLyricsData?.isSynced == true
+          ? _currentLyricsData!.lines
+              .where((line) => line.time != null)
+              .map((line) {
+                final ms = line.time!.inMilliseconds;
+                final minutes = ms ~/ 60000;
+                final seconds = (ms ~/ 1000) % 60;
+                final millis = ms % 1000;
+                return '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${millis.toString().padLeft(3, '0')}]\${line.text}';
+              })
+              .join('\\n')
+          : _currentLyricsData?.text,
+    );
+  }
+
+  Future<void> _handleRealtimeCommand(String command, Map<String, dynamic> payload) async {
+    final player = await this.player;
+    switch (command) {
+      case 'play':
+        await player.play();
+        break;
+      case 'pause':
+        await player.pause();
+        break;
+      case 'next':
+        await next();
+        break;
+      case 'previous':
+        await previous();
+        break;
+      case 'seek':
+        await player.seek(Duration(milliseconds: int.tryParse('${payload['position_ms'] ?? 0}') ?? 0));
+        break;
+    }
+  }
+
   Future<void> _syncOriginIsland({bool force = false}) async {
     if (_queue.isEmpty || _currentIndex == null) return;
     final now = DateTime.now();
@@ -499,6 +550,7 @@ class GlobalAudioService {
   }
 
   void dispose() {
+    unawaited(_realtime.dispose());
     _indexSubscription?.cancel();
     _playerStateSubscription?.cancel();
     _positionSubscription?.cancel();

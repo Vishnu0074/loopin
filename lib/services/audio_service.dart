@@ -42,7 +42,11 @@ class GlobalAudioService {
   int? _currentIndex;
   final _realtime = RealtimePlayerService();
   bool _applyingRemoteState = false;
+  bool _applyingRemoteCommand = false;
   DateTime? _lastRemoteSync;
+  int _lastRealtimeRevision = 0;
+  Future<void>? _realtimeSyncJob;
+  bool _realtimeSyncPending = false;
 
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
@@ -442,8 +446,26 @@ class GlobalAudioService {
   }
 
   Future<void> _syncRealtime() async {
-    if (_applyingRemoteState) return;
-    if (_lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 750)) return;
+    if (_applyingRemoteState || _applyingRemoteCommand) return;
+    if (_realtimeSyncJob != null) {
+      _realtimeSyncPending = true;
+      return;
+    }
+    _realtimeSyncJob = _sendRealtimeSnapshot();
+    try {
+      await _realtimeSyncJob;
+    } finally {
+      _realtimeSyncJob = null;
+      if (_realtimeSyncPending) {
+        _realtimeSyncPending = false;
+        unawaited(_syncRealtime());
+      }
+    }
+  }
+
+  Future<void> _sendRealtimeSnapshot() async {
+    if (_applyingRemoteState || _applyingRemoteCommand) return;
+    if (_lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 350)) return;
     final index = _currentIndex;
     final player = _player;
     final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
@@ -488,7 +510,10 @@ class GlobalAudioService {
   }
 
   Future<void> _handleRealtimeState(Map<String, dynamic> state) async {
-    if (_applyingRemoteState) return;
+    if (_applyingRemoteState || _applyingRemoteCommand) return;
+    final revision = int.tryParse('${state['revision'] ?? 0}') ?? 0;
+    if (revision > 0 && revision <= _lastRealtimeRevision) return;
+    if (revision > 0) _lastRealtimeRevision = revision;
     final remoteTrack = _songFromRealtime(state['track']);
     final remotePlaying = state['playing'] == true;
     final remotePosition = Duration(milliseconds: int.tryParse('${state['position_ms'] ?? 0}') ?? 0);
@@ -568,23 +593,31 @@ class GlobalAudioService {
   }
 
   Future<void> _handleRealtimeCommand(String command, Map<String, dynamic> payload) async {
-    final player = await this.player;
-    switch (command) {
-      case 'play':
-        await player.play();
-        break;
-      case 'pause':
-        await player.pause();
-        break;
-      case 'next':
-        await next();
-        break;
-      case 'previous':
-        await previous();
-        break;
-      case 'seek':
-        await player.seek(Duration(milliseconds: int.tryParse('${payload['position_ms'] ?? 0}') ?? 0));
-        break;
+    _applyingRemoteCommand = true;
+    try {
+      final player = await this.player;
+      switch (command) {
+        case 'play':
+          await player.play();
+          break;
+        case 'pause':
+          await player.pause();
+          break;
+        case 'next':
+          await next();
+          break;
+        case 'previous':
+          await previous();
+          break;
+        case 'seek':
+          await player.seek(Duration(milliseconds: int.tryParse('${payload['position_ms'] ?? 0}') ?? 0));
+          break;
+      }
+    } finally {
+      _applyingRemoteCommand = false;
+    }
+    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek') {
+      unawaited(_syncRealtime());
     }
   }
 

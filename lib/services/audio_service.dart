@@ -388,13 +388,42 @@ class GlobalAudioService {
     if (index != null && index >= 0 && index < _queue.length) {
       _recommendations.recordSkip(_queue[index], listened: player.position);
     }
-    if (player.hasNext) { await player.seekToNext(); await player.play(); }
+
+    // Prefer the existing audio playlist so pressing Next never rebuilds the
+    // queue. This also recovers when just_audio's hasNext flag briefly lags
+    // behind the maintained Loopin queue.
+    if (player.hasNext) {
+      await player.seekToNext();
+      await player.play();
+      return;
+    }
+
+    final targetIndex = index == null ? -1 : index + 1;
+    if (targetIndex >= 0 &&
+        targetIndex < _queue.length &&
+        targetIndex < player.sequence.length) {
+      await player.seek(Duration.zero, index: targetIndex);
+      await player.play();
+    }
   }
 
   Future<void> previous() async {
     final player = await this.player;
-    if (player.position > const Duration(seconds: 3)) { await player.seek(Duration.zero); return; }
-    if (player.hasPrevious) { await player.seekToPrevious(); await player.play(); }
+    if (player.position > const Duration(seconds: 3)) {
+      await player.seek(Duration.zero);
+      return;
+    }
+    if (player.hasPrevious) {
+      await player.seekToPrevious();
+      await player.play();
+      return;
+    }
+
+    final targetIndex = _currentIndex == null ? -1 : _currentIndex! - 1;
+    if (targetIndex >= 0 && targetIndex < player.sequence.length) {
+      await player.seek(Duration.zero, index: targetIndex);
+      await player.play();
+    }
   }
 
   Future<void> toggleShuffle() async { final player = await this.player; await player.setShuffleModeEnabled(!player.shuffleModeEnabled); }
@@ -471,10 +500,22 @@ class GlobalAudioService {
     _lastRemoteSync = DateTime.now();
     _applyingRemoteState = true;
     try {
+      final player = await this.player;
+
       if (trackChanged && remoteTrack != null) {
-        await setQueue([remoteTrack]);
-        final player = await this.player;
-        await player.seek(remotePosition);
+        // If the track already exists in the local playlist, only move the
+        // playback index. Do NOT call setQueue(), which destroys the user's
+        // upcoming queue and recreates it with a single song.
+        final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
+        if (targetIndex >= 0 && targetIndex < player.sequence.length) {
+          await player.seek(remotePosition, index: targetIndex);
+        } else {
+          // A genuinely external track can still be adopted, but only as a
+          // fallback when it is not already present in our maintained queue.
+          await setQueue([remoteTrack]);
+          await player.seek(remotePosition);
+        }
+
         if (remotePlaying) {
           await player.play();
         } else {
@@ -483,7 +524,6 @@ class GlobalAudioService {
         return;
       }
 
-      final player = await this.player;
       if ((player.position - remotePosition).abs() > const Duration(milliseconds: 1200)) {
         await player.seek(remotePosition);
       }

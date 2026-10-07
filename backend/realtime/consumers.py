@@ -46,10 +46,12 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             await self._broadcast_lyrics(content)
         elif action == "queue":
             await self._broadcast_queue(content.get("queue") or [])
-        elif action in {"next", "previous", "play", "pause"}:
+        elif action in {"next", "previous"}:
             await self._broadcast_command(action)
+        elif action in {"play", "pause"}:
+            await self._broadcast_playback_command(action)
         elif action == "seek":
-            await self._broadcast_command("seek", {"position_ms": int(content.get("position_ms", 0))})
+            await self._broadcast_seek(int(content.get("position_ms", 0)))
         else:
             await self.send_json({"type": "error", "message": "Unknown action"})
 
@@ -84,6 +86,18 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         if extra:
             payload.update(extra)
         await self.channel_layer.group_send(self.group_name, {"type": "player.event", "payload": payload})
+
+    async def _broadcast_playback_command(self, command):
+        state = dict(self.state)
+        state["playing"] = command == "play"
+        await self._broadcast_state(state)
+        await self._broadcast_command(command)
+
+    async def _broadcast_seek(self, position_ms):
+        state = dict(self.state)
+        state["position_ms"] = max(0, position_ms)
+        await self._broadcast_state(state)
+        await self._broadcast_command("seek", {"position_ms": state["position_ms"]})
 
     def _merge_state(self, payload):
         merged = dict(self.state)

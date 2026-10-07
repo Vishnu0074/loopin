@@ -445,13 +445,13 @@ class GlobalAudioService {
     await _syncOriginIsland(force: true);
   }
 
-  Future<void> _syncRealtime() async {
+  Future<void> _syncRealtime({bool force = false}) async {
     if (_applyingRemoteState || _applyingRemoteCommand) return;
     if (_realtimeSyncJob != null) {
       _realtimeSyncPending = true;
       return;
     }
-    _realtimeSyncJob = _sendRealtimeSnapshot();
+    _realtimeSyncJob = _sendRealtimeSnapshot(force: force);
     try {
       await _realtimeSyncJob;
     } finally {
@@ -463,9 +463,9 @@ class GlobalAudioService {
     }
   }
 
-  Future<void> _sendRealtimeSnapshot() async {
+  Future<void> _sendRealtimeSnapshot({bool force = false}) async {
     if (_applyingRemoteState || _applyingRemoteCommand) return;
-    if (_lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 350)) return;
+    if (!force && _lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 350)) return;
     final index = _currentIndex;
     final player = _player;
     final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
@@ -617,7 +617,10 @@ class GlobalAudioService {
       _applyingRemoteCommand = false;
     }
     if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek') {
-      unawaited(_syncRealtime());
+      // Remote commands are state transitions. Publish the resulting player
+      // state immediately instead of waiting for the normal 350ms throttle;
+      // otherwise the web client can briefly keep rendering the old track.
+      unawaited(_syncRealtime(force: true));
     }
   }
 

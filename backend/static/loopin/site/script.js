@@ -13,10 +13,10 @@ const dots=[...document.querySelectorAll('.progress-dots i')],scenes=[...documen
 const sceneObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(!e.isIntersecting)return;const i=scenes.indexOf(e.target);dots.forEach((d,n)=>d.classList.toggle('active',n===i))}),{threshold:.45});scenes.forEach(s=>sceneObserver.observe(s));
 
 
+const $=id=>document.getElementById(id);
 const API_BASE='/api',WS_URL=(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws/player/';
 const liveAudio=$('liveAudio');
 let accessToken=localStorage.getItem('loopin_access_token'),refreshToken=localStorage.getItem('loopin_refresh_token'),socket=null,reconnectTimer=null,playerState=null,lyricLines=[],lyricIndex=-1,authMode='login';
-const $=id=>document.getElementById(id);
 function fmt(ms){const s=Math.max(0,Math.floor((Number(ms)||0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function saveTokens(d){accessToken=d.access;refreshToken=d.refresh;localStorage.setItem('loopin_access_token',accessToken);localStorage.setItem('loopin_refresh_token',refreshToken)}
 function clearSession(){accessToken=refreshToken=null;localStorage.removeItem('loopin_access_token');localStorage.removeItem('loopin_refresh_token');if(socket){socket.onclose=null;socket.close();socket=null}setAuthUI(null)}

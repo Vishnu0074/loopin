@@ -423,7 +423,7 @@ class GlobalAudioService {
                 final millis = ms % 1000;
                 return '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${millis.toString().padLeft(3, '0')}]${line.text}';
               })
-              .join('\\n')
+              .join('\n')
           : _currentLyricsData?.text,
     );
   }

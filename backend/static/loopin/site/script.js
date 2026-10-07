@@ -32,7 +32,36 @@ function renderPlayer(){const t=playerState?.track||{};$('playerTitle').textCont
 function parseLyrics(raw){const text=typeof raw==='string'?raw:(raw?.lyrics||'');return text.split(/\r?\n/).filter(Boolean).map(row=>{const m=row.match(/^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);if(!m)return{time:null,text:row};let ms=(+m[1]*60+ +m[2])*1000;if(m[3])ms+=m[3].length===1?+m[3]*100:m[3].length===2?+m[3]*10:+m[3];return{time:ms,text:m[4]}})}
 function renderLyrics(raw){lyricLines=parseLyrics(raw);lyricIndex=-1;const box=$('lyricsLines');box.innerHTML='';$('lyricsTitle').textContent=(playerState?.track?.title||'Live lyrics')+' — '+(playerState?.track?.artist||'');for(const l of lyricLines){const p=document.createElement('p');p.textContent=l.text;box.appendChild(p)}}
 function updateActiveLyrics(pos){let idx=-1;for(let i=0;i<lyricLines.length;i++)if(lyricLines[i].time!=null&&lyricLines[i].time<=pos)idx=i;if(idx===lyricIndex)return;lyricIndex=idx;[...$('lyricsLines').children].forEach((el,i)=>{el.classList.toggle('active',i===idx);el.classList.toggle('past',idx>=0&&i<idx);if(i===idx)el.scrollIntoView({block:'center',behavior:'smooth'})})}
-$('authButton')?.addEventListener('click',()=>accessToken?clearSession():openAuth());$('authClose')?.addEventListener('click',closeAuth);$('authSwitch')?.addEventListener('click',()=>openAuth(authMode==='login'?'register':'login'));$('authForm')?.addEventListener('submit',submitAuth);$('connectBtn')?.addEventListener('click',connectSocket);$('lyricsButton')?.addEventListener('click',()=>{$('lyricsPanel').hidden=false;updateActiveLyrics(playerState?.position_ms||0)});$('lyricsClose')?.addEventListener('click',()=>$('lyricsPanel').hidden=true);
-$('prev')?.addEventListener('click',()=>socket?.readyState===1&&socket.send(JSON.stringify({action:'previous'})));$('next')?.addEventListener('click',()=>socket?.readyState===1&&socket.send(JSON.stringify({action:'next'})));$('play')?.addEventListener('click',async()=>{if(liveAudio?.src){try{if(liveAudio.paused)await liveAudio.play();else liveAudio.pause()}catch{}}if(socket?.readyState===1)socket.send(JSON.stringify({action:playerState?.playing?'pause':'play'}))});
+async function sendRealtime(action,extra={}){
+  if(!accessToken){openAuth('login');return false}
+  if(!socket||socket.readyState!==1){
+    connectSocket();
+    const started=Date.now();
+    while((!socket||socket.readyState!==1)&&Date.now()-started<5000){
+      await new Promise(r=>setTimeout(r,50));
+    }
+  }
+  if(socket?.readyState!==1)return false;
+  socket.send(JSON.stringify({action,...extra}));
+  return true;
+}
+$('authButton')?.addEventListener('click',()=>accessToken?clearSession():openAuth());
+$('authClose')?.addEventListener('click',closeAuth);
+$('authSwitch')?.addEventListener('click',()=>openAuth(authMode==='login'?'register':'login'));
+$('authForm')?.addEventListener('submit',submitAuth);
+$('connectBtn')?.addEventListener('click',connectSocket);
+$('lyricsButton')?.addEventListener('click',()=>{
+  $('lyricsPanel').hidden=false;
+  $('lyricsTitle').textContent=(playerState?.track?.title||'Nothing playing')+' — '+(playerState?.track?.artist||'');
+  if(playerState?.lyrics)renderLyrics(playerState.lyrics);
+  updateActiveLyrics(playerState?.position_ms||0);
+});
+$('lyricsClose')?.addEventListener('click',()=>$('lyricsPanel').hidden=true);
+$('prev')?.addEventListener('click',()=>sendRealtime('previous'));
+$('next')?.addEventListener('click',()=>sendRealtime('next'));
+$('play')?.addEventListener('click',async()=>{
+  const action=playerState?.playing?'pause':'play';
+  await sendRealtime(action);
+});
 setInterval(()=>{if(playerState?.playing){playerState.position_ms=(Number(playerState.position_ms)||0)+1000;renderPlayer()}},1000);
 async function restoreSession(){if(!accessToken){setAuthUI(null);return}try{const r=await api('/auth/me/');if(!r.ok)throw Error();const u=await r.json();setAuthUI(u);connectSocket()}catch{clearSession()}}restoreSession();

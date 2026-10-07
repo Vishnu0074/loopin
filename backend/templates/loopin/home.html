@@ -75,13 +75,14 @@
     <div class="device-controls"><button id="prev" type="button" aria-label="Previous">↶</button><button id="play" class="main-play" type="button" aria-label="Play/pause">▶</button><button id="next" type="button" aria-label="Next">↷</button></div>
     <div class="device-next"><small>UP NEXT</small><strong id="nextTrack">—</strong></div><button id="homeLike" class="live-like" type="button">♡ Like</button>
   </div>
-  <div class="player-copy">
-    <p class="overline reveal">REALTIME / WEBSOCKET</p>
-    <h2 class="script-heading reveal-scale">See what is<br><em>playing now.</em></h2>
-    <p class="reveal">The web player connects to the same Loopin realtime session as the app. Playback state, queue and synchronized lyrics arrive live.</p>
-    <div class="preview-meta"><span id="previewStatus">Sign in to connect.</span><button id="connectBtn" class="text-action" type="button">Connect</button><button id="lyricsButton" class="text-action" type="button">Live lyrics</button></div>
-  </div>
-  <div class="player-live-lyrics">
+  <div class="player-side">
+    <div class="player-copy">
+      <p class="overline reveal">REALTIME / WEBSOCKET</p>
+      <h2 class="script-heading reveal-scale">See what is<br><em>playing now.</em></h2>
+      <p class="reveal">The web player connects to the same Loopin realtime session as the app. Playback state, queue and synchronized lyrics arrive live.</p>
+      <div class="preview-meta"><span id="previewStatus">Sign in to connect.</span><button id="connectBtn" class="text-action" type="button">Connect</button><button id="lyricsButton" class="text-action" type="button">Live lyrics</button></div>
+    </div>
+    <div class="player-live-lyrics">
     <div class="live-lyrics-heading"><p class="overline">NOW SINGING</p><span>LIVE LYRICS</span></div>
     <div id="homeCurrentLyrics" class="home-current-lyrics">
       <p class="lyrics-empty">Lyrics will appear here when available.</p>

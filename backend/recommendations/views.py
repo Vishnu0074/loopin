@@ -1,11 +1,16 @@
 from collections import Counter
 import re
 import requests
+from datetime import timedelta
+
+from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
 from catalog.views import service_map
 from listening.models import LikedSong, ListeningEvent
+
 
 JIOSAAVN_URL = 'https://www.jiosaavn.com/api.php'
 REQUEST_TIMEOUT = 6
@@ -16,7 +21,7 @@ def _text(value):
 
 
 def _normalize(value):
-    return re.sub(r'\\s+', ' ', re.sub(r'[^a-z0-9\\s]', ' ', _text(value).lower())).strip()
+    return re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9\s]', ' ', _text(value).lower())).strip()
 
 
 def _tokens(value):
@@ -28,6 +33,50 @@ def _safe_float(value):
         return float(value)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _artist_tokens(value):
+    cleaned = _text(value).lower()
+    parts = re.split(r'[,&|/+]|\bfeat\.?\b|\bfeaturing\b|\bwith\b|\band\b', cleaned, flags=re.IGNORECASE)
+    return sorted(
+        part.replace('_', ' ').strip()
+        for part in (
+            re.sub(r'[^a-z0-9\s]', ' ', item)
+            for item in parts
+        )
+        if part.strip() and part.strip() not in {'unknown artist', 'unknown'}
+    )
+
+
+def _family_key(song):
+    title = _normalize(song.get('title'))
+    artists = _artist_tokens(song.get('artist'))
+    artist_key = ','.join(artists) if artists else _normalize(song.get('artist'))
+    return f'{title}|{artist_key}'
+
+
+def _is_duplicate(a, b):
+    if _text(a.get('id')) and _text(a.get('id')) == _text(b.get('id')):
+        return True
+
+    title_a = _normalize(a.get('title'))
+    title_b = _normalize(b.get('title'))
+    if not title_a or not title_b or title_a != title_b:
+        return False
+
+    artists_a = _artist_tokens(a.get('artist'))
+    artists_b = _artist_tokens(b.get('artist'))
+
+    if not artists_a or not artists_b:
+        return True
+
+    for artist_a in artists_a:
+        for artist_b in artists_b:
+            if artist_a == artist_b or artist_a in artist_b or artist_b in artist_a:
+                return True
+
+    # Match the Flutter duplicate policy for distinctive titles.
+    return len(title_a) >= 5
 
 
 def _song_from_raw(raw):
@@ -112,19 +161,18 @@ def _current_details(current):
     return {}
 
 
-def _discover_candidates(current, supplied, exclude_ids):
+def _song_list(value):
+    return [dict(item) for item in value if isinstance(item, dict) and _text(item.get('id'))]
+
+
+def _discover_candidates(current, supplied):
     candidates = {}
-    excluded = {_text(value) for value in exclude_ids if _text(value)}
-    for candidate in supplied:
-        if isinstance(candidate, dict) and _text(candidate.get('id')):
-            song = dict(candidate)
-            if song['id'] not in excluded:
-                candidates[song['id']] = song
+    for candidate in _song_list(supplied):
+        candidates[_text(candidate['id'])] = candidate
 
     details = _current_details(current)
     merged_current = {**current, **details}
     artist = _text(merged_current.get('artist'))
-    album = _text(merged_current.get('album'))
     title = _text(merged_current.get('title'))
     language = _text(merged_current.get('language'))
     queries = []
@@ -139,20 +187,63 @@ def _discover_candidates(current, supplied, exclude_ids):
         if query and query not in queries:
             queries.append(query)
 
-    # Fetch several pages so one artist/album query cannot exhaust the candidate pool.
     for query in queries:
         for page in range(1, 4):
             for song in _fetch_search(query, page, 40):
-                if song['id'] not in excluded:
-                    candidates[song['id']] = song
+                candidates[_text(song['id'])] = song
 
-    # A small exploration pool prevents recommendations from becoming an artist/album echo chamber.
     for query in ('new songs', 'popular songs'):
         for song in _fetch_search(query, 1, 40):
-            if song['id'] not in excluded:
-                candidates[song['id']] = song
+            candidates[_text(song['id'])] = song
 
     return list(candidates.values()), merged_current
+
+
+def _recent_generated_songs(user):
+    cutoff = timezone.now() - timedelta(hours=3)
+    rows = ListeningEvent.objects.filter(
+        user=user,
+        event_type='queue_generate',
+        created_at__gte=cutoff,
+    ).only('song_id', 'title', 'artist', 'album')
+    return [
+        {
+            'id': row.song_id,
+            'title': row.title,
+            'artist': row.artist,
+            'album': row.album,
+        }
+        for row in rows
+        if row.song_id
+    ]
+
+
+def _filter_candidates(candidates, blocked_songs, current):
+    selected = []
+    blocked = _song_list(blocked_songs)
+    blocked_ids = {_text(song.get('id')) for song in blocked}
+    blocked_ids.discard('')
+    blocked_family_keys = {_family_key(song) for song in blocked}
+    current_id = _text(current.get('id'))
+    if current_id:
+        blocked_ids.add(current_id)
+    current_family = _family_key(current) if _text(current.get('title')) else ''
+    if current_family:
+        blocked_family_keys.add(current_family)
+
+    for candidate in candidates:
+        candidate_id = _text(candidate.get('id'))
+        if not candidate_id or candidate_id in blocked_ids:
+            continue
+        if _family_key(candidate) in blocked_family_keys:
+            continue
+        if any(_is_duplicate(candidate, previous) for previous in blocked):
+            continue
+        if any(_is_duplicate(candidate, previous) for previous in selected):
+            continue
+        selected.append(candidate)
+
+    return selected
 
 
 def _rank_candidates(user, candidates, limit, current=None):
@@ -233,9 +324,8 @@ def _rank_candidates(user, candidates, limit, current=None):
     selected = []
     artist_counts = Counter()
     language_counts = Counter()
-
-    # First pass: strongly diversify artists while preserving language/pace relevance.
     max_per_artist = max(3, min(5, (limit + 3) // 8))
+
     for score, candidate in ranked:
         candidate_artist = _normalize(candidate.get('artist'))
         candidate_language = _normalize(candidate.get('language'))
@@ -250,8 +340,6 @@ def _rank_candidates(user, candidates, limit, current=None):
         if len(selected) >= limit:
             return selected
 
-    # Second pass: fill every remaining slot from the ranked pool instead of
-    # returning only 2-3 songs when the diversity constraints are exhausted.
     selected_ids = {_text(item.get('id')) for item in selected}
     for _, candidate in ranked:
         song_id = _text(candidate.get('id'))
@@ -264,15 +352,74 @@ def _rank_candidates(user, candidates, limit, current=None):
 
     return selected
 
+
+def _build_filtered_queue(user, current, supplied_queue, limit):
+    recent_generated = _recent_generated_songs(user)
+    blocked_songs = _song_list(supplied_queue) + recent_generated
+    candidates, enriched_current = _discover_candidates(current, [])
+    filtered = _filter_candidates(candidates, blocked_songs, enriched_current)
+
+    recommendations = _rank_candidates(
+        user,
+        filtered,
+        limit,
+        current=enriched_current,
+    )
+
+    # Ranking can select candidates from the filtered pool without reintroducing
+    # duplicates. The backend performs the final queue-level filter again so the
+    # client receives an already-clean queue.
+    recommendations = _filter_candidates(
+        recommendations,
+        blocked_songs,
+        enriched_current,
+    )
+
+    if len(recommendations) < limit:
+        blocked = blocked_songs + recommendations
+        for page in range(4, 7):
+            queries = (
+                _text(enriched_current.get('language')) + ' songs',
+                _text(enriched_current.get('artist')),
+                'popular songs',
+            )
+            extra = []
+            for query in queries:
+                if not query.strip():
+                    continue
+                extra.extend(_fetch_search(query.strip(), page, 40))
+            filtered_extra = _filter_candidates(extra, blocked, enriched_current)
+            if filtered_extra:
+                recommendations.extend(
+                    _rank_candidates(
+                        user,
+                        filtered_extra,
+                        limit - len(recommendations),
+                        current=enriched_current,
+                    )
+                )
+                recommendations = _filter_candidates(
+                    recommendations,
+                    blocked_songs,
+                    enriched_current,
+                )
+            if len(recommendations) >= limit:
+                break
+
+    return recommendations[:limit], enriched_current
+
+
 class RecommendationView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         if not service_map()['recommendations'].enabled:
-            return Response({'recommendations': [], 'disabled': True})
+            return Response({'recommendations': [], 'queue': [], 'disabled': True})
+
         candidates = request.data.get('candidates', [])
         limit = min(int(request.data.get('limit', 30)), 50)
-        return Response({'recommendations': _rank_candidates(request.user, candidates, limit)})
+        recommendations = _rank_candidates(request.user, candidates, limit)
+        return Response({'recommendations': recommendations, 'queue': recommendations})
 
 
 class NextSongView(APIView):
@@ -280,13 +427,12 @@ class NextSongView(APIView):
 
     def post(self, request):
         if not service_map()['recommendations'].enabled:
-            return Response({'recommendations': [], 'disabled': True})
+            return Response({'recommendations': [], 'queue': [], 'disabled': True})
 
         current = request.data.get('current') or {}
-        supplied = request.data.get('candidates', [])
-        exclude_ids = request.data.get('exclude_ids', [])
-        if not isinstance(exclude_ids, list):
-            exclude_ids = []
+        supplied_queue = request.data.get('queue', [])
+        if not isinstance(supplied_queue, list):
+            supplied_queue = []
 
         try:
             requested_limit = int(request.data.get('limit', 30))
@@ -294,43 +440,27 @@ class NextSongView(APIView):
             requested_limit = 30
 
         limit = max(30, min(requested_limit, 50))
-        candidates, enriched_current = _discover_candidates(current, supplied, exclude_ids)
-        recommendations = _rank_candidates(
+        recommendations, enriched_current = _build_filtered_queue(
             request.user,
-            candidates,
+            current,
+            supplied_queue,
             limit,
-            current=enriched_current,
         )
 
-        # If external search did not provide enough songs, keep expanding with later pages.
-        if len(recommendations) < limit:
-            excluded = set(exclude_ids) | {_text(enriched_current.get('id'))}
-            excluded |= {_text(item.get('id')) for item in recommendations}
-            for page in range(4, 7):
-                for query in (
-                    _text(enriched_current.get('language')) + ' songs',
-                    _text(enriched_current.get('artist')),
-                    'popular songs',
-                ):
-                    if not query.strip():
-                        continue
-                    for song in _fetch_search(query.strip(), page, 40):
-                        if song['id'] not in excluded:
-                            candidates.append(song)
-                            excluded.add(song['id'])
-                recommendations = _rank_candidates(
-                    request.user,
-                    candidates,
-                    limit,
-                    current=enriched_current,
-                )
-                if len(recommendations) >= limit:
-                    break
-
         return Response({
-            'recommendations': recommendations[:limit],
-            'count': min(len(recommendations), limit),
+            'recommendations': recommendations,
+            'queue': recommendations,
+            'count': len(recommendations),
             'requested': limit,
             'has_more': len(recommendations) >= limit,
-            'source': 'backend',
+            'source': 'backend_filtered',
+            'filtered_by': [
+                'current_queue',
+                'recently_generated',
+                'duplicate_track_family',
+                'listening_history',
+                'likes_dislikes',
+                'artist_diversity',
+                'language_diversity',
+            ],
         })

@@ -23,6 +23,7 @@ class RealtimePlayerService {
   StreamSubscription? _subscription;
   Future<void>? _connecting;
   Timer? _reconnectTimer;
+  Timer? _heartbeatTimer;
   bool _disposed = false;
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
@@ -54,7 +55,16 @@ class RealtimePlayerService {
 
   Future<void> _connectInternal() async {
     if (_disposed) return;
-    final token = await AuthService().accessToken();
+    // Refresh before establishing a background/reconnect socket so a long-lived
+    // playback session does not reconnect with an expired access token.
+    final auth = AuthService();
+    final tokenBeforeRefresh = await auth.accessToken();
+    if (tokenBeforeRefresh == null || tokenBeforeRefresh.isEmpty) {
+      _scheduleReconnect();
+      return;
+    }
+    await auth.refreshAccessToken();
+    final token = await auth.accessToken();
     if (token == null || token.isEmpty) {
       _scheduleReconnect();
       return;
@@ -113,6 +123,17 @@ class RealtimePlayerService {
         cancelOnError: false,
       );
       channel.sink.add(jsonEncode({'action': 'subscribe'}));
+      _heartbeatTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
+        final active = _channel;
+        if (_disposed || active == null) return;
+        try {
+          // subscribe is also our lightweight application-level heartbeat and
+          // asks Django for the authoritative player state after idle periods.
+          active.sink.add(jsonEncode({'action': 'subscribe'}));
+        } catch (_) {
+          _reset();
+        }
+      });
     } catch (_) {
       _reset();
     }
@@ -137,6 +158,25 @@ class RealtimePlayerService {
     _subscription = null;
     _channel = null;
     _scheduleReconnect();
+  }
+
+  /// Reconcile the socket after Android resumes the Flutter process.
+  /// We deliberately keep the existing connection when possible and ask the
+  /// server for its authoritative state instead of trusting stale local state.
+  Future<void> resume() async {
+    if (_disposed) return;
+    final auth = AuthService();
+    await auth.refreshAccessToken();
+    if (_channel == null) {
+      await connect();
+      return;
+    }
+    try {
+      _channel!.sink.add(jsonEncode({'action': 'subscribe'}));
+    } catch (_) {
+      _reset();
+      await connect();
+    }
   }
 
   Future<void> sync({
@@ -228,6 +268,8 @@ class RealtimePlayerService {
     _disposed = true;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     await _subscription?.cancel();
     _subscription = null;
     await _channel?.sink.close();

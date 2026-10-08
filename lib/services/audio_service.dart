@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
@@ -35,6 +36,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void>? _recommendationJob;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
+  StreamSubscription<PlaybackEvent>? _playbackEventSubscription;
   StreamSubscription<Duration>? _positionSubscription;
   DateTime? _lastOriginIslandUpdate;
   bool _originPermissionRequested = false;
@@ -143,6 +145,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_syncRealtime(force: true));
       unawaited(_syncOriginIsland(force: true));
     });
+    _playbackEventSubscription = _player!.playbackEventStream.listen((_) {}, onError: (Object error, StackTrace stack) {
+      _audioLog.error('AUDIO playback error: $error');
+      _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
+    });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
       unawaited(_syncRealtime());
       if (state.processingState == ProcessingState.completed) {
@@ -229,7 +235,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     ))).toList();
     final safeIndex = initialIndex.clamp(0, sources.length - 1);
     _playlist = ConcatenatingAudioSource(children: sources);
-    await player.setAudioSource(_playlist!, initialIndex: safeIndex, initialPosition: Duration.zero);
+    await player.setAudioSource(_playlist!, initialIndex: safeIndex, initialPosition: Duration.zero).timeout(const Duration(seconds: 15));
     _currentIndex = safeIndex;
     _currentIndexController.add(_currentIndex);
     await _syncOriginIsland(force: true);
@@ -246,16 +252,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
 
-    // Prefer the authenticated Loopin proxy for playback. Direct provider URLs
-    // can expire or change format; the backend proxy resolves the current stream
-    // and forwards HTTP Range requests that just_audio needs.
-    var mediaUrl = directMediaUrl;
+    // Use the provider stream as the primary source. The Loopin proxy is a fallback
+    // because proxy/CDN response mismatches can leave ExoPlayer loading forever.
     final accessToken = await AuthService().accessToken();
+    String? proxyMediaUrl;
     if (accessToken != null && accessToken.isNotEmpty) {
       final proxyUri = Uri.parse(
         '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
       ).replace(queryParameters: {'proxy': '1', 'token': accessToken});
-      mediaUrl = proxyUri.toString();
+      proxyMediaUrl = proxyUri.toString();
     }
     final playableSong = Song(
       id: song.id,
@@ -263,7 +268,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       artist: TrackNormalizer.unescapeHtml(song.artist),
       album: song.album != null ? TrackNormalizer.unescapeHtml(song.album!) : null,
       imageUrl: song.imageUrl,
-      mediaUrl: mediaUrl,
+      mediaUrl: directMediaUrl,
       isrc: song.isrc,
       language: song.language,
       durationSeconds: song.durationSeconds,
@@ -286,7 +291,26 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     }
 
-    await setQueue([playableSong]);
+    try {
+      await setQueue([playableSong]);
+    } catch (error) {
+      _audioLog.warning('Direct audio source failed: $error');
+      if (proxyMediaUrl == null) rethrow;
+      final proxySong = Song(
+        id: playableSong.id,
+        title: playableSong.title,
+        artist: playableSong.artist,
+        album: playableSong.album,
+        imageUrl: playableSong.imageUrl,
+        mediaUrl: proxyMediaUrl,
+        isrc: playableSong.isrc,
+        language: playableSong.language,
+        durationSeconds: playableSong.durationSeconds,
+        tempo: playableSong.tempo,
+        lyricsId: playableSong.lyricsId,
+      );
+      await setQueue([proxySong]);
+    }
     if (!_originPermissionRequested) {
       _originPermissionRequested = true;
       await OriginIslandService.requestNotificationPermission();
@@ -958,6 +982,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     unawaited(_realtime.dispose());
     _indexSubscription?.cancel();
     _playerStateSubscription?.cancel();
+    _playbackEventSubscription?.cancel();
     _positionSubscription?.cancel();
     _audioSessionSubscription?.cancel();
     unawaited(OriginIslandService.clear());

@@ -131,14 +131,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
             .toString()
             .replaceFirst('Bad state: ', '')
             .replaceFirst('Exception: ', '');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              msg.isNotEmpty
-                  ? msg
-                  : 'This track could not be played. Try another one.',
-            ),
-          ),
+        LoopinSnackBar.show(
+          context,
+          msg.isNotEmpty ? msg : 'This track could not be played. Try another one.',
+          type: LoopinSnackBarType.error,
         );
       }
     });

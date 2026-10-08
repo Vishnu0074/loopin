@@ -32,6 +32,8 @@ async function send(action,extra={}){
   ws.send(JSON.stringify({action,...extra}));
   return true;
 }
-window.Loopin={api,connect,send,sendState,getState:()=>state,authUI};
+async function apiFetch(path,opts={}){const headers={'Content-Type':'application/json',...(opts.headers||{})};if(token)headers.Authorization='Bearer '+token;let r=await fetch(path.startsWith('http')?path:API+path,{...opts,headers});if(r.status===401&&refresh){const rr=await fetch(API+'/auth/token/refresh/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh})});if(rr.ok){save(await rr.json());headers.Authorization='Bearer '+token;r=await fetch(path.startsWith('http')?path:API+path,{...opts,headers})}}return r}
+function apiUrl(path){return path.startsWith('http')?path:API+path}
+window.Loopin={api,apiFetch,apiUrl,connect,send,sendState,getState:()=>state,authUI};
 authUI();connect();
 })();

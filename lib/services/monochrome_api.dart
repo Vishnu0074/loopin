@@ -90,7 +90,7 @@ class MonochromeApi {
           title: title,
           artist: artist.isEmpty ? 'Unknown Artist' : artist,
           album: album.isEmpty ? null : album,
-          imageUrl: _firstString(item, ['image']),
+          imageUrl: _highResArtwork(_firstString(item, ['image'])),
           mediaUrl: mediaUrl,
           language: _firstString(item, ['language']).isNotEmpty
               ? _firstString(item, ['language'])
@@ -203,6 +203,14 @@ class MonochromeApi {
   }
 
   String _replaceQuality(String url, String quality) => url.replaceFirst(RegExp(r'_(96|160|320)(?=[._])'), '_$quality');
+
+  String _highResArtwork(String url) {
+    if (url.isEmpty) return url;
+    return url.replaceFirst(
+      RegExp(r'(?<!\\d)(50|150|320|500)x(?:50|150|320|500)(?=\\.)'),
+      '500x500',
+    );
+  }
 
   String _string(Map<String, dynamic> map, String key) =>
       TrackNormalizer.unescapeHtml(map[key]?.toString().trim() ?? '');

@@ -6,6 +6,7 @@ import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import '../services/service_config_service.dart';
 import 'music_player_page.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class SearchPage extends StatefulWidget {
   final String? initialQuery;

@@ -1,9 +1,12 @@
+import hashlib
+from django.db import IntegrityError, transaction
 from django.db.models import F
-from django.http import HttpResponseRedirect
+from django.http import FileResponse, HttpResponseRedirect
+from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import PlatformSettings, ServiceControl
+from .models import InstallationDownload, PlatformSettings, ServiceControl
 
 DEFAULT_SERVICES = {
     'streaming': ('Music streaming', True),
@@ -81,6 +84,34 @@ class InstallationConfigView(APIView):
         return Response({'apk_url': apk_url, 'ide_url': ide_url, 'apk_downloads': settings.apk_downloads if settings else 0, 'ide_downloads': settings.ide_downloads if settings else 0})
 
 
+def _download_fingerprint(request):
+    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+    ip = forwarded or request.META.get('REMOTE_ADDR', '')
+    agent = request.META.get('HTTP_USER_AGENT', '')
+    return hashlib.sha256(f'{ip}|{agent}'.encode()).hexdigest()
+
+
+def _record_install_download(settings, kind, target):
+    today = timezone.localdate()
+    fingerprint = _download_fingerprint(settings._request)
+    target_hash = hashlib.sha256(target.encode()).hexdigest()
+    try:
+        with transaction.atomic():
+            _, created = InstallationDownload.objects.get_or_create(
+                kind=kind,
+                fingerprint=fingerprint,
+                target=target_hash,
+                downloaded_on=today,
+            )
+            if created:
+                field = 'apk_downloads' if kind == 'apk' else 'ide_downloads'
+                PlatformSettings.objects.filter(pk=settings.pk).update(**{field: F(field) + 1})
+                return True
+    except IntegrityError:
+        return False
+    return False
+
+
 class InstallationDownloadView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -89,21 +120,29 @@ class InstallationDownloadView(APIView):
         settings = PlatformSettings.objects.first()
         if settings is None:
             return Response({'detail': 'Installation is not configured.'}, status=404)
+
         if kind == 'apk':
             if settings.apk_file:
-                target = request.build_absolute_uri(settings.apk_file.url)
-            elif settings.apk_url:
-                target = settings.apk_url
-            else:
+                settings._request = request
+                target = settings.apk_file.name
+                if not settings.apk_file.storage.exists(settings.apk_file.name):
+                    return Response({'detail': 'Configured APK file is missing.'}, status=404)
+                _record_install_download(settings, kind, target)
+                response = FileResponse(settings.apk_file.open('rb'), content_type='application/vnd.android.package-archive')
+                response['Content-Disposition'] = f'attachment; filename="{settings.apk_file.name.rsplit("/", 1)[-1]}"'
+                return response
+            target = settings.apk_url
+            if not target:
                 return Response({'detail': 'APK is not available yet.'}, status=404)
-            PlatformSettings.objects.filter(pk=settings.pk).update(apk_downloads=F('apk_downloads') + 1)
         elif kind == 'ide':
             target = settings.ide_url
             if not target:
                 return Response({'detail': 'VS Code extension is not configured.'}, status=404)
-            PlatformSettings.objects.filter(pk=settings.pk).update(ide_downloads=F('ide_downloads') + 1)
         else:
             return Response({'detail': 'Unknown installation type.'}, status=404)
+
+        settings._request = request
+        _record_install_download(settings, kind, target)
         return HttpResponseRedirect(target)
 
 

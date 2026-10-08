@@ -355,7 +355,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, builder: (sheetContext) => SafeArea(
       child: Material(type: MaterialType.transparency, child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.queue_music_rounded), title: const Text('Open queue'), onTap: () { Navigator.pop(sheetContext); _showQueue(); }),
-        ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming next in Loopin.'); }),
+        ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); LoopinSnackBar.show(context, 'Sharing is coming next in Loopin.'); });
       ])),
     ));
   }

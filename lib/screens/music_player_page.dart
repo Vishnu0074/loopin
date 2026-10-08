@@ -261,7 +261,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             _dislikedIds.add(song.id);
             _likedIds.remove(song.id);
           });
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will recommend less like this.');
+          LoopinSnackBar.show(context, 'We will recommend less like this.');
         } catch (error) {
           if (mounted) LoopinSnackBar.show(context, error.toString());
         }

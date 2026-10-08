@@ -81,7 +81,18 @@ let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationReque
 const f=m=>{m=Math.max(0,Math.floor((m||0)/1000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function parseLyrics(text){return String(text||'').split(/\r?\n/).filter(Boolean).map(row=>{const m=row.match(/^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);if(!m)return{t:null,x:row};const q=m[3]||'';const ms=q.length===1?+q*100:q.length===2?+q*10:+q;return{t:(+m[1]*60+ +m[2])*1000+ms,x:m[4]}})}
-function drawLyrics(){if(!lyricLines.length){liveLyrics.innerHTML='<p class="lyrics-empty">Lyrics will appear here when available.</p>';return}let n=-1;lyricLines.forEach((x,i)=>{if(x.t!=null&&x.t<=lyricPosition)n=i});if(n===lyricIndex&&liveLyrics.children.length===lyricLines.length)return;lyricIndex=n;liveLyrics.innerHTML=lyricLines.map((x,i)=>'<p class="'+(i===n?'active ':'')+(n>=0&&i<n?'past ':'')+'">'+esc(x.x)+'</p>').join('');liveLyrics.querySelector('.active')?.scrollIntoView({block:'center',behavior:'smooth'});}
+function drawLyrics(){
+  if(!lyricLines.length){liveLyrics.innerHTML='<p class="lyrics-empty">Lyrics will appear here when available.</p>';return}
+  let n=-1;lyricLines.forEach((x,i)=>{if(x.t!=null&&x.t<=lyricPosition)n=i});
+  if(n===lyricIndex&&liveLyrics.children.length===lyricLines.length)return;
+  lyricIndex=n;
+  liveLyrics.innerHTML=lyricLines.map((x,i)=>'<p class="'+(i===n?'active ':'')+(n>=0&&i<n?'past ':'')+'">'+esc(x.x)+'</p>').join('');
+  const active=liveLyrics.querySelector('.active');
+  if(active){
+    const target=active.offsetTop-(liveLyrics.clientHeight-active.offsetHeight)/2;
+    liveLyrics.scrollTo({top:Math.max(0,target),behavior:'smooth'});
+  }
+}
 function updateLyrics(text){lyricLines=parseLyrics(text);lyricIndex=-1;drawLyrics()}
 async function loadLyrics(s){const t=s?.track||{};if(!t.id||!t.title||!t.artist)return;if(String(t.id)!==String(lyricsTrackId)){lyricsTrackId=t.id;lyricLines=[];lyricIndex=-1;lyricPosition=Number(s.position_ms)||0}if(s.lyrics){updateLyrics(typeof s.lyrics==='string'?s.lyrics:s.lyrics?.lyrics);return}if(lyricLines.length)return;const request=++lyricsRequest;liveLyrics.innerHTML='<p class="lyrics-empty">Loading lyrics…</p>';try{const q=new URLSearchParams({title:t.title,artist:t.artist,album:t.album||'',duration:String(Math.round((Number(s.duration_ms)||0)/1000))});const r=await Loopin.api('/listening/lyrics/?'+q.toString());if(request!==lyricsRequest)return;if(!r.ok)throw new Error('lyrics request failed');const d=await r.json();if(d.syncedLyrics||d.plainLyrics)updateLyrics(d.syncedLyrics||d.plainLyrics);else liveLyrics.innerHTML='<p class="lyrics-empty">Lyrics not available for this track.</p>'}catch{if(request===lyricsRequest)liveLyrics.innerHTML='<p class="lyrics-empty">Unable to load lyrics right now.</p>'}}
 async function loadLike(){const id=current?.track?.id;if(!id||String(id)===String(likeTrackId))return;likeTrackId=id;try{const r=await Loopin.api('/listening/likes/');if(!r.ok)return;const d=await r.json();liked=(d.likes||[]).some(x=>String(x.song_id)===String(id));renderLike()}catch{}}
@@ -114,6 +125,38 @@ function webNext(){
   if(appSyncEnabled){Loopin.send('next');return}
   playNextWebRecommendation();
 }
+function updateMediaSession(){
+  if(!('mediaSession' in navigator)||!current?.track)return;
+  const t=current.track;
+  try{
+    const artwork=t.image_url?[{src:t.image_url,sizes:'512x512',type:'image/jpeg'}]:[];
+    navigator.mediaSession.metadata=new MediaMetadata({
+      title:t.title||'Loopin',
+      artist:t.artist||'Unknown Artist',
+      album:t.album||'Loopin',
+      artwork
+    });
+    navigator.mediaSession.playbackState=webAudio.paused?'paused':'playing';
+    const d=Number(webAudio.duration);
+    const p=Number(webAudio.currentTime)||0;
+    if(Number.isFinite(d)&&d>0&&p>=0&&p<=d&&navigator.mediaSession.setPositionState){
+      navigator.mediaSession.setPositionState({duration:d,playbackRate:webAudio.playbackRate||1,position:p});
+    }
+  }catch(e){console.warn('Loopin media session update failed',e)}
+}
+function setupMediaSession(){
+  if(!('mediaSession' in navigator))return;
+  const actions={
+    play:()=>{if(appSyncEnabled)Loopin.send('play');else webAudio.play().catch(()=>{})},
+    pause:()=>{if(appSyncEnabled)Loopin.send('pause');else webAudio.pause()},
+    previoustrack:()=>webPrevious(),
+    nexttrack:()=>webNext(),
+    seekbackward:(d)=>{const step=d.seekOffset||10;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.max(0,(webAudio.currentTime-step)*1000)});else webAudio.currentTime=Math.max(0,webAudio.currentTime-step)},
+    seekforward:(d)=>{const step=d.seekOffset||10;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.min(webAudio.duration||Infinity,(webAudio.currentTime+step))*1000});else webAudio.currentTime=Math.min(webAudio.duration||Infinity,webAudio.currentTime+step)},
+    seekto:(d)=>{if(!Number.isFinite(d.seekTime))return;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(d.seekTime*1000)});else webAudio.currentTime=Math.max(0,Math.min(webAudio.duration||d.seekTime,d.seekTime))}
+  };
+  Object.entries(actions).forEach(([name,handler])=>{try{navigator.mediaSession.setActionHandler(name,handler)}catch{}});
+}
 function updateWebProgress(){
   const duration=Number(webAudio.duration);
   const position=Math.max(0,Number(webAudio.currentTime)||0);
@@ -129,6 +172,7 @@ function updateWebProgress(){
     bar.style.width='0%';
   }
   pos.textContent=f(position*1000);
+  updateMediaSession();
 }
 async function seekWebAudio(value){
   const target=Math.max(0,Number(value)||0);
@@ -266,6 +310,8 @@ async function playWebSong(song){
     if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
     window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue.slice(0,12)]};
     setPlayButton(true);
+    if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing';
+    updateMediaSession();
     updateWebProgress();
     await broadcastWebState(track,true);
     void loadWebRecommendations(track);
@@ -291,8 +337,8 @@ musicSearchForm.addEventListener('submit',e=>{e.preventDefault();searchMusic(mus
 
 webAudio.addEventListener('play',()=>{setPlayButton(true);if(current)current.playing=true;if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=true;pushWebState()}}});
 webAudio.addEventListener('pause',()=>{setPlayButton(false);if(current)current.playing=false;if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=false;s.position=Math.floor(webAudio.currentTime*1000);pushWebState()}}});
-webAudio.addEventListener('loadedmetadata',()=>{if(Number.isFinite(webAudio.duration)){const ms=Math.floor(webAudio.duration*1000);if(current)current.duration_ms=ms;webSeek.max=String(webAudio.duration);webSeek.value=String(webAudio.currentTime||0);}updateWebProgress();});
-webAudio.addEventListener('durationchange',updateWebProgress);
+webAudio.addEventListener('loadedmetadata',()=>{if(Number.isFinite(webAudio.duration)){const ms=Math.floor(webAudio.duration*1000);if(current)current.duration_ms=ms;webSeek.max=String(webAudio.duration);webSeek.value=String(webAudio.currentTime||0);}updateMediaSession();updateWebProgress();});
+webAudio.addEventListener('durationchange',()=>{updateMediaSession();updateWebProgress()});
 webAudio.addEventListener('progress',updateWebProgress);
 webAudio.addEventListener('error',()=>{console.error('Loopin audio error',webAudio.error?.code,webAudio.error?.message,webAudio.currentSrc);musicSearchStatus.textContent='Audio stream could not be loaded.';setPlayButton(false);if(current)current.playing=false;});
 webAudio.addEventListener('timeupdate',()=>{
@@ -328,6 +374,7 @@ window.addEventListener('loopin:state',e=>{
 setInterval(()=>{if(current?.playing){lyricPosition+=1000;drawLyrics()}},1000);
 webSeek.addEventListener('input',()=>{pos.textContent=f(Number(webSeek.value)*1000);bar.style.width=(webSeek.max>0?(Number(webSeek.value)/Number(webSeek.max))*100:0)+'%';});
 webSeek.addEventListener('change',()=>seekWebAudio(webSeek.value));
+setupMediaSession();
 musicResults.addEventListener('click',e=>{const b=e.target.closest('button[data-song-index]');if(!b)return;const song=musicSearchResults[Number(b.dataset.songIndex)];if(song)playWebSong(song)});
 document.getElementById('webRecommendations')?.addEventListener('click',e=>{
   const b=e.target.closest('button[data-recommendation-index]');

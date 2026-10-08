@@ -138,7 +138,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       if (song != null) {
         _recommendations.recordPlay(song);
         unawaited(StatsService().recordSongPlayed(song));
-        unawaited(_ensureRecommendations());
+        unawaited(_refreshRecommendationsForCurrentTrack());
         unawaited(_fetchLyricsForWidget(song));
       }
       // Track transitions must bypass the normal realtime throttle.
@@ -418,6 +418,29 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_recommendationJob != null) return _recommendationJob!;
     _recommendationJob = _populateRecommendations().whenComplete(() => _recommendationJob = null);
     return _recommendationJob!;
+  }
+
+  Future<void> _refreshRecommendationsForCurrentTrack() async {
+    final index = _currentIndex;
+    final playlist = _playlist;
+    if (index == null || index < 0 || index >= _queue.length || playlist == null) {
+      return;
+    }
+
+    // Every track is a new recommendation seed. Drop the old generated tail
+    // before asking the backend again so the next queue is based on THIS song.
+    if (index + 1 < _queue.length) {
+      try {
+        await playlist.removeRange(index + 1, playlist.length);
+      } catch (error) {
+        _audioLog.warning('Unable to replace recommendation tail: $error');
+        return;
+      }
+      _queue = _queue.sublist(0, index + 1);
+      _queueController.add(List.unmodifiable(_queue));
+    }
+
+    await _ensureRecommendations();
   }
 
   Future<void> _populateRecommendations() async {

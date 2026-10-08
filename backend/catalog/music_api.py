@@ -75,9 +75,9 @@ class MusicStreamView(APIView):
 
         if request.query_params.get('proxy') == '1':
             token=request.query_params.get('token')
-            if token:
-                try: AccessToken(token).check_exp()
-                except Exception: return Response({'detail':'Invalid stream token.'},status=401)
+            if not token: return Response({'detail':'Missing stream token.'},status=401)
+            try: AccessToken(token).check_exp()
+            except Exception: return Response({'detail':'Invalid stream token.'},status=401)
 
             range_header=request.headers.get('Range')
             headers=dict(HEADERS)

@@ -12,10 +12,53 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
  final _api=PlaylistService(); List<Playlist> _items=[]; bool _loading=true;
  @override void initState(){super.initState();_load();}
  Future<void> _load() async { try{final x=await _api.list();if(mounted)setState(()=>_items=x);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>_loading=false);} }
- Future<void> _create() async { final ctl=TextEditingController(); final name=await showDialog<String>(context:context,builder:(c)=>AlertDialog(title:const Text('New playlist'),content:TextField(controller:ctl,autofocus:true,maxLength:120,decoration:const InputDecoration(hintText:'Playlist name')),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,ctl.text.trim()),child:const Text('Create'))])); if(name==null||name.isEmpty)return; try{final p=await _api.create(name);if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>PlaylistDetailPage(playlist:p))).then((_){_load();});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));} }
- @override Widget build(BuildContext context){return Scaffold(appBar:AppBar(title:const Text('Playlists'),actions:[IconButton(onPressed:_create,icon:const Icon(Icons.add_rounded))]),body:_loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:_items.isEmpty?ListView(children:[const SizedBox(height:120),const Icon(Icons.queue_music_rounded,size:56,color:AppColors.muted),const SizedBox(height:14),const Center(child:Text('Create your first playlist',style:TextStyle(fontSize:19,fontWeight:FontWeight.w700))),const SizedBox(height:18),Center(child:FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:const Text('Create playlist')))]):ListView.builder(padding:const EdgeInsets.all(16),itemCount:_items.length,itemBuilder:(c,i){final p=_items[i];return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.queue_music_rounded)),title:Text(p.name),subtitle:Text(p.songCount.toString()+' songs'),trailing:const Icon(Icons.chevron_right_rounded),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PlaylistDetailPage(playlist:p))).then((_){_load();})));})));}
+ Future<void> _create() async {
+   final ctl=TextEditingController(); bool isPublic=false;
+   final result=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,backgroundColor:AppColors.surface,builder:(c)=>StatefulBuilder(builder:(c,setSheet)=>Padding(
+     padding:EdgeInsets.only(left:20,right:20,top:20,bottom:MediaQuery.of(c).viewInsets.bottom+20),
+     child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+       const Text('Create playlist',style:TextStyle(fontSize:24,fontWeight:FontWeight.w800)),
+       const SizedBox(height:6),const Text('Build a collection and choose who can discover it.'),
+       const SizedBox(height:18),
+       TextField(controller:ctl,autofocus:true,maxLength:120,decoration:const InputDecoration(labelText:'Playlist name',hintText:'e.g. Late Night Malayalam')),
+       const SizedBox(height:8),const Text('Privacy',style:TextStyle(fontWeight:FontWeight.w700)),
+       const SizedBox(height:8),
+       Row(children:[
+         Expanded(child:ChoiceChip(label:const Text('Private'),avatar:const Icon(Icons.lock_outline,size:18),selected:!isPublic,onSelected:(_){setSheet(()=>isPublic=false);},)),
+         const SizedBox(width:10),
+         Expanded(child:ChoiceChip(label:const Text('Public'),avatar:const Icon(Icons.public,size:18),selected:isPublic,onSelected:(_){setSheet(()=>isPublic=true);},)),
+       ]),
+       const SizedBox(height:6),
+       Text(isPublic?'Anyone using Loopin can discover and play this playlist.':'Only you can see and edit this playlist.',style:TextStyle(color:AppColors.muted)),
+       const SizedBox(height:18),
+       SizedBox(width:double.infinity,child:FilledButton(onPressed:()=>Navigator.pop(c,{'name':ctl.text.trim(),'is_public':isPublic}),child:const Text('Create playlist'))),
+     ])));
+   if(result==null||result['name'].toString().isEmpty)return;
+   try{final p=await _api.create(result['name'].toString(),isPublic:result['is_public']==true);if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>PlaylistDetailPage(playlist:p))).then((_){_load();});}
+   catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+ }
+ @override Widget build(BuildContext context){
+   final own=_items.where((p)=>p.owner==null || p.isPublic==false).toList();
+   final publicItems=_items.where((p)=>p.isPublic && p.owner!=null).toList();
+   return Scaffold(appBar:AppBar(title:const Text('Playlists'),actions:[IconButton(onPressed:_create,icon:const Icon(Icons.add_rounded))]),body:_loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:ListView(
+     padding:const EdgeInsets.all(16),children:[
+       Row(children:[const Expanded(child:Text('Your playlists',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800))),IconButton(onPressed:_create,icon:const Icon(Icons.add_circle_outline))]),
+       if(own.isEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:28),child:Center(child:Text('Create your first playlist'))),
+       ...own.map((p)=>_playlistTile(p,showOwner:false)),
+       const SizedBox(height:28),
+       const Text('Public playlists',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),
+       const SizedBox(height:10),
+       if(publicItems.isEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:28),child:Center(child:Text('No public playlists yet'))),
+       ...publicItems.map((p)=>_playlistTile(p,showOwner:true)),
+     ])));
+ }
+ Widget _playlistTile(Playlist p,{required bool showOwner})=>Card(child:ListTile(
+   leading:CircleAvatar(backgroundImage:p.imageUrl!=null&&p.imageUrl!.isNotEmpty?NetworkImage(p.imageUrl!):null,child:p.imageUrl==null||p.imageUrl!.isEmpty?Icon(p.isPublic?Icons.public:Icons.lock_outline):null),
+   title:Text(p.name),subtitle:Text(showOwner ? p.songCount.toString()+' songs · '+(p.owner??'Loopin') : p.songCount.toString()+' songs · '+(p.isPublic?'Public':'Private')),
+   trailing:const Icon(Icons.chevron_right_rounded),
+   onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PlaylistDetailPage(playlist:p))).then((_){_load();}),
+ ));
 }
-
 class PlaylistDetailPage extends StatefulWidget { final Playlist playlist; const PlaylistDetailPage({super.key,required this.playlist}); @override State<PlaylistDetailPage> createState()=>_PlaylistDetailPageState(); }
 class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
  final _api=PlaylistService(); List<PlaylistSong> _songs=[]; bool _loading=true;

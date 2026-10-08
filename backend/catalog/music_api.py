@@ -2,6 +2,7 @@ import base64
 import re
 
 import requests
+from django.http import StreamingHttpResponse
 from Crypto.Cipher import DES
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -65,4 +66,21 @@ class MusicStreamView(APIView):
         raw=rows[0] if isinstance(rows,list) and rows and isinstance(rows[0],dict) else None
         song=_song(raw) if raw else None
         if not song or not song['media_url']: return Response({'detail':'No playable stream found.'},status=404)
+        if request.query_params.get('proxy') == '1':
+            range_header=request.headers.get('Range')
+            headers=dict(HEADERS)
+            if range_header: headers['Range']=range_header
+            upstream=requests.get(song['media_url'],headers=headers,stream=True,timeout=20)
+            if upstream.status_code >= 400:
+                upstream.close()
+                return Response({'detail':'Unable to open audio stream.'},status=upstream.status_code)
+            response=StreamingHttpResponse(
+                upstream.iter_content(chunk_size=64*1024),
+                content_type=upstream.headers.get('Content-Type','audio/mpeg'),
+                status=upstream.status_code,
+            )
+            for key in ('Content-Length','Content-Range','Accept-Ranges','Cache-Control'):
+                if key in upstream.headers: response[key]=upstream.headers[key]
+            response['Access-Control-Allow-Origin']='*'
+            return response
         return Response({'media_url':song['media_url']})

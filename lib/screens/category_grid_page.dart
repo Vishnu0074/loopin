@@ -282,6 +282,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
       expandedHeight: 230,
       pinned: true,
       backgroundColor: AppColors.background,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
       leading: IconButton(
         icon: Container(
           padding: const EdgeInsets.all(7),

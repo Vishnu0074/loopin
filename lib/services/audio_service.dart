@@ -187,6 +187,20 @@ class GlobalAudioService {
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;
     final player = await this.player;
+
+    // Replacing the queue is a hard playback transition. Cancel any pending
+    // automatic fade from the old queue and restore the user's volume before
+    // loading the new source.
+    final restoreVolume = _fadedTrackIndex != null
+        ? _fadeRestoreVolume
+        : player.volume;
+    ++_fadeGeneration;
+    _fadedTrackIndex = null;
+    _manualTransitionInProgress = false;
+    if ((player.volume - restoreVolume).abs() > 0.001) {
+      await player.setVolume(restoreVolume.clamp(0.0, 1.0).toDouble());
+    }
+
     _queue = List.of(songs);
     _queueController.add(List.unmodifiable(_queue));
     final sources = songs.map((song) => AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(

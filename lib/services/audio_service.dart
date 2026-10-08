@@ -15,6 +15,7 @@ import 'audio_effects_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
+import 'auth_service.dart';
 import 'realtime_player_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
@@ -242,8 +243,20 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
     final quality = await ServiceConfigService().enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
-    final mediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
-    if (mediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
+    final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
+    if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
+
+    // Prefer the authenticated Loopin proxy for playback. Direct provider URLs
+    // can expire or change format; the backend proxy resolves the current stream
+    // and forwards HTTP Range requests that just_audio needs.
+    var mediaUrl = directMediaUrl;
+    final accessToken = await AuthService().accessToken();
+    if (accessToken != null && accessToken.isNotEmpty) {
+      final proxyUri = Uri.parse(
+        '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
+      ).replace(queryParameters: {'proxy': '1', 'token': accessToken});
+      mediaUrl = proxyUri.toString();
+    }
     final playableSong = Song(
       id: song.id,
       title: TrackNormalizer.unescapeHtml(song.title),

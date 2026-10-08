@@ -10,6 +10,7 @@ import '../services/playlist_service.dart';
 import 'playlists_page.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class MusicPlayerPage extends StatefulWidget {
   final Song? initialSong;
@@ -244,8 +245,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               _likedIds.add(song.id);
             }
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not sync like: $error')),
+          LoopinSnackBar.show(context, 'Could not sync like: $error')),
           );
         }
       },
@@ -264,9 +264,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             _dislikedIds.add(song.id);
             _likedIds.remove(song.id);
           });
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will recommend less like this.')));
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will recommend less like this.');
         } catch (error) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+          if (mounted) LoopinSnackBar.show(context, error.toString());
         }
       },
     ),
@@ -348,17 +348,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       await showModalBottomSheet(context:context,backgroundColor:AppColors.surface,builder:(sheet)=>SafeArea(child: Material(type: MaterialType.transparency, child: Column(mainAxisSize:MainAxisSize.min,children:[
         const Padding(padding:EdgeInsets.all(18),child:Align(alignment:Alignment.centerLeft,child:Text('Add to playlist',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)))),
         if(playlists.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No playlists yet. Create one from Library.')),
-        ...playlists.map((p)=>ListTile(leading:const Icon(Icons.queue_music_rounded),title:Text(p.name),subtitle:Text(p.songCount.toString()+' songs'),onTap:()async{try{await api.addSong(p.id,song);if(sheet.mounted)Navigator.pop(sheet);if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Added to '+p.name)));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}})),
+        ...playlists.map((p)=>ListTile(leading:const Icon(Icons.queue_music_rounded),title:Text(p.name),subtitle:Text(p.songCount.toString()+' songs'),onTap:()async{try{await api.addSong(p.id,song);if(sheet.mounted)Navigator.pop(sheet);if(mounted)LoopinSnackBar.show(context, 'Added to '+p.name)));}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}})),
         ListTile(leading:const Icon(Icons.add_rounded),title:const Text('Create new playlist'),onTap:(){Navigator.pop(sheet);Navigator.push(context,MaterialPageRoute(builder:(_)=>const PlaylistsPage()));}),
       ]))));
-    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString()))); }
+    } catch(e) { if(mounted)LoopinSnackBar.show(context, e.toString()); }
   }
 
   void _showSongActions() {
     showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, builder: (sheetContext) => SafeArea(
       child: Material(type: MaterialType.transparency, child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.queue_music_rounded), title: const Text('Open queue'), onTap: () { Navigator.pop(sheetContext); _showQueue(); }),
-        ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming next in Loopin.'))); }),
+        ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sharing is coming next in Loopin.'); }),
       ])),
     ));
   }

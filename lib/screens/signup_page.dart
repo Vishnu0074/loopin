@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/auth_bloc.dart';
 import '../theme/app_theme.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -167,9 +168,7 @@ class _SignupPageState extends State<SignupPage>
                                 if (state is AuthUnauthenticated &&
                                     state.message != null) {
                                   final message = state.message!;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(message)),
-                                  );
+                                  LoopinSnackBar.show(context, message);
                                   if (message.startsWith('Account created'))
                                     Navigator.pop(context, email.text.trim());
                                 }

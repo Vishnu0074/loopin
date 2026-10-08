@@ -39,8 +39,6 @@ class RecommendationService {
 
   Future<List<Song>> buildRecommendations(
     Song current, {
-    Iterable<String> excludeIds = const [],
-    Iterable<String> excludeFamilyKeys = const [],
     int limit = 30,
     Iterable<Song> currentQueue = const [],
   }) async {
@@ -58,7 +56,6 @@ class RecommendationService {
     final response = await _backend.post('/recommendations/next/', {
       'current': _songPayload(current),
       'queue': queue.map(_songPayload).toList(),
-      'exclude_ids': excludeIds.toList(),
       'limit': limit < 30 ? 30 : limit,
     });
 

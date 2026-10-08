@@ -53,6 +53,13 @@ class RecommendationService {
       queue.add(song);
     }
 
+    // Keep the request bounded during long listening sessions. Django also
+    // blocks recently generated songs from listening history, so the complete
+    // lifetime queue does not need to be sent on every refill request.
+    if (queue.length > 120) {
+      queue.removeRange(0, queue.length - 120);
+    }
+
     final response = await _backend.post('/recommendations/next/', {
       'current': _songPayload(current),
       'queue': queue.map(_songPayload).toList(),

@@ -93,7 +93,7 @@ class _SearchPageState extends State<SearchPage> {
 
     setState(() => _playingId = song.id);
     try {
-      await _audio.playSong(song, context: _songs);
+      await _audio.playSong(song);
       if (!mounted) return;
 
       await Navigator.push(

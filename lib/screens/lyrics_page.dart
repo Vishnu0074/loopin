@@ -6,6 +6,7 @@ import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/lyrics_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class LyricsPage extends StatefulWidget {
   final Song song;
@@ -193,12 +194,7 @@ class _LyricsPageState extends State<LyricsPage> {
   void _copyLyrics() {
     if (_data == null) return;
     Clipboard.setData(ClipboardData(text: '${_currentSong.title} - ${_currentSong.artist}\n\n${_data!.text}'));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Lyrics copied to clipboard'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    LoopinSnackBar.show(context, 'Lyrics copied to clipboard', type: LoopinSnackBarType.success);
   }
 
   Future<void> _onLineTap(LyricLine line, int index) async {

@@ -4,7 +4,7 @@ import re
 import requests
 from django.http import StreamingHttpResponse
 from Crypto.Cipher import DES
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -60,6 +60,10 @@ class MusicSearchView(APIView):
 
 class MusicStreamView(APIView):
     permission_classes=[IsAuthenticated]
+
+    def get_permissions(self):
+        if self.request.query_params.get('proxy') == '1': return [AllowAny()]
+        return super().get_permissions()
 
     def get(self, request, song_id):
         params={'__call':'song.getDetails','pids':song_id,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}

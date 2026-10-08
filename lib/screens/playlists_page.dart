@@ -6,12 +6,13 @@ import '../services/monochrome_api.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
  final _api=PlaylistService(); List<Playlist> _items=[]; bool _loading=true;
  @override void initState(){super.initState();_load();}
- Future<void> _load() async { try{final x=await _api.list();if(mounted)setState(()=>_items=x);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>_loading=false);} }
+ Future<void> _load() async { try{final x=await _api.list();if(mounted)setState(()=>_items=x);}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}finally{if(mounted)setState(()=>_loading=false);} }
  Future<void> _create() async {
    final ctl=TextEditingController(); bool isPublic=false;
    final result=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,backgroundColor:AppColors.surface,builder:(c)=>StatefulBuilder(builder:(c,setSheet)=>Padding(
@@ -35,7 +36,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
      ])));
    if(result==null||result['name'].toString().isEmpty)return;
    try{final p=await _api.create(result['name'].toString(),isPublic:result['is_public']==true);if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>PlaylistDetailPage(playlist:p))).then((_){_load();});}
-   catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+   catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}
  }
  @override Widget build(BuildContext context){
    final own=_items.where((p)=>p.owner==null || p.isPublic==false).toList();
@@ -63,7 +64,7 @@ class PlaylistDetailPage extends StatefulWidget { final Playlist playlist; const
 class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
  final _api=PlaylistService(); List<PlaylistSong> _songs=[]; bool _loading=true; bool _canEdit=true;
  @override void initState(){super.initState();_load();}
- Future<void> _load() async {try{final d=await _api.detail(widget.playlist.id);final rows=(d['songs'] as List? ?? const []).whereType<Map>().map((x)=>PlaylistSong.fromJson(Map<String,dynamic>.from(x))).toList();if(mounted)setState((){_songs=rows;_canEdit=d['can_edit']!=false;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>_loading=false);}}
+ Future<void> _load() async {try{final d=await _api.detail(widget.playlist.id);final rows=(d['songs'] as List? ?? const []).whereType<Map>().map((x)=>PlaylistSong.fromJson(Map<String,dynamic>.from(x))).toList();if(mounted)setState((){_songs=rows;_canEdit=d['can_edit']!=false;});}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
  Future<void> _add() async {if(!_canEdit)return;final changed=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,backgroundColor:AppColors.surface,builder:(_)=>_AddSongsSheet(playlistId:widget.playlist.id,api:_api));if(changed==true)_load();}
  Future<void> _reorder(int oldIndex,int newIndex) async {if(!_canEdit)return;if(newIndex>oldIndex)newIndex--;final x=_songs.removeAt(oldIndex);_songs.insert(newIndex,x);setState((){});try{await _api.reorder(widget.playlist.id,_songs.map((x)=>x.songId).toList());}catch(_){_load();}}
  Future<void> _play() async {if(_songs.isEmpty)return;final audio=GlobalAudioService();await audio.playSong(_songs.first.toSong());if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const MusicPlayerPage()));}
@@ -77,5 +78,5 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
  Future<void> _load() async {try{final d=await widget.api.sources();if(mounted)setState(()=>_sources=d);}finally{if(mounted)setState(()=>_loading=false);}}
  Song _song(Map x)=>Song(id:x['song_id']?.toString()??'',title:x['title']?.toString()??'',artist:x['artist']?.toString()??'',album:x['album']?.toString(),imageUrl:x['image_url']?.toString()??'',mediaUrl:'');
  Future<void> _searchSongs() async {if(_search.text.trim().isEmpty)return;setState(()=>_loading=true);try{final x=await _searchApi.searchPage(_search.text.trim(),page:1,limit:30);if(mounted)setState(()=>_results=x);}finally{if(mounted)setState(()=>_loading=false);}}
- @override Widget build(BuildContext context){final raw=_sources[_tab.toLowerCase()] as List? ?? const [];final source=raw.whereType<Map>().map(_song).toList();final songs=_tab=='Search'?_results:source;return SafeArea(child:SizedBox(height:MediaQuery.of(context).size.height*.78,child:Column(children:[const SizedBox(height:12),const Text('Add songs',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),Padding(padding:const EdgeInsets.all(16),child:TextField(controller:_search,onSubmitted:(_)=>_searchSongs(),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Search songs',suffixIcon:IconButton(onPressed:_searchSongs,icon:const Icon(Icons.arrow_forward))))),Row(mainAxisAlignment:MainAxisAlignment.center,children:['Liked','Recent','Search'].map((x)=>Padding(padding:const EdgeInsets.all(4),child:ChoiceChip(label:Text(x),selected:_tab==x,onSelected:(_){setState(()=>_tab=x);}))).toList()),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):ListView.builder(itemCount:songs.length,itemBuilder:(c,i){final s=songs[i];return ListTile(title:Text(s.title),subtitle:Text(s.artist),trailing:IconButton(icon:const Icon(Icons.add_circle_outline),onPressed:()async{try{await widget.api.addSong(widget.playlistId,s);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Added to playlist')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}));}))])));}
+ @override Widget build(BuildContext context){final raw=_sources[_tab.toLowerCase()] as List? ?? const [];final source=raw.whereType<Map>().map(_song).toList();final songs=_tab=='Search'?_results:source;return SafeArea(child:SizedBox(height:MediaQuery.of(context).size.height*.78,child:Column(children:[const SizedBox(height:12),const Text('Add songs',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),Padding(padding:const EdgeInsets.all(16),child:TextField(controller:_search,onSubmitted:(_)=>_searchSongs(),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Search songs',suffixIcon:IconButton(onPressed:_searchSongs,icon:const Icon(Icons.arrow_forward))))),Row(mainAxisAlignment:MainAxisAlignment.center,children:['Liked','Recent','Search'].map((x)=>Padding(padding:const EdgeInsets.all(4),child:ChoiceChip(label:Text(x),selected:_tab==x,onSelected:(_){setState(()=>_tab=x);}))).toList()),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):ListView.builder(itemCount:songs.length,itemBuilder:(c,i){final s=songs[i];return ListTile(title:Text(s.title),subtitle:Text(s.artist),trailing:IconButton(icon:const Icon(Icons.add_circle_outline),onPressed:()async{try{await widget.api.addSong(widget.playlistId,s);if(mounted)LoopinSnackBar.show(context, 'Added to playlist');}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}}));}))])));}
 }

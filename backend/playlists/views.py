@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,6 +13,8 @@ def playlist_json(playlist):
         'name': playlist.name,
         'image_url': playlist.image_url,
         'song_count': playlist.songs.count(),
+        'is_public': playlist.is_public,
+        'owner': playlist.user.get_username(),
     }
 
 
@@ -32,13 +34,30 @@ class PlaylistListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response({'playlists': [playlist_json(p) for p in Playlist.objects.filter(user=request.user)]})
+        own = list(Playlist.objects.filter(user=request.user).select_related('user'))
+        public = list(
+            Playlist.objects.filter(is_public=True)
+            .exclude(user=request.user)
+            .select_related('user')
+        )
+        return Response({
+            'playlists': [playlist_json(p) for p in own],
+            'public_playlists': [playlist_json(p) for p in public],
+        })
 
     def post(self, request):
         name = str(request.data.get('name', '')).strip()
         if not name:
             return Response({'detail': 'Playlist name is required.'}, status=400)
-        playlist, created = Playlist.objects.get_or_create(user=request.user, name=name)
+        is_public = request.data.get('is_public') is True
+        playlist, created = Playlist.objects.get_or_create(
+            user=request.user,
+            name=name,
+            defaults={'is_public': is_public},
+        )
+        if not created and playlist.is_public != is_public:
+            playlist.is_public = is_public
+            playlist.save(update_fields=['is_public', 'updated_at'])
         return Response(playlist_json(playlist), status=201 if created else 200)
 
 
@@ -46,11 +65,17 @@ class PlaylistDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, playlist_id):
-        playlist = self._get(request, playlist_id)
+        playlist = (
+            Playlist.objects.filter(id=playlist_id)
+            .filter(Q(user=request.user) | Q(is_public=True))
+            .select_related('user')
+            .first()
+        )
         if not playlist:
             return Response({'detail': 'Playlist not found.'}, status=404)
         return Response({
             **playlist_json(playlist),
+            'can_edit': playlist.user_id == request.user.id,
             'songs': [song_json(s) for s in playlist.songs.all()],
         })
 

@@ -147,9 +147,7 @@ class _LoginPageState extends State<LoginPage>
                             listener: (context, state) {
                               if (state is AuthUnauthenticated &&
                                   state.message != null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(state.message!)),
-                                );
+                                LoopinSnackBar.show(context, state.message!);
                               }
                             },
                             builder: (context, state) {

@@ -302,6 +302,18 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
+  Future<String?> _resolvePlaybackUrl(Song song, {required String quality}) async {
+    final direct = await MonochromeApi().resolveStream(song, quality: quality);
+    if (direct == null) return null;
+
+    final token = await AuthService().accessToken();
+    if (token == null || token.isEmpty) return direct;
+
+    return Uri.parse(
+      '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
+    ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
+  }
+
   Future<void> _populateContextQueue(List<Song> candidates, String quality) async {
     final playlist = _playlist;
     if (playlist == null || candidates.isEmpty) return;
@@ -329,7 +341,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       final resolved = await Future.wait(filtered.map((candidate) async {
         try {
-          final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: quality);
+          final mediaUrl = await _resolvePlaybackUrl(candidate, quality: quality);
           if (mediaUrl == null) return null;
           return Song(
             id: candidate.id,
@@ -427,10 +439,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
         final resolved = await Future.wait(batch.map((candidate) async {
           try {
-            final mediaUrl = await MonochromeApi().resolveStream(
-              candidate,
-              quality: _audioSettings.quality,
-            );
+            final mediaUrl = await _resolvePlaybackUrl(candidate, quality: _audioSettings.quality);
             if (mediaUrl == null) return null;
 
             return Song(

@@ -7,6 +7,7 @@ import '../services/service_config_service.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import '../widgets/loopin_snackbar.dart';
 
 enum CategoryLayoutMode {
   mosaic, // Instagram Explore asymmetrical quilted layout
@@ -197,8 +198,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _openingSongId = null);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Playback error: ${e.toString()}')),
+        LoopinSnackBar.show(context, 'Playback error: ${e.toString()}')),
         );
       }
     }
@@ -213,20 +213,12 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Shuffling ${widget.title} queue (${list.length} tracks)'),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+            duration: const Duration(seconds: 2);
       }
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Playing ${widget.title} queue (${list.length} tracks)'),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        LoopinSnackBar.show(context, 'Playing ${widget.title} queue (${list.length} tracks)'),
+            duration: const Duration(seconds: 2);
       }
     }
     await _playSong(list.first, openPlayer: true, customContext: list);

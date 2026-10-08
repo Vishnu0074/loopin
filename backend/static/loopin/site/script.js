@@ -22,7 +22,9 @@ let accessToken=localStorage.getItem('loopin_access_token'),refreshToken=localSt
 function fmt(ms){const s=Math.max(0,Math.floor((Number(ms)||0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function saveTokens(d){accessToken=d.access;refreshToken=d.refresh;localStorage.setItem('loopin_access_token',accessToken);localStorage.setItem('loopin_refresh_token',refreshToken)}
 function clearSession(){accessToken=refreshToken=null;localStorage.removeItem('loopin_access_token');localStorage.removeItem('loopin_refresh_token');if(socket){socket.onclose=null;socket.close();socket=null}setAuthUI(null)}
-async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.headers||{})};if(accessToken)headers.Authorization='Bearer '+accessToken;let r=await fetch(API_BASE+path,{...options,headers});if(r.status===401&&refreshToken){const rr=await fetch(API_BASE+'/auth/token/refresh/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh:refreshToken})});if(rr.ok){saveTokens(await rr.json());headers.Authorization='Bearer '+accessToken;r=await fetch(API_BASE+path,{...options,headers})}}return r}
+function tokenExpiresSoon(token,margin=60000){try{const payload=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return !payload.exp||payload.exp*1000-Date.now()<margin}catch{return true}}
+async function refreshAccessToken(){if(!refreshToken)return false;try{const rr=await fetch(API_BASE+'/auth/token/refresh/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh:refreshToken})});if(!rr.ok)return false;saveTokens(await rr.json());return true}catch{return false}}
+async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.headers||{})};if(accessToken&&tokenExpiresSoon(accessToken))await refreshAccessToken();if(accessToken)headers.Authorization='Bearer '+accessToken;let r=await fetch(API_BASE+path,{...options,headers});if(r.status===401&&refreshToken&&await refreshAccessToken()){headers.Authorization='Bearer '+accessToken;r=await fetch(API_BASE+path,{...options,headers})}return r}
 function setAuthUI(user){const b=$('authButton');if(!b)return;b.textContent=user?'Sign out':'Sign in';b.dataset.user=user?.email||''}
 function openAuth(){$('authTitle').textContent='Sign in';$('authSubmit').textContent='Sign in';$('authError').textContent='';$('authModal').hidden=false}
 function closeAuth(){$('authModal').hidden=true}
@@ -78,4 +80,31 @@ $('play')?.addEventListener('click',async()=>{
   await sendRealtime(action);
 });
 setInterval(()=>{if(playerState?.playing){playerState.position_ms=(Number(playerState.position_ms)||0)+1000;renderPlayer()}},1000);
-async function restoreSession(){if(!accessToken){setAuthUI(null);return}try{const r=await api('/auth/me/');if(!r.ok)throw Error();const u=await r.json();setAuthUI(u);connectSocket()}catch{clearSession()}}restoreSession();loadInstallation();
+async function restoreSession(){if(!accessToken&&!refreshToken){setAuthUI(null);return}
+  try{
+    const r=await api('/auth/me/');
+    if(r.ok){
+      const u=await r.json();
+      setAuthUI(u);
+      connectSocket();
+      return;
+    }
+    // Do not destroy locally stored credentials on a transient API/network
+    // failure. Only clear them after the server explicitly rejects both tokens.
+    if(r.status===401){
+      const refreshed=await refreshAccessToken();
+      if(refreshed){
+        const retry=await api('/auth/me/');
+        if(retry.ok){const u=await retry.json();setAuthUI(u);connectSocket();return}
+      }
+      clearSession();
+      return;
+    }
+    setAuthUI({email:'Signed in'});
+    connectSocket();
+  }catch{
+    // Keep local credentials across refreshes/server cold starts.
+    setAuthUI({email:'Signed in'});
+    connectSocket();
+  }
+}restoreSession();loadInstallation();

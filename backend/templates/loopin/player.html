@@ -210,7 +210,7 @@ function musicAuthGate(){
 }
 function renderMusicResults(results){
   musicSearchResults=Array.isArray(results)?results:[];
-  musicResults.innerHTML=musicSearchResults.map((s,i)=>'<article class="music-result"><img src="'+esc(s.image_url||'/static/loopin/site/vinyl.svg')+'" alt=""><div><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div><button type="button" data-song-index="'+i+'">Play</button></article>').join('');
+  musicResults.innerHTML=musicSearchResults.map((s,i)=>'<article class="music-result"><img src="'+esc((s.image_url||s.imageUrl)||'/static/loopin/site/vinyl.svg')+'" alt=""><div><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div><button type="button" data-song-index="'+i+'">Play</button></article>').join('');
 }
 async function searchMusic(query){
   if(musicSearchBusy||!query.trim())return;
@@ -254,7 +254,10 @@ async function loadWebRecommendations(track){
     if(request!==webRecommendationRequest)return;
     if(!r.ok)throw new Error('Recommendation request failed');
     const d=await r.json();
-    webRecommendationQueue=(d.recommendations||d.queue||[]).filter(s=>s?.id&&s?.title);
+    const currentId=String(track.id);
+    webRecommendationQueue=(d.recommendations||d.queue||[])
+      .filter(s=>s?.id&&s?.title&&String(s.id)!==currentId)
+      .filter((s,i,a)=>a.findIndex(x=>String(x.id)===String(s.id))===i);
     renderWebRecommendations();
   }catch(e){
     if(request===webRecommendationRequest){
@@ -268,13 +271,16 @@ async function loadWebRecommendations(track){
   }
 }
 async function playWebRecommendation(song){
-  if(!song?.id)return;
+  if(!song?.id||String(song.id)===String(current?.track?.id))return;
   try{
-    const r=await Loopin.api('/catalog/music/stream/'+encodeURIComponent(song.id)+'/');
-    if(!r.ok)throw new Error('Stream lookup failed');
-    const d=await r.json();
-    if(!d.media_url)throw new Error('No playable stream');
-    const playable={...song,media_url:d.media_url,duration:d.duration||song.duration||0};
+    let playable={...song,media_url:song.media_url||'',duration:song.duration||0};
+    if(!playable.media_url){
+      const r=await Loopin.api('/catalog/music/stream/'+encodeURIComponent(song.id)+'/');
+      if(!r.ok)throw new Error('Stream lookup failed');
+      const d=await r.json();
+      if(!d.media_url)throw new Error('No playable stream');
+      playable={...playable,media_url:d.media_url,duration:d.duration||playable.duration||0};
+    }
     webRecommendationQueue=webRecommendationQueue.filter(s=>String(s.id)!==String(song.id));
     renderWebRecommendations();
     await playWebSong(playable);
@@ -284,10 +290,16 @@ async function playWebRecommendation(song){
     if(status)status.textContent='Unable to play that recommendation';
   }
 }
-function playNextWebRecommendation(){
-  const next=webRecommendationQueue[0];
-  if(next){playWebRecommendation(next);return}
-  if(current?.track)loadWebRecommendations(current.track);
+async function playNextWebRecommendation(){
+  let next=webRecommendationQueue.find(s=>s?.id&&String(s.id)!==String(current?.track?.id));
+  if(next){
+    await playWebRecommendation(next);
+    return;
+  }
+  if(!current?.track||webRecommendationBusy)return;
+  await loadWebRecommendations(current.track);
+  next=webRecommendationQueue.find(s=>s?.id&&String(s.id)!==String(current.track.id));
+  if(next)await playWebRecommendation(next);
 }
 async function playWebSong(song){
   if(!song?.id)return;

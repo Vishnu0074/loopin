@@ -494,7 +494,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> next() async {
     final player = await this.player;
-    final index = player.currentIndex ?? _currentIndex;
+    var index = player.currentIndex ?? _currentIndex;
     if (index != null && index >= 0 && index < _queue.length) {
       _recommendations.recordSkip(_queue[index], listened: player.position);
     }

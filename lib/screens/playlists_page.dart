@@ -14,30 +14,87 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
  @override void initState(){super.initState();_load();}
  Future<void> _load() async { try{final x=await _api.list();if(mounted)setState(()=>_items=x);}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}finally{if(mounted)setState(()=>_loading=false);} }
  Future<void> _create() async {
-   final ctl=TextEditingController(); bool isPublic=false;
-   final result=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,backgroundColor:AppColors.surface,builder:(c)=>StatefulBuilder(builder:(c,setSheet)=>Padding(
-     padding:EdgeInsets.only(left:20,right:20,top:20,bottom:MediaQuery.of(c).viewInsets.bottom+20),
-     child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-       const Text('Create playlist',style:TextStyle(fontSize:24,fontWeight:FontWeight.w800)),
-       const SizedBox(height:6),const Text('Build a collection and choose who can discover it.'),
-       const SizedBox(height:18),
-       TextField(controller:ctl,autofocus:true,maxLength:120,decoration:const InputDecoration(labelText:'Playlist name',hintText:'e.g. Late Night Malayalam')),
-       const SizedBox(height:8),const Text('Privacy',style:TextStyle(fontWeight:FontWeight.w700)),
-       const SizedBox(height:8),
-       Row(children:[
-         Expanded(child:ChoiceChip(label:const Text('Private'),avatar:const Icon(Icons.lock_outline,size:18),selected:!isPublic,onSelected:(_){setSheet(()=>isPublic=false);},)),
-         const SizedBox(width:10),
-         Expanded(child:ChoiceChip(label:const Text('Public'),avatar:const Icon(Icons.public,size:18),selected:isPublic,onSelected:(_){setSheet(()=>isPublic=true);},)),
-       ]),
-       const SizedBox(height:6),
-       Text(isPublic?'Anyone using Loopin can discover and play this playlist.':'Only you can see and edit this playlist.',style:TextStyle(color:AppColors.muted)),
-       const SizedBox(height:18),
-       SizedBox(width:double.infinity,child:FilledButton(onPressed:()=>Navigator.pop(c,{'name':ctl.text.trim(),'is_public':isPublic}),child:const Text('Create playlist'))),
-     ])));
-   if(result==null||result['name'].toString().isEmpty)return;
-   try{final p=await _api.create(result['name'].toString(),isPublic:result['is_public']==true);if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>PlaylistDetailPage(playlist:p))).then((_){_load();});}
-   catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}
+   final ctl = TextEditingController();
+   bool isPublic = false;
+   final result = await showModalBottomSheet<Map<String, dynamic>>(
+     context: context,
+     isScrollControlled: true,
+     backgroundColor: AppColors.surface,
+     builder: (sheetContext) => StatefulBuilder(
+       builder: (context, setSheet) => Padding(
+         padding: EdgeInsets.only(
+           left: 20,
+           right: 20,
+           top: 20,
+           bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+         ),
+         child: Column(
+           mainAxisSize: MainAxisSize.min,
+           crossAxisAlignment: CrossAxisAlignment.start,
+           children: [
+             const Text('Create playlist', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+             const SizedBox(height: 6),
+             const Text('Build a collection and choose who can discover it.'),
+             const SizedBox(height: 18),
+             TextField(
+               controller: ctl,
+               autofocus: true,
+               maxLength: 120,
+               decoration: const InputDecoration(labelText: 'Playlist name', hintText: 'e.g. Late Night Malayalam'),
+             ),
+             const SizedBox(height: 8),
+             const Text('Privacy', style: TextStyle(fontWeight: FontWeight.w700)),
+             const SizedBox(height: 8),
+             Row(
+               children: [
+                 Expanded(
+                   child: ChoiceChip(
+                     label: const Text('Private'),
+                     avatar: const Icon(Icons.lock_outline, size: 18),
+                     selected: !isPublic,
+                     onSelected: (_) => setSheet(() => isPublic = false),
+                   ),
+                 ),
+                 const SizedBox(width: 10),
+                 Expanded(
+                   child: ChoiceChip(
+                     label: const Text('Public'),
+                     avatar: const Icon(Icons.public, size: 18),
+                     selected: isPublic,
+                     onSelected: (_) => setSheet(() => isPublic = true),
+                   ),
+                 ),
+               ],
+             ),
+             const SizedBox(height: 6),
+             Text(
+               isPublic ? 'Anyone using Loopin can discover and play this playlist.' : 'Only you can see and edit this playlist.',
+               style: const TextStyle(color: AppColors.muted),
+             ),
+             const SizedBox(height: 18),
+             SizedBox(
+               width: double.infinity,
+               child: FilledButton(
+                 onPressed: () => Navigator.pop(sheetContext, {'name': ctl.text.trim(), 'is_public': isPublic}),
+                 child: const Text('Create playlist'),
+               ),
+             ),
+           ],
+         ),
+       ),
+     ),
+   );
+   if (result == null || result['name'].toString().isEmpty) return;
+   try {
+     final playlist = await _api.create(result['name'].toString(), isPublic: result['is_public'] == true);
+     if (mounted) {
+       Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: playlist))).then((_) => _load());
+     }
+   } catch (e) {
+     if (mounted) LoopinSnackBar.show(context, e.toString());
+   }
  }
+
  @override Widget build(BuildContext context){
    final own=_items.where((p)=>p.owner==null || p.isPublic==false).toList();
    final publicItems=_items.where((p)=>p.isPublic && p.owner!=null).toList();

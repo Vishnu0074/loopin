@@ -1,0 +1,68 @@
+import base64
+import re
+
+import requests
+from Crypto.Cipher import DES
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+BASE_URL = 'https://www.jiosaavn.com/api.php'
+DES_KEY = b'38346591'
+HEADERS = {'User-Agent': 'Mozilla/5.0'}
+
+def _text(value):
+    return str(value or '').strip()
+
+def _decrypt(value):
+    try:
+        raw = base64.b64decode(value)
+        return DES.new(DES_KEY, DES.MODE_ECB).decrypt(raw).rstrip(b'\\x00').decode('utf-8', errors='ignore').strip()
+    except Exception:
+        return ''
+
+def _quality(url, has320=False):
+    if not url.startswith(('http://', 'https://')): return ''
+    return re.sub(r'_(96|160|320)(?=[._])', '_320' if has320 else r'_160', url)
+
+def _song(raw):
+    if not isinstance(raw, dict): return None
+    more = raw.get('more_info') if isinstance(raw.get('more_info'), dict) else {}
+    sid=_text(raw.get('id')); title=_text(raw.get('song') or raw.get('title') or raw.get('name'))
+    if not sid or not title: return None
+    artist=_text(raw.get('primary_artists') or raw.get('singers') or raw.get('artist') or raw.get('subtitle')) or 'Unknown Artist'
+    album=_text(raw.get('album') or more.get('album'))
+    encrypted=_text(more.get('encrypted_media_url') or more.get('encrypted_media_path') or more.get('encrypted_url') or raw.get('encrypted_media_url'))
+    media=_quality(_decrypt(encrypted), _text(more.get('320kbps')).lower() == 'true') if encrypted else ''
+    if not media:
+        media=next((x for x in (_text(more.get('media_preview_url')), _text(more.get('vlink')), _text(raw.get('media_preview_url'))) if x.startswith(('http://','https://'))), '')
+    duration=_text(raw.get('duration') or more.get('duration'))
+    return {'id':sid,'title':title,'artist':artist,'album':album,'image_url':_text(raw.get('image')),'media_url':media,'duration':int(duration) if duration.isdigit() else 0}
+
+class MusicSearchView(APIView):
+    permission_classes=[IsAuthenticated]
+    def get(self, request):
+        query=_text(request.query_params.get('q'))
+        if not query: return Response({'results':[]})
+        try: page=max(1,int(request.query_params.get('page',1))); limit=min(30,max(1,int(request.query_params.get('limit',20))))
+        except ValueError: return Response({'detail':'Invalid pagination.'},status=400)
+        params={'__call':'search.getResults','q':query,'n':limit,'p':page,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}
+        response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12); response.raise_for_status(); data=response.json()
+        rows=data.get('results',[]) if isinstance(data,dict) else []
+        if not isinstance(rows,list): rows=data.get('songs',{}).get('data',[]) if isinstance(data.get('songs'),dict) else []
+        results=[]; seen=set()
+        for raw in rows:
+            song=_song(raw)
+            if song and song['id'] not in seen: seen.add(song['id']); results.append(song)
+        return Response({'results':results,'count':len(results),'page':page})
+
+class MusicStreamView(APIView):
+    permission_classes=[IsAuthenticated]
+    def get(self, request, song_id):
+        params={'__call':'song.getDetails','pids':song_id,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}
+        response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12); response.raise_for_status(); data=response.json()
+        rows=data.get('songs',[]) if isinstance(data,dict) else []
+        raw=rows[0] if isinstance(rows,list) and rows and isinstance(rows[0],dict) else None
+        song=_song(raw) if raw else None
+        if not song or not song['media_url']: return Response({'detail':'No playable stream found.'},status=404)
+        return Response({'media_url':song['media_url']})

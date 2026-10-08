@@ -198,7 +198,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _openingSongId = null);
-        LoopinSnackBar.show(context, 'Playback error: ${e.toString()}')),
+        LoopinSnackBar.show(context, 'Playback error: ${e.toString()}');
         );
       }
     }

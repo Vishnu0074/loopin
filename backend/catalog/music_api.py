@@ -27,6 +27,15 @@ def _quality(url, has320=False):
     if not url.startswith(('http://', 'https://')): return ''
     return re.sub(r'_(96|160|320)(?=[._])', '_320' if has320 else r'_160', url)
 
+def _artwork(url):
+    url = _text(url)
+    if not url.startswith(('http://', 'https://')):
+        return ''
+    # JioSaavn commonly returns a 150x150/320x320 artwork URL. Request the
+    # larger CDN variant so web cards, the player and Media Session get a
+    # sharper cover without changing the source image.
+    return re.sub(r'(?<!\d)(50|150|320|500)x(?:50|150|320|500)(?=\.)', '500x500', url)
+
 def _song(raw):
     if not isinstance(raw, dict): return None
     more = raw.get('more_info') if isinstance(raw.get('more_info'), dict) else {}
@@ -39,7 +48,7 @@ def _song(raw):
     if not media:
         media=next((x for x in (_text(more.get('media_preview_url')), _text(more.get('vlink')), _text(raw.get('media_preview_url'))) if x.startswith(('http://','https://'))), '')
     duration=_text(raw.get('duration') or more.get('duration'))
-    return {'id':sid,'title':title,'artist':artist,'album':album,'image_url':_text(raw.get('image')),'media_url':media,'duration':int(duration) if duration.isdigit() else 0}
+    return {'id':sid,'title':title,'artist':artist,'album':album,'image_url':_artwork(raw.get('image')),'media_url':media,'duration':int(duration) if duration.isdigit() else 0}
 
 class MusicSearchView(APIView):
     permission_classes=[IsAuthenticated]

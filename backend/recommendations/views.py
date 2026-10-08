@@ -181,36 +181,39 @@ def _discover_candidates(current, supplied):
     details = _current_details(current)
     merged_current = {**current, **details}
     artist = _text(merged_current.get('artist'))
-    title = _text(merged_current.get('title'))
     language = _text(merged_current.get('language'))
     genre = _text(merged_current.get('genre') or merged_current.get('category'))
+
+    # Personalized discovery deliberately does NOT search by the current title.
+    # Build a candidate pool from the listener's actual behavior, then add a
+    # smaller amount of context from the current artist/genre/language and
+    # broad discovery. This is closer to a personalized "Up Next" system.
+    history = list(
+        ListeningEvent.objects.filter(user=user)
+        .order_by('-created_at')[:160]
+    ) if user else []
     queries = []
-    title_tokens = [token for token in _normalize(title).split() if len(token) > 2]
-    title_phrases = [
-        title,
-        ' '.join(title_tokens[:3]),
-        ' '.join(title_tokens[-3:]) if len(title_tokens) > 3 else '',
-    ]
-    for query in (
-        *title_phrases,
-        title + ' ' + artist,
+    for value in [
+        *(event.artist for event in history if _text(event.artist)),
+        *(event.album for event in history if _text(event.album)),
         artist,
-        language + ' songs' if language else '',
-        language + ' hits' if language else '',
-        genre + ' songs' if genre else '',
-        'trending ' + language if language else 'trending songs',
-        'popular ' + genre if genre else '',
-    ):
-        query = query.strip()
+        genre + ' music' if genre else '',
+        language + ' music' if language else '',
+        'trending ' + language if language else 'trending music',
+        'new ' + language + ' music' if language else 'new music',
+    ]:
+        query = _text(value)
         if query and query not in queries:
             queries.append(query)
 
-    for query in queries:
-        for page in range(1, 4):
+    # Favor recent personal interests while keeping enough exploration to avoid
+    # turning the queue into a repeated artist/album station.
+    for query in queries[:18]:
+        for page in range(1, 3):
             for song in _fetch_search(query, page, 40):
                 candidates[_text(song['id'])] = song
 
-    for query in ('new songs', 'popular songs'):
+    for query in ('popular music', 'new music', 'trending music'):
         for song in _fetch_search(query, 1, 40):
             candidates[_text(song['id'])] = song
 
@@ -284,7 +287,6 @@ def _rank_candidates(user, candidates, limit, current=None):
     current_album = _normalize(current.get('album'))
     current_language = _normalize(current.get('language'))
     current_genre = _normalize(current.get('genre') or current.get('category'))
-    current_title_tokens = _tokens(current.get('title'))
     current_duration = _safe_float(current.get('duration'))
     current_tempo = _safe_float(current.get('tempo'))
     current_id = _text(current.get('id'))
@@ -335,16 +337,10 @@ def _rank_candidates(user, candidates, limit, current=None):
             score += 6
         if current_album and candidate_album == current_album:
             score += 2
-        title_overlap = len(current_title_tokens & title_tokens)
-        if title_overlap:
-            score += min(title_overlap, 4) * 10
-        if current_title_tokens and title_tokens and current_title_tokens == title_tokens:
-            score += 28
-        elif current_title_tokens and title_tokens and (
-            current_title_tokens.issubset(title_tokens) or title_tokens.issubset(current_title_tokens)
-        ):
-            score += 16
-        score += random.uniform(-5.0, 5.0)
+        # Never use title similarity as a recommendation signal. Titles are
+        # useful for search, but personalized discovery should follow listening
+        # behavior, taste, context and exploration instead.
+        score += random.uniform(-7.0, 7.0)
         if candidate_artist != current_artist:
             score += 8
 

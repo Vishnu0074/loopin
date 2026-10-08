@@ -76,8 +76,17 @@
 {% block scripts %}
 <script>
 let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,lyricsTrackId=null,liked=false,likeTrackId=null;
-let musicSearchBusy=false,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=localStorage.getItem('loopin_web_app_sync')!=='0',musicSearchResults=[];
+let musicSearchBusy=false,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
 let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;
+function readAppSyncPreference(){
+  try{
+    const saved=localStorage.getItem('loopin_web_app_sync');
+    return saved === null ? true : saved === '1';
+  }catch{return true}
+}
+function writeAppSyncPreference(enabled){
+  try{localStorage.setItem('loopin_web_app_sync',enabled?'1':'0')}catch{}
+}
 const f=m=>{m=Math.max(0,Math.floor((m||0)/1000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function parseLyrics(text){return String(text||'').split(/\r?\n/).filter(Boolean).map(row=>{const m=row.match(/^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);if(!m)return{t:null,x:row};const q=m[3]||'';const ms=q.length===1?+q*100:q.length===2?+q*10:+q;return{t:(+m[1]*60+ +m[2])*1000+ms,x:m[4]}})}
@@ -106,9 +115,18 @@ function renderSyncToggle(){
   const label=b.querySelector('span');if(label)label.textContent=appSyncEnabled?'ON':'OFF';
   if(s)s.textContent=appSyncEnabled?'Controls are synced with the app':'Web player is independent from the app';
 }
+function readAppSyncPreference(){
+  try{
+    const saved=localStorage.getItem('loopin_web_app_sync');
+    return saved === null ? true : saved === '1';
+  }catch{return true}
+}
+function writeAppSyncPreference(enabled){
+  try{localStorage.setItem('loopin_web_app_sync',enabled?'1':'0')}catch{}
+}
 async function toggleAppSync(){
   appSyncEnabled=!appSyncEnabled;
-  localStorage.setItem('loopin_web_app_sync',appSyncEnabled?'1':'0');
+  writeAppSyncPreference(appSyncEnabled);
   renderSyncToggle();
   if(appSyncEnabled){
     const s=Loopin.getState?.();

@@ -46,9 +46,7 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _load(String query) async {
     if (!await _services.enabled('search')) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(await _services.message('search'))),
-        );
+        LoopinSnackBar.show(context, await _services.message('search'));
       }
       return;
     }
@@ -62,9 +60,7 @@ class _SearchPageState extends State<SearchPage> {
       if (mounted) setState(() { _songs = songs; _nextPage = 3; _hasMore = songs.isNotEmpty; });
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to load music right now.')),
-      );
+      LoopinSnackBar.show(context, 'Unable to load music right now.', type: LoopinSnackBarType.error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }

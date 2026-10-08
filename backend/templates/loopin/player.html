@@ -116,14 +116,13 @@ async function playWebSong(song){
     let media=song.media_url;
     if(!media){const r=await Loopin.api('/catalog/music/stream/'+encodeURIComponent(song.id)+'/');if(!r.ok)throw new Error('No stream');media=(await r.json()).media_url}
     if(!media)throw new Error('No stream');
-    const streamResponse=await Loopin.apiFetch(Loopin.apiUrl('/catalog/music/stream/'+encodeURIComponent(song.id)+'/?proxy=1'));
-    if(!streamResponse.ok)throw new Error('Audio stream unavailable');
-    const blob=await streamResponse.blob();
-    const objectUrl=URL.createObjectURL(blob);
-    if(webAudio.src.startsWith('blob:'))URL.revokeObjectURL(webAudio.src);
-    webAudioTrackId=String(song.id);webAudio.src=objectUrl;webAudio.currentTime=0;
+    const token=localStorage.getItem('loopin_access_token');
+    if(!token)throw new Error('Sign in required');
+    const streamUrl=Loopin.apiUrl('/catalog/music/stream/'+encodeURIComponent(song.id)+'/?proxy=1&token='+encodeURIComponent(token));
+    if(webAudio.src.startsWith('blob:')){URL.revokeObjectURL(webAudio.src);webAudio.removeAttribute('src');webAudio.load()}
+    webAudioTrackId=String(song.id);webAudio.src=streamUrl;webAudio.currentTime=0;
     await webAudio.play();
-    const track={id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',image_url:song.image_url||'',media_url:objectUrl};
+    const track={id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',image_url:song.image_url||'',media_url:streamUrl};
     await broadcastWebState(track,true);
     musicSearchStatus.textContent='Playing '+song.title;
   }catch(e){musicSearchStatus.textContent='This song could not be played.'}

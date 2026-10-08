@@ -99,9 +99,7 @@ class _SearchPageState extends State<SearchPage> {
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to play this song right now.')),
-      );
+      LoopinSnackBar.show(context, 'Unable to play this song right now.', type: LoopinSnackBarType.error);
     } finally {
       if (mounted) setState(() => _playingId = null);
     }

@@ -95,24 +95,18 @@ async function playWebSong(song){
 }
 async function broadcastWebState(track,playing){
   const position=Math.floor((webAudio.currentTime||0)*1000),duration=Math.floor((webAudio.duration||0)*1000);
-  const queue=[track];
-  if(!Loopin.getState || !Loopin.send)return;
-  await Loopin.send('state',{}).catch?.(()=>{});
-  if(window.LoopinSocketSend) return;
-  // WebSocket state writes use the public helper below so the same state is
-  // immediately available to Flutter/IDE clients.
-  window.dispatchEvent(new CustomEvent('loopin:web-local-state',{detail:{track,playing,position,duration,queue}}));
+  window.__webLocalState={track,playing,position,duration,queue:[track]};
+  await pushWebState();
 }
-function pushWebState(){
-  const s=window.__webLocalState;if(!s||!Loopin.getState)return;
-  const ws=window.__loopinWs;if(ws?.readyState===1)ws.send(JSON.stringify({action:'state',state:{track:s.track,playing:s.playing,position_ms:s.position,duration_ms:s.duration,queue:s.queue}}));
+async function pushWebState(){
+  const s=window.__webLocalState;if(!s||!Loopin.sendState)return;
+  await Loopin.sendState({track:s.track,playing:s.playing,position_ms:s.position,duration_ms:s.duration,queue:s.queue});
 }
 musicSearchForm.addEventListener('submit',e=>{e.preventDefault();searchMusic(musicSearchInput.value)});
 webAudio.addEventListener('play',()=>{if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=true;pushWebState()}}});
 webAudio.addEventListener('pause',()=>{if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=false;s.position=Math.floor(webAudio.currentTime*1000);pushWebState()}}});
 webAudio.addEventListener('timeupdate',()=>{const s=window.__webLocalState;if(s&&webAudioTrackId===String(s.track.id)&&Date.now()-webAudioBroadcast>1000){webAudioBroadcast=Date.now();s.position=Math.floor(webAudio.currentTime*1000);s.duration=Math.floor((webAudio.duration||0)*1000);pushWebState()}});
 webAudio.addEventListener('ended',()=>{Loopin.send('next')});
-window.addEventListener('loopin:web-local-state',e=>{window.__webLocalState=e.detail;pushWebState()});
 
 window.addEventListener('loopin:state',e=>{
   const s=e.detail;

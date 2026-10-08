@@ -20,12 +20,18 @@ function waitForSocket(timeout=5000){
     tick();
   });
 }
+async function sendState(nextState){
+  if(!token){location.href='/login/';return false;}
+  if(!(await waitForSocket()))return false;
+  ws.send(JSON.stringify({action:'state',state:nextState}));
+  return true;
+}
 async function send(action,extra={}){
   if(!token){location.href='/login/';return false;}
   if(!(await waitForSocket()))return false;
   ws.send(JSON.stringify({action,...extra}));
   return true;
 }
-window.Loopin={api,connect,send,getState:()=>state,authUI};
+window.Loopin={api,connect,send,sendState,getState:()=>state,authUI};
 authUI();connect();
 })();

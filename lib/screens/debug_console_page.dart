@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/debug_log_service.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class DebugConsolePage extends StatelessWidget {
   const DebugConsolePage({super.key});
@@ -10,7 +11,7 @@ class DebugConsolePage extends StatelessWidget {
       appBar: AppBar(title: const Text('Loopin diagnostics'), actions: [
         IconButton(tooltip: 'Copy logs', onPressed: () async {
           await Clipboard.setData(ClipboardData(text: service.exportText()));
-          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Logs copied to clipboard')));
+          if (context.mounted) LoopinSnackBar.show(context, 'Logs copied to clipboard');
         }, icon: const Icon(Icons.copy_rounded)),
         IconButton(tooltip: 'Clear logs', onPressed: service.clear, icon: const Icon(Icons.delete_outline_rounded)),
       ]),

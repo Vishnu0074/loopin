@@ -1,4 +1,5 @@
 from collections import Counter
+import random
 import re
 import requests
 from datetime import timedelta
@@ -184,9 +185,16 @@ def _discover_candidates(current, supplied):
     language = _text(merged_current.get('language'))
     genre = _text(merged_current.get('genre') or merged_current.get('category'))
     queries = []
+    title_tokens = [token for token in _normalize(title).split() if len(token) > 2]
+    title_phrases = [
+        title,
+        ' '.join(title_tokens[:3]),
+        ' '.join(title_tokens[-3:]) if len(title_tokens) > 3 else '',
+    ]
     for query in (
-        artist,
+        *title_phrases,
         title + ' ' + artist,
+        artist,
         language + ' songs' if language else '',
         language + ' hits' if language else '',
         genre + ' songs' if genre else '',
@@ -327,7 +335,16 @@ def _rank_candidates(user, candidates, limit, current=None):
             score += 6
         if current_album and candidate_album == current_album:
             score += 2
-        score += len(current_title_tokens & title_tokens) * 0.8
+        title_overlap = len(current_title_tokens & title_tokens)
+        if title_overlap:
+            score += min(title_overlap, 4) * 10
+        if current_title_tokens and title_tokens and current_title_tokens == title_tokens:
+            score += 28
+        elif current_title_tokens and title_tokens and (
+            current_title_tokens.issubset(title_tokens) or title_tokens.issubset(current_title_tokens)
+        ):
+            score += 16
+        score += random.uniform(-5.0, 5.0)
         if candidate_artist != current_artist:
             score += 8
 

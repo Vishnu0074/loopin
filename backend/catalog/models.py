@@ -16,3 +16,17 @@ class PlatformSettings(models.Model):
     ide_downloads = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
     def __str__(self): return f'Max users: {self.max_users or "Unlimited"}'
+
+
+class InstallationDownload(models.Model):
+    KIND_CHOICES = (('apk', 'APK'), ('ide', 'VS Code extension'))
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    fingerprint = models.CharField(max_length=64)
+    target = models.CharField(max_length=64)
+    downloaded_on = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('kind', 'fingerprint', 'target', 'downloaded_on'), name='unique_install_download')]
+
+    def __str__(self): return f'{self.kind} download on {self.downloaded_on}'

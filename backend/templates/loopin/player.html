@@ -231,7 +231,7 @@ function renderWebRecommendations(){
   if(status)status.textContent=webRecommendationQueue.length+' suggested tracks';
   root.innerHTML=webRecommendationQueue.slice(0,8).map((s,i)=>
     '<article class="web-recommendation-card">'+
-      '<img src="'+esc(s.image_url||'/static/loopin/site/vinyl.svg')+'" alt="">'+
+      '<img src="'+esc((s.image_url||s.imageUrl)||'/static/loopin/site/vinyl.svg')+'" alt="">'+
       '<div class="web-recommendation-info"><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div>'+
       '<button type="button" data-recommendation-index="'+i+'" aria-label="Play '+esc(s.title)+'">▶</button>'+
     '</article>'

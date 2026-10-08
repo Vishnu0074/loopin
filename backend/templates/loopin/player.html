@@ -164,12 +164,15 @@ function updateWebProgress(){
   if(Number.isFinite(total)&&total>0){
     webSeek.max=String(total);
     webSeek.value=String(Math.min(position,total));
-    bar.style.width=Math.min(100,(position/total)*100)+'%';
+    const progress=Math.min(100,(position/total)*100);
+    bar.style.width=progress+'%';
+    webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',progress+'%');
     dur.textContent=f(total*1000);
   }else{
     webSeek.max='0';
     webSeek.value='0';
     bar.style.width='0%';
+    webSeek.closest('.web-progress')?.style.setProperty('--seek-progress','0%');
   }
   pos.textContent=f(position*1000);
   updateMediaSession();
@@ -359,7 +362,7 @@ webAudio.addEventListener('ended',()=>{
 function applyRemoteState(s){
   if(!s)return;
   current=s;lyricPosition=s.position_ms||0;
-  const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);bar.style.width=(s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0)+'%';webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
+  const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;bar.style.width=remoteProgress+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
   if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){webAudioTrackId=String(t.id);webAudio.src=t.media_url;webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);if(s.playing)webAudio.play().catch(()=>{});void loadWebRecommendations(t)}
 
   else if(t.id&&webAudioTrackId===String(t.id)){if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
@@ -372,7 +375,7 @@ window.addEventListener('loopin:state',e=>{
   applyRemoteState(s);
 });
 setInterval(()=>{if(current?.playing){lyricPosition+=1000;drawLyrics()}},1000);
-webSeek.addEventListener('input',()=>{pos.textContent=f(Number(webSeek.value)*1000);bar.style.width=(webSeek.max>0?(Number(webSeek.value)/Number(webSeek.max))*100:0)+'%';});
+webSeek.addEventListener('input',()=>{const p=webSeek.max>0?(Number(webSeek.value)/Number(webSeek.max))*100:0;pos.textContent=f(Number(webSeek.value)*1000);bar.style.width=p+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',p+'%');});
 webSeek.addEventListener('change',()=>seekWebAudio(webSeek.value));
 setupMediaSession();
 musicResults.addEventListener('click',e=>{const b=e.target.closest('button[data-song-index]');if(!b)return;const song=musicSearchResults[Number(b.dataset.songIndex)];if(song)playWebSong(song)});

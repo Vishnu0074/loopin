@@ -173,7 +173,7 @@ def _song_list(value):
     return [dict(item) for item in value if isinstance(item, dict) and _text(item.get('id'))]
 
 
-def _discover_candidates(current, supplied):
+def _discover_candidates(user, current, supplied):
     candidates = {}
     for candidate in _song_list(supplied):
         candidates[_text(candidate['id'])] = candidate
@@ -383,7 +383,7 @@ def _rank_candidates(user, candidates, limit, current=None):
 def _build_filtered_queue(user, current, supplied_queue, limit):
     recent_generated = _recent_generated_songs(user)
     blocked_songs = _song_list(supplied_queue) + recent_generated
-    candidates, enriched_current = _discover_candidates(current, [])
+    candidates, enriched_current = _discover_candidates(user, current, [])
     filtered = _filter_candidates(candidates, blocked_songs, enriched_current)
 
     recommendations = _rank_candidates(

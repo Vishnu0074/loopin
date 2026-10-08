@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalog.views import service_map
+from catalog.music_api import _song as _catalog_song
 from listening.models import LikedSong, ListeningEvent
 
 
@@ -83,6 +84,7 @@ def _song_from_raw(raw):
     if not isinstance(raw, dict):
         return None
     more = raw.get('more_info') if isinstance(raw.get('more_info'), dict) else {}
+    catalog_song = _catalog_song(raw) or {}
     song_id = _text(raw.get('id'))
     title = _text(raw.get('song') or raw.get('title') or raw.get('name'))
     if not song_id or not title:
@@ -96,11 +98,13 @@ def _song_from_raw(raw):
         'title': title,
         'artist': _text(raw.get('primary_artists') or raw.get('singers') or raw.get('artist') or raw.get('subtitle')) or 'Unknown Artist',
         'album': _text(raw.get('album') or more.get('album')),
-        'imageUrl': _text(raw.get('image')),
+        'image_url': _text(catalog_song.get('image_url') or raw.get('image')),
+        'imageUrl': _text(catalog_song.get('image_url') or raw.get('image')),
         'language': language,
         'genre': genre,
         'category': genre,
         'duration': duration,
+        'media_url': _text(catalog_song.get('media_url')),
         'tempo': tempo,
         'popularity': _safe_float(raw.get('play_count') or raw.get('playcount') or 0),
     }

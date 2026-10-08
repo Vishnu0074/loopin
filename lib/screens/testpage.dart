@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import '../widgets/loopin_snackbar.dart';
 class Song {
   final String title;
   final String artist;
@@ -65,9 +66,7 @@ class _SongSearchScreenState extends State<SongSearchScreen> {
       });
     } else {
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Failed to fetch songs")),
-      );
+      LoopinSnackBar.show(context, "Failed to fetch songs");
     }
   }
 
@@ -76,9 +75,7 @@ class _SongSearchScreenState extends State<SongSearchScreen> {
       await _player.setUrl(url);
       _player.play();
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Error playing song")),
-      );
+      LoopinSnackBar.show(context, "Error playing song");
     }
   }
 

@@ -210,15 +210,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     if (shuffle) {
       list.shuffle();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Shuffling ${widget.title} queue (${list.length} tracks)'),
-            duration: const Duration(seconds: 2);
+        LoopinSnackBar.show(context, 'Shuffling \${widget.title} queue (\${list.length} tracks)', duration: const Duration(seconds: 2));
       }
     } else {
       if (mounted) {
-        LoopinSnackBar.show(context, 'Playing ${widget.title} queue (${list.length} tracks)'),
-            duration: const Duration(seconds: 2);
+        LoopinSnackBar.show(context, 'Playing \${widget.title} queue (\${list.length} tracks)', duration: const Duration(seconds: 2));
       }
     }
     await _playSong(list.first, openPlayer: true, customContext: list);

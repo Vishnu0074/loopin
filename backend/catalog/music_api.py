@@ -5,6 +5,7 @@ import requests
 from django.http import StreamingHttpResponse
 from Crypto.Cipher import DES
 from rest_framework.permissions import IsAuthenticated
+from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -59,6 +60,7 @@ class MusicSearchView(APIView):
 
 class MusicStreamView(APIView):
     permission_classes=[IsAuthenticated]
+
     def get(self, request, song_id):
         params={'__call':'song.getDetails','pids':song_id,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}
         response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12); response.raise_for_status(); data=response.json()
@@ -66,7 +68,13 @@ class MusicStreamView(APIView):
         raw=rows[0] if isinstance(rows,list) and rows and isinstance(rows[0],dict) else None
         song=_song(raw) if raw else None
         if not song or not song['media_url']: return Response({'detail':'No playable stream found.'},status=404)
+
         if request.query_params.get('proxy') == '1':
+            token=request.query_params.get('token')
+            if token:
+                try: AccessToken(token).check_exp()
+                except Exception: return Response({'detail':'Invalid stream token.'},status=401)
+
             range_header=request.headers.get('Range')
             headers=dict(HEADERS)
             if range_header: headers['Range']=range_header
@@ -74,6 +82,7 @@ class MusicStreamView(APIView):
             if upstream.status_code >= 400:
                 upstream.close()
                 return Response({'detail':'Unable to open audio stream.'},status=upstream.status_code)
+
             response=StreamingHttpResponse(
                 upstream.iter_content(chunk_size=64*1024),
                 content_type=upstream.headers.get('Content-Type','audio/mpeg'),
@@ -82,5 +91,7 @@ class MusicStreamView(APIView):
             for key in ('Content-Length','Content-Range','Accept-Ranges','Cache-Control'):
                 if key in upstream.headers: response[key]=upstream.headers[key]
             response['Access-Control-Allow-Origin']='*'
+            response['Access-Control-Expose-Headers']='Content-Length, Content-Range, Accept-Ranges'
             return response
+
         return Response({'media_url':song['media_url']})

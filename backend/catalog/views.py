@@ -91,9 +91,9 @@ def _download_fingerprint(request):
     return hashlib.sha256(f'{ip}|{agent}'.encode()).hexdigest()
 
 
-def _record_install_download(settings, kind, target):
+def _record_install_download(request, settings, kind, target):
     today = timezone.localdate()
-    fingerprint = _download_fingerprint(settings._request)
+    fingerprint = _download_fingerprint(request)
     target_hash = hashlib.sha256(target.encode()).hexdigest()
     try:
         with transaction.atomic():
@@ -123,11 +123,10 @@ class InstallationDownloadView(APIView):
 
         if kind == 'apk':
             if settings.apk_file:
-                settings._request = request
                 target = settings.apk_file.name
                 if not settings.apk_file.storage.exists(settings.apk_file.name):
                     return Response({'detail': 'Configured APK file is missing.'}, status=404)
-                _record_install_download(settings, kind, target)
+                _record_install_download(request, settings, kind, target)
                 response = FileResponse(settings.apk_file.open('rb'), content_type='application/vnd.android.package-archive')
                 response['Content-Disposition'] = f'attachment; filename="{settings.apk_file.name.rsplit("/", 1)[-1]}"'
                 return response

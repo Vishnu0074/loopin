@@ -5,6 +5,7 @@ import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'playlists_page.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -28,7 +29,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       Navigator.push(context, MaterialPageRoute(builder: (_) => const MusicPlayerPage()));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      if (mounted) LoopinSnackBar.show(context, error.toString());
     }
   }
   @override Widget build(BuildContext context) {

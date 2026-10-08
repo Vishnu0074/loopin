@@ -18,7 +18,7 @@ class AppTheme {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: scheme.copyWith(primary: AppColors.accent, secondary: AppColors.accent, surface: AppColors.surface),
-      appBarTheme: const AppBarTheme(backgroundColor: AppColors.background, foregroundColor: AppColors.text, elevation: 0, centerTitle: false),
+      appBarTheme: const AppBarTheme(\n        backgroundColor: AppColors.background,\n        foregroundColor: AppColors.text,\n        elevation: 0,\n        scrolledUnderElevation: 0,\n        surfaceTintColor: Colors.transparent,\n        shadowColor: Colors.transparent,\n        centerTitle: false,\n      ),
       navigationBarTheme: const NavigationBarThemeData(
         backgroundColor: AppColors.background,
         indicatorColor: AppColors.surfaceElevated,

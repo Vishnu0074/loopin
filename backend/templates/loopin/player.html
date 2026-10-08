@@ -58,7 +58,7 @@
 {% block scripts %}
 <script>
 let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,lyricsTrackId=null,liked=false,likeTrackId=null;
-let musicSearchBusy=false,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=localStorage.getItem('loopin_web_app_sync')!=='0';
+let musicSearchBusy=false,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=localStorage.getItem('loopin_web_app_sync')!=='0',musicSearchResults=[];
 const f=m=>{m=Math.max(0,Math.floor((m||0)/1000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function parseLyrics(text){return String(text||'').split(/\r?\n/).filter(Boolean).map(row=>{const m=row.match(/^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);if(!m)return{t:null,x:row};const q=m[3]||'';const ms=q.length===1?+q*100:q.length===2?+q*10:+q;return{t:(+m[1]*60+ +m[2])*1000+ms,x:m[4]}})}
@@ -100,7 +100,8 @@ function musicAuthGate(){
   if(!logged)return;
 }
 function renderMusicResults(results){
-  musicResults.innerHTML=results.map(s=>'<article class="music-result"><img src="'+esc(s.image_url||'/static/loopin/site/vinyl.svg')+'" alt=""><div><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div><button type="button" onclick="playWebSong('+JSON.stringify(s).replace(/</g,'\\u003c')+')">Play</button></article>').join('');
+  musicSearchResults=Array.isArray(results)?results:[];
+  musicResults.innerHTML=musicSearchResults.map((s,i)=>'<article class="music-result"><img src="'+esc(s.image_url||'/static/loopin/site/vinyl.svg')+'" alt=""><div><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div><button type="button" data-song-index="'+i+'">Play</button></article>').join('');
 }
 async function searchMusic(query){
   if(musicSearchBusy||!query.trim())return;
@@ -113,19 +114,34 @@ async function playWebSong(song){
   if(!song?.id)return;
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
-    let media=song.media_url;
-    if(!media){const r=await Loopin.api('/catalog/music/stream/'+encodeURIComponent(song.id)+'/');if(!r.ok)throw new Error('No stream');media=(await r.json()).media_url}
-    if(!media)throw new Error('No stream');
     const token=localStorage.getItem('loopin_access_token');
     if(!token)throw new Error('Sign in required');
     const streamUrl=Loopin.apiUrl('/catalog/music/stream/'+encodeURIComponent(song.id)+'/?proxy=1&token='+encodeURIComponent(token));
-    if(webAudio.src.startsWith('blob:')){URL.revokeObjectURL(webAudio.src);webAudio.removeAttribute('src');webAudio.load()}
-    webAudioTrackId=String(song.id);webAudio.src=streamUrl;webAudio.currentTime=0;
-    await webAudio.play();
     const track={id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',image_url:song.image_url||'',media_url:streamUrl};
+    current={track,playing:false,position_ms:0,duration_ms:0};
+    title.textContent=track.title||'Nothing playing';
+    artist.textContent=track.artist||'—';
+    if(track.image_url)art.src=track.image_url;
+    pos.textContent='0:00';dur.textContent='0:00';bar.style.width='0%';play.textContent='Pause';
+    loadLyrics(current);loadLike();
+    if(webAudio.src.startsWith('blob:'))URL.revokeObjectURL(webAudio.src);
+    webAudio.pause();
+    webAudio.removeAttribute('src');
+    webAudio.load();
+    webAudioTrackId=String(song.id);
+    webAudio.src=streamUrl;
+    webAudio.load();
+    const playPromise=webAudio.play();
+    if(playPromise)await playPromise;
+    current.playing=true;
+    current.duration_ms=Math.floor((webAudio.duration||0)*1000);
+    window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track]};
     await broadcastWebState(track,true);
     musicSearchStatus.textContent='Playing '+song.title;
-  }catch(e){musicSearchStatus.textContent='This song could not be played.'}
+  }catch(e){
+    console.error('Loopin web playback failed',e);
+    musicSearchStatus.textContent=e?.message==='Sign in required'?'Sign in to play music.':'This song could not be played.';
+  }
 }
 async function broadcastWebState(track,playing){
   if(!appSyncEnabled)return;
@@ -138,6 +154,7 @@ async function pushWebState(){
   await Loopin.sendState({track:s.track,playing:s.playing,position_ms:s.position,duration_ms:s.duration,queue:s.queue});
 }
 musicSearchForm.addEventListener('submit',e=>{e.preventDefault();searchMusic(musicSearchInput.value)});
+musicResults.addEventListener('click',e=>{const b=e.target.closest('button[data-song-index]');if(!b)return;const song=musicSearchResults[Number(b.dataset.songIndex)];if(song)playWebSong(song)});
 webAudio.addEventListener('play',()=>{if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=true;pushWebState()}}});
 webAudio.addEventListener('pause',()=>{if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=false;s.position=Math.floor(webAudio.currentTime*1000);pushWebState()}}});
 webAudio.addEventListener('timeupdate',()=>{const s=window.__webLocalState;if(s&&webAudioTrackId===String(s.track.id)&&Date.now()-webAudioBroadcast>1000){webAudioBroadcast=Date.now();s.position=Math.floor(webAudio.currentTime*1000);s.duration=Math.floor((webAudio.duration||0)*1000);pushWebState()}});

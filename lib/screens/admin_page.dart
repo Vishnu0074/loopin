@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
@@ -35,12 +36,12 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
         listening = List<Map<String, dynamic>>.from((result[2]['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)));
         totalListening = result[2]['total'] ?? 0; hasNext = result[2]['has_next'] == true; page = 1; loading = false;
       });
-    } catch (e) { if (mounted) { setState(() => loading = false); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); } }
+    } catch (e) { if (mounted) { setState(() => loading = false); LoopinSnackBar.show(context, e.toString()); } }
   }
 
   Future<void> _setUserActive(Map<String, dynamic> user, bool active) async {
     try { await _api.patch('/auth/admin/users/', {'user_id': user['id'], 'is_active': active}); if (mounted) setState(() => user['is_active'] = active); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+    catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
   }
 
   Future<void> _editLimit() async {
@@ -52,7 +53,7 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
     ));
     controller.dispose(); if (value == null) return;
     try { final response = await _api.patch('/auth/admin/user-limit/', {'max_users': value}); if (mounted) setState(() { maxUsers = response['max_users'] ?? value; totalUsers = response['total_users'] ?? totalUsers; }); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+    catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
   }
 
   Future<void> _loadListening({bool reset = false}) async {
@@ -61,10 +62,10 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
       final response = await _api.get('/listening/admin/listening/?type=' + filter + '&page=' + targetPage.toString() + '&page_size=25');
       if (!mounted) return; final incoming = List<Map<String, dynamic>>.from((response['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)));
       setState(() { listening = reset ? incoming : [...listening, ...incoming]; page = targetPage; totalListening = response['total'] ?? totalListening; hasNext = response['has_next'] == true; loadingPage = false; });
-    } catch (e) { if (mounted) { setState(() => loadingPage = false); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); } }
+    } catch (e) { if (mounted) { setState(() => loadingPage = false); LoopinSnackBar.show(context, e.toString()); } }
   }
   Future<void> _setFilter(String value) async { if (filter == value) return; setState(() => filter = value); await _loadListening(reset: true); }
-  Future<void> _toggleService(Map<String, dynamic> row, bool value) async { try { await _api.patch('/catalog/admin/services/', {'key': row['key'], 'enabled': value}); if (mounted) setState(() => row['enabled'] = value); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); } }
+  Future<void> _toggleService(Map<String, dynamic> row, bool value) async { try { await _api.patch('/catalog/admin/services/', {'key': row['key'], 'enabled': value}); if (mounted) setState(() => row['enabled'] = value); } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); } }
 
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Loopin Admin'), bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Users'), Tab(text: 'Listening'), Tab(text: 'Services')])),

@@ -153,8 +153,7 @@ class InstallationDownloadView(APIView):
         else:
             return Response({'detail': 'Unknown installation type.'}, status=404)
 
-        settings._request = request
-        _record_install_download(settings, kind, target)
+        _record_install_download(request, settings, kind, target)
         return HttpResponseRedirect(target)
 
 

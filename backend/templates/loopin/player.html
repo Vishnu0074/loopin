@@ -219,6 +219,18 @@ async function searchMusic(query){
   catch(e){musicSearchStatus.textContent='Unable to search music right now.'}
   finally{musicSearchBusy=false}
 }
+function showWebRecommendationLoading(message='Finding your next songs…'){
+  const root=document.getElementById('webRecommendations');
+  const status=document.getElementById('webRecommendationStatus');
+  if(!root)return;
+  root.innerHTML='<div class="web-recommendation-loading" role="status" aria-live="polite">'+
+    '<div class="recommendation-loader-art" aria-hidden="true">'+
+      '<span></span><span></span><span></span><span></span><span></span><span></span><span></span>'+
+    '</div>'+
+    '<div class="recommendation-loader-copy"><b>LOOPIN / CURATING</b><strong>'+esc(message)+'</strong><small>Matching the sound, mood and rhythm of your current track.</small></div>'+
+  '</div>';
+  if(status)status.textContent='Curating your next tracks';
+}
 function renderWebRecommendations(){
   const root=document.getElementById('webRecommendations');
   const status=document.getElementById('webRecommendationStatus');
@@ -242,7 +254,8 @@ async function loadWebRecommendations(track){
   const request=++webRecommendationRequest;
   webRecommendationBusy=true;
   const status=document.getElementById('webRecommendationStatus');
-  if(status)status.textContent='Finding your next songs…';
+  showWebRecommendationLoading();
+  if(status)status.textContent='Curating your next tracks';
   try{
     const queue=[track,...webRecommendationQueue].slice(0,30).map(s=>({
       id:String(s.id||''),title:s.title||'',artist:s.artist||'',album:s.album||''
@@ -303,6 +316,13 @@ async function playNextWebRecommendation(){
 }
 async function playWebSong(song){
   if(!song?.id)return;
+  // A newly selected song is a new recommendation seed. Invalidate the
+  // previous request and remove its stale recommendation tail immediately.
+  webRecommendationRequest++;
+  webRecommendationBusy=false;
+  webRecommendationQueue=[];
+  renderWebRecommendations();
+  showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
     const media=song.media_url;
@@ -375,7 +395,18 @@ function applyRemoteState(s){
   if(!s)return;
   current=s;lyricPosition=s.position_ms||0;
   const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;bar.style.width=remoteProgress+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
-  if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){webAudioTrackId=String(t.id);webAudio.src=t.media_url;webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);if(s.playing)webAudio.play().catch(()=>{});void loadWebRecommendations(t)}
+  if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){
+    webRecommendationRequest++;
+    webRecommendationBusy=false;
+    webRecommendationQueue=[];
+    showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
+    renderWebRecommendations();
+    webAudioTrackId=String(t.id);
+    webAudio.src=t.media_url;
+    webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
+    if(s.playing)webAudio.play().catch(()=>{});
+    void loadWebRecommendations(t);
+  }
 
   else if(t.id&&webAudioTrackId===String(t.id)){if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
 }

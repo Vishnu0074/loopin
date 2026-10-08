@@ -469,9 +469,13 @@ class GlobalAudioService {
     // before declaring that there is no next song.
     if (_remainingAhead < 3) {
       await _ensureRecommendations();
+      // Recommendation generation is asynchronous; the current track may
+      // have changed while we were waiting, so never calculate the next index
+      // from a stale snapshot.
+      index = player.currentIndex ?? _currentIndex;
     }
 
-    var targetIndex = index == null ? 0 : index + 1;
+    final targetIndex = index == null ? 0 : index + 1;
     if (targetIndex >= 0 &&
         targetIndex < _queue.length &&
         targetIndex < (player.sequence?.length ?? 0)) {

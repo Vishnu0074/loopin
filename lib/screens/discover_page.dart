@@ -7,6 +7,7 @@ import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'debug_console_page.dart';
+import '../widgets/loopin_snackbar.dart';
 
 class DiscoverPage extends StatefulWidget {
   final String? initialQuery;

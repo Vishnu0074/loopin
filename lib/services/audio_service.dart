@@ -278,66 +278,47 @@ class GlobalAudioService {
     final playlist = _playlist;
     if (playlist == null) return;
 
-    // IDs are excluded by the backend, while family keys prevent different
-    // JioSaavn IDs for the same song, movie tag variation, or remix from entering the queue.
-    final blockedIds = _queue.map((song) => song.id).toSet();
-    final blockedFamilies = _queue.map(TrackNormalizer.trackFamilyKey).toSet()
-      ..addAll(_recommendations.getRecentFamilyKeys());
-
+    // Django is the source of truth for recommendation filtering. Flutter
+    // supplies the current queue as state, resolves the returned songs, and
+    // appends them to just_audio without re-ranking or duplicate filtering.
     var attempts = 0;
     while (attempts < 4 && _queue.length - currentIndex - 1 < 10) {
       attempts++;
       final current = _queue[_currentIndex ?? currentIndex];
+
       List<Song> recommendations;
       try {
         recommendations = await _recommendations.buildRecommendations(
           current,
-          excludeIds: blockedIds,
-          excludeFamilyKeys: blockedFamilies,
           limit: 30,
+          currentQueue: _queue,
         );
       } catch (error) {
         _audioLog.warning('Recommendation page failed: ' + error.toString());
         return;
       }
+
       if (recommendations.isEmpty) return;
 
       var added = 0;
       for (var offset = 0; offset < recommendations.length && added < 12; offset += 4) {
         final batch = recommendations.skip(offset).take(4).toList();
-        final filtered = <Song>[];
 
-        for (final candidate in batch) {
-          final family = TrackNormalizer.trackFamilyKey(candidate);
-          if (blockedIds.contains(candidate.id) ||
-              blockedFamilies.contains(family) ||
-              _queue.any((s) => TrackNormalizer.isDuplicate(s, candidate)) ||
-              filtered.any((s) => TrackNormalizer.isDuplicate(s, candidate))) {
-            blockedIds.add(candidate.id);
-            blockedFamilies.add(family);
-            continue;
-          }
-          // Reserve the candidate before stream resolution so duplicate variants
-          // cannot race each other into the same queue.
-          blockedIds.add(candidate.id);
-          blockedFamilies.add(family);
-          filtered.add(candidate);
-        }
-
-        if (filtered.isEmpty) continue;
-
-        final resolved = await Future.wait(filtered.map((candidate) async {
+        final resolved = await Future.wait(batch.map((candidate) async {
           try {
-            final mediaUrl = await MonochromeApi().resolveStream(candidate, quality: _audioSettings.quality);
-            if (mediaUrl == null) {
-              blockedFamilies.remove(TrackNormalizer.trackFamilyKey(candidate));
-              return null;
-            }
+            final mediaUrl = await MonochromeApi().resolveStream(
+              candidate,
+              quality: _audioSettings.quality,
+            );
+            if (mediaUrl == null) return null;
+
             return Song(
               id: candidate.id,
               title: TrackNormalizer.unescapeHtml(candidate.title),
               artist: TrackNormalizer.unescapeHtml(candidate.artist),
-              album: candidate.album != null ? TrackNormalizer.unescapeHtml(candidate.album!) : null,
+              album: candidate.album != null
+                  ? TrackNormalizer.unescapeHtml(candidate.album!)
+                  : null,
               imageUrl: candidate.imageUrl,
               mediaUrl: mediaUrl,
               isrc: candidate.isrc,
@@ -347,21 +328,27 @@ class GlobalAudioService {
               lyricsId: candidate.lyricsId,
             );
           } catch (error) {
-            blockedFamilies.remove(TrackNormalizer.trackFamilyKey(candidate));
-            _audioLog.warning('AUDIO recommendation resolve failed: ' + error.toString());
+            _audioLog.warning(
+              'AUDIO recommendation resolve failed: ' + error.toString(),
+            );
             return null;
           }
         }));
 
         final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
-          await playlist.add(AudioSource.uri(Uri.parse(playable.mediaUrl), tag: MediaItem(
-            id: playable.id,
-            album: playable.album ?? 'Loopin',
-            title: playable.title,
-            artist: playable.artist,
-            artUri: Uri.tryParse(playable.imageUrl),
-          )));
+          await playlist.add(
+            AudioSource.uri(
+              Uri.parse(playable.mediaUrl),
+              tag: MediaItem(
+                id: playable.id,
+                album: playable.album ?? 'Loopin',
+                title: playable.title,
+                artist: playable.artist,
+                artUri: Uri.tryParse(playable.imageUrl),
+              ),
+            ),
+          );
           _queue = [..._queue, playable];
           newlyAdded.add(playable);
           added++;

@@ -228,9 +228,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               _likedIds.remove(song.id);
             }
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(liked ? 'Saved to liked songs.' : 'Removed from liked songs.')),
-          );
+          LoopinSnackBar.show(context, liked ? 'Saved to liked songs.' : 'Removed from liked songs.', type: LoopinSnackBarType.success);
         }
 
         try {
@@ -245,8 +243,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               _likedIds.add(song.id);
             }
           });
-          LoopinSnackBar.show(context, 'Could not sync like: $error')),
-          );
+          LoopinSnackBar.show(context, 'Could not sync like: $error', type: LoopinSnackBarType.error);
         }
       },
     ),
@@ -285,7 +282,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) => Expanded(child: Material(
     color: Colors.white.withOpacity(.08), borderRadius: BorderRadius.circular(16),
     child: InkWell(
-      onTap: onTap ?? () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label + ' is coming next in Loopin.'))),
+      onTap: onTap ?? () => LoopinSnackBar.show(context, label + ' is coming next in Loopin.'),
       borderRadius: BorderRadius.circular(16),
       child: Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Column(children: [
         Icon(icon, size: 19, color: Colors.white70), const SizedBox(height: 5),

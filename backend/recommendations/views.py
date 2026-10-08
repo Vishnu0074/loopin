@@ -90,6 +90,7 @@ def _song_from_raw(raw):
     duration = _safe_float(raw.get('duration') or more.get('duration'))
     tempo = _safe_float(raw.get('tempo') or more.get('tempo') or more.get('bpm'))
     language = _text(raw.get('language') or more.get('language'))
+    genre = _text(raw.get('genre') or raw.get('genres') or raw.get('category') or more.get('genre') or more.get('genres') or more.get('category'))
     return {
         'id': song_id,
         'title': title,
@@ -97,6 +98,8 @@ def _song_from_raw(raw):
         'album': _text(raw.get('album') or more.get('album')),
         'imageUrl': _text(raw.get('image')),
         'language': language,
+        'genre': genre,
+        'category': genre,
         'duration': duration,
         'tempo': tempo,
         'popularity': _safe_float(raw.get('play_count') or raw.get('playcount') or 0),
@@ -175,13 +178,16 @@ def _discover_candidates(current, supplied):
     artist = _text(merged_current.get('artist'))
     title = _text(merged_current.get('title'))
     language = _text(merged_current.get('language'))
+    genre = _text(merged_current.get('genre') or merged_current.get('category'))
     queries = []
     for query in (
         artist,
         title + ' ' + artist,
         language + ' songs' if language else '',
         language + ' hits' if language else '',
+        genre + ' songs' if genre else '',
         'trending ' + language if language else 'trending songs',
+        'popular ' + genre if genre else '',
     ):
         query = query.strip()
         if query and query not in queries:
@@ -265,6 +271,7 @@ def _rank_candidates(user, candidates, limit, current=None):
     current_artist = _normalize(current.get('artist'))
     current_album = _normalize(current.get('album'))
     current_language = _normalize(current.get('language'))
+    current_genre = _normalize(current.get('genre') or current.get('category'))
     current_title_tokens = _tokens(current.get('title'))
     current_duration = _safe_float(current.get('duration'))
     current_tempo = _safe_float(current.get('tempo'))
@@ -284,6 +291,7 @@ def _rank_candidates(user, candidates, limit, current=None):
         candidate_artist = _normalize(candidate.get('artist'))
         candidate_album = _normalize(candidate.get('album'))
         candidate_language = _normalize(candidate.get('language'))
+        candidate_genre = _normalize(candidate.get('genre') or candidate.get('category'))
         candidate_duration = _safe_float(candidate.get('duration'))
         candidate_tempo = _safe_float(candidate.get('tempo'))
         title_tokens = _tokens(candidate.get('title'))
@@ -299,6 +307,8 @@ def _rank_candidates(user, candidates, limit, current=None):
 
         if current_language and candidate_language:
             score += 24 if current_language == candidate_language else -3
+        if current_genre and candidate_genre:
+            score += 18 if current_genre == candidate_genre else -2
 
         if current_tempo > 0 and candidate_tempo > 0:
             tempo_delta = abs(current_tempo - candidate_tempo)
@@ -462,5 +472,6 @@ class NextSongView(APIView):
                 'likes_dislikes',
                 'artist_diversity',
                 'language_diversity',
+                'genre_category_relevance',
             ],
         })

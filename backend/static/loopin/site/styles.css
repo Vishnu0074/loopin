@@ -175,3 +175,189 @@ button:disabled {
 .sync-toggle.is-on i{background:var(--pink);transform:translateX(0)}
 .sync-toggle.is-off i{transform:translateX(0)}
 @media(max-width:600px){.web-sync-control{align-items:flex-start}.web-sync-control small{max-width:180px;line-height:1.5}}
+
+
+/* Web player timeline + recommendations */
+.web-progress{
+  position:relative;
+  height:18px;
+  margin:28px 0 4px;
+  display:flex;
+  align-items:center;
+}
+.web-progress::before{
+  content:"";
+  position:absolute;
+  left:0;
+  right:0;
+  height:4px;
+  border-radius:999px;
+  background:#292929;
+}
+.web-progress i{
+  position:absolute;
+  left:0;
+  top:7px;
+  height:4px;
+  width:0;
+  border-radius:999px;
+  background:var(--pink);
+  pointer-events:none;
+  z-index:1;
+}
+.web-progress input[type="range"]{
+  position:relative;
+  z-index:2;
+  width:100%;
+  height:18px;
+  margin:0;
+  padding:0;
+  appearance:none;
+  -webkit-appearance:none;
+  background:transparent;
+  cursor:pointer;
+}
+.web-progress input[type="range"]::-webkit-slider-runnable-track{
+  height:4px;
+  background:transparent;
+  border:0;
+}
+.web-progress input[type="range"]::-webkit-slider-thumb{
+  appearance:none;
+  -webkit-appearance:none;
+  width:12px;
+  height:12px;
+  margin-top:-4px;
+  border:2px solid var(--pink);
+  border-radius:50%;
+  background:var(--pink);
+  box-shadow:0 0 0 3px #ff075914;
+  transition:transform .15s,box-shadow .15s;
+}
+.web-progress input[type="range"]:hover::-webkit-slider-thumb,
+.web-progress input[type="range"]:focus-visible::-webkit-slider-thumb{
+  transform:scale(1.25);
+  box-shadow:0 0 0 5px #ff07591f;
+}
+.web-progress input[type="range"]::-moz-range-track{
+  height:4px;
+  background:transparent;
+  border:0;
+}
+.web-progress input[type="range"]::-moz-range-progress{
+  height:4px;
+  background:var(--pink);
+  border-radius:999px;
+}
+.web-progress input[type="range"]::-moz-range-thumb{
+  width:10px;
+  height:10px;
+  border:2px solid var(--pink);
+  border-radius:50%;
+  background:var(--pink);
+  cursor:pointer;
+}
+.web-progress-times{
+  display:flex;
+  justify-content:space-between;
+  color:#777;
+  font:9px var(--mono);
+}
+.web-recommendations{
+  margin-top:90px;
+  padding-top:55px;
+  border-top:1px solid #242124;
+}
+.web-recommendation-status{
+  color:#666;
+  font:8px var(--mono);
+  letter-spacing:1px;
+  text-transform:uppercase;
+}
+.web-recommendation-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:14px;
+}
+.web-recommendation-card{
+  min-width:0;
+  display:grid;
+  grid-template-columns:56px 1fr auto;
+  gap:12px;
+  align-items:center;
+  padding:10px;
+  border:1px solid #242124;
+  border-radius:15px;
+  background:#090909;
+  transition:transform .2s,border-color .2s,background .2s;
+}
+.web-recommendation-card:hover{
+  transform:translateY(-3px);
+  border-color:#4a4045;
+  background:#101010;
+}
+.web-recommendation-card img{
+  width:56px;
+  height:56px;
+  object-fit:cover;
+  border-radius:10px;
+  background:#111;
+}
+.web-recommendation-info{min-width:0}
+.web-recommendation-info strong{
+  display:block;
+  font-size:12px;
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.web-recommendation-info small{
+  display:block;
+  margin-top:5px;
+  color:#777;
+  font:8px var(--mono);
+  line-height:1.4;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.web-recommendation-card button{
+  width:34px;
+  height:34px;
+  display:grid;
+  place-items:center;
+  border:1px solid #3a3538;
+  border-radius:50%;
+  background:#111;
+  color:#fff;
+  cursor:pointer;
+  transition:.2s;
+}
+.web-recommendation-card button:hover,
+.web-recommendation-card button:focus-visible{
+  color:#050505;
+  border-color:var(--pink);
+  background:var(--pink);
+  outline:none;
+}
+.web-recommendation-empty{
+  grid-column:1/-1;
+  padding:30px;
+  border:1px dashed #292629;
+  border-radius:16px;
+  color:#666;
+  text-align:center;
+  font:9px var(--mono);
+  letter-spacing:1px;
+  text-transform:uppercase;
+}
+@media(max-width:950px){
+  .web-recommendation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .web-recommendations{margin-top:65px;padding-top:35px}
+  .web-recommendation-grid{grid-template-columns:1fr}
+  .web-recommendation-card{grid-template-columns:52px 1fr auto}
+  .web-recommendation-card img{width:52px;height:52px}
+}

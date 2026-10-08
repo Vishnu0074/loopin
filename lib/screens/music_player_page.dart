@@ -337,28 +337,102 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   }
 
   Future<void> _showPlaylistPicker() async {
-    final song=_current; if(song==null)return;
-    final api=PlaylistService();
+    final song = _current;
+    if (song == null) return;
+    final api = PlaylistService();
     try {
-      final playlists=await api.list();
-      if(!mounted)return;
-      await showModalBottomSheet(context:context,backgroundColor:AppColors.surface,builder:(sheet)=>SafeArea(child: Material(type: MaterialType.transparency, child: Column(mainAxisSize:MainAxisSize.min,children:[
-        const Padding(padding:EdgeInsets.all(18),child:Align(alignment:Alignment.centerLeft,child:Text('Add to playlist',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)))),
-        if(playlists.isEmpty) const Padding(padding:EdgeInsets.all(18),child:Text('No playlists yet. Create one from Library.')),
-        ...playlists.map((p)=>ListTile(leading:const Icon(Icons.queue_music_rounded),title:Text(p.name),subtitle:Text(p.songCount.toString()+' songs'),onTap:()async{try{await api.addSong(p.id,song);if(sheet.mounted)Navigator.pop(sheet);if(mounted)LoopinSnackBar.show(context, 'Added to '+p.name)));}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}})),
-        ListTile(leading:const Icon(Icons.add_rounded),title:const Text('Create new playlist'),onTap:(){Navigator.pop(sheet);Navigator.push(context,MaterialPageRoute(builder:(_)=>const PlaylistsPage()));}),
-      ]))));
-    } catch(e) { if(mounted)LoopinSnackBar.show(context, e.toString()); }
+      final playlists = await api.list();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.surface,
+        builder: (sheetContext) => SafeArea(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Add to playlist', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                if (playlists.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Text('No playlists yet. Create one from Library.'),
+                  ),
+                ...playlists.map(
+                  (playlist) => ListTile(
+                    leading: const Icon(Icons.queue_music_rounded),
+                    title: Text(playlist.name),
+                    subtitle: Text('${playlist.songCount} songs'),
+                    onTap: () async {
+                      try {
+                        await api.addSong(playlist.id, song);
+                        if (sheetContext.mounted) Navigator.pop(sheetContext);
+                        if (mounted) {
+                          LoopinSnackBar.show(context, 'Added to ${playlist.name}');
+                        }
+                      } catch (e) {
+                        if (mounted) LoopinSnackBar.show(context, e.toString());
+                      }
+                    },
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.add_rounded),
+                  title: const Text('Create new playlist'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const PlaylistsPage()));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+    }
   }
 
   void _showSongActions() {
-    showModalBottomSheet<void>(context: context, backgroundColor: AppColors.surface, builder: (sheetContext) => SafeArea(
-      child: Material(type: MaterialType.transparency, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(leading: const Icon(Icons.queue_music_rounded), title: const Text('Open queue'), onTap: () { Navigator.pop(sheetContext); _showQueue(); }),
-        ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share'), onTap: () { Navigator.pop(sheetContext); LoopinSnackBar.show(context, 'Sharing is coming next in Loopin.'); });
-      ])),
-    ));
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheetContext) => SafeArea(
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.queue_music_rounded),
+                title: const Text('Open queue'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showQueue();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('Share'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  LoopinSnackBar.show(context, 'Sharing is coming next in Loopin.');
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
+
 }
 
 class _QueueSheet extends StatelessWidget {

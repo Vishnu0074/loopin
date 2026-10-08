@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
@@ -18,7 +19,7 @@ import 'realtime_player_service.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
-class GlobalAudioService {
+class GlobalAudioService with WidgetsBindingObserver {
   static final GlobalAudioService _instance = GlobalAudioService._internal();
   late final Future<void> ready;
   AudioPlayer? _player;
@@ -48,6 +49,7 @@ class GlobalAudioService {
   Future<void>? _realtimeSyncJob;
   bool _realtimeSyncPending = false;
   bool _realtimeSyncForcePending = false;
+  Timer? _backgroundSyncTimer;
 
   // Keep a rolling recommendation buffer instead of letting playback reach the
   // end of the currently resolved queue. The backend can return up to 30
@@ -68,6 +70,13 @@ class GlobalAudioService {
 
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
+    WidgetsBinding.instance.addObserver(this);
+    _backgroundSyncTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      // The timer keeps the realtime state reconciled while Android leaves the
+      // audio foreground service alive. If the Flutter isolate is suspended,
+      // resume() below performs the authoritative catch-up when it returns.
+      if (_player?.playing == true) unawaited(_syncRealtime(force: true));
+    });
     ready = _initialize();
     unawaited(_realtime.connect(
       onCommand: _handleRealtimeCommand,
@@ -75,6 +84,17 @@ class GlobalAudioService {
       onLyrics: _handleRealtimeLyrics,
       onQueue: _handleRealtimeQueue,
     ));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Android can suspend the Dart isolate while the media foreground service
+      // keeps playback alive. Never close the socket on pause/background;
+      // instead reconnect and reconcile immediately when Flutter resumes.
+      unawaited(_realtime.resume());
+      unawaited(_syncRealtime(force: true));
+    }
   }
 
   Future<void> _initialize() async {

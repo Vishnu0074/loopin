@@ -49,6 +49,23 @@ class GlobalAudioService {
   bool _realtimeSyncPending = false;
   bool _realtimeSyncForcePending = false;
 
+  // Keep a rolling recommendation buffer instead of letting playback reach the
+  // end of the currently resolved queue. The backend can return up to 30
+  // candidates per request; Flutter resolves them and keeps refilling ahead of
+  // the listener while music is playing.
+  static const int _recommendationRefillThreshold = 8;
+  static const int _recommendationTargetAhead = 18;
+  static const int _recommendationResolvePerRequest = 12;
+
+  // just_audio exposes volume control, so we can make both manual and automatic
+  // track transitions feel intentional without replacing the existing player.
+  static const Duration _transitionFadeDuration = Duration(milliseconds: 650);
+  static const Duration _automaticFadeLead = Duration(milliseconds: 700);
+  int _fadeGeneration = 0;
+  int? _fadedTrackIndex;
+  double _fadeRestoreVolume = 1.0;
+  bool _manualTransitionInProgress = false;
+
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
     ready = _initialize();
@@ -72,8 +89,28 @@ class GlobalAudioService {
       if (id != null) unawaited(_applyNativeEffects(id));
     });
     _indexSubscription = _player!.currentIndexStream.listen((index) {
+      final previousIndex = _currentIndex;
       _currentIndex = index;
       _currentIndexController.add(index);
+
+      // just_audio advances the playlist automatically. If we faded the old
+      // track down first, restore the listener's volume on the new track.
+      if (index != null && index != previousIndex &&
+          !_manualTransitionInProgress &&
+          _fadedTrackIndex == previousIndex) {
+        final player = _player;
+        final restoreVolume = _fadeRestoreVolume;
+        _fadedTrackIndex = null;
+        final generation = ++_fadeGeneration;
+        if (player != null) {
+          unawaited(_fadeVolume(
+            player,
+            from: player.volume,
+            to: restoreVolume,
+            generation: generation,
+          ));
+        }
+      }
       final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _recommendations.recordPlay(song);
@@ -105,6 +142,30 @@ class GlobalAudioService {
       final index = _currentIndex;
       if (index != null && index >= 0 && index < _queue.length) {
         unawaited(StatsService().recordActiveProgress(pos, _queue[index]));
+      }
+
+      // Refill before the listener can hear the end of the queue. This also
+      // retries recommendation generation if a previous network/stream
+      // resolution attempt failed, instead of waiting until playback stops.
+      if (_remainingAhead < _recommendationRefillThreshold) {
+        unawaited(_ensureRecommendations());
+      }
+
+      // Fade the current track out shortly before an automatic playlist
+      // transition. The next-index listener fades the new track back in.
+      final player = _player;
+      final duration = player?.duration;
+      if (player != null &&
+          player.playing &&
+          duration != null &&
+          duration > Duration.zero &&
+          duration - pos <= _automaticFadeLead &&
+          player.loopMode != LoopMode.one &&
+          (player.hasNext || player.loopMode == LoopMode.all) &&
+          index != null &&
+          _fadedTrackIndex != index &&
+          !_manualTransitionInProgress) {
+        unawaited(_fadeOutForAutomaticTransition(index));
       }
     });
   }
@@ -264,6 +325,12 @@ class GlobalAudioService {
     }
   }
 
+  int get _remainingAhead {
+    final index = _currentIndex;
+    if (index == null || index < 0 || index >= _queue.length) return 0;
+    return _queue.length - index - 1;
+  }
+
   Future<void> _ensureRecommendations() {
     if (_recommendationJob != null) return _recommendationJob!;
     _recommendationJob = _populateRecommendations().whenComplete(() => _recommendationJob = null);
@@ -271,20 +338,22 @@ class GlobalAudioService {
   }
 
   Future<void> _populateRecommendations() async {
-    final currentIndex = _currentIndex;
-    if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
-    if (_queue.length - currentIndex - 1 >= 5) return;
+    if (_currentIndex == null || _currentIndex! < 0 || _currentIndex! >= _queue.length) return;
+    if (_remainingAhead >= _recommendationRefillThreshold) return;
 
     final playlist = _playlist;
     if (playlist == null) return;
 
-    // Django is the source of truth for recommendation filtering. Flutter
-    // supplies the current queue as state, resolves the returned songs, and
-    // appends them to just_audio without re-ranking or duplicate filtering.
+    // This is a rolling queue, not a one-shot playlist. Whenever the listener
+    // gets close to the end, ask Django for another page and keep doing that
+    // until there is a healthy amount of music ahead. If stream resolution
+    // rejects some candidates, later candidates are still attempted.
     var attempts = 0;
-    while (attempts < 4 && _queue.length - currentIndex - 1 < 10) {
+    while (attempts < 6 && _remainingAhead < _recommendationTargetAhead) {
       attempts++;
-      final current = _queue[_currentIndex ?? currentIndex];
+      final currentIndex = _currentIndex;
+      if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
+      final current = _queue[currentIndex];
 
       List<Song> recommendations;
       try {
@@ -298,10 +367,15 @@ class GlobalAudioService {
         return;
       }
 
-      if (recommendations.isEmpty) return;
+      if (recommendations.isEmpty) {
+        _audioLog.warning('Recommendation page returned no candidates; will retry from the position stream.');
+        return;
+      }
 
       var added = 0;
-      for (var offset = 0; offset < recommendations.length && added < 12; offset += 4) {
+      for (var offset = 0;
+          offset < recommendations.length && added < _recommendationResolvePerRequest;
+          offset += 4) {
         final batch = recommendations.skip(offset).take(4).toList();
 
         final resolved = await Future.wait(batch.map((candidate) async {
@@ -337,6 +411,12 @@ class GlobalAudioService {
 
         final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
+          // The backend owns recommendation filtering. The queue can still
+          // change while network requests are in flight, so avoid appending a
+          // track that has already been inserted by another result batch.
+          if (_queue.any((existing) => TrackNormalizer.isDuplicate(existing, playable))) {
+            continue;
+          }
           await playlist.add(
             AudioSource.uri(
               Uri.parse(playable.mediaUrl),
@@ -357,12 +437,14 @@ class GlobalAudioService {
         if (newlyAdded.isNotEmpty) {
           _recommendations.recordQueueGenerated(newlyAdded);
         }
-
-        if (added >= 12) break;
       }
 
       _queueController.add(List.unmodifiable(_queue));
-      if (added == 0) continue;
+      if (added == 0) {
+        // Do not spin forever on an exhausted/broken provider response.
+        // The position stream will trigger another attempt later.
+        return;
+      }
     }
   }
 
@@ -383,23 +465,30 @@ class GlobalAudioService {
       _recommendations.recordSkip(_queue[index], listened: player.position);
     }
 
-    var moved = false;
-    final targetIndex = index == null ? 0 : index + 1;
+    // If the listener is already at the tail, wait for the rolling generator
+    // before declaring that there is no next song.
+    if (_remainingAhead < 3) {
+      await _ensureRecommendations();
+    }
+
+    var targetIndex = index == null ? 0 : index + 1;
     if (targetIndex >= 0 &&
         targetIndex < _queue.length &&
         targetIndex < (player.sequence?.length ?? 0)) {
-      await player.seek(Duration.zero, index: targetIndex);
-      moved = true;
-    } else if (player.hasNext) {
-      await player.seekToNext();
-      moved = true;
+      await _transitionToIndex(player, targetIndex);
+      await _syncRealtime(force: true);
+      return;
     }
 
-    if (moved) {
-      _currentIndex = player.currentIndex ?? targetIndex;
-      _currentIndexController.add(_currentIndex);
-      await player.play();
-      await _syncRealtime(force: true);
+    if (player.hasNext) {
+      final nextIndex = player.nextIndex;
+      if (nextIndex != null) {
+        await _transitionToIndex(player, nextIndex);
+        await _syncRealtime(force: true);
+      } else {
+        await player.seekToNext();
+        await player.play();
+      }
     }
   }
 
@@ -410,15 +499,86 @@ class GlobalAudioService {
       return;
     }
     if (player.hasPrevious) {
-      await player.seekToPrevious();
-      await player.play();
+      final previousIndex = player.previousIndex;
+      if (previousIndex != null) {
+        await _transitionToIndex(player, previousIndex);
+      } else {
+        await player.seekToPrevious();
+        await player.play();
+      }
       return;
     }
 
     final targetIndex = _currentIndex == null ? -1 : _currentIndex! - 1;
     if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
+      await _transitionToIndex(player, targetIndex);
+    }
+  }
+
+  Future<void> _transitionToIndex(AudioPlayer player, int targetIndex) async {
+    if (targetIndex < 0 || targetIndex >= (player.sequence?.length ?? 0)) return;
+
+    _manualTransitionInProgress = true;
+    final generation = ++_fadeGeneration;
+    final restoreVolume = player.volume.clamp(0.0, 1.0).toDouble();
+    _fadeRestoreVolume = restoreVolume;
+    _fadedTrackIndex = null;
+
+    try {
+      await _fadeVolume(
+        player,
+        from: player.volume,
+        to: 0.0,
+        generation: generation,
+      );
       await player.seek(Duration.zero, index: targetIndex);
       await player.play();
+      final fadeInGeneration = ++_fadeGeneration;
+      await _fadeVolume(
+        player,
+        from: player.volume,
+        to: restoreVolume,
+        generation: fadeInGeneration,
+      );
+    } finally {
+      _manualTransitionInProgress = false;
+      if (player.volume <= 0.001) {
+        await player.setVolume(restoreVolume);
+      }
+    }
+  }
+
+  Future<void> _fadeOutForAutomaticTransition(int index) async {
+    final player = _player;
+    if (player == null || _fadedTrackIndex == index || _manualTransitionInProgress) return;
+    if (!player.playing || player.loopMode == LoopMode.one) return;
+
+    _fadedTrackIndex = index;
+    _fadeRestoreVolume = player.volume.clamp(0.0, 1.0).toDouble();
+    final generation = ++_fadeGeneration;
+    await _fadeVolume(
+      player,
+      from: player.volume,
+      to: 0.0,
+      generation: generation,
+    );
+  }
+
+  Future<void> _fadeVolume(
+    AudioPlayer player, {
+    required double from,
+    required double to,
+    required int generation,
+  }) async {
+    const steps = 10;
+    for (var step = 1; step <= steps; step++) {
+      if (generation != _fadeGeneration) return;
+      final progress = step / steps;
+      final value = from + ((to - from) * progress);
+      await player.setVolume(value.clamp(0.0, 1.0).toDouble());
+      if (step < steps) {
+        await Future.delayed(_transitionFadeDuration ~/ steps);
+      }
     }
   }
 

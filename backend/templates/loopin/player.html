@@ -71,7 +71,7 @@
     <p id="musicSearchStatus" class="music-search-status">Search for a song to start listening.</p>
     <div id="musicResults" class="music-results music-grid"></div>
   </div>
-  <audio id="webAudio" preload="auto"></audio>
+  <audio id="webAudio" preload="auto" crossorigin="anonymous"></audio>
 </section>
 
 <section class="web-live-lyrics">
@@ -138,9 +138,9 @@ function initWebEqualizer(){
     document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(values[el.dataset.eqBand]??0));
     preset.value=saved.preset&&WEB_EQ_PRESETS[saved.preset]?saved.preset:'Custom';
   }catch{preset.value='Flat'}
-  enabled.addEventListener('change',()=>{
+  enabled.addEventListener('change',async()=>{
     webEqEnabled=enabled.checked;
-    if(webEqEnabled)connectWebEqualizer();
+    if(webEqEnabled)await activateWebEqualizer();
     applyWebEq();saveWebEq();
   });
   preset.addEventListener('change',()=>{
@@ -167,12 +167,31 @@ function initWebEqualizer(){
 function connectWebEqualizer(){
   if(!webEqEnabled||!webAudio||webEqSource)return;
   try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-    webEqContext=new Ctx();webEqSource=webEqContext.createMediaElementSource(webAudio);
-    const freqs=[60,230,910,3600,14000];let previous=webEqSource;
-    freqs.forEach((freq,i)=>{const filter=webEqContext.createBiquadFilter();filter.type=i===0?'lowshelf':i===4?'highshelf':'peaking';filter.frequency.value=freq;if(i>0&&i<4)filter.Q.value=1;previous.connect(filter);previous=filter;webEqFilters.push(filter)});
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error('Web Audio API is not supported in this browser');
+    webEqContext=new Ctx();
+    webEqSource=webEqContext.createMediaElementSource(webAudio);
+    const bands=[{frequency:60,type:'lowshelf'},{frequency:230,type:'peaking'},{frequency:910,type:'peaking'},{frequency:3600,type:'peaking'},{frequency:14000,type:'highshelf'}];
+    let previous=webEqSource;
+    bands.forEach(({frequency,type})=>{
+      const filter=webEqContext.createBiquadFilter();
+      filter.type=type;filter.frequency.value=frequency;
+      if(type==='peaking')filter.Q.value=1;
+      previous.connect(filter);previous=filter;webEqFilters.push(filter);
+    });
     previous.connect(webEqContext.destination);
-  }catch(e){console.warn('Loopin web equalizer unavailable',e)}
+    applyWebEq();
+  }catch(e){
+    console.error('Loopin web equalizer unavailable. Check browser support and stream CORS headers.',e);
+    const description=document.getElementById('webEqDescription');
+    if(description)description.textContent='Equalizer unavailable for this stream/browser. Check stream CORS support.';
+  }
+}
+async function activateWebEqualizer(){
+  connectWebEqualizer();
+  if(webEqContext&&webEqContext.state==='suspended'){
+    try{await webEqContext.resume()}catch(e){console.warn('Could not resume equalizer audio context',e)}
+  }
+  applyWebEq();
 }
 function applyWebEq(){
   const values={};
@@ -438,7 +457,7 @@ async function playWebSong(song){
     webAudioTrackId=String(song.id);
     webAudio.src=media;
     webAudio.load();
-    if(webEqEnabled){connectWebEqualizer();if(webEqContext?.state==='suspended')await webEqContext.resume()}
+    if(webEqEnabled)await activateWebEqualizer()
     await webAudio.play();
     current.playing=true;
     if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
@@ -503,11 +522,12 @@ function applyRemoteState(s){
     webAudioTrackId=String(t.id);
     webAudio.src=t.media_url;
     webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
+    if(webEqEnabled)void activateWebEqualizer();
     if(s.playing)webAudio.play().catch(()=>{});
     void loadWebRecommendations(t);
   }
 
-  else if(t.id&&webAudioTrackId===String(t.id)){if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
+  else if(t.id&&webAudioTrackId===String(t.id)){if(webEqEnabled)void activateWebEqualizer();if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
 }
 window.addEventListener('loopin:state',e=>{
   const s=e.detail;

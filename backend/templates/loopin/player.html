@@ -347,6 +347,13 @@ function renderWebRecommendations(){
   const status=document.getElementById('webRecommendationStatus');
   if(!root)return;
   if(!webRecommendationQueue.length){
+    // Any queue render that occurs while discovery is in flight must retain
+    // the same animated loader used by the Next Up queue.
+    if(webRecommendationBusy){
+      showWebRecommendationLoading('Finding your next favorites…');
+      if(status)status.textContent='Curating your next tracks';
+      return;
+    }
     const logged=!!localStorage.getItem('loopin_access_token');
     root.innerHTML=logged
       ? '<div class="web-recommendation-empty">Your recommendations are being prepared. Start with a search below or check back shortly.</div>'
@@ -431,34 +438,6 @@ async function loadPublicRecommendations(){
     if(request===webRecommendationRequest){
       const root=document.getElementById('webRecommendations');
       if(root)root.innerHTML='<div class="web-recommendation-empty">Recommendations are temporarily unavailable. <button type="button" class="retry-recommendations">Try again</button></div>';
-      if(status)status.textContent='Unable to load recommendations';
-    }
-  }finally{
-    if(request===webRecommendationRequest)webRecommendationBusy=false;
-  }
-}
-
-  const request=++webRecommendationRequest;
-  webRecommendationBusy=true;
-  const status=document.getElementById('webRecommendationStatus');
-  showWebRecommendationLoading('Finding your next favorites…');
-  try{
-    const r=await Loopin.api('/recommendations/next/',{
-      method:'POST',
-      body:JSON.stringify({current:{},queue:[],limit:30})
-    });
-    if(request!==webRecommendationRequest)return;
-    if(!r.ok)throw new Error('Recommendation request failed');
-    const d=await r.json();
-    webRecommendationQueue=(d.recommendations||d.queue||[])
-      .filter(s=>s?.id&&s?.title)
-      .filter((s,i,a)=>a.findIndex(x=>String(x.id)===String(s.id))===i);
-    renderWebRecommendations();
-    if(status&&!webRecommendationQueue.length)status.textContent='No recommendations available yet';
-  }catch(e){
-    if(request===webRecommendationRequest){
-      const root=document.getElementById('webRecommendations');
-      if(root)root.innerHTML='<div class="web-recommendation-empty">Recommendations are temporarily unavailable. Try again in a moment.</div>';
       if(status)status.textContent='Unable to load recommendations';
     }
   }finally{

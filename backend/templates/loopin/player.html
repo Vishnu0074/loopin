@@ -38,7 +38,7 @@
       <select id="webEqPreset" aria-label="Equalizer preset">
         <option value="Custom">Custom</option><option value="Flat">Flat</option><option value="Bass Mood">Bass Mood</option><option value="Lo-fi Glow">Lo-fi Glow</option><option value="Night Drive">Night Drive</option><option value="Dream Haze">Dream Haze</option><option value="Vocal Air">Vocal Air</option><option value="Deep Focus">Deep Focus</option><option value="Cinematic Pulse">Cinematic Pulse</option><option value="Acoustic Glow">Acoustic Glow</option>
       </select>
-      <div class="web-eq-bands"><label><span>60 Hz</span><input data-eq-band="60" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>230 Hz</span><input data-eq-band="230" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>910 Hz</span><input data-eq-band="910" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>3.6 kHz</span><input data-eq-band="3600" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>14 kHz</span><input data-eq-band="14000" type="range" min="-12" max="12" step=".5" value="0"></label></div>
+      <details class="web-eq-adjustments"><summary>Adjust frequency bands <span>＋</span></summary><div class="web-eq-bands"><label><span>60 Hz <output data-eq-value="60">0 dB</output></span><input data-eq-band="60" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>230 Hz <output data-eq-value="230">0 dB</output></span><input data-eq-band="230" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>910 Hz <output data-eq-value="910">0 dB</output></span><input data-eq-band="910" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>3.6 kHz <output data-eq-value="3600">0 dB</output></span><input data-eq-band="3600" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>14 kHz <output data-eq-value="14000">0 dB</output></span><input data-eq-band="14000" type="range" min="-12" max="12" step=".5" value="0"></label></div></details>
       <p id="webEqDescription">Studio flat response with no colorization</p>
       <small class="web-eq-note">Applies to audio played in this browser. Your app's native equalizer remains separate.</small>
     </section>
@@ -131,11 +131,37 @@ let webEqContext=null,webEqFilters=[],webEqSource=null,webEqEnabled=false;
 function initWebEqualizer(){
   const enabled=document.getElementById('webEqEnabled'),preset=document.getElementById('webEqPreset');
   if(!enabled||!preset)return;
-  try{const saved=JSON.parse(localStorage.getItem('loopin_web_eq')||'{}');webEqEnabled=saved.enabled===true;enabled.checked=webEqEnabled;const values=saved.bands||WEB_EQ_PRESETS.Flat.bands;document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(values[el.dataset.eqBand]??0));preset.value=saved.preset&&WEB_EQ_PRESETS[saved.preset]?saved.preset:'Custom';}
-  catch{preset.value='Flat'}
-  enabled.addEventListener('change',()=>{webEqEnabled=enabled.checked;connectWebEqualizer();applyWebEq();saveWebEq()});
-  preset.addEventListener('change',()=>{const data=WEB_EQ_PRESETS[preset.value];if(data)document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(data.bands[el.dataset.eqBand]));applyWebEq();saveWebEq()});
-  document.querySelectorAll('[data-eq-band]').forEach(el=>el.addEventListener('input',()=>{preset.value='Custom';applyWebEq();saveWebEq()}));
+  try{
+    const saved=JSON.parse(localStorage.getItem('loopin_web_eq')||'{}');
+    webEqEnabled=saved.enabled===true;enabled.checked=webEqEnabled;
+    const values=saved.bands||WEB_EQ_PRESETS.Flat.bands;
+    document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(values[el.dataset.eqBand]??0));
+    preset.value=saved.preset&&WEB_EQ_PRESETS[saved.preset]?saved.preset:'Custom';
+  }catch{preset.value='Flat'}
+  enabled.addEventListener('change',()=>{
+    webEqEnabled=enabled.checked;
+    if(webEqEnabled)connectWebEqualizer();
+    applyWebEq();saveWebEq();
+  });
+  preset.addEventListener('change',()=>{
+    const data=WEB_EQ_PRESETS[preset.value];
+    if(data){
+      document.querySelectorAll('[data-eq-band]').forEach(el=>{
+        el.value=String(data.bands[el.dataset.eqBand]??0);
+      });
+    }
+    if(webEqEnabled)connectWebEqualizer();
+    applyWebEq();saveWebEq();
+  });
+  document.querySelectorAll('[data-eq-band]').forEach(el=>el.addEventListener('input',()=>{
+    const output=document.querySelector('[data-eq-value="'+el.dataset.eqBand+'"]');
+    if(output)output.textContent=(Number(el.value)>0?'+':'')+el.value+' dB';
+    preset.value='Custom';applyWebEq();saveWebEq();
+  }));
+  document.querySelectorAll('[data-eq-band]').forEach(el=>{
+    const output=document.querySelector('[data-eq-value="'+el.dataset.eqBand+'"]');
+    if(output)output.textContent=(Number(el.value)>0?'+':'')+el.value+' dB';
+  });
   applyWebEq();
 }
 function connectWebEqualizer(){
@@ -149,9 +175,16 @@ function connectWebEqualizer(){
   }catch(e){console.warn('Loopin web equalizer unavailable',e)}
 }
 function applyWebEq(){
-  const values={};document.querySelectorAll('[data-eq-band]').forEach(el=>values[el.dataset.eqBand]=Number(el.value)||0);
+  const values={};
+  document.querySelectorAll('[data-eq-band]').forEach(el=>{
+    values[el.dataset.eqBand]=Number(el.value)||0;
+    const output=document.querySelector('[data-eq-value="'+el.dataset.eqBand+'"]');
+    if(output)output.textContent=(Number(el.value)>0?'+':'')+el.value+' dB';
+  });
   webEqFilters.forEach((filter,i)=>{filter.gain.value=webEqEnabled?values[['60','230','910','3600','14000'][i]]:0});
-  const name=document.getElementById('webEqPreset')?.value||'Custom';const desc=document.getElementById('webEqDescription');if(desc)desc.textContent=(WEB_EQ_PRESETS[name]?.description)||(name==='Custom'?'Custom five-band sound profile':'Studio flat response with no colorization');
+  const name=document.getElementById('webEqPreset')?.value||'Custom';
+  const desc=document.getElementById('webEqDescription');
+  if(desc)desc.textContent=(WEB_EQ_PRESETS[name]?.description)||(name==='Custom'?'Custom five-band sound profile':'Studio flat response with no colorization');
 }
 function saveWebEq(){try{const bands={};document.querySelectorAll('[data-eq-band]').forEach(el=>bands[el.dataset.eqBand]=Number(el.value)||0);localStorage.setItem('loopin_web_eq',JSON.stringify({enabled:webEqEnabled,preset:document.getElementById('webEqPreset')?.value||'Custom',bands}))}catch{}}
 function renderSyncToggle(){

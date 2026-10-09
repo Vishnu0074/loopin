@@ -24,12 +24,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6V6Z"/></svg>
       </button>
     </div>
-    <div class="web-sync-control">
-      <span><b>APP SYNC</b><small id="syncStatus">Controls are synced with the app</small></span>
-      <button id="appSyncToggle" class="sync-toggle is-on" type="button" role="switch" aria-checked="true" onclick="toggleAppSync()">
-        <i></i><span>ON</span>
-      </button>
-    </div>
     <div class="web-player-actions">
       <button id="liveLike" class="live-like" type="button" onclick="toggleLike()">♡ Like</button>
     </div>
@@ -47,7 +41,7 @@
 
 <section class="web-recommendations">
   <div class="web-section-heading">
-    <div><p class="overline">UP NEXT</p><h2>Keep <em>listening.</em></h2></div>
+    <div><p class="overline">FOR YOU</p><h2>Discover <em>something.</em></h2></div>
     <span id="webRecommendationStatus" class="web-recommendation-status">Recommendations will appear here.</span>
   </div>
   <div id="webRecommendations" class="web-recommendation-grid"></div>
@@ -62,7 +56,7 @@
   </div>
   <div id="musicWorkspace" hidden>
     <div class="web-section-heading">
-      <div><p class="overline">MUSIC SEARCH</p><h2>Find <em>something.</em></h2></div>
+      <div><p class="overline">SEARCH THE CATALOG</p><h2>Find <em>your song.</em></h2></div>
     </div>
     <form id="musicSearchForm" class="web-music-search">
       <input id="musicSearchInput" type="search" placeholder="Search songs, artists, albums..." autocomplete="off">
@@ -400,6 +394,36 @@ async function loadWebRecommendations(track){
     if(request===webRecommendationRequest)webRecommendationBusy=false;
   }
 }
+async function loadInitialRecommendations(){
+  if(webRecommendationBusy||!localStorage.getItem('loopin_access_token'))return;
+  if(current?.track?.id){if(!webRecommendationQueue.length)await loadWebRecommendations(current.track);return}
+  const request=++webRecommendationRequest;
+  webRecommendationBusy=true;
+  const status=document.getElementById('webRecommendationStatus');
+  showWebRecommendationLoading('Finding your next favorites…');
+  try{
+    const r=await Loopin.api('/recommendations/next/',{
+      method:'POST',
+      body:JSON.stringify({current:{},queue:[],limit:30})
+    });
+    if(request!==webRecommendationRequest)return;
+    if(!r.ok)throw new Error('Recommendation request failed');
+    const d=await r.json();
+    webRecommendationQueue=(d.recommendations||d.queue||[])
+      .filter(s=>s?.id&&s?.title)
+      .filter((s,i,a)=>a.findIndex(x=>String(x.id)===String(s.id))===i);
+    renderWebRecommendations();
+    if(status&&!webRecommendationQueue.length)status.textContent='No recommendations available yet';
+  }catch(e){
+    if(request===webRecommendationRequest){
+      const root=document.getElementById('webRecommendations');
+      if(root)root.innerHTML='<div class="web-recommendation-empty">Recommendations are temporarily unavailable. Try again in a moment.</div>';
+      if(status)status.textContent='Unable to load recommendations';
+    }
+  }finally{
+    if(request===webRecommendationRequest)webRecommendationBusy=false;
+  }
+}
 async function playWebRecommendation(song){
   if(!song?.id||String(song.id)===String(current?.track?.id))return;
   try{
@@ -498,6 +522,10 @@ webAudio.addEventListener('progress',updateWebProgress);
 webAudio.addEventListener('error',()=>{console.error('Loopin audio error',webAudio.error?.code,webAudio.error?.message,webAudio.currentSrc);musicSearchStatus.textContent='Audio stream could not be loaded.';setPlayButton(false);if(current)current.playing=false;});
 webAudio.addEventListener('timeupdate',()=>{
   updateWebProgress();
+  if(current?.track&&webAudioTrackId===String(current.track.id)){
+    lyricPosition=Math.floor((Number(webAudio.currentTime)||0)*1000);
+    drawLyrics();
+  }
   const s=window.__webLocalState;
   if(s&&webAudioTrackId===String(s.track.id)&&Date.now()-webAudioBroadcast>1000){
     webAudioBroadcast=Date.now();
@@ -553,6 +581,6 @@ document.getElementById('webRecommendations')?.addEventListener('click',e=>{
   const song=webRecommendationQueue[Number(b.dataset.recommendationIndex)];
   if(song)playWebRecommendation(song);
 });
-musicAuthGate();renderSyncToggle();renderWebRecommendations();
+musicAuthGate();renderWebRecommendations();if(localStorage.getItem('loopin_access_token'))void loadInitialRecommendations();
 </script>
 {% endblock %}

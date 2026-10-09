@@ -469,3 +469,17 @@ button:disabled {
 #webEqDescription{margin:16px 0 0;color:#d4cbd0;font-size:11px}
 .web-eq-note{display:block;margin-top:8px;color:#655d62;font:8px/1.6 var(--mono)}
 @media(max-width:600px){.web-equalizer{padding:14px}.web-eq-bands{gap:7px}.web-eq-bands label span{font-size:7px}.web-eq-bands input{width:100%;transform:rotate(-0deg)}}
+
+
+/* Equalizer band controls are tucked away until requested */
+.web-eq-adjustments{margin-top:14px;border:1px solid #292126;border-radius:12px;background:#080708;overflow:hidden}
+.web-eq-adjustments summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;color:#d9d1d5;font:9px var(--mono);letter-spacing:.6px;cursor:pointer;list-style:none}
+.web-eq-adjustments summary::-webkit-details-marker{display:none}
+.web-eq-adjustments summary span{color:var(--pink);font-size:15px;transition:transform .2s}
+.web-eq-adjustments[open] summary{border-bottom:1px solid #292126;color:#fff}
+.web-eq-adjustments[open] summary span{transform:rotate(45deg)}
+.web-eq-adjustments .web-eq-bands{padding:18px 14px 16px;margin-top:0}
+.web-eq-bands label span{display:flex;flex-direction:column;align-items:center;gap:5px}
+.web-eq-bands output{color:var(--pink);font:8px var(--mono)}
+.web-eq-bands input[type="range"]{appearance:slider-horizontal;-webkit-appearance:slider-horizontal;accent-color:var(--pink);height:24px;touch-action:pan-y}
+@media(max-width:600px){.web-eq-adjustments .web-eq-bands{grid-template-columns:1fr;gap:14px}.web-eq-bands label{grid-template-columns:75px 1fr;align-items:center;gap:14px}.web-eq-bands label span{align-items:flex-start}.web-eq-bands input[type="range"]{width:100%}}

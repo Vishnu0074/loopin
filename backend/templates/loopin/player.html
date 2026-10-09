@@ -358,7 +358,7 @@ function renderWebRecommendations(){
     return;
   }
   if(status)status.textContent=webRecommendationQueue.length+' suggested tracks';
-  root.innerHTML=webRecommendationQueue.slice(0,8).map((s,i)=>
+  root.innerHTML=webRecommendationQueue.map((s,i)=>
     '<article class="web-recommendation-card">'+
       '<img src="'+esc((s.image_url||s.imageUrl)||'/static/loopin/site/vinyl.svg')+'" alt="">'+
       '<div class="web-recommendation-info"><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div>'+
@@ -379,7 +379,7 @@ async function loadWebRecommendations(track){
     }));
     const r=await Loopin.api('/recommendations/next/',{
       method:'POST',
-      body:JSON.stringify({current:track,queue,limit:8})
+      body:JSON.stringify({current:track,queue,limit:30})
     });
     if(request!==webRecommendationRequest)return;
     if(!r.ok)throw new Error('Recommendation request failed');
@@ -413,7 +413,7 @@ async function playWebRecommendation(song){
     }
     webRecommendationQueue=webRecommendationQueue.filter(s=>String(s.id)!==String(song.id));
     renderWebRecommendations();
-    await playWebSong(playable);
+    await playWebSong(playable,{preserveQueue:true});
   }catch(e){
     console.error('Loopin recommendation playback failed',e);
     const status=document.getElementById('webRecommendationStatus');
@@ -431,15 +431,17 @@ async function playNextWebRecommendation(){
   next=webRecommendationQueue.find(s=>s?.id&&String(s.id)!==String(current.track.id));
   if(next)await playWebRecommendation(next);
 }
-async function playWebSong(song){
+async function playWebSong(song,{preserveQueue=false}={}){
   if(!song?.id)return;
-  // A newly selected song is a new recommendation seed. Invalidate the
-  // previous request and remove its stale recommendation tail immediately.
-  webRecommendationRequest++;
-  webRecommendationBusy=false;
-  webRecommendationQueue=[];
-  renderWebRecommendations();
-  showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
+  // A direct search starts a fresh queue. Selecting an item already in the
+  // recommendation queue preserves the rest of that queue for playback.
+  if(!preserveQueue){
+    webRecommendationRequest++;
+    webRecommendationBusy=false;
+    webRecommendationQueue=[];
+    renderWebRecommendations();
+    showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
+  }
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
     const media=song.media_url;
@@ -461,13 +463,13 @@ async function playWebSong(song){
     await webAudio.play();
     current.playing=true;
     if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
-    window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue.slice(0,12)]};
+    window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue]};
     setPlayButton(true);
     if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing';
     updateMediaSession();
     updateWebProgress();
     await broadcastWebState(track,true);
-    void loadWebRecommendations(track);
+    if(!preserveQueue&&!webRecommendationQueue.length)void loadWebRecommendations(track);
     musicSearchStatus.textContent='Playing '+song.title;
   }catch(e){
     console.error('Loopin web playback failed',e);
@@ -479,7 +481,7 @@ async function playWebSong(song){
 async function broadcastWebState(track,playing){
   if(!appSyncEnabled)return;
   const position=Math.floor((webAudio.currentTime||0)*1000),duration=Math.floor((webAudio.duration||0)*1000);
-  window.__webLocalState={track,playing,position,duration,queue:[track]};
+  window.__webLocalState={track,playing,position,duration,queue:[track,...webRecommendationQueue]};
   await pushWebState();
 }
 async function pushWebState(){
@@ -514,17 +516,20 @@ function applyRemoteState(s){
   current=s;lyricPosition=s.position_ms||0;
   const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;bar.style.width=remoteProgress+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
   if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){
-    webRecommendationRequest++;
-    webRecommendationBusy=false;
-    webRecommendationQueue=[];
-    showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
-    renderWebRecommendations();
+    // Keep the generated recommendation tail while the app advances through it.
+    // Rebuild recommendations only after the existing queue has been consumed.
+    if(webRecommendationQueue.length){
+      webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(t.id));
+      renderWebRecommendations();
+    }else{
+      showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
+    }
     webAudioTrackId=String(t.id);
     webAudio.src=t.media_url;
     webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
     if(webEqEnabled)void activateWebEqualizer();
     if(s.playing)webAudio.play().catch(()=>{});
-    void loadWebRecommendations(t);
+    if(!webRecommendationQueue.length)void loadWebRecommendations(t);
   }
 
   else if(t.id&&webAudioTrackId===String(t.id)){if(webEqEnabled)void activateWebEqualizer();if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}

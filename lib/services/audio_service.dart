@@ -421,25 +421,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _refreshRecommendationsForCurrentTrack() async {
-    final index = _currentIndex;
-    final playlist = _playlist;
-    if (index == null || index < 0 || index >= _queue.length || playlist == null) {
-      return;
-    }
-
-    // Every track is a new recommendation seed. Drop the old generated tail
-    // before asking the backend again so the next queue is based on THIS song.
-    if (index + 1 < _queue.length) {
-      try {
-        await playlist.removeRange(index + 1, playlist.length);
-      } catch (error) {
-        _audioLog.warning('Unable to replace recommendation tail: $error');
-        return;
-      }
-      _queue = _queue.sublist(0, index + 1);
-      _queueController.add(List.unmodifiable(_queue));
-    }
-
+    // Track changes should preserve the upcoming queue. The refill method
+    // appends unique recommendations only when the remaining queue is short.
     await _ensureRecommendations();
   }
 

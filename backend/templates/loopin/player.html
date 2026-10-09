@@ -33,6 +33,15 @@
     <div class="web-player-actions">
       <button id="liveLike" class="live-like" type="button" onclick="toggleLike()">♡ Like</button>
     </div>
+    <section class="web-equalizer" aria-label="Audio equalizer">
+      <div class="web-equalizer-heading"><div><span class="overline">SOUND STUDIO</span><strong>Equalizer</strong></div><label class="web-eq-switch"><input id="webEqEnabled" type="checkbox"><span></span> Enable</label></div>
+      <select id="webEqPreset" aria-label="Equalizer preset">
+        <option value="Custom">Custom</option><option value="Flat">Flat</option><option value="Bass Mood">Bass Mood</option><option value="Lo-fi Glow">Lo-fi Glow</option><option value="Night Drive">Night Drive</option><option value="Dream Haze">Dream Haze</option><option value="Vocal Air">Vocal Air</option><option value="Deep Focus">Deep Focus</option><option value="Cinematic Pulse">Cinematic Pulse</option><option value="Acoustic Glow">Acoustic Glow</option>
+      </select>
+      <div class="web-eq-bands"><label><span>60 Hz</span><input data-eq-band="60" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>230 Hz</span><input data-eq-band="230" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>910 Hz</span><input data-eq-band="910" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>3.6 kHz</span><input data-eq-band="3600" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>14 kHz</span><input data-eq-band="14000" type="range" min="-12" max="12" step=".5" value="0"></label></div>
+      <p id="webEqDescription">Studio flat response with no colorization</p>
+      <small class="web-eq-note">Applies to audio played in this browser. Your app's native equalizer remains separate.</small>
+    </section>
   </div>
 </section>
 
@@ -107,6 +116,44 @@ async function loadLyrics(s){const t=s?.track||{};if(!t.id||!t.title||!t.artist)
 async function loadLike(){const id=current?.track?.id;if(!id||String(id)===String(likeTrackId))return;likeTrackId=id;try{const r=await Loopin.api('/listening/likes/');if(!r.ok)return;const d=await r.json();liked=(d.likes||[]).some(x=>String(x.song_id)===String(id));renderLike()}catch{}}
 function renderLike(){const b=document.getElementById('liveLike');if(b){b.textContent=liked?'♥ Liked':'♡ Like';b.classList.toggle('is-liked',liked)}}
 async function toggleLike(){const t=current?.track;if(!t)return;if(!localStorage.getItem('loopin_access_token')){window.location.href='/login/';return}try{const r=await Loopin.api('/listening/likes/',{method:'POST',body:JSON.stringify({song_id:t.id,title:t.title,artist:t.artist,album:t.album||'',image_url:t.image_url||''})});if(!r.ok)throw new Error('Unable to update like');const d=await r.json();liked=d.liked===true;renderLike()}catch{}}
+const WEB_EQ_PRESETS={
+  'Flat':{description:'Studio flat response with no colorization',bands:{'60':0,'230':0,'910':0,'3600':0,'14000':0}},
+  'Bass Mood':{description:'Deeper low end and enhanced sub-bass presence',bands:{'60':7,'230':4.5,'910':0,'3600':-1,'14000':1.5}},
+  'Lo-fi Glow':{description:'Soft, warm, slightly dark with rolled-off highs',bands:{'60':2.5,'230':4.5,'910':0.5,'3600':-2.5,'14000':-5}},
+  'Night Drive':{description:'Punchy bass + brighter highs for immersive drive sessions',bands:{'60':5.5,'230':3,'910':-1.5,'3600':2.5,'14000':4.5}},
+  'Dream Haze':{description:'Atmospheric, soft mids and airy shimmer',bands:{'60':2,'230':2.5,'910':-2.5,'3600':2,'14000':5.5}},
+  'Vocal Air':{description:'Clearer vocals and extended high-end clarity',bands:{'60':-3,'230':-1.5,'910':3.5,'3600':5.5,'14000':4}},
+  'Deep Focus':{description:'Balanced, non-fatiguing sound for long listening',bands:{'60':2.5,'230':1.5,'910':1,'3600':-1,'14000':-3}},
+  'Cinematic Pulse':{description:'Powerful low end + spacious air and dynamic scale',bands:{'60':6.5,'230':2,'910':-2.5,'3600':2.5,'14000':4.5}},
+  'Acoustic Glow':{description:'Presence, string detail, and natural vocal warmth',bands:{'60':-1,'230':1,'910':3,'3600':4.5,'14000':3.5}}
+};
+let webEqContext=null,webEqFilters=[],webEqSource=null,webEqEnabled=false;
+function initWebEqualizer(){
+  const enabled=document.getElementById('webEqEnabled'),preset=document.getElementById('webEqPreset');
+  if(!enabled||!preset)return;
+  try{const saved=JSON.parse(localStorage.getItem('loopin_web_eq')||'{}');webEqEnabled=saved.enabled===true;enabled.checked=webEqEnabled;const values=saved.bands||WEB_EQ_PRESETS.Flat.bands;document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(values[el.dataset.eqBand]??0));preset.value=saved.preset&&WEB_EQ_PRESETS[saved.preset]?saved.preset:'Custom';}
+  catch{preset.value='Flat'}
+  enabled.addEventListener('change',()=>{webEqEnabled=enabled.checked;connectWebEqualizer();applyWebEq();saveWebEq()});
+  preset.addEventListener('change',()=>{const data=WEB_EQ_PRESETS[preset.value];if(data)document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(data.bands[el.dataset.eqBand]));applyWebEq();saveWebEq()});
+  document.querySelectorAll('[data-eq-band]').forEach(el=>el.addEventListener('input',()=>{preset.value='Custom';applyWebEq();saveWebEq()}));
+  applyWebEq();
+}
+function connectWebEqualizer(){
+  if(!webEqEnabled||!webAudio||webEqSource)return;
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    webEqContext=new Ctx();webEqSource=webEqContext.createMediaElementSource(webAudio);
+    const freqs=[60,230,910,3600,14000];let previous=webEqSource;
+    freqs.forEach((freq,i)=>{const filter=webEqContext.createBiquadFilter();filter.type=i===0?'lowshelf':i===4?'highshelf':'peaking';filter.frequency.value=freq;if(i>0&&i<4)filter.Q.value=1;previous.connect(filter);previous=filter;webEqFilters.push(filter)});
+    previous.connect(webEqContext.destination);
+  }catch(e){console.warn('Loopin web equalizer unavailable',e)}
+}
+function applyWebEq(){
+  const values={};document.querySelectorAll('[data-eq-band]').forEach(el=>values[el.dataset.eqBand]=Number(el.value)||0);
+  webEqFilters.forEach((filter,i)=>{filter.gain.value=webEqEnabled?values[['60','230','910','3600','14000'][i]]:0});
+  const name=document.getElementById('webEqPreset')?.value||'Custom';const desc=document.getElementById('webEqDescription');if(desc)desc.textContent=(WEB_EQ_PRESETS[name]?.description)||(name==='Custom'?'Custom five-band sound profile':'Studio flat response with no colorization');
+}
+function saveWebEq(){try{const bands={};document.querySelectorAll('[data-eq-band]').forEach(el=>bands[el.dataset.eqBand]=Number(el.value)||0);localStorage.setItem('loopin_web_eq',JSON.stringify({enabled:webEqEnabled,preset:document.getElementById('webEqPreset')?.value||'Custom',bands}))}catch{}}
 function renderSyncToggle(){
   const b=document.getElementById('appSyncToggle'),s=document.getElementById('syncStatus');
   if(!b)return;
@@ -358,6 +405,7 @@ async function playWebSong(song){
     webAudioTrackId=String(song.id);
     webAudio.src=media;
     webAudio.load();
+    if(webEqEnabled){connectWebEqualizer();if(webEqContext?.state==='suspended')await webEqContext.resume()}
     await webAudio.play();
     current.playing=true;
     if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);

@@ -347,8 +347,11 @@ function renderWebRecommendations(){
   const status=document.getElementById('webRecommendationStatus');
   if(!root)return;
   if(!webRecommendationQueue.length){
-    root.innerHTML='<div class="web-recommendation-empty">Play a song and Loopin will build your next tracks.</div>';
-    if(status)status.textContent='Waiting for the current song';
+    const logged=!!localStorage.getItem('loopin_access_token');
+    root.innerHTML=logged
+      ? '<div class="web-recommendation-empty">Your recommendations are being prepared. Start with a search below or check back shortly.</div>'
+      : '<div class="web-recommendation-empty">Sign in to discover personalized recommendations. <a class="text-action" href="/login/">Sign in ↗</a></div>';
+    if(status)status.textContent=logged?'Ready to discover':'Sign in for your mix';
     return;
   }
   if(status)status.textContent=webRecommendationQueue.length+' suggested tracks';

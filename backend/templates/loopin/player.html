@@ -518,7 +518,8 @@ function applyRemoteState(s){
   if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){
     // Keep the generated recommendation tail while the app advances through it.
     // Rebuild recommendations only after the existing queue has been consumed.
-    if(webRecommendationQueue.length){
+    const hadQueuedRecommendations=webRecommendationQueue.length>0;
+    if(hadQueuedRecommendations){
       webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(t.id));
       renderWebRecommendations();
     }else{
@@ -529,7 +530,7 @@ function applyRemoteState(s){
     webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
     if(webEqEnabled)void activateWebEqualizer();
     if(s.playing)webAudio.play().catch(()=>{});
-    if(!webRecommendationQueue.length)void loadWebRecommendations(t);
+    if(!hadQueuedRecommendations)void loadWebRecommendations(t);
   }
 
   else if(t.id&&webAudioTrackId===String(t.id)){if(webEqEnabled)void activateWebEqualizer();if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}

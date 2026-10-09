@@ -18,6 +18,11 @@ const API_BASE='https://loopin-api-xuaf.onrender.com/api',WS_URL='wss://loopin-a
 /*(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws/player/';
 */
 const liveAudio=$('liveAudio');
+function readHomeAppSyncPreference(){try{const saved=localStorage.getItem('loopin_web_app_sync');return saved===null?true:saved==='1'}catch{return true}}
+let homeAppSyncEnabled=readHomeAppSyncPreference();
+function renderHomeAppSync(){const b=$('homeAppSyncToggle'),s=$('homeSyncStatus');if(!b)return;b.classList.toggle('is-on',homeAppSyncEnabled);b.classList.toggle('is-off',!homeAppSyncEnabled);b.setAttribute('aria-checked',String(homeAppSyncEnabled));const label=b.querySelector('span');if(label)label.textContent=homeAppSyncEnabled?'ON':'OFF';if(s)s.textContent=homeAppSyncEnabled?'The player page follows playback from the app.':'The player page plays independently from the app.'}
+function toggleHomeAppSync(){homeAppSyncEnabled=!homeAppSyncEnabled;try{localStorage.setItem('loopin_web_app_sync',homeAppSyncEnabled?'1':'0')}catch{}renderHomeAppSync()}
+
 let accessToken=localStorage.getItem('loopin_access_token'),refreshToken=localStorage.getItem('loopin_refresh_token'),socket=null,reconnectTimer=null,playerState=null,lyricLines=[],lyricIndex=-1,lyricsTrackId=null,lyricsRequest=0,installationLoaded=false;
 function fmt(ms){const s=Math.max(0,Math.floor((Number(ms)||0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function saveTokens(d){accessToken=d.access;refreshToken=d.refresh;localStorage.setItem('loopin_access_token',accessToken);localStorage.setItem('loopin_refresh_token',refreshToken)}
@@ -63,6 +68,8 @@ $('authButton')?.addEventListener('click',()=>accessToken?clearSession():openAut
 $('authClose')?.addEventListener('click',closeAuth);
 $('authForm')?.addEventListener('submit',submitAuth);
 $('connectBtn')?.addEventListener('click',connectSocket);
+$('homeAppSyncToggle')?.addEventListener('click',toggleHomeAppSync);
+renderHomeAppSync();
 $('lyricsButton')?.addEventListener('click',()=>{
   $('lyricsPanel').hidden=false;
   $('lyricsTitle').textContent=(playerState?.track?.title||'Nothing playing')+' — '+(playerState?.track?.artist||'');

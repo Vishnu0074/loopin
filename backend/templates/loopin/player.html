@@ -24,12 +24,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6V6Z"/></svg>
       </button>
     </div>
-    <div class="web-sync-control">
-      <span><b>APP SYNC</b><small id="syncStatus">Controls are synced with the app</small></span>
-      <button id="appSyncToggle" class="sync-toggle is-on" type="button" role="switch" aria-checked="true" onclick="toggleAppSync()">
-        <i></i><span>ON</span>
-      </button>
-    </div>
     <div class="web-player-actions">
       <button id="liveLike" class="live-like" type="button" onclick="toggleLike()">♡ Like</button>
     </div>
@@ -47,7 +41,7 @@
 
 <section class="web-recommendations">
   <div class="web-section-heading">
-    <div><p class="overline">UP NEXT</p><h2>Keep <em>listening.</em></h2></div>
+    <div><p class="overline">FOR YOU</p><h2>Discover <em>something.</em></h2></div>
     <span id="webRecommendationStatus" class="web-recommendation-status">Recommendations will appear here.</span>
   </div>
   <div id="webRecommendations" class="web-recommendation-grid"></div>
@@ -62,7 +56,7 @@
   </div>
   <div id="musicWorkspace" hidden>
     <div class="web-section-heading">
-      <div><p class="overline">MUSIC SEARCH</p><h2>Find <em>something.</em></h2></div>
+      <div><p class="overline">SEARCH THE CATALOG</p><h2>Find <em>your song.</em></h2></div>
     </div>
     <form id="musicSearchForm" class="web-music-search">
       <input id="musicSearchInput" type="search" placeholder="Search songs, artists, albums..." autocomplete="off">
@@ -71,7 +65,7 @@
     <p id="musicSearchStatus" class="music-search-status">Search for a song to start listening.</p>
     <div id="musicResults" class="music-results music-grid"></div>
   </div>
-  <audio id="webAudio" preload="auto"></audio>
+  <audio id="webAudio" preload="auto" crossorigin="anonymous"></audio>
 </section>
 
 <section class="web-live-lyrics">
@@ -138,9 +132,9 @@ function initWebEqualizer(){
     document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(values[el.dataset.eqBand]??0));
     preset.value=saved.preset&&WEB_EQ_PRESETS[saved.preset]?saved.preset:'Custom';
   }catch{preset.value='Flat'}
-  enabled.addEventListener('change',()=>{
+  enabled.addEventListener('change',async()=>{
     webEqEnabled=enabled.checked;
-    if(webEqEnabled)connectWebEqualizer();
+    if(webEqEnabled)await activateWebEqualizer();
     applyWebEq();saveWebEq();
   });
   preset.addEventListener('change',()=>{
@@ -167,12 +161,31 @@ function initWebEqualizer(){
 function connectWebEqualizer(){
   if(!webEqEnabled||!webAudio||webEqSource)return;
   try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-    webEqContext=new Ctx();webEqSource=webEqContext.createMediaElementSource(webAudio);
-    const freqs=[60,230,910,3600,14000];let previous=webEqSource;
-    freqs.forEach((freq,i)=>{const filter=webEqContext.createBiquadFilter();filter.type=i===0?'lowshelf':i===4?'highshelf':'peaking';filter.frequency.value=freq;if(i>0&&i<4)filter.Q.value=1;previous.connect(filter);previous=filter;webEqFilters.push(filter)});
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error('Web Audio API is not supported in this browser');
+    webEqContext=new Ctx();
+    webEqSource=webEqContext.createMediaElementSource(webAudio);
+    const bands=[{frequency:60,type:'lowshelf'},{frequency:230,type:'peaking'},{frequency:910,type:'peaking'},{frequency:3600,type:'peaking'},{frequency:14000,type:'highshelf'}];
+    let previous=webEqSource;
+    bands.forEach(({frequency,type})=>{
+      const filter=webEqContext.createBiquadFilter();
+      filter.type=type;filter.frequency.value=frequency;
+      if(type==='peaking')filter.Q.value=1;
+      previous.connect(filter);previous=filter;webEqFilters.push(filter);
+    });
     previous.connect(webEqContext.destination);
-  }catch(e){console.warn('Loopin web equalizer unavailable',e)}
+    applyWebEq();
+  }catch(e){
+    console.error('Loopin web equalizer unavailable. Check browser support and stream CORS headers.',e);
+    const description=document.getElementById('webEqDescription');
+    if(description)description.textContent='Equalizer unavailable for this stream/browser. Check stream CORS support.';
+  }
+}
+async function activateWebEqualizer(){
+  connectWebEqualizer();
+  if(webEqContext&&webEqContext.state==='suspended'){
+    try{await webEqContext.resume()}catch(e){console.warn('Could not resume equalizer audio context',e)}
+  }
+  applyWebEq();
 }
 function applyWebEq(){
   const values={};
@@ -334,12 +347,15 @@ function renderWebRecommendations(){
   const status=document.getElementById('webRecommendationStatus');
   if(!root)return;
   if(!webRecommendationQueue.length){
-    root.innerHTML='<div class="web-recommendation-empty">Play a song and Loopin will build your next tracks.</div>';
-    if(status)status.textContent='Waiting for the current song';
+    const logged=!!localStorage.getItem('loopin_access_token');
+    root.innerHTML=logged
+      ? '<div class="web-recommendation-empty">Your recommendations are being prepared. Start with a search below or check back shortly.</div>'
+      : '<div class="web-recommendation-empty">Sign in to discover personalized recommendations. <a class="text-action" href="/login/">Sign in ↗</a></div>';
+    if(status)status.textContent=logged?'Ready to discover':'Sign in for your mix';
     return;
   }
   if(status)status.textContent=webRecommendationQueue.length+' suggested tracks';
-  root.innerHTML=webRecommendationQueue.slice(0,8).map((s,i)=>
+  root.innerHTML=webRecommendationQueue.map((s,i)=>
     '<article class="web-recommendation-card">'+
       '<img src="'+esc((s.image_url||s.imageUrl)||'/static/loopin/site/vinyl.svg')+'" alt="">'+
       '<div class="web-recommendation-info"><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div>'+
@@ -360,7 +376,7 @@ async function loadWebRecommendations(track){
     }));
     const r=await Loopin.api('/recommendations/next/',{
       method:'POST',
-      body:JSON.stringify({current:track,queue,limit:8})
+      body:JSON.stringify({current:track,queue,limit:30})
     });
     if(request!==webRecommendationRequest)return;
     if(!r.ok)throw new Error('Recommendation request failed');
@@ -381,6 +397,74 @@ async function loadWebRecommendations(track){
     if(request===webRecommendationRequest)webRecommendationBusy=false;
   }
 }
+async function loadInitialRecommendations(){
+  if(webRecommendationBusy)return;
+  if(current?.track?.id){
+    if(!webRecommendationQueue.length){
+      if(localStorage.getItem('loopin_access_token'))await loadWebRecommendations(current.track);
+      else await loadPublicRecommendations();
+    }
+    return;
+  }
+  await loadPublicRecommendations();
+}
+async function loadPublicRecommendations(){
+  if(webRecommendationBusy)return;
+  const request=++webRecommendationRequest;
+  webRecommendationBusy=true;
+  const status=document.getElementById('webRecommendationStatus');
+  showWebRecommendationLoading('Finding your next favorites…');
+  try{
+    const r=await Loopin.api('/recommendations/next/',{
+      method:'POST',
+      body:JSON.stringify({current:{},queue:[],limit:30})
+    });
+    if(request!==webRecommendationRequest)return;
+    if(!r.ok)throw new Error('Recommendation request failed');
+    const d=await r.json();
+    webRecommendationQueue=(d.recommendations||d.queue||[])
+      .filter(s=>s?.id&&s?.title)
+      .filter((s,i,a)=>a.findIndex(x=>String(x.id)===String(s.id))===i);
+    renderWebRecommendations();
+    if(status&&!webRecommendationQueue.length)status.textContent='No recommendations available right now';
+  }catch(e){
+    if(request===webRecommendationRequest){
+      const root=document.getElementById('webRecommendations');
+      if(root)root.innerHTML='<div class="web-recommendation-empty">Recommendations are temporarily unavailable. <button type="button" class="retry-recommendations">Try again</button></div>';
+      if(status)status.textContent='Unable to load recommendations';
+    }
+  }finally{
+    if(request===webRecommendationRequest)webRecommendationBusy=false;
+  }
+}
+
+  const request=++webRecommendationRequest;
+  webRecommendationBusy=true;
+  const status=document.getElementById('webRecommendationStatus');
+  showWebRecommendationLoading('Finding your next favorites…');
+  try{
+    const r=await Loopin.api('/recommendations/next/',{
+      method:'POST',
+      body:JSON.stringify({current:{},queue:[],limit:30})
+    });
+    if(request!==webRecommendationRequest)return;
+    if(!r.ok)throw new Error('Recommendation request failed');
+    const d=await r.json();
+    webRecommendationQueue=(d.recommendations||d.queue||[])
+      .filter(s=>s?.id&&s?.title)
+      .filter((s,i,a)=>a.findIndex(x=>String(x.id)===String(s.id))===i);
+    renderWebRecommendations();
+    if(status&&!webRecommendationQueue.length)status.textContent='No recommendations available yet';
+  }catch(e){
+    if(request===webRecommendationRequest){
+      const root=document.getElementById('webRecommendations');
+      if(root)root.innerHTML='<div class="web-recommendation-empty">Recommendations are temporarily unavailable. Try again in a moment.</div>';
+      if(status)status.textContent='Unable to load recommendations';
+    }
+  }finally{
+    if(request===webRecommendationRequest)webRecommendationBusy=false;
+  }
+}
 async function playWebRecommendation(song){
   if(!song?.id||String(song.id)===String(current?.track?.id))return;
   try{
@@ -394,7 +478,7 @@ async function playWebRecommendation(song){
     }
     webRecommendationQueue=webRecommendationQueue.filter(s=>String(s.id)!==String(song.id));
     renderWebRecommendations();
-    await playWebSong(playable);
+    await playWebSong(playable,{preserveQueue:true});
   }catch(e){
     console.error('Loopin recommendation playback failed',e);
     const status=document.getElementById('webRecommendationStatus');
@@ -412,15 +496,17 @@ async function playNextWebRecommendation(){
   next=webRecommendationQueue.find(s=>s?.id&&String(s.id)!==String(current.track.id));
   if(next)await playWebRecommendation(next);
 }
-async function playWebSong(song){
+async function playWebSong(song,{preserveQueue=false}={}){
   if(!song?.id)return;
-  // A newly selected song is a new recommendation seed. Invalidate the
-  // previous request and remove its stale recommendation tail immediately.
-  webRecommendationRequest++;
-  webRecommendationBusy=false;
-  webRecommendationQueue=[];
-  renderWebRecommendations();
-  showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
+  // A direct search starts a fresh queue. Selecting an item already in the
+  // recommendation queue preserves the rest of that queue for playback.
+  if(!preserveQueue){
+    webRecommendationRequest++;
+    webRecommendationBusy=false;
+    webRecommendationQueue=[];
+    renderWebRecommendations();
+    showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
+  }
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
     const media=song.media_url;
@@ -438,17 +524,17 @@ async function playWebSong(song){
     webAudioTrackId=String(song.id);
     webAudio.src=media;
     webAudio.load();
-    if(webEqEnabled){connectWebEqualizer();if(webEqContext?.state==='suspended')await webEqContext.resume()}
+    if(webEqEnabled)await activateWebEqualizer()
     await webAudio.play();
     current.playing=true;
     if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
-    window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue.slice(0,12)]};
+    window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue]};
     setPlayButton(true);
     if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing';
     updateMediaSession();
     updateWebProgress();
     await broadcastWebState(track,true);
-    void loadWebRecommendations(track);
+    if(!preserveQueue&&!webRecommendationQueue.length)void loadWebRecommendations(track);
     musicSearchStatus.textContent='Playing '+song.title;
   }catch(e){
     console.error('Loopin web playback failed',e);
@@ -460,7 +546,7 @@ async function playWebSong(song){
 async function broadcastWebState(track,playing){
   if(!appSyncEnabled)return;
   const position=Math.floor((webAudio.currentTime||0)*1000),duration=Math.floor((webAudio.duration||0)*1000);
-  window.__webLocalState={track,playing,position,duration,queue:[track]};
+  window.__webLocalState={track,playing,position,duration,queue:[track,...webRecommendationQueue]};
   await pushWebState();
 }
 async function pushWebState(){
@@ -477,6 +563,10 @@ webAudio.addEventListener('progress',updateWebProgress);
 webAudio.addEventListener('error',()=>{console.error('Loopin audio error',webAudio.error?.code,webAudio.error?.message,webAudio.currentSrc);musicSearchStatus.textContent='Audio stream could not be loaded.';setPlayButton(false);if(current)current.playing=false;});
 webAudio.addEventListener('timeupdate',()=>{
   updateWebProgress();
+  if(current?.track&&webAudioTrackId===String(current.track.id)){
+    lyricPosition=Math.floor((Number(webAudio.currentTime)||0)*1000);
+    drawLyrics();
+  }
   const s=window.__webLocalState;
   if(s&&webAudioTrackId===String(s.track.id)&&Date.now()-webAudioBroadcast>1000){
     webAudioBroadcast=Date.now();
@@ -495,19 +585,24 @@ function applyRemoteState(s){
   current=s;lyricPosition=s.position_ms||0;
   const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;bar.style.width=remoteProgress+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
   if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){
-    webRecommendationRequest++;
-    webRecommendationBusy=false;
-    webRecommendationQueue=[];
-    showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
-    renderWebRecommendations();
+    // Keep the generated recommendation tail while the app advances through it.
+    // Rebuild recommendations only after the existing queue has been consumed.
+    const hadQueuedRecommendations=webRecommendationQueue.length>0;
+    if(hadQueuedRecommendations){
+      webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(t.id));
+      renderWebRecommendations();
+    }else{
+      showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
+    }
     webAudioTrackId=String(t.id);
     webAudio.src=t.media_url;
     webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
+    if(webEqEnabled)void activateWebEqualizer();
     if(s.playing)webAudio.play().catch(()=>{});
-    void loadWebRecommendations(t);
+    if(!hadQueuedRecommendations)void loadWebRecommendations(t);
   }
 
-  else if(t.id&&webAudioTrackId===String(t.id)){if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
+  else if(t.id&&webAudioTrackId===String(t.id)){if(webEqEnabled)void activateWebEqualizer();if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
 }
 window.addEventListener('loopin:state',e=>{
   const s=e.detail;
@@ -527,6 +622,9 @@ document.getElementById('webRecommendations')?.addEventListener('click',e=>{
   const song=webRecommendationQueue[Number(b.dataset.recommendationIndex)];
   if(song)playWebRecommendation(song);
 });
-musicAuthGate();renderSyncToggle();renderWebRecommendations();
+musicAuthGate();renderWebRecommendations();void loadInitialRecommendations();
+document.getElementById('webRecommendations')?.addEventListener('click',e=>{
+  if(e.target.closest('.retry-recommendations'))void loadInitialRecommendations();
+});
 </script>
 {% endblock %}

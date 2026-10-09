@@ -5,7 +5,7 @@ import requests
 from datetime import timedelta
 
 from django.utils import timezone
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -178,11 +178,20 @@ def _discover_candidates(user, current, supplied):
     for candidate in _song_list(supplied):
         candidates[_text(candidate['id'])] = candidate
 
-    details = _current_details(current)
+    is_authenticated = bool(user and getattr(user, 'is_authenticated', False))
+    details = _current_details(current) if current.get('id') else {}
     merged_current = {**current, **details}
     artist = _text(merged_current.get('artist'))
     language = _text(merged_current.get('language'))
     genre = _text(merged_current.get('genre') or merged_current.get('category'))
+
+    # Anonymous visitors receive a small public discovery mix. Signed-in
+    # listeners additionally get recommendations based on their history.
+    if not is_authenticated:
+        for query in ('popular music', 'trending music', 'new music'):
+            for song in _fetch_search(query, 1, 40):
+                candidates[_text(song['id'])] = song
+        return list(candidates.values()), merged_current
 
     # Personalized discovery deliberately does NOT search by the current title.
     # Build a candidate pool from the listener's actual behavior, then add a
@@ -191,7 +200,7 @@ def _discover_candidates(user, current, supplied):
     history = list(
         ListeningEvent.objects.filter(user=user)
         .order_by('-created_at')[:160]
-    ) if user else []
+    ) if is_authenticated else []
     queries = []
     for value in [
         *(event.artist for event in history if _text(event.artist)),
@@ -221,6 +230,8 @@ def _discover_candidates(user, current, supplied):
 
 
 def _recent_generated_songs(user):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return []
     cutoff = timezone.now() - timedelta(hours=3)
     rows = ListeningEvent.objects.filter(
         user=user,
@@ -268,8 +279,12 @@ def _filter_candidates(candidates, blocked_songs, current):
 
 
 def _rank_candidates(user, candidates, limit, current=None):
-    events = list(ListeningEvent.objects.filter(user=user).order_by('-created_at')[:1200])
-    liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
+    if user and getattr(user, 'is_authenticated', False):
+        events = list(ListeningEvent.objects.filter(user=user).order_by('-created_at')[:1200])
+        liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
+    else:
+        events = []
+        liked_ids = set()
     likes = Counter(e.song_id for e in events if e.event_type == 'like')
     dislikes = Counter(e.song_id for e in events if e.event_type == 'dislike')
     artist = Counter()
@@ -450,7 +465,9 @@ class RecommendationView(APIView):
 
 
 class NextSongView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Public discovery is available before login; authenticated requests are
+    # personalized from listening history, likes and dislikes.
+    permission_classes = [AllowAny]
 
     def post(self, request):
         if not service_map()['recommendations'].enabled:

@@ -293,23 +293,14 @@ button:disabled {
   text-transform:uppercase;
 }
 .web-recommendation-grid{
-  display:flex;
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
   gap:16px;
-  overflow-x:auto;
-  overflow-y:hidden;
   padding:4px 2px 18px;
-  scroll-snap-type:x proximity;
-  scrollbar-width:thin;
-  scrollbar-color:#ff0759 #171317;
-  overscroll-behavior-inline:contain;
+  align-items:stretch;
 }
-.web-recommendation-grid::-webkit-scrollbar{height:6px}
-.web-recommendation-grid::-webkit-scrollbar-track{background:#0d0b0d;border-radius:999px}
-.web-recommendation-grid::-webkit-scrollbar-thumb{background:#3a2630;border-radius:999px}
-.web-recommendation-grid::-webkit-scrollbar-thumb:hover{background:#ff0759}
 .web-recommendation-card{
-  flex:0 0 250px;
-  min-width:250px;
+  min-width:0;
   display:grid;
   grid-template-rows:auto auto auto;
   gap:10px;
@@ -317,7 +308,6 @@ button:disabled {
   border:1px solid #242124;
   border-radius:17px;
   background:#090909;
-  scroll-snap-align:start;
   transition:transform .2s,border-color .2s,background .2s;
 }
 .web-recommendation-card:hover{
@@ -372,7 +362,7 @@ button:disabled {
   outline:none;
 }
 .web-recommendation-empty{
-  flex:1 0 100%;
+  grid-column:1 / -1;
   min-height:120px;
   display:grid;
   place-items:center;
@@ -387,7 +377,7 @@ button:disabled {
 }
 /* Immersive black/pink recommendation loading state */
 .web-recommendation-loading{
-  flex:1 0 100%;
+  grid-column:1 / -1;
   min-height:210px;
   display:flex;
   align-items:center;
@@ -440,10 +430,12 @@ button:disabled {
 .recommendation-loader-copy small{font:9px var(--mono);line-height:1.6;color:#71696d}
 @keyframes recommendationBars{0%,100%{transform:scaleY(.45);opacity:.55}50%{transform:scaleY(1);opacity:1}}
 @keyframes recommendationPulse{0%{transform:scale(.6);opacity:0}30%{opacity:1}100%{transform:scale(1.15);opacity:0}}
+@media(max-width:1100px){.web-recommendation-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:850px){.web-recommendation-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){
   .web-recommendations{margin-top:65px;padding-top:35px}
-  .web-recommendation-grid{gap:12px}
-  .web-recommendation-card{flex-basis:205px;min-width:205px;padding:10px}
+  .web-recommendation-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .web-recommendation-card{padding:9px}
   .web-recommendation-loading{min-height:245px;flex-direction:column;gap:10px;text-align:center;padding:30px 20px}
   .recommendation-loader-copy{justify-items:center}
   .recommendation-loader-copy small{max-width:280px}
@@ -483,3 +475,77 @@ button:disabled {
 .web-eq-bands output{color:var(--pink);font:8px var(--mono)}
 .web-eq-bands input[type="range"]{appearance:slider-horizontal;-webkit-appearance:slider-horizontal;accent-color:var(--pink);height:24px;touch-action:pan-y}
 @media(max-width:600px){.web-eq-adjustments .web-eq-bands{grid-template-columns:1fr;gap:14px}.web-eq-bands label{grid-template-columns:75px 1fr;align-items:center;gap:14px}.web-eq-bands label span{align-items:flex-start}.web-eq-bands input[type="range"]{width:100%}}
+
+
+/* Vertical five-band equalizer controls */
+.web-eq-adjustments .web-eq-bands{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(44px,1fr));
+  gap:10px;
+  align-items:end;
+  overflow-x:auto;
+}
+.web-eq-adjustments .web-eq-bands label{
+  display:grid;
+  grid-template-rows:auto 150px;
+  justify-items:center;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+.web-eq-adjustments .web-eq-bands label>span{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+  white-space:nowrap;
+}
+.web-eq-adjustments .web-eq-bands input[type="range"]{
+  appearance:auto;
+  -webkit-appearance:auto;
+  writing-mode:vertical-lr;
+  direction:rtl;
+  width:24px;
+  min-width:24px;
+  height:140px;
+  margin:0;
+  padding:0;
+  accent-color:var(--pink);
+  cursor:ns-resize;
+  touch-action:pan-x;
+}
+.web-eq-adjustments .web-eq-bands input[type="range"]:focus-visible{
+  outline:1px solid var(--pink);
+  outline-offset:4px;
+}
+@media(max-width:600px){
+  .web-eq-adjustments .web-eq-bands{
+    grid-template-columns:repeat(5,minmax(44px,1fr));
+    gap:8px;
+    padding:16px 10px;
+  }
+  .web-eq-adjustments .web-eq-bands label{
+    grid-template-rows:auto 145px;
+    grid-template-columns:1fr;
+    gap:10px;
+  }
+  .web-eq-adjustments .web-eq-bands label>span{align-items:center}
+  .web-eq-adjustments .web-eq-bands input[type="range"]{
+    width:22px;
+    min-width:22px;
+    height:135px;
+  }
+}
+
+
+/* Homepage owns the app-sync preference; the player page stays focused on music. */
+.home-sync-control{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:14px;padding:12px 14px;border:1px solid #292629;border-radius:14px;background:#090909;max-width:420px}
+.home-sync-copy{display:grid;gap:5px}
+.home-sync-copy b{font:8px var(--mono);letter-spacing:1.4px;color:#ddd}
+.home-sync-copy small{font:8px/1.5 var(--mono);color:#777}
+.home-sync-toggle{display:inline-flex;align-items:center;gap:8px;min-width:68px;justify-content:flex-start;padding:5px 9px 5px 6px;border:1px solid #3a3538;border-radius:999px;background:#111;color:#aaa;cursor:pointer;transition:.2s}
+.home-sync-toggle i{width:22px;height:22px;flex:0 0 auto;border-radius:50%;background:#555;transition:.2s}
+.home-sync-toggle span{font:8px var(--mono);font-weight:700;letter-spacing:1px}
+.home-sync-toggle.is-on{border-color:var(--pink);color:var(--pink);background:#18030b}
+.home-sync-toggle.is-on i{background:var(--pink)}
+@media(max-width:600px){.home-sync-control{align-items:flex-start}.home-sync-copy small{max-width:190px}}

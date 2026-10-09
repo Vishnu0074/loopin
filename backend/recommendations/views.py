@@ -230,6 +230,8 @@ def _discover_candidates(user, current, supplied):
 
 
 def _recent_generated_songs(user):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return []
     cutoff = timezone.now() - timedelta(hours=3)
     rows = ListeningEvent.objects.filter(
         user=user,
@@ -277,8 +279,12 @@ def _filter_candidates(candidates, blocked_songs, current):
 
 
 def _rank_candidates(user, candidates, limit, current=None):
-    events = list(ListeningEvent.objects.filter(user=user).order_by('-created_at')[:1200])
-    liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
+    if user and getattr(user, 'is_authenticated', False):
+        events = list(ListeningEvent.objects.filter(user=user).order_by('-created_at')[:1200])
+        liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
+    else:
+        events = []
+        liked_ids = set()
     likes = Counter(e.song_id for e in events if e.event_type == 'like')
     dislikes = Counter(e.song_id for e in events if e.event_type == 'dislike')
     artist = Counter()

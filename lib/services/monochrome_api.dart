@@ -122,6 +122,7 @@ class MonochromeApi {
   Future<List<Song>> _searchWebPage(String query, {required int page, required int limit}) async {
     final response = await AuthService().get(
       '/catalog/music/search/?q=${Uri.encodeQueryComponent(query)}&page=$page&limit=$limit',
+      authenticated: false,
     );
     final rows = response['results'];
     if (rows is! List) return const [];
@@ -144,6 +145,7 @@ class MonochromeApi {
       try {
         final response = await AuthService().get(
           '/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
+          authenticated: false,
         );
         final url = _string(response, 'media_url');
         if (_isHttpUrl(url)) return url;

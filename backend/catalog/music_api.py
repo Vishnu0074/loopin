@@ -51,7 +51,10 @@ def _song(raw):
     return {'id':sid,'title':title,'artist':artist,'album':album,'image_url':_artwork(raw.get('image')),'media_url':media,'duration':int(duration) if duration.isdigit() else 0}
 
 class MusicSearchView(APIView):
-    permission_classes=[IsAuthenticated]
+    # Search and stream URL resolution are public catalog operations so the
+    # app's guest mode and first-run web experience can load before sign-in.
+    permission_classes=[AllowAny]
+    authentication_classes=[]
     def get(self, request):
         query=_text(request.query_params.get('q'))
         if not query: return Response({'results':[]})
@@ -68,7 +71,10 @@ class MusicSearchView(APIView):
         return Response({'results':results,'count':len(results),'page':page})
 
 class MusicStreamView(APIView):
-    permission_classes=[IsAuthenticated]
+    # The resolved media URL is public catalog metadata. The proxy path still
+    # validates its signed JWT query token in get() before streaming bytes.
+    permission_classes=[AllowAny]
+    authentication_classes=[]
 
     def get_permissions(self):
         if self.request.query_params.get('proxy') == '1': return [AllowAny()]

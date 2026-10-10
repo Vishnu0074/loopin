@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:dart_des/dart_des.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
+import 'auth_service.dart';
 import 'debug_log_service.dart';
 import 'track_normalizer.dart';
 
@@ -29,6 +31,10 @@ class MonochromeApi {
     final stopwatch = Stopwatch()..start();
     final clean = query.trim();
     if (clean.isEmpty) return const [];
+
+    if (kIsWeb) {
+      return _searchWebPage(clean, page: page, limit: limit);
+    }
 
     try {
       final uri = Uri.parse(_baseUrl).replace(queryParameters: {
@@ -113,7 +119,38 @@ class MonochromeApi {
     }
   }
 
+  Future<List<Song>> _searchWebPage(String query, {required int page, required int limit}) async {
+    final response = await AuthService().get(
+      '/catalog/music/search/?q=${Uri.encodeQueryComponent(query)}&page=$page&limit=$limit',
+    );
+    final rows = response['results'];
+    if (rows is! List) return const [];
+    return rows.whereType<Map>().map((raw) {
+      final item = Map<String, dynamic>.from(raw);
+      return Song(
+        id: _string(item, 'id'),
+        title: _string(item, 'title'),
+        artist: _string(item, 'artist').isEmpty ? 'Unknown Artist' : _string(item, 'artist'),
+        album: _string(item, 'album').isEmpty ? null : _string(item, 'album'),
+        imageUrl: _highResArtwork(_string(item, 'image_url').isNotEmpty ? _string(item, 'image_url') : _string(item, 'imageUrl')),
+        mediaUrl: _string(item, 'media_url'),
+        durationSeconds: int.tryParse(_string(item, 'duration')),
+      );
+    }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();
+  }
+
   Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {
+    if (kIsWeb && song.id.trim().isNotEmpty && !_isHttpUrl(song.mediaUrl)) {
+      try {
+        final response = await AuthService().get(
+          '/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
+        );
+        final url = _string(response, 'media_url');
+        if (_isHttpUrl(url)) return url;
+      } catch (_) {
+        return null;
+      }
+    }
     try {
       if (_isHttpUrl(song.mediaUrl)) {
         return _selectQuality(song.mediaUrl, quality, true);

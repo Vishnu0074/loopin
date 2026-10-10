@@ -108,7 +108,6 @@ class _HomePageState extends State<HomePage> {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: _header(context)),
-              SliverToBoxAdapter(child: _usageStats()),
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
               SliverToBoxAdapter(
                 child: _sectionTitle(
@@ -122,6 +121,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               SliverToBoxAdapter(child: _featured()),
+              SliverToBoxAdapter(child: _topSongs()),
               SliverToBoxAdapter(
                 child: _sectionTitle(
                   'Browse by language',
@@ -166,6 +166,8 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               SliverToBoxAdapter(child: _recentlyPlayed()),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
+              SliverToBoxAdapter(child: _usageStats()),
               const SliverToBoxAdapter(child: SizedBox(height: 120)),
             ],
           ),
@@ -202,14 +204,134 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _topSongs() {
+    final topSongs = (_stats['top_songs'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    if (topSongs.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('Top on repeat', 'See all', () => _openLibrary()),
+        SizedBox(
+          height: 218,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            scrollDirection: Axis.horizontal,
+            itemCount: topSongs.take(10).length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final item = topSongs[index];
+              final title = item['title']?.toString() ?? 'Unknown track';
+              final artist = item['artist']?.toString() ?? 'Unknown artist';
+              final id = item['song_id']?.toString() ??
+                  item['id']?.toString() ??
+                  '';
+              final imageUrl = item['image_url']?.toString() ??
+                  item['imageUrl']?.toString() ??
+                  '';
+              final plays = (item['plays'] as num?)?.toInt() ?? 0;
+              final song = Song(
+                id: id.isNotEmpty ? id : 'top_${title.hashCode}',
+                title: title,
+                artist: artist,
+                imageUrl: imageUrl,
+                mediaUrl: item['media_url']?.toString() ?? '',
+              );
+
+              return SizedBox(
+                width: 148,
+                child: Material(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _play(song, const []),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Stack(
+                          children: [
+                            SizedBox(
+                              width: 148,
+                              height: 140,
+                              child: imageUrl.isNotEmpty
+                                  ? Image.network(
+                                      imageUrl,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => _topSongPlaceholder(),
+                                    )
+                                  : _topSongPlaceholder(),
+                            ),
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$plays plays',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 9, 10, 2),
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _topSongPlaceholder() => Container(
+        color: AppColors.surfaceElevated,
+        alignment: Alignment.center,
+        child: const Icon(Icons.music_note_rounded, size: 34, color: AppColors.muted),
+      );
+
   Widget _usageStats() {
     final hours = _stats['total_played_hours'] ?? 0;
     final daily = _stats['daily_minutes'] ?? 0;
     final streak = _stats['listening_streak_days'] ?? 0;
-    final topSongs = (_stats['top_songs'] as List? ?? const [])
-        .whereType<Map>()
-        .toList();
-
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
@@ -330,163 +452,26 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
 
-              // Top on Repeat Section
-              if (topSongs.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.repeat_rounded,
-                      size: 15,
-                      color: AppColors.muted,
+                            const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _statCard(
+                      icon: Icons.local_fire_department_rounded,
+                      label: 'Day streak',
+                      value: '$streak d',
                     ),
-                    SizedBox(width: 6),
-                    Text(
-                      'Top on Repeat',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                        color: AppColors.text,
-                      ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _statCard(
+                      icon: Icons.bolt_rounded,
+                      label: 'Hour streak',
+                      value: '${_stats['listening_streak_hours'] ?? 0} h',
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ...topSongs.take(2).toList().asMap().entries.map((entry) {
-                  final rank = entry.key + 1;
-                  final item = entry.value;
-                  final title = item['title']?.toString() ?? 'Unknown';
-                  final artist = item['artist']?.toString() ?? '';
-                  final plays = item['plays']?.toString() ?? '0';
-                  final id =
-                      item['song_id']?.toString() ??
-                      item['id']?.toString() ??
-                      '';
-                  final imageUrl =
-                      item['image_url']?.toString() ??
-                      item['imageUrl']?.toString() ??
-                      '';
-                  final song = Song(
-                    id: id.isNotEmpty ? id : 'top_${title.hashCode}',
-                    title: title,
-                    artist: artist,
-                    imageUrl: imageUrl,
-                    mediaUrl: item['media_url']?.toString() ?? '',
-                  );
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.divider),
-                    ),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _play(song, const []),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 28,
-                                height: 28,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: rank == 1
-                                      ? AppColors.accent.withValues(alpha: 0.15)
-                                      : AppColors.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: rank == 1
-                                        ? AppColors.accent.withValues(
-                                            alpha: 0.35,
-                                          )
-                                        : AppColors.divider,
-                                  ),
-                                ),
-                                child: Text(
-                                  '#$rank',
-                                  style: TextStyle(
-                                    color: rank == 1
-                                        ? AppColors.accent
-                                        : AppColors.muted,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                        color: AppColors.text,
-                                      ),
-                                    ),
-                                    if (artist.isNotEmpty)
-                                      Text(
-                                        artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.muted,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 14,
-                                      color: AppColors.accent,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      '$plays plays',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ],
+                  ),
+                ],
+              ),
             ],
           ),
         ),

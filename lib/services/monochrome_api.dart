@@ -204,6 +204,15 @@ class MonochromeApi {
 
   String _replaceQuality(String url, String quality) => url.replaceFirst(RegExp(r'_(96|160|320)(?=[._])'), '_$quality');
 
+  String _highResArtwork(String url) {
+    if (url.isEmpty) return url;
+    // JioSaavn artwork URLs commonly encode the requested size in the path.
+    return url.replaceFirst(
+      RegExp(r'(?<!\d)(50|150|320|500)x(?:50|150|320|500)(?=\.)'),
+      '500x500',
+    );
+  }
+
   String _string(Map<String, dynamic> map, String key) =>
       TrackNormalizer.unescapeHtml(map[key]?.toString().trim() ?? '');
 

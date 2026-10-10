@@ -107,7 +107,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   }
 
   Widget _background(Song song) => Stack(fit: StackFit.expand, children: [
-    Image.network(song.imageUrl, fit: BoxFit.cover),
+    Image.network(song.imageUrl, fit: BoxFit.cover, filterQuality: FilterQuality.high),
     BackdropFilter(filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45), child: Container(color: Colors.black.withOpacity(.76))),
     DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -131,7 +131,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     constraints: const BoxConstraints(maxWidth: 390),
     decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withOpacity(.5), blurRadius: 42, offset: const Offset(0, 18))]),
     child: ClipRRect(borderRadius: BorderRadius.circular(28), child: AspectRatio(aspectRatio: 1, child: Image.network(
-      song.imageUrl, fit: BoxFit.cover,
+      song.imageUrl, fit: BoxFit.cover, filterQuality: FilterQuality.high,
       errorBuilder: (_, __, ___) => const ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 80)),
     ))),
   ));
@@ -317,7 +317,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     type: MaterialType.transparency,
     child: ListTile(
       contentPadding: EdgeInsets.zero, dense: true,
-      leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 42, height: 42, fit: BoxFit.cover,
+      leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 42, height: 42, fit: BoxFit.cover, filterQuality: FilterQuality.high,
         errorBuilder: (_, __, ___) => const SizedBox(width: 42, height: 42, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
       title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
       subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 11)),
@@ -463,7 +463,7 @@ class _QueueSheet extends StatelessWidget {
                   child: ListTile(
                     selected: active, selectedTileColor: AppColors.surfaceElevated,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover,
+                    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover, filterQuality: FilterQuality.high,
                       errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
                     title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
                     subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),

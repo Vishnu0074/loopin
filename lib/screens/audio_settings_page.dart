@@ -144,34 +144,39 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-        children: [
-          // Visual Curve Display
-          _buildVisualEqCurve(bands, s.equalizerEnabled),
-          const SizedBox(height: 20),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 860),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+            children: [
+              // Visual Curve Display
+              _buildVisualEqCurve(bands, s.equalizerEnabled),
+              const SizedBox(height: 20),
 
-          // Master Equalizer Switch Card
-          _buildMasterEqCard(preset, activePresetData?.description),
-          const SizedBox(height: 20),
+              // Master Equalizer Switch Card
+              _buildMasterEqCard(preset, activePresetData?.description),
+              const SizedBox(height: 20),
 
-          // Presets Carousel
-          if (s.equalizerEnabled) ...[
-            _buildPresetSelector(preset),
-            const SizedBox(height: 20),
+              // Presets Carousel
+              if (s.equalizerEnabled) ...[
+                _buildPresetSelector(preset),
+                const SizedBox(height: 20),
 
-            // Studio 5-Band Vertical Slider Console
-            _buildStudioFaderConsole(bands),
-            const SizedBox(height: 24),
-          ],
+                // Studio 5-Band Vertical Slider Console
+                _buildStudioFaderConsole(bands),
+                const SizedBox(height: 24),
+              ],
 
-          // Stereo Balance & Spatial Audio Section
-          _buildStereoBalanceSection(),
-          const SizedBox(height: 24),
+              // Stereo Balance & Spatial Audio Section
+              _buildStereoBalanceSection(),
+              const SizedBox(height: 24),
 
-          // Streaming Quality Section
-          _buildQualitySection(),
-        ],
+              // Streaming Quality Section
+              _buildQualitySection(),
+            ],
+          ),
+        ),
       ),
     );
   }

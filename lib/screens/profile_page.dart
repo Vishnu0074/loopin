@@ -45,66 +45,71 @@ class _ProfilePageState extends State<ProfilePage> {
     final user = _user;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-          children: [
-            Center(
-              child: CircleAvatar(
-                radius: 42,
-                backgroundColor: AppColors.surfaceElevated,
-                child: Text(
-                  _initials(user),
-                  style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 580),
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              children: [
+                Center(
+                  child: CircleAvatar(
+                    radius: 42,
+                    backgroundColor: AppColors.surfaceElevated,
+                    child: Text(
+                      _initials(user),
+                      style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Center(
-              child: Text(
-                user == null ? 'Loopin user' : _displayName(user),
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Center(
-              child: Text(
-                user?.email ?? 'Loading profile…',
-                style: const TextStyle(color: AppColors.muted),
-              ),
-            ),
-            const SizedBox(height: 28),
-            if (_loading)
-              const Center(child: CircularProgressIndicator())
-            else if (_error != null)
-              Card(
-                color: AppColors.surface,
-                child: ListTile(
-                  leading: const Icon(Icons.error_outline_rounded),
-                  title: const Text('Could not load profile'),
-                  subtitle: Text(_error!),
-                  onTap: _load,
+                const SizedBox(height: 14),
+                Center(
+                  child: Text(
+                    user == null ? 'Loopin user' : _displayName(user),
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                  ),
                 ),
-              )
-            else ...[
-              _field(Icons.email_outlined, 'Email', user!.email),
-              _field(Icons.phone_outlined, 'Phone', user.phoneNumber),
-              _field(Icons.alternate_email_rounded, 'Username', user.username),
-              _field(Icons.badge_outlined, 'Account', user.isStaff ? 'Staff / Admin' : 'Listener'),
-              const SizedBox(height: 28),
-              OutlinedButton.icon(
-                onPressed: _logout,
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Log out'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  foregroundColor: Colors.redAccent,
+                const SizedBox(height: 5),
+                Center(
+                  child: Text(
+                    user?.email ?? 'Loading profile…',
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
                 ),
-              ),
-            ],
-          ],
+                const SizedBox(height: 28),
+                if (_loading)
+                  const Center(child: CircularProgressIndicator())
+                else if (_error != null)
+                  Card(
+                    color: AppColors.surface,
+                    child: ListTile(
+                      leading: const Icon(Icons.error_outline_rounded),
+                      title: const Text('Could not load profile'),
+                      subtitle: Text(_error!),
+                      onTap: _load,
+                    ),
+                  )
+                else ...[
+                  _field(Icons.email_outlined, 'Email', user!.email),
+                  _field(Icons.phone_outlined, 'Phone', user.phoneNumber),
+                  _field(Icons.alternate_email_rounded, 'Username', user.username),
+                  _field(Icons.badge_outlined, 'Account', user.isStaff ? 'Staff / Admin' : 'Listener'),
+                  const SizedBox(height: 28),
+                  OutlinedButton.icon(
+                    onPressed: _logout,
+                    icon: const Icon(Icons.logout_rounded),
+                    label: const Text('Log out'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      foregroundColor: Colors.redAccent,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

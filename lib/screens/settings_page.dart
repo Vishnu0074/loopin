@@ -65,7 +65,15 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(leading: Icon(Icons.shield_outlined), title: Text('Privacy'), subtitle: Text('Your account data and listening settings are stored securely.')),
       ]),
     ]);
-    return Scaffold(appBar: AppBar(title: const Text('Settings')), body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: children));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: children),
+        ),
+      ),
+    );
   }
   Widget _card({required List<Widget> children}) => Material(
     color: AppColors.surface, borderRadius: BorderRadius.circular(20), clipBehavior: Clip.antiAlias,

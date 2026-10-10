@@ -109,141 +109,190 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Search')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-            child: TextField(
-              controller: _search,
-              autofocus: widget.initialQuery == null,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _load,
-              decoration: InputDecoration(
-                hintText: 'Search songs, artists, albums...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  onPressed: () => _load(_search.text),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 900;
+          final isWide = constraints.maxWidth >= 1350;
+          final columns = isWide ? 3 : (constraints.maxWidth >= 720 ? 2 : 1);
+          final horizontalPadding = isDesktop ? 32.0 : 16.0;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(horizontalPadding, 6, horizontalPadding, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: isDesktop ? 650 : double.infinity,
+                    ),
+                    child: TextField(
+                      controller: _search,
+                      autofocus: widget.initialQuery == null,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: _load,
+                      decoration: InputDecoration(
+                        hintText: 'Search songs, artists, albums...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.arrow_forward_rounded),
+                          onPressed: () => _load(_search.text),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _songs.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Search for a song, artist or album',
-                          style: TextStyle(color: AppColors.muted),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                        itemCount: _songs.length + (_hasMore ? 1 : 0),
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (_, index) {
-                          if (index == _songs.length) {
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 8, bottom: 24),
-                              child: OutlinedButton.icon(
-                                onPressed: _loadingMore ? null : _loadMore,
-                                icon: _loadingMore
-                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                    : const Icon(Icons.expand_more_rounded),
-                                label: Text(_loadingMore ? 'Loading more…' : 'Load more songs'),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _songs.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Search for a song, artist or album',
+                              style: TextStyle(color: AppColors.muted),
+                            ),
+                          )
+                        : CustomScrollView(
+                            slivers: [
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 12),
+                                sliver: columns > 1
+                                    ? SliverGrid(
+                                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: columns,
+                                          mainAxisExtent: 82,
+                                          crossAxisSpacing: 14,
+                                          mainAxisSpacing: 10,
+                                        ),
+                                        delegate: SliverChildBuilderDelegate(
+                                          (context, index) => _songItem(_songs[index]),
+                                          childCount: _songs.length,
+                                        ),
+                                      )
+                                    : SliverList.separated(
+                                        itemCount: _songs.length,
+                                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                        itemBuilder: (_, index) => _songItem(_songs[index]),
+                                      ),
                               ),
-                            );
-                          }
-                          final song = _songs[index];
-                          final isOpening = _playingId == song.id;
-                          final isBusy = _playingId != null;
-
-                          return Material(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: isBusy ? null : () => _play(song),
-                              borderRadius: BorderRadius.circular(16),
-                              child: Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: Row(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Image.network(
-                                        song.imageUrl,
-                                        width: 58,
-                                        height: 58,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => Container(
-                                          width: 58,
-                                          height: 58,
-                                          color: AppColors.surfaceElevated,
-                                          child: const Icon(
-                                            Icons.music_note_rounded,
-                                            color: AppColors.muted,
+                              if (_hasMore)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 32),
+                                    child: Center(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(maxWidth: 400),
+                                        child: OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size.fromHeight(48),
                                           ),
+                                          onPressed: _loadingMore ? null : _loadMore,
+                                          icon: _loadingMore
+                                              ? const SizedBox(
+                                                  width: 18,
+                                                  height: 18,
+                                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                                )
+                                              : const Icon(Icons.expand_more_rounded),
+                                          label: Text(_loadingMore ? 'Loading more…' : 'Load more songs'),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            song.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            song.artist,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: AppColors.muted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    SizedBox(
-                                      width: 44,
-                                      height: 44,
-                                      child: Center(
-                                        child: isOpening
-                                            ? const SizedBox(
-                                                width: 22,
-                                                height: 22,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                ),
-                                              )
-                                            : Icon(
-                                                Icons.play_circle_fill,
-                                                color: isBusy
-                                                    ? Colors.white24
-                                                    : AppColors.accent,
-                                                size: 34,
-                                              ),
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ),
-                          );
-                        },
+                            ],
+                          ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _songItem(Song song) {
+    final isOpening = _playingId == song.id;
+    final isBusy = _playingId != null;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: isBusy ? null : () => _play(song),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(
+                  song.imageUrl,
+                  width: 58,
+                  height: 58,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 58,
+                    height: 58,
+                    color: AppColors.surfaceElevated,
+                    child: const Icon(
+                      Icons.music_note_rounded,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 13,
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: isOpening
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Icon(
+                          Icons.play_circle_fill,
+                          color: isBusy ? Colors.white24 : AppColors.accent,
+                          size: 34,
+                        ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

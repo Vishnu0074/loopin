@@ -90,7 +90,7 @@ class MonochromeApi {
           title: title,
           artist: artist.isEmpty ? 'Unknown Artist' : artist,
           album: album.isEmpty ? null : album,
-          imageUrl: _firstString(item, ['image']),
+          imageUrl: _highResArtwork(_firstString(item, ['image'])),
           mediaUrl: mediaUrl,
           language: _firstString(item, ['language']).isNotEmpty
               ? _firstString(item, ['language'])

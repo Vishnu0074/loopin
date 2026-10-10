@@ -57,5 +57,5 @@ jobs:
         env:
           DEBUG: "True"
           SECRET_KEY: ci-test-secret
-          ALLOWED_HOSTS: localhost,127.0.0.1
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
         run: python manage.py test config

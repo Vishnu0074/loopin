@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
@@ -44,16 +45,22 @@ class GlobalAudioService {
   GlobalAudioService._internal() { ready = _initialize(); }
 
   Future<void> _initialize() async {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.example.loopin.audio',
-      androidNotificationChannelName: 'Loopin Playback',
-      androidNotificationOngoing: true,
-    );
+    // just_audio_background is mobile-focused; Windows uses the desktop
+    // just_audio implementation directly and must not initialize its channel.
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      await JustAudioBackground.init(
+        androidNotificationChannelId: 'com.example.loopin.audio',
+        androidNotificationChannelName: 'Loopin Playback',
+        androidNotificationOngoing: true,
+      );
+    }
     _player = AudioPlayer();
     _audioSettings = await AudioSettingsService().load();
-    _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((id) {
-      if (id != null) unawaited(_applyNativeEffects(id));
-    });
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((id) {
+        if (id != null) unawaited(_applyNativeEffects(id));
+      });
+    }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
       _currentIndexController.add(index);

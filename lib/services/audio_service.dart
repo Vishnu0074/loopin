@@ -439,8 +439,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   void _scheduleRecommendationRetry() {
-    _recommendationFailures = (_recommendationFailures + 1).clamp(1, 5);
-    final seconds = (5 * (1 << (_recommendationFailures - 1))).clamp(5, 80);
+    _recommendationFailures = (_recommendationFailures + 1).clamp(1, 5).toInt();
+    final seconds = (5 * (1 << (_recommendationFailures - 1))).clamp(5, 80).toInt();
     _nextRecommendationRetryAt = DateTime.now().add(Duration(seconds: seconds));
   }
 

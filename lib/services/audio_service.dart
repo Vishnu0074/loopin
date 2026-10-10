@@ -35,6 +35,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   String? _currentLyricsSongId;
   int? _lastWidgetLyricIndex;
   Future<void>? _recommendationJob;
+  Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
   DateTime? _nextRecommendationRetryAt;
   StreamSubscription<int?>? _indexSubscription;
@@ -161,11 +162,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
       unawaited(_syncRealtime());
       if (state.processingState == ProcessingState.completed) {
-        final index = _currentIndex;
-        if (index != null && index >= 0 && index < _queue.length) {
-          _recommendations.recordCompletion(_queue[index]);
-        }
-        unawaited(_ensureRecommendations());
+        unawaited(_handlePlaybackCompleted());
         unawaited(OriginIslandService.clear());
       } else {
         unawaited(_syncOriginIsland(force: true));
@@ -428,14 +425,59 @@ class GlobalAudioService with WidgetsBindingObserver {
     return _queue.length - index - 1;
   }
 
-  Future<void> _ensureRecommendations() {
+  Future<void> _ensureRecommendations({bool force = false}) {
     if (_recommendationJob != null) return _recommendationJob!;
     final retryAt = _nextRecommendationRetryAt;
-    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+    if (!force && retryAt != null && DateTime.now().isBefore(retryAt)) {
       return Future<void>.value();
     }
     _recommendationJob = _populateRecommendations().whenComplete(() => _recommendationJob = null);
     return _recommendationJob!;
+  }
+
+  Future<void> _handlePlaybackCompleted() {
+    if (_completionAdvanceJob != null) return _completionAdvanceJob!;
+    _completionAdvanceJob = _advanceAfterCompletion().whenComplete(() {
+      _completionAdvanceJob = null;
+    });
+    return _completionAdvanceJob!;
+  }
+
+  Future<void> _advanceAfterCompletion() async {
+    final player = await this.player;
+    final completedIndex = player.currentIndex ?? _currentIndex;
+    if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
+      _recommendations.recordCompletion(_queue[completedIndex]);
+    }
+
+    // Usually just_audio advances automatically when a next source is already
+    // loaded. If the queue ran dry while recommendations were being fetched,
+    // completed is terminal: appending tracks alone does not restart playback.
+    // Force one refill attempt at this boundary, even if normal retry backoff
+    // is active, then explicitly move to the new source and resume.
+    if (player.loopMode == LoopMode.one) return;
+    if (player.processingState != ProcessingState.completed) return;
+
+    await _ensureRecommendations(force: true);
+    if (player.processingState != ProcessingState.completed) return;
+
+    final index = player.currentIndex ?? completedIndex;
+    if (index == null) return;
+    final nextIndex = index + 1;
+    final sequenceLength = player.sequence?.length ?? 0;
+    if (nextIndex >= sequenceLength || nextIndex >= _queue.length) {
+      _audioLog.warning('Playback completed with no playable next track; queue refill failed or returned no playable songs.');
+      return;
+    }
+
+    try {
+      await player.seek(Duration.zero, index: nextIndex);
+      await player.play();
+      _audioLog.success('Auto-advanced to next track after queue refill.');
+      await _syncRealtime(force: true);
+    } catch (error) {
+      _audioLog.error('Auto-advance failed after track completion: $error');
+    }
   }
 
   void _scheduleRecommendationRetry() {

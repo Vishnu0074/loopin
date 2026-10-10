@@ -78,92 +78,97 @@ class StatsView(APIView):
             return service_disabled_response('listening_sync')
 
         from datetime import timedelta
-        from django.utils import timezone
         from django.db.models import Count, Max
+        from django.utils import timezone
 
         user = request.user
         events = ListeningEvent.objects.filter(user=user)
-
-        # 1. Total listening duration
-        play_events = events.filter(event_type__in=['play', 'complete', 'skip'])
-        total_seconds = 0
-        for ev in play_events:
-            dur = ev.duration_seconds or 0
-            pos = ev.position_seconds or 0
-            if ev.event_type == 'complete':
-                total_seconds += (dur if dur > 0 else 180)
-            elif ev.event_type == 'skip':
-                total_seconds += (pos if pos > 0 else 30)
-            elif ev.event_type == 'play':
-                total_seconds += (dur if dur > 0 else 180)
-
-        total_hours = round(total_seconds / 3600.0, 1)
-
-        # 2. Daily minutes
-        now = timezone.now()
+        listening_events = events.filter(event_type__in=('play', 'complete', 'skip'))
+        now = timezone.localtime(timezone.now())
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        today_events = play_events.filter(created_at__gte=today_start)
+
+        # Count completed/skipped listening time once. A track start and its
+        # completion describe the same session and must not both add duration.
+        terminal_events = listening_events.filter(event_type__in=('complete', 'skip'))
+        total_seconds = 0
         today_seconds = 0
-        for ev in today_events:
-            dur = ev.duration_seconds or 0
-            pos = ev.position_seconds or 0
-            if ev.event_type == 'complete':
-                today_seconds += (dur if dur > 0 else 180)
-            elif ev.event_type == 'skip':
-                today_seconds += (pos if pos > 0 else 30)
-            elif ev.event_type == 'play':
-                today_seconds += (dur if dur > 0 else 180)
+        for event in terminal_events:
+            duration = max(0, event.duration_seconds or 0)
+            position = max(0, event.position_seconds or 0)
+            if event.event_type == 'complete':
+                listened = duration if duration > 0 else max(position, 1)
+            else:
+                listened = position
+            total_seconds += listened
+            if timezone.localtime(event.created_at) >= today_start:
+                today_seconds += listened
 
-        daily_minutes = round(today_seconds / 60.0)
-
-        # 3. Streak
-        event_dates = sorted(
-            set(events.values_list('created_at__date', flat=True)),
-            reverse=True
+        # Streaks are based only on actual listening events. Likes, searches,
+        # queue generation, and profile activity must not keep a music streak
+        # alive.
+        active_dates = sorted(
+            set(listening_events.values_list('created_at__date', flat=True)),
+            reverse=True,
         )
-        streak = 0
-        if event_dates:
-            today_date = now.date()
-            yesterday_date = today_date - timedelta(days=1)
-            if event_dates[0] in (today_date, yesterday_date):
-                current_expected = event_dates[0]
-                for d in event_dates:
-                    if d == current_expected:
-                        streak += 1
-                        current_expected -= timedelta(days=1)
-                    else:
+        day_streak = 0
+        if active_dates:
+            today = now.date()
+            latest_date = active_dates[0]
+            if latest_date in (today, today - timedelta(days=1)):
+                expected = latest_date
+                for active_date in active_dates:
+                    if active_date != expected:
                         break
+                    day_streak += 1
+                    expected -= timedelta(days=1)
 
-        # 4. Top songs
+        # Count consecutive active clock-hour buckets. The latest bucket must
+        # be this hour or the immediately preceding hour to remain current.
+        active_hours = set()
+        for timestamp in listening_events.values_list('created_at', flat=True):
+            local_timestamp = timezone.localtime(timestamp)
+            active_hours.add(local_timestamp.replace(minute=0, second=0, microsecond=0))
+        ordered_hours = sorted(active_hours, reverse=True)
+        current_hour = now.replace(minute=0, second=0, microsecond=0)
+        hour_streak = 0
+        if ordered_hours and ordered_hours[0] >= current_hour - timedelta(hours=1):
+            expected_hour = ordered_hours[0]
+            for active_hour in ordered_hours:
+                if active_hour != expected_hour:
+                    break
+                hour_streak += 1
+                expected_hour -= timedelta(hours=1)
+
         top_song_rows = (
-            play_events.exclude(song_id='')
+            events.filter(event_type='play')
+            .exclude(song_id='')
             .values('song_id', 'title', 'artist')
             .annotate(plays=Count('id'), latest=Max('created_at'))
             .order_by('-plays', '-latest')[:10]
         )
-
         top_songs = []
         for row in top_song_rows:
-            sample_event = events.filter(song_id=row['song_id']).exclude(metadata={}).first()
-            img = ''
-            if sample_event and isinstance(sample_event.metadata, dict):
-                img = sample_event.metadata.get('image_url', '')
+            sample_event = (
+                events.filter(song_id=row['song_id'])
+                .exclude(metadata={})
+                .order_by('-created_at')
+                .first()
+            )
+            metadata = sample_event.metadata if sample_event and isinstance(sample_event.metadata, dict) else {}
             top_songs.append({
                 'song_id': row['song_id'],
                 'title': row['title'] or 'Unknown Track',
                 'artist': row['artist'] or 'Unknown Artist',
                 'plays': row['plays'],
-                'image_url': img,
+                'image_url': metadata.get('image_url', ''),
             })
 
-        total_likes = LikedSong.objects.filter(user=user).count()
-        total_plays_count = play_events.filter(event_type__in=['play', 'complete']).count()
-
         return Response({
-            'total_played_hours': total_hours,
-            'daily_minutes': int(daily_minutes),
-            'listening_streak_days': streak,
-            'total_plays': total_plays_count,
-            'total_likes': total_likes,
+            'total_played_hours': round(total_seconds / 3600.0, 1),
+            'daily_minutes': round(today_seconds / 60.0),
+            'listening_streak_days': day_streak,
+            'listening_streak_hours': hour_streak,
+            'total_plays': listening_events.filter(event_type='play').count(),
+            'total_likes': LikedSong.objects.filter(user=user).count(),
             'top_songs': top_songs,
         })

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -101,16 +102,22 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _initialize() async {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.example.loopin.audio',
-      androidNotificationChannelName: 'Loopin Playback',
-      androidNotificationOngoing: true,
-    );
+    // Background notifications are provided by the mobile plugin. Windows
+    // uses the desktop just_audio implementation without initializing it.
+    if (defaultTargetPlatform != TargetPlatform.windows) {
+      await JustAudioBackground.init(
+        androidNotificationChannelId: 'com.example.loopin.audio',
+        androidNotificationChannelName: 'Loopin Playback',
+        androidNotificationOngoing: true,
+      );
+    }
     _player = AudioPlayer();
     _audioSettings = await AudioSettingsService().load();
-    _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((id) {
-      if (id != null) unawaited(_applyNativeEffects(id));
-    });
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((id) {
+        if (id != null) unawaited(_applyNativeEffects(id));
+      });
+    }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       final previousIndex = _currentIndex;
       _currentIndex = index;

@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
 import 'debug_log_service.dart';
 import 'monochrome_api.dart';
+import 'auth_service.dart';
 import 'track_normalizer.dart';
 
 final _lyricsLog = LoopinDebugLogService.instance;
@@ -89,6 +91,29 @@ class LyricsService {
   }
 
   Future<LyricsData> _fetchInternal(Song song) async {
+    if (kIsWeb) {
+      final query = Uri(queryParameters: {
+        'title': song.title,
+        'artist': song.artist,
+        if ((song.album ?? '').isNotEmpty) 'album': song.album!,
+        if (song.durationSeconds != null) 'duration': song.durationSeconds.toString(),
+      }).query;
+      final response = await AuthService().get('/listening/lyrics/?$query');
+      final synced = response['syncedLyrics']?.toString() ?? '';
+      final plain = response['plainLyrics']?.toString() ?? '';
+      final text = synced.isNotEmpty ? synced : plain;
+      if (text.trim().isEmpty) {
+        throw StateError('Lyrics are not available for "${song.title}".');
+      }
+      return LyricsData(
+        text: text,
+        lines: synced.isNotEmpty ? parseLrc(synced) : _parseLines(plain),
+        isSynced: synced.isNotEmpty,
+        source: response['source']?.toString() ?? 'LRCLIB',
+        language: null,
+      );
+    }
+
     final cleanTitle = TrackNormalizer.normalizeTitle(song.title);
     final cleanArtist = TrackNormalizer.primaryArtist(song.artist);
 

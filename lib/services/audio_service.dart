@@ -104,7 +104,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> _initialize() async {
     // Background notifications are provided by the mobile plugin. Windows
     // uses the desktop just_audio implementation without initializing it.
-    if (defaultTargetPlatform != TargetPlatform.windows) {
+    if (!kIsWeb && defaultTargetPlatform != TargetPlatform.windows) {
       await JustAudioBackground.init(
         androidNotificationChannelId: 'com.example.loopin.audio',
         androidNotificationChannelName: 'Loopin Playback',
@@ -259,8 +259,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
 
-    // Use the provider stream as the primary source. The Loopin proxy is a fallback
-    // because proxy/CDN response mismatches can leave ExoPlayer loading forever.
+    // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
+    // authenticated CORS-enabled stream proxy on web; keep direct provider
+    // playback first on native platforms where it is more resilient.
     final accessToken = await AuthService().accessToken();
     String? proxyMediaUrl;
     if (accessToken != null && accessToken.isNotEmpty) {
@@ -275,7 +276,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       artist: TrackNormalizer.unescapeHtml(song.artist),
       album: song.album != null ? TrackNormalizer.unescapeHtml(song.album!) : null,
       imageUrl: song.imageUrl,
-      mediaUrl: directMediaUrl,
+      mediaUrl: kIsWeb ? (proxyMediaUrl ?? directMediaUrl) : directMediaUrl,
       isrc: song.isrc,
       language: song.language,
       durationSeconds: song.durationSeconds,

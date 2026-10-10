@@ -849,7 +849,7 @@ class _HomePageState extends State<HomePage> {
         return Image.network(
           url,
           fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
+          filterQuality: FilterQuality.high,
           errorBuilder: (_, __, ___) {
             return Container(color: AppColors.surfaceElevated);
           },

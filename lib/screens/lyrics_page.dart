@@ -282,35 +282,40 @@ class _LyricsPageState extends State<LyricsPage> {
                     ),
                   ),
                 )
-              : NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification is UserScrollNotification) {
-                      // If user scrolls manually, keep tracking but allow scrolling
-                    }
-                    return false;
-                  },
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 90),
-                    itemCount: _data!.lines.length + 2, // Header, Lines..., Footer
-                    itemBuilder: (context, index) {
-                      if (index == 0) {
-                        return _buildHeader();
-                      }
-                      if (index == _data!.lines.length + 1) {
-                        return _buildFooter();
-                      }
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification is UserScrollNotification) {
+                          // If user scrolls manually, keep tracking but allow scrolling
+                        }
+                        return false;
+                      },
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 90),
+                        itemCount: _data!.lines.length + 2, // Header, Lines..., Footer
+                        itemBuilder: (context, index) {
+                          if (index == 0) {
+                            return _buildHeader();
+                          }
+                          if (index == _data!.lines.length + 1) {
+                            return _buildFooter();
+                          }
 
-                      final lineIndex = index - 1;
-                      final line = _data!.lines[lineIndex];
-                      final isActive = _data!.isSynced && lineIndex == _activeLineIndex;
-                      final isPast = _data!.isSynced && _activeLineIndex != null && lineIndex < _activeLineIndex!;
+                          final lineIndex = index - 1;
+                          final line = _data!.lines[lineIndex];
+                          final isActive = _data!.isSynced && lineIndex == _activeLineIndex;
+                          final isPast = _data!.isSynced && _activeLineIndex != null && lineIndex < _activeLineIndex!;
 
-                      return KeyedSubtree(
-                        key: _lineKeys[lineIndex],
-                        child: _buildLyricLine(line, lineIndex, isActive: isActive, isPast: isPast),
-                      );
-                    },
+                          return KeyedSubtree(
+                            key: _lineKeys[lineIndex],
+                            child: _buildLyricLine(line, lineIndex, isActive: isActive, isPast: isPast),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
       floatingActionButton: (_data != null && _data!.isSynced && !_autoScroll && _activeLineIndex != null)

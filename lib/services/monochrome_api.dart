@@ -154,47 +154,56 @@ class MonochromeApi {
       }
     }
     try {
+      if (song.id.trim().isNotEmpty) {
+        final uri = Uri.parse(_baseUrl).replace(queryParameters: {
+          '__call': 'song.getDetails',
+          'pids': song.id,
+          '_format': 'json',
+          '_marker': '0',
+          'cc': 'in',
+          'ctx': 'web6dot0',
+          'api_version': '4',
+        });
+        final response = await http.get(uri, headers: const {'User-Agent': 'Mozilla/5.0'});
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map) {
+            final songs = decoded['songs'];
+            Map? rawSong;
+            if (songs is List && songs.isNotEmpty && songs.first is Map) {
+              rawSong = songs.first as Map;
+            } else if (songs is Map && songs.isNotEmpty) {
+              rawSong = songs.values.firstWhere((v) => v is Map, orElse: () => null) as Map?;
+            } else if (decoded[song.id] is Map) {
+              rawSong = decoded[song.id] as Map;
+            } else if (decoded['data'] is List && (decoded['data'] as List).isNotEmpty) {
+              rawSong = (decoded['data'] as List).first as Map?;
+            }
+            if (rawSong != null) {
+              final data = Map<String, dynamic>.from(rawSong);
+              final more = data['more_info'] is Map ? Map<String, dynamic>.from(data['more_info'] as Map) : <String, dynamic>{};
+              final encrypted = _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']).isNotEmpty
+                  ? _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url'])
+                  : _firstString(data, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']);
+              final is320 = _string(more, '320kbps').toLowerCase() == 'true';
+              if (encrypted.isNotEmpty) {
+                final decrypted = _decryptMediaUrl(encrypted);
+                if (_isHttpUrl(decrypted)) {
+                  return _selectQuality(decrypted, quality, is320);
+                }
+              }
+              final fallbackUrl = _firstHttpUrl([_string(more, 'media_preview_url'), _string(more, 'vlink'), _string(data, 'media_preview_url')]);
+              if (fallbackUrl != null) return fallbackUrl;
+            }
+          }
+        }
+      }
       if (_isHttpUrl(song.mediaUrl)) {
-        return _selectQuality(song.mediaUrl, quality, true);
+        final has320 = song.mediaUrl.contains('_320');
+        return _selectQuality(song.mediaUrl, quality, has320);
       }
-      if (song.id.trim().isEmpty) return null;
-      final uri = Uri.parse(_baseUrl).replace(queryParameters: {
-        '__call': 'song.getDetails',
-        'pids': song.id,
-        '_format': 'json',
-        '_marker': '0',
-        'cc': 'in',
-        'ctx': 'web6dot0',
-        'api_version': '4',
-      });
-      final response = await http.get(uri, headers: const {'User-Agent': 'Mozilla/5.0'});
-      if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map) return null;
+      return null;
 
-      final songs = decoded['songs'];
-      Map? rawSong;
-      if (songs is List && songs.isNotEmpty && songs.first is Map) {
-        rawSong = songs.first as Map;
-      } else if (songs is Map && songs.isNotEmpty) {
-        rawSong = songs.values.firstWhere((v) => v is Map, orElse: () => null) as Map?;
-      } else if (decoded[song.id] is Map) {
-        rawSong = decoded[song.id] as Map;
-      } else if (decoded['data'] is List && (decoded['data'] as List).isNotEmpty) {
-        rawSong = (decoded['data'] as List).first as Map?;
-      }
-
-      if (rawSong == null) return null;
-      final data = Map<String, dynamic>.from(rawSong);
-      final more = data['more_info'] is Map ? Map<String, dynamic>.from(data['more_info'] as Map) : <String, dynamic>{};
-      final encrypted = _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']).isNotEmpty
-          ? _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url'])
-          : _firstString(data, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']);
-      final is320 = _string(more, '320kbps').toLowerCase() == 'true';
-      if (encrypted.isEmpty) return _firstHttpUrl([_string(more, 'media_preview_url'), _string(more, 'vlink'), _string(data, 'media_preview_url')]);
-      final decrypted = _decryptMediaUrl(encrypted);
-      if (!_isHttpUrl(decrypted)) return null;
-      return _selectQuality(decrypted, quality, is320);
     } catch (error, stack) {
       _debugLog.error('JIOSAAVN PLAY resolve failed: $error');
       _debugLog.error(_oneLineStack(stack));

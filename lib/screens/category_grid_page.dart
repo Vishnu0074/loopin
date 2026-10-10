@@ -272,13 +272,89 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     );
   }
 
+  int _mosaicColumns(double width) {
+    if (width >= 1400) return 6;
+    if (width >= 1000) return 5;
+    if (width >= 650) return 4;
+    return 3;
+  }
+
+  List<QuiltedGridTile> _mosaicPattern(int cols) {
+    if (cols == 6) {
+      return const [
+        QuiltedGridTile(2, 2),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+      ];
+    }
+    if (cols == 5) {
+      return const [
+        QuiltedGridTile(2, 2),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+      ];
+    }
+    if (cols == 4) {
+      return const [
+        QuiltedGridTile(2, 2),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+        QuiltedGridTile(1, 1),
+      ];
+    }
+    return const [
+      QuiltedGridTile(2, 2),
+      QuiltedGridTile(1, 1),
+      QuiltedGridTile(1, 1),
+      QuiltedGridTile(1, 1),
+      QuiltedGridTile(1, 1),
+      QuiltedGridTile(1, 1),
+    ];
+  }
+
+  int _waterfallColumns(double width) {
+    if (width >= 1400) return 5;
+    if (width >= 1000) return 4;
+    if (width >= 650) return 3;
+    return 2;
+  }
+
+  int _gridColumns(double width) {
+    if (width >= 1400) return 5;
+    if (width >= 1000) return 4;
+    if (width >= 650) return 3;
+    return 2;
+  }
+
+  double _horizontalPadding(double width) {
+    if (width >= 1400) return 36.0;
+    if (width >= 900) return 24.0;
+    return 12.0;
+  }
+
   Widget _sliverHeader() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
     final heroImage =
         widget.bannerImageUrl ??
         (_songs.isNotEmpty ? _songs.first.imageUrl : '');
 
     return SliverAppBar(
-      expandedHeight: 230,
+      expandedHeight: isDesktop ? 280 : 230,
       pinned: true,
       backgroundColor: AppColors.background,
       scrolledUnderElevation: 0,
@@ -321,14 +397,14 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         const SizedBox(width: 8),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        titlePadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        titlePadding: EdgeInsets.fromLTRB(isDesktop ? 32 : 20, 0, isDesktop ? 32 : 20, isDesktop ? 22 : 16),
         title: Text(
           widget.title,
-          style: const TextStyle(
+          style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w800,
-            fontSize: 20,
-            shadows: [Shadow(color: Colors.black, blurRadius: 10)],
+            fontSize: isDesktop ? 25 : 20,
+            shadows: const [Shadow(color: Colors.black, blurRadius: 10)],
           ),
         ),
         background: Stack(
@@ -405,8 +481,10 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Widget _filterAndActionRow() {
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = _horizontalPadding(width);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
       child: Column(
         children: [
           Row(
@@ -547,29 +625,27 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Widget _songGrid() {
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = _horizontalPadding(width);
+
     switch (_layoutMode) {
       case CategoryLayoutMode.mosaic:
+        final cols = _mosaicColumns(width);
+        final pattern = _mosaicPattern(cols);
         return SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.symmetric(horizontal: hPad),
           sliver: SliverGrid(
             gridDelegate: SliverQuiltedGridDelegate(
-              crossAxisCount: 3,
+              crossAxisCount: cols,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
               repeatPattern: QuiltedGridRepeatPattern.inverted,
-              pattern: const [
-                QuiltedGridTile(2, 2),
-                QuiltedGridTile(1, 1),
-                QuiltedGridTile(1, 1),
-                QuiltedGridTile(1, 1),
-                QuiltedGridTile(1, 1),
-                QuiltedGridTile(1, 1),
-              ],
+              pattern: pattern,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
                 final song = _filteredSongs[index];
-                final isBig = (index % 6 == 0);
+                final isBig = (index % pattern.length == 0);
                 return _reelsCard(song, index, isBig: isBig);
               },
               childCount: _filteredSongs.length,
@@ -578,10 +654,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         );
 
       case CategoryLayoutMode.waterfall:
+        final cols = _waterfallColumns(width);
         return SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.symmetric(horizontal: hPad),
           sliver: SliverMasonryGrid.count(
-            crossAxisCount: 2,
+            crossAxisCount: cols,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             itemBuilder: (context, index) {
@@ -594,11 +671,12 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         );
 
       case CategoryLayoutMode.grid:
+        final cols = _gridColumns(width);
         return SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: hPad),
           sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
               childAspectRatio: 0.74,
@@ -892,22 +970,20 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Widget _skeletonGrid() {
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = _horizontalPadding(width);
+
     if (_layoutMode == CategoryLayoutMode.mosaic) {
+      final cols = _mosaicColumns(width);
+      final pattern = _mosaicPattern(cols);
       return SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: hPad),
         sliver: SliverGrid(
           gridDelegate: SliverQuiltedGridDelegate(
-            crossAxisCount: 3,
+            crossAxisCount: cols,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            pattern: const [
-              QuiltedGridTile(2, 2),
-              QuiltedGridTile(1, 1),
-              QuiltedGridTile(1, 1),
-              QuiltedGridTile(1, 1),
-              QuiltedGridTile(1, 1),
-              QuiltedGridTile(1, 1),
-            ],
+            pattern: pattern,
           ),
           delegate: SliverChildBuilderDelegate(
             (context, index) => Container(
@@ -927,17 +1003,18 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                 ),
               ),
             ),
-            childCount: 6,
+            childCount: pattern.length,
           ),
         ),
       );
     }
 
+    final cols = _gridColumns(width);
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: EdgeInsets.symmetric(horizontal: hPad),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
           mainAxisSpacing: 14,
           crossAxisSpacing: 14,
           childAspectRatio: 0.74,
@@ -960,7 +1037,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               ),
             ),
           );
-        }, childCount: 6),
+        }, childCount: cols * 2),
       ),
     );
   }

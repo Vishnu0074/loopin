@@ -69,7 +69,14 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
 
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Loopin Admin'), bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Users'), Tab(text: 'Listening'), Tab(text: 'Services')])),
-    body: loading ? const Center(child: CircularProgressIndicator()) : TabBarView(controller: _tabs, children: [_usersTab(), _listeningTab(), _servicesTab()]),
+    body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: TabBarView(controller: _tabs, children: [_usersTab(), _listeningTab(), _servicesTab()]),
+            ),
+          ),
   );
 
   Widget _usersTab() => RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [

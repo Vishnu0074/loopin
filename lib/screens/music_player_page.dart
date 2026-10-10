@@ -80,29 +80,184 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           fit: StackFit.expand,
           children: [
             _background(_current ?? song),
-            SafeArea(child: Column(children: [
-              _header(),
-              Expanded(child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
-                child: Column(children: [
-                  _artwork(_current ?? song),
-                  const SizedBox(height: 24),
-                  _metadata(_current ?? song),
-                  const SizedBox(height: 20),
-                  _progress(player),
-                  const SizedBox(height: 8),
-                  _mainControls(player),
-                  const SizedBox(height: 18),
-                  _secondaryActions(),
-                  const SizedBox(height: 22),
-                  _upNext(),
-                ]),
-              )),
-            ])),
+            SafeArea(
+              child: LayoutBuilder(builder: (context, constraints) {
+                final isDesktop = constraints.maxWidth >= 900;
+                if (isDesktop) {
+                  return Column(
+                    children: [
+                      _header(),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(40, 10, 40, 30),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Left: Player controls and Artwork
+                              Expanded(
+                                flex: 5,
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 440),
+                                    child: SingleChildScrollView(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _artwork(_current ?? song),
+                                          const SizedBox(height: 20),
+                                          _metadata(_current ?? song),
+                                          const SizedBox(height: 16),
+                                          _progress(player),
+                                          const SizedBox(height: 8),
+                                          _mainControls(player),
+                                          const SizedBox(height: 14),
+                                          _secondaryActions(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 40),
+                              // Right: Queue & Lyrics side panel
+                              Expanded(
+                                flex: 5,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.35),
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(color: Colors.white10),
+                                  ),
+                                  padding: const EdgeInsets.all(20),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.queue_music_rounded, color: AppColors.accent, size: 20),
+                                          const SizedBox(width: 8),
+                                          const Text(
+                                            'UPCOMING QUEUE',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 1.5,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            '${_audio.queue.length} songs',
+                                            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      const Divider(height: 1, color: Colors.white10),
+                                      const SizedBox(height: 12),
+                                      Expanded(
+                                        child: _desktopQueueList(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return Column(children: [
+                  _header(),
+                  Expanded(child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
+                    child: Column(children: [
+                      _artwork(_current ?? song),
+                      const SizedBox(height: 24),
+                      _metadata(_current ?? song),
+                      const SizedBox(height: 20),
+                      _progress(player),
+                      const SizedBox(height: 8),
+                      _mainControls(player),
+                      const SizedBox(height: 18),
+                      _secondaryActions(),
+                      const SizedBox(height: 22),
+                      _upNext(),
+                    ]),
+                  )),
+                ]);
+              }),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _desktopQueueList() {
+    final queue = _audio.queue;
+    final currentIdx = _audio.currentIndex ?? 0;
+    if (queue.isEmpty) {
+      return const Center(child: Text('Queue is empty', style: TextStyle(color: AppColors.muted)));
+    }
+    return ListView.builder(
+      itemCount: queue.length,
+      itemBuilder: (context, index) {
+        final song = queue[index];
+        final isCurrent = index == currentIdx;
+        return Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            dense: true,
+            selected: isCurrent,
+            selectedTileColor: AppColors.accent.withValues(alpha: 0.15),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                song.imageUrl,
+                width: 40,
+                height: 40,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 20)),
+                ),
+              ),
+            ),
+            title: Text(
+              song.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                color: isCurrent ? AppColors.accent : Colors.white,
+              ),
+            ),
+            subtitle: Text(
+              song.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: AppColors.muted),
+            ),
+            trailing: isCurrent
+                ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 18)
+                : Text(
+                    (index + 1).toString().padLeft(2, '0'),
+                    style: const TextStyle(color: Colors.white24, fontSize: 11),
+                  ),
+            onTap: () async {
+              final p = await _audio.player;
+              await p.seek(Duration.zero, index: index);
+              await p.play();
+            },
+          ),
+        );
+      },
     );
   }
 

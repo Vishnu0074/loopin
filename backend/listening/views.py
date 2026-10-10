@@ -163,6 +163,24 @@ class StatsView(APIView):
                 'image_url': metadata.get('image_url', ''),
             })
 
+        # Daily play counts for streak heatmap over the past 365 days
+        one_year_ago = (now - timedelta(days=365)).date()
+        daily_play_counts = (
+            listening_events.filter(event_type='play', created_at__date__gte=one_year_ago)
+            .values('created_at__date')
+            .annotate(count=Count('id'))
+        )
+        daily_plays = {
+            row['created_at__date'].strftime('%Y-%m-%d'): row['count']
+            for row in daily_play_counts
+            if row.get('created_at__date')
+        }
+        for d in active_dates:
+            if d >= one_year_ago:
+                d_str = d.strftime('%Y-%m-%d')
+                if d_str not in daily_plays:
+                    daily_plays[d_str] = 1
+
         return Response({
             'total_played_hours': round(total_seconds / 3600.0, 1),
             'daily_minutes': round(today_seconds / 60.0),
@@ -171,4 +189,6 @@ class StatsView(APIView):
             'total_plays': listening_events.filter(event_type='play').count(),
             'total_likes': LikedSong.objects.filter(user=user).count(),
             'top_songs': top_songs,
+            'daily_plays': daily_plays,
         })
+

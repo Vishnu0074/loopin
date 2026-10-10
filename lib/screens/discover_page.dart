@@ -173,83 +173,116 @@ class _DiscoverPageState extends State<DiscoverPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () => _load(_controller.text),
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(child: _hero()),
-            SliverToBoxAdapter(child: _searchBox()),
-            if (_controller.text.trim().isEmpty && !_loading)
-              SliverToBoxAdapter(child: _quickSearchSection()),
-            if (_loading)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _emptyState(
-                  icon: Icons.cloud_off_rounded,
-                  title: 'Nothing loaded',
-                  message: _error!,
-                  action: 'View diagnostics',
-                  onAction: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const DebugConsolePage()),
-                  ),
-                ),
-              )
-            else if (_songs.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _emptyState(
-                  icon: Icons.music_note_rounded,
-                  title: 'Find your next repeat',
-                  message:
-                      'Search for a song, artist or album and build your listening queue.',
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                sliver: SliverList.separated(
-                  itemCount: _songs.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (_, index) => _songTile(_songs[index], index),
-                ),
-              ),
-            if (_hasMore)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
-                  child: OutlinedButton.icon(
-                    onPressed: _loadingMore ? null : _loadMore,
-                    icon: _loadingMore
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.expand_more_rounded),
-                    label: Text(
-                      _loadingMore ? 'Loading more…' : 'Load more songs',
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 900;
+          final isWide = constraints.maxWidth >= 1350;
+          final columns = isWide ? 3 : (constraints.maxWidth >= 720 ? 2 : 1);
+          final horizontalPadding = isDesktop ? 32.0 : 20.0;
+
+          return RefreshIndicator(
+            onRefresh: () => _load(_controller.text),
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(child: _hero(horizontalPadding)),
+                SliverToBoxAdapter(child: _searchBox(horizontalPadding, isDesktop)),
+                if (_controller.text.trim().isEmpty && !_loading)
+                  SliverToBoxAdapter(child: _quickSearchSection(horizontalPadding)),
+                if (_loading)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_error != null)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _emptyState(
+                      icon: Icons.cloud_off_rounded,
+                      title: 'Nothing loaded',
+                      message: _error!,
+                      action: 'View diagnostics',
+                      onAction: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const DebugConsolePage()),
+                      ),
+                    ),
+                  )
+                else if (_songs.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _emptyState(
+                      icon: Icons.music_note_rounded,
+                      title: 'Find your next repeat',
+                      message:
+                          'Search for a song, artist or album and build your listening queue.',
+                    ),
+                  )
+                else if (columns > 1)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisExtent: 84,
+                        crossAxisSpacing: 14,
+                        mainAxisSpacing: 12,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => _songTile(_songs[index], index),
+                        childCount: _songs.length,
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
+                    sliver: SliverList.separated(
+                      itemCount: _songs.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, index) => _songTile(_songs[index], index),
                     ),
                   ),
-                ),
-              )
-            else
-              const SliverToBoxAdapter(child: SizedBox(height: 120)),
-          ],
-        ),
+                if (_hasMore)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 120),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 400),
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: _loadingMore ? null : _loadMore,
+                            icon: _loadingMore
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.expand_more_rounded),
+                            label: Text(
+                              _loadingMore ? 'Loading more…' : 'Load more songs',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const SliverToBoxAdapter(child: SizedBox(height: 120)),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _hero() {
+  Widget _hero(double horizontalPadding) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -269,37 +302,45 @@ class _DiscoverPageState extends State<DiscoverPage> {
     );
   }
 
-  Widget _searchBox() {
+  Widget _searchBox(double horizontalPadding, bool isDesktop) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      child: TextField(
-        controller: _controller,
-        textInputAction: TextInputAction.search,
-        onSubmitted: _load,
-        decoration: InputDecoration(
-          hintText: 'Search music...',
-          prefixIcon: const Icon(Icons.search_rounded),
-          suffixIcon: _controller.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear',
-                  onPressed: () {
-                    _controller.clear();
-                    setState(() {
-                      _songs = const [];
-                      _error = null;
-                    });
-                  },
-                  icon: const Icon(Icons.close_rounded),
-                ),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 20),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isDesktop ? 650 : double.infinity,
+          ),
+          child: TextField(
+            controller: _controller,
+            textInputAction: TextInputAction.search,
+            onSubmitted: _load,
+            decoration: InputDecoration(
+              hintText: 'Search music...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      onPressed: () {
+                        _controller.clear();
+                        setState(() {
+                          _songs = const [];
+                          _error = null;
+                        });
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _quickSearchSection() {
+  Widget _quickSearchSection(double horizontalPadding) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

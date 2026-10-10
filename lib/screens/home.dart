@@ -13,6 +13,7 @@ import 'discover_page.dart';
 import 'category_grid_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
+import '../widgets/listening_streak_heatmap.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -168,6 +169,8 @@ class _HomePageState extends State<HomePage> {
               SliverToBoxAdapter(child: _recentlyPlayed()),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
               SliverToBoxAdapter(child: _usageStats()),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
+              SliverToBoxAdapter(child: _listeningStreakHeatmapSection()),
               const SliverToBoxAdapter(child: SizedBox(height: 120)),
             ],
           ),
@@ -177,18 +180,24 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _header(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      padding: EdgeInsets.fromLTRB(isDesktop ? 32 : 20, 18, isDesktop ? 32 : 20, 16),
       child: Row(
         children: [
-          Image.asset('assets/images/Lloopin.png', height: 34),
+          Image.asset('assets/images/Lloopin.png', height: isDesktop ? 38 : 34),
+          if (isDesktop) ...[
+            const SizedBox(width: 14),
+            const Text(
+              'Good music, endlessly looped.',
+              style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
+            ),
+          ],
           const Spacer(),
           IconButton(
             tooltip: 'Search',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const DiscoverPage()),
-            ),
+            onPressed: () => _openDiscover(''),
             icon: const Icon(Icons.search_rounded),
           ),
           IconButton(
@@ -329,11 +338,162 @@ class _HomePageState extends State<HomePage> {
       );
 
   Widget _usageStats() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 960;
+    final hPad = isDesktop ? 32.0 : 20.0;
     final hours = _stats['total_played_hours'] ?? 0;
     final daily = _stats['daily_minutes'] ?? 0;
     final streak = _stats['listening_streak_days'] ?? 0;
+    final topSongs = (_stats['top_songs'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+
+    final metricCards = [
+      Expanded(
+        child: _statCard(
+          icon: Icons.headphones_rounded,
+          label: 'Total Played',
+          value: '$hours h',
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: _statCard(
+          icon: Icons.graphic_eq_rounded,
+          label: 'Today',
+          value: '$daily min',
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: _statCard(
+          icon: Icons.bolt_rounded,
+          label: 'Streak',
+          value: '$streak d',
+        ),
+      ),
+    ];
+
+    final topTrackWidgets = topSongs.take(2).toList().asMap().entries.map((entry) {
+      final rank = entry.key + 1;
+      final item = entry.value;
+      final title = item['title']?.toString() ?? 'Unknown';
+      final artist = item['artist']?.toString() ?? '';
+      final plays = item['plays']?.toString() ?? '0';
+      final id = item['song_id']?.toString() ?? item['id']?.toString() ?? '';
+      final imageUrl = item['image_url']?.toString() ?? item['imageUrl']?.toString() ?? '';
+      final song = Song(
+        id: id.isNotEmpty ? id : 'top_${title.hashCode}',
+        title: title,
+        artist: artist,
+        imageUrl: imageUrl,
+        mediaUrl: item['media_url']?.toString() ?? '',
+      );
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _play(song, const []),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: rank == 1
+                          ? AppColors.accent.withValues(alpha: 0.15)
+                          : AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: rank == 1
+                            ? AppColors.accent.withValues(alpha: 0.35)
+                            : AppColors.divider,
+                      ),
+                    ),
+                    child: Text(
+                      '#$rank',
+                      style: TextStyle(
+                        color: rank == 1 ? AppColors.accent : AppColors.muted,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        if (artist.isNotEmpty)
+                          Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 14,
+                          color: AppColors.accent,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          '$plays plays',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }).toList();
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(horizontal: hPad),
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.surface,
@@ -390,10 +550,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   if (streak > 0)
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
                         borderRadius: BorderRadius.circular(14),
@@ -422,59 +579,90 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               const SizedBox(height: 16),
-
-              // 3 Metric Cards
-              Row(
-                children: [
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.headphones_rounded,
-                      label: 'Total Played',
-                      value: '$hours h',
+              if (isDesktop)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Row(children: metricCards),
                     ),
+                    if (topSongs.isNotEmpty) ...[
+                      const SizedBox(width: 24),
+                      Expanded(
+                        flex: 6,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.repeat_rounded, size: 15, color: AppColors.muted),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Top on Repeat',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.3,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ...topTrackWidgets,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                )
+              else ...[
+                Row(children: metricCards),
+                if (topSongs.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const Row(
+                    children: [
+                      Icon(Icons.repeat_rounded, size: 15, color: AppColors.muted),
+                      SizedBox(width: 6),
+                      Text(
+                        'Top on Repeat',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                          color: AppColors.text,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.graphic_eq_rounded,
-                      label: 'Today',
-                      value: '$daily min',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.queue_music_rounded,
-                      label: 'Songs played',
-                      value: '${_stats['total_plays'] ?? 0}',
-                    ),
-                  ),
+                  const SizedBox(height: 10),
+                  ...topTrackWidgets,
                 ],
-              ),
-
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.local_fire_department_rounded,
-                      label: 'Day streak',
-                      value: '$streak d',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _statCard(
-                      icon: Icons.bolt_rounded,
-                      label: 'Hour streak',
-                      value: '${_stats['listening_streak_hours'] ?? 0} h',
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _listeningStreakHeatmapSection() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 960;
+    final hPad = isDesktop ? 32.0 : 20.0;
+    final dailyPlays = Map<String, dynamic>.from(
+      _stats['daily_plays'] as Map? ?? const {},
+    );
+    final streak = (_stats['listening_streak_days'] as num?)?.toInt() ?? 0;
+    final totalPlays = (_stats['total_plays'] as num?)?.toInt() ?? 0;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: hPad),
+      child: ListeningStreakHeatmap(
+        dailyPlays: dailyPlays,
+        streakDays: streak,
+        totalPlays: totalPlays,
       ),
     );
   }
@@ -527,13 +715,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _sectionTitle(String title, String action, VoidCallback onAction) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      padding: EdgeInsets.fromLTRB(isDesktop ? 32 : 20, 8, isDesktop ? 32 : 20, 12),
       child: Row(
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: isDesktop ? 23 : 21, fontWeight: FontWeight.w700),
           ),
           const Spacer(),
           TextButton(
@@ -546,16 +736,36 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _featured() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
     const cards = [
       ('Malayalam Essentials', 'A place to start', 'Malayalam hits'),
       ('Night Drive', 'Neon lights. Good music.', 'night drive music'),
       ('Loopin Mix', 'Your music, your loop.', 'lofi music'),
     ];
 
+    if (isDesktop) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: SizedBox(
+          height: 200,
+          child: Row(
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(width: 14),
+                Expanded(child: _featuredCard(cards[i].$1, cards[i].$2, cards[i].$3, fillWidth: true)),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 190,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
         itemCount: cards.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
@@ -567,12 +777,12 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _featuredCard(String title, String subtitle, String query) {
+  Widget _featuredCard(String title, String subtitle, String query, {bool fillWidth = false}) {
     return InkWell(
       borderRadius: BorderRadius.circular(24),
       onTap: () => _openCategory(title, query, subtitle: subtitle),
       child: Container(
-        width: 285,
+        width: fillWidth ? null : 285,
         margin: const EdgeInsets.only(right: 0),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
@@ -630,55 +840,77 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _languageRow() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
+    Widget card(String name, String query, {double? fixedWidth}) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _openCategory(
+          name,
+          query,
+          subtitle: '$name Music & Hits',
+        ),
+        child: Container(
+          width: fixedWidth,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _categoryImage(query),
+              _imageOverlay(),
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (isDesktop) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: SizedBox(
+          height: 120,
+          child: Row(
+            children: [
+              for (var i = 0; i < _languages.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: card(_languages[i].$1, _languages[i].$2)),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 112,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
         itemCount: _languages.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, index) {
-          final item = _languages[index];
-          return InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => _openCategory(
-              item.$1,
-              item.$2,
-              subtitle: '${item.$1} Music & Hits',
-            ),
-            child: Container(
-              width: 104,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _categoryImage(item.$2),
-                  _imageOverlay(),
-                  Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Text(
-                        item.$1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        itemBuilder: (_, index) => card(_languages[index].$1, _languages[index].$2, fixedWidth: 104),
       ),
     );
   }
@@ -717,107 +949,152 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _moodRow() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
+    Widget card(String title, String subtitle, String query, {double? fixedWidth}) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _openCategory(title, query, subtitle: subtitle),
+        child: Container(
+          width: fixedWidth,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _categoryImage(query),
+              _imageOverlay(),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (isDesktop) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: SizedBox(
+          height: 145,
+          child: Row(
+            children: [
+              for (var i = 0; i < _moods.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: card(_moods[i].$1, _moods[i].$2, _moods[i].$3)),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 138,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
         itemCount: _moods.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, index) {
-          final mood = _moods[index];
-          return InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => _openCategory(mood.$1, mood.$3, subtitle: mood.$2),
-            child: Container(
-              width: 160,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _categoryImage(mood.$3),
-                  _imageOverlay(),
-                  Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          mood.$1,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          mood.$2,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        itemBuilder: (_, index) => card(_moods[index].$1, _moods[index].$2, _moods[index].$3, fixedWidth: 160),
       ),
     );
   }
 
   Widget _artistsRow() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
+    Widget card(String name, String query) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(44),
+        onTap: () => _openCategory(
+          name,
+          query,
+          subtitle: 'Top Tracks by $name',
+        ),
+        child: SizedBox(
+          width: isDesktop ? null : 86,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: isDesktop ? 86 : 72,
+                  height: isDesktop ? 86 : 72,
+                  child: _categoryImage(query),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                name,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: isDesktop ? 12 : 11, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (isDesktop) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: SizedBox(
+          height: 145,
+          child: Row(
+            children: [
+              for (var i = 0; i < _artists.length; i++) ...[
+                if (i > 0) const SizedBox(width: 16),
+                Expanded(child: card(_artists[i].$1, _artists[i].$2)),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 138,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
         itemCount: _artists.length,
         separatorBuilder: (_, __) => const SizedBox(width: 18),
-        itemBuilder: (_, index) {
-          final artist = _artists[index];
-          return InkWell(
-            borderRadius: BorderRadius.circular(44),
-            onTap: () => _openCategory(
-              artist.$1,
-              artist.$2,
-              subtitle: 'Top Tracks by ${artist.$1}',
-            ),
-            child: SizedBox(
-              width: 86,
-              child: Column(
-                children: [
-                  ClipOval(
-                    child: SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: _categoryImage(artist.$2),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    artist.$1,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        itemBuilder: (_, index) => card(_artists[index].$1, _artists[index].$2),
       ),
     );
   }
@@ -878,46 +1155,57 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _recentlyPlayed() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
     return StreamBuilder<List<Song>>(
       stream: _audio.queueStream,
       initialData: _audio.queue,
       builder: (context, snapshot) {
         final songs = snapshot.data ?? const <Song>[];
         if (songs.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: Text(
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
+            child: const Text(
               'Your current queue will appear here.',
               style: TextStyle(color: AppColors.muted),
             ),
           );
         }
 
-        return SizedBox(
-          height: 110,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            scrollDirection: Axis.horizontal,
-            itemCount: songs.take(6).length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, index) {
-              final song = songs[index];
-              return GestureDetector(
+        Widget itemTile(Song song) {
+          return Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
                 onTap: () => _play(song, songs),
-                child: SizedBox(
-                  width: 190,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
                   child: Row(
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: Image.network(
                           song.imageUrl,
-                          width: 70,
-                          height: 70,
+                          width: 64,
+                          height: 64,
                           fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 64,
+                            height: 64,
+                            color: AppColors.surfaceElevated,
+                            child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -925,20 +1213,16 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             Text(
                               song.title,
-                              maxLines: 2,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                             ),
+                            const SizedBox(height: 3),
                             Text(
                               song.artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 12,
-                              ),
+                              style: const TextStyle(color: AppColors.muted, fontSize: 11),
                             ),
                           ],
                         ),
@@ -946,6 +1230,41 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                 ),
+              ),
+            ),
+          );
+        }
+
+        if (isDesktop) {
+          final displaySongs = songs.take(4).toList();
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            child: SizedBox(
+              height: 84,
+              child: Row(
+                children: [
+                  for (var i = 0; i < displaySongs.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 14),
+                    Expanded(child: itemTile(displaySongs[i])),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }
+
+        return SizedBox(
+          height: 110,
+          child: ListView.separated(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            scrollDirection: Axis.horizontal,
+            itemCount: songs.take(6).length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, index) {
+              final song = songs[index];
+              return SizedBox(
+                width: 190,
+                child: itemTile(song),
               );
             },
           ),

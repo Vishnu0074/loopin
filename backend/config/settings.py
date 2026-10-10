@@ -7,6 +7,8 @@ BASE_DIR=Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR/'.env')
 SECRET_KEY=os.getenv('SECRET_KEY','dev-only-secret-key')
 DEBUG=os.getenv('DEBUG','False').lower()=='true'
+# Optional dedicated Flutter Web player URL. Leave unset to retain the legacy Django player during rollout.
+LOOPIN_WEB_PLAYER_URL=os.getenv('LOOPIN_WEB_PLAYER_URL','').strip()
 ALLOWED_HOSTS=[h.strip() for h in os.getenv('ALLOWED_HOSTS','localhost,127.0.0.1').split(',') if h.strip()]
 if 'loopin-api-xuaf.onrender.com' not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append('loopin-api-xuaf.onrender.com')

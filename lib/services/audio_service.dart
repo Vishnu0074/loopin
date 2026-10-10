@@ -104,7 +104,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> _initialize() async {
     // Background notifications are provided by the mobile plugin. Windows
     // uses the desktop just_audio implementation without initializing it.
-    if (defaultTargetPlatform != TargetPlatform.windows) {
+    if (!kIsWeb && defaultTargetPlatform != TargetPlatform.windows) {
       await JustAudioBackground.init(
         androidNotificationChannelId: 'com.example.loopin.audio',
         androidNotificationChannelName: 'Loopin Playback',

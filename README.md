@@ -1,16 +1,21 @@
-# loopin
+# Loopin
 
-Loopin a music player app
+Loopin is a dark-themed Flutter music player for mobile and desktop.
 
-## Getting Started
+## Windows desktop build
 
-This project is a starting point for a Flutter application.
+Install Flutter stable and Visual Studio 2022 with the **Desktop development with C++** workload, then run in PowerShell from the repository root:
 
-A few resources to get you started if this is your first Flutter project:
+```powershell
+flutter create --platforms=windows .
+flutter pub get
+flutter build windows --release
+```
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+The project originally started as a mobile-first Flutter app, so Flutter's standard Windows runner is generated before building. The Windows CI workflow runs these commands and uploads the release output as a GitHub Actions artifact.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Windows playback uses `just_audio_windows`. Android notification and Android audio-session setup remain platform-gated, so they do not block desktop initialization.
+
+## High-resolution artwork
+
+JioSaavn search results normalize known thumbnail URLs to the 500×500 cover variant when the provider exposes size variants. UI components should use the normalized `Song.imageUrl` and provide a fallback for unavailable artwork.

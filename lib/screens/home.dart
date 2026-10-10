@@ -444,15 +444,15 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _statCard(
-                      icon: Icons.bolt_rounded,
-                      label: 'Streak',
-                      value: '$streak d',
+                      icon: Icons.queue_music_rounded,
+                      label: 'Songs played',
+                      value: '${_stats['total_plays'] ?? 0}',
                     ),
                   ),
                 ],
               ),
 
-                            const SizedBox(height: 8),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(

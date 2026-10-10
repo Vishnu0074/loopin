@@ -35,6 +35,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   String? _currentLyricsSongId;
   int? _lastWidgetLyricIndex;
   Future<void>? _recommendationJob;
+  int _recommendationFailures = 0;
+  DateTime? _nextRecommendationRetryAt;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<PlaybackEvent>? _playbackEventSubscription;
@@ -339,7 +341,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (direct == null) return null;
 
     final token = await AuthService().accessToken();
-    if (token == null || token.isEmpty) return direct;
+    // The Django proxy is required for browser CORS, but native Windows and
+    // mobile players should use the provider URL directly. Proxying every
+    // queued track on native platforms can turn a valid stream into a response
+    // that the platform audio decoder cannot consume reliably.
+    if (!kIsWeb || token == null || token.isEmpty) return direct;
 
     return Uri.parse(
       '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
@@ -424,8 +430,18 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> _ensureRecommendations() {
     if (_recommendationJob != null) return _recommendationJob!;
+    final retryAt = _nextRecommendationRetryAt;
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      return Future<void>.value();
+    }
     _recommendationJob = _populateRecommendations().whenComplete(() => _recommendationJob = null);
     return _recommendationJob!;
+  }
+
+  void _scheduleRecommendationRetry() {
+    _recommendationFailures = (_recommendationFailures + 1).clamp(1, 5).toInt();
+    final seconds = (5 * (1 << (_recommendationFailures - 1))).clamp(5, 80).toInt();
+    _nextRecommendationRetryAt = DateTime.now().add(Duration(seconds: seconds));
   }
 
   Future<void> _refreshRecommendationsForCurrentTrack() async {
@@ -460,12 +476,14 @@ class GlobalAudioService with WidgetsBindingObserver {
           currentQueue: _queue,
         );
       } catch (error) {
-        _audioLog.warning('Recommendation page failed: ' + error.toString());
+        _scheduleRecommendationRetry();
+        _audioLog.warning('Recommendation page failed; retry scheduled: ' + error.toString());
         return;
       }
 
       if (recommendations.isEmpty) {
-        _audioLog.warning('Recommendation page returned no candidates; will retry from the position stream.');
+        _scheduleRecommendationRetry();
+        _audioLog.warning('Recommendation page returned no candidates; retry scheduled.');
         return;
       }
 
@@ -536,9 +554,11 @@ class GlobalAudioService with WidgetsBindingObserver {
       _queueController.add(List.unmodifiable(_queue));
       if (added == 0) {
         // Do not spin forever on an exhausted/broken provider response.
-        // The position stream will trigger another attempt later.
+        _scheduleRecommendationRetry();
         return;
       }
+      _recommendationFailures = 0;
+      _nextRecommendationRetryAt = null;
     }
   }
 

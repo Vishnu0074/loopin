@@ -207,7 +207,7 @@ class MonochromeApi {
   String _highResArtwork(String url) {
     if (url.isEmpty) return url;
     return url.replaceFirst(
-      RegExp(r'(?<!\\d)(50|150|320|500)x(?:50|150|320|500)(?=\\.)'),
+      RegExp(r'(?<!\d)(50|150|320|500)x(?:50|150|320|500)(?=\.)'),
       '500x500',
     );
   }

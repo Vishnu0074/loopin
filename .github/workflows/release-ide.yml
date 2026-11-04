@@ -54,5 +54,5 @@ jobs:
 
           - Updated lyrics highlighting with smooth white active-line emphasis.
           - Added current-track and upcoming-track queue sections with spacing.
-          - Added animated status-bar equalizer with a setting to toggle it.
+          - Simplified the status bar to playback controls only; song metadata and animated visualizer are no longer shown.
           - Improved queue rendering and live playback presentation."

@@ -1,8 +1,8 @@
 {
   "name": "loopin-vscode",
   "displayName": "Loopin - Real-time Music & Synced Lyrics",
-  "description": "Stream live music player state, queue, synced LRC lyrics, and player controls directly in VS Code & Antigravity IDE connected to Loopin.",
-  "version": "0.1.1",
+  "description": "Stream live music player state, queue, synced LRC lyrics, and playback controls directly in VS Code & Antigravity IDE connected to Loopin.",
+  "version": "0.1.2",
   "publisher": "Loopin",
   "icon": "media/Lloopin.png",
   "repository": {
@@ -121,20 +121,10 @@
           "default": "wss://loopin-api-xuaf.onrender.com/ws/player/",
           "description": "WebSocket URL for Loopin player channel"
         },
-        "loopin.statusBar.showCurrentSong": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show the currently playing song in the VS Code status bar"
-        },
         "loopin.statusBar.showControls": {
           "type": "boolean",
           "default": true,
           "description": "Show quick playback buttons (prev, play/pause, next) in status bar"
-        },
-        "loopin.statusBar.showEqualizer": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show an animated equalizer in the status bar while Loopin is playing"
         },
         "loopin.autoScrollLyrics": {
           "type": "boolean",

@@ -416,24 +416,26 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       padding: 8px 12px;
       border-radius: 8px;
       cursor: pointer;
-      transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+      transition: color 280ms ease, font-size 280ms ease, font-weight 280ms ease, transform 280ms ease;
       transform-origin: left center;
+      background: transparent;
+      border: 0;
+      text-shadow: none;
     }
 
     .lyric-line:hover {
-      color: rgba(255, 255, 255, 0.85);
-      background: rgba(255, 42, 109, 0.06);
+      color: rgba(255, 255, 255, 0.8);
+      background: transparent;
     }
 
     .lyric-line.active {
-      font-size: 1.25rem;
+      font-size: 1.24rem;
       font-weight: 700;
       color: #ffffff;
-      background: linear-gradient(90deg, rgba(255, 42, 109, 0.22), transparent);
-      border-left: 3px solid #ff2a6d;
-      text-shadow: 0 0 14px rgba(255, 42, 109, 0.65);
-      padding-left: 14px;
-      transform: scale(1.02);
+      background: transparent;
+      border: 0;
+      text-shadow: none;
+      transform: scale(1.015);
     }
 
     .lyric-line.passed {
@@ -473,19 +475,48 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     #queue-view {
       display: none;
       flex-direction: column;
-      gap: 8px;
-      padding: 8px 4px;
+      gap: 12px;
+      padding: 10px 4px 18px;
+    }
+
+    #queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .queue-section-label {
+      margin: 4px 2px 2px;
+      color: var(--loopin-text-dim);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
     }
 
     .queue-item {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 8px 10px;
+      padding: 11px 10px;
       background: var(--loopin-bg-card);
       border: 1px solid var(--loopin-bg-card-border);
-      border-radius: 8px;
-      transition: all 0.2s;
+      border-radius: 9px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .queue-item.current {
+      border-color: rgba(255, 42, 109, 0.38);
+      background: rgba(255, 42, 109, 0.055);
+    }
+
+    .queue-current-label {
+      margin-left: auto;
+      flex-shrink: 0;
+      color: #ff6b94;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.7px;
     }
 
     .queue-item:hover {

@@ -8,7 +8,7 @@ Stream live music player state, queue, synchronized LRC lyrics, and direct playe
 
 - **⚡ Real-Time Player Sync**: Connected via WebSockets to the Loopin server and Flutter app. Updates dynamically with track changes, seek positions, and play/pause state.
 - **🎤 Synchronized Lyrics**: High-precision LRC timestamp parsing, automatic active-line scrolling, smooth size transitions, clean white active text (without a background highlight), and clickable timestamps to seek.
-- **⏯️ Full Playback Controls**: Control playback directly from the sidebar or VS Code Status Bar (Play, Pause, Next, Previous, Interactive Seek Bar), with an animated equalizer while music is playing.
+- **⏯️ Full Playback Controls**: Control playback directly from the sidebar or compact VS Code Status Bar buttons (Play/Pause, Next, Previous).
 - **📋 Live Queue Viewer**: See the currently playing track at the top, followed by deduplicated upcoming songs with clear spacing.
 - **🔒 Secure Authentication**: Native JWT login stored in VS Code `SecretStorage` with auto-reconnect and refresh support.
 - **✨ Ultra-Modern Glassmorphic UI**: Sleek sidebar matching VS Code dark/light themes with smooth animations, neon accents, and responsive layout.
@@ -52,9 +52,7 @@ Once authenticated:
 
 - `loopin.serverUrl`: Base REST API URL (Default: `https://loopin-api-xuaf.onrender.com`)
 - `loopin.wsUrl`: WebSocket stream endpoint (Default: `wss://loopin-api-xuaf.onrender.com/ws/player/`)
-- `loopin.statusBar.showCurrentSong`: Toggle track name in status bar (Default: `true`)
 - `loopin.statusBar.showControls`: Toggle quick playback buttons in status bar (Default: `true`)
-- `loopin.statusBar.showEqualizer`: Show the animated status bar equalizer while playing (Default: `true`)
 - `loopin.autoScrollLyrics`: Auto-center active lyric lines (Default: `true`)
 
 ---

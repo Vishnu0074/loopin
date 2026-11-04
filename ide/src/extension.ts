@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import { AuthManager } from './auth/authManager';
-import { LyricsParser } from './services/lyricsParser';
 import { PlayerStateManager } from './services/playerStateManager';
 import { LoopinViewProvider } from './views/loopinViewProvider';
 import { LoopinWsClient } from './ws/loopinWsClient';
@@ -22,27 +21,7 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Status Bar items
-  const statusBarEqualizer = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
-  statusBarEqualizer.tooltip = 'Loopin is playing';
-  const equalizerFrames = ['▂▄▆█', '▄▆█▅', '▆█▅▃', '█▅▃▆', '▅▃▆█', '▃▆█▄'];
-  let equalizerFrame = 0;
-  const equalizerTimer = setInterval(() => {
-    const state = stateManager.getState();
-    const config = vscode.workspace.getConfiguration('loopin');
-    const enabled = config.get<boolean>('statusBar.showEqualizer', true);
-    if (enabled && state.playing && state.track) {
-      statusBarEqualizer.text = equalizerFrames[equalizerFrame % equalizerFrames.length];
-      equalizerFrame++;
-    }
-  }, 170);
-
-  const statusBarSong = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  statusBarSong.command = 'loopin.showSidebar';
-  statusBarSong.tooltip = 'Click to open Loopin Player & Synced Lyrics';
-  statusBarSong.text = '$(music) Loopin';
-  statusBarSong.show();
-
+  // Minimal status bar playback controls (no song metadata or visualizer).
   const statusBarPrev = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
   statusBarPrev.command = 'loopin.previous';
   statusBarPrev.text = '$(chevron-left)';
@@ -59,50 +38,17 @@ export async function activate(context: vscode.ExtensionContext) {
   statusBarNext.tooltip = 'Loopin: Next Track';
 
   context.subscriptions.push(
-    statusBarEqualizer,
-    statusBarSong,
     statusBarPrev,
     statusBarPlay,
     statusBarNext,
-    { dispose: () => clearInterval(equalizerTimer) },
     stateManager,
     wsClient
   );
 
   function updateStatusBar() {
     const config = vscode.workspace.getConfiguration('loopin');
-    const showSong = config.get<boolean>('statusBar.showCurrentSong', true);
     const showControls = config.get<boolean>('statusBar.showControls', true);
-    const showEqualizer = config.get<boolean>('statusBar.showEqualizer', true);
-
     const state = stateManager.getState();
-    const connStatus = stateManager.getConnectionStatus();
-
-    if (!showSong) {
-      statusBarSong.hide();
-    } else {
-      statusBarSong.show();
-      if (connStatus === 'unauthorized') {
-        statusBarSong.text = '$(sign-in) Loopin: Sign In';
-        statusBarSong.tooltip = 'Click to sign in to Loopin';
-      } else if (connStatus === 'connecting') {
-        statusBarSong.text = '$(sync~spin) Loopin: Connecting...';
-      } else if (state.track) {
-        const icon = state.playing ? '$(play)' : '$(debug-pause)';
-        const timeStr = `${LyricsParser.formatTime(state.position_ms)} / ${LyricsParser.formatTime(state.duration_ms)}`;
-        statusBarSong.text = `${icon} ${state.track.title} - ${state.track.artist}`;
-        statusBarSong.tooltip = `Song: ${state.track.title}\nArtist: ${state.track.artist}\nAlbum: ${state.track.album || 'N/A'}\nTime: ${timeStr}`;
-      } else {
-        statusBarSong.text = '$(music) Loopin: Idle';
-        statusBarSong.tooltip = 'No track currently playing in Loopin';
-      }
-    }
-
-    if (showEqualizer && state.playing && state.track) {
-      statusBarEqualizer.show();
-    } else {
-      statusBarEqualizer.hide();
-    }
 
     if (showControls && state.track) {
       statusBarPlay.text = state.playing ? '$(debug-pause)' : '$(play)';
@@ -118,7 +64,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
   stateManager.onDidChangeState(() => updateStatusBar());
   stateManager.onDidChangeStatus(() => updateStatusBar());
-  stateManager.onDidChangeTick(() => updateStatusBar());
 
   // Register Commands
   context.subscriptions.push(

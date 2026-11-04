@@ -201,30 +201,66 @@ def _discover_candidates(user, current, supplied):
         ListeningEvent.objects.filter(user=user)
         .order_by('-created_at')[:160]
     ) if is_authenticated else []
+    # Build candidate sources from top-repeat listening patterns and likes.
+    # Search text itself is deliberately never used as a recommendation query.
+    artist_counts = Counter()
+    album_counts = Counter()
+    genre_counts = Counter()
+    language_counts = Counter()
+    for event in history:
+        if event.event_type not in ('play', 'complete', 'like'):
+            continue
+        artist_name = _text(event.artist)
+        album_name = _text(event.album)
+        metadata = event.metadata if isinstance(event.metadata, dict) else {}
+        if artist_name:
+            artist_counts[artist_name] += 3 if event.event_type == 'complete' else 2
+        if album_name:
+            album_counts[album_name] += 1
+        genre_name = _text(metadata.get('genre') or metadata.get('category'))
+        language_name = _text(metadata.get('language'))
+        if genre_name:
+            genre_counts[genre_name] += 2
+        if language_name:
+            language_counts[language_name] += 1
+
+    liked_rows = list(
+        LikedSong.objects.filter(user=user).order_by('-liked_at')[:60]
+    )
+    for liked in liked_rows:
+        if liked.artist:
+            artist_counts[liked.artist] += 5
+        if liked.album:
+            album_counts[liked.album] += 2
+
     queries = []
-    for value in [
-        *(event.artist for event in history if _text(event.artist)),
-        *(event.album for event in history if _text(event.album)),
-        artist,
-        genre + ' music' if genre else '',
-        language + ' music' if language else '',
-        'trending ' + language if language else 'trending music',
-        'new ' + language + ' music' if language else 'new music',
-    ]:
+    def add_query(value):
         query = _text(value)
-        if query and query not in queries:
+        if query and _normalize(query) not in {_normalize(item) for item in queries}:
             queries.append(query)
 
-    # Favor recent personal interests while keeping enough exploration to avoid
-    # turning the queue into a repeated artist/album station.
+    # Top-repeat artists and liked artists lead the candidate pool. Albums,
+    # genres and languages broaden it, while trending results add discovery.
+    for value, _ in artist_counts.most_common(10):
+        add_query(value)
+    for value, _ in album_counts.most_common(5):
+        add_query(value)
+    for value, _ in genre_counts.most_common(4):
+        add_query(value + ' music')
+    for value, _ in language_counts.most_common(3):
+        add_query(value + ' music')
+    add_query(artist)
+    add_query(genre + ' music' if genre else '')
+    add_query(language + ' music' if language else '')
+
+    # Cap per-source work so a single prolific artist cannot dominate the pool.
     for query in queries[:18]:
-        for page in range(1, 3):
-            for song in _fetch_search(query, page, 40):
-                candidates[_text(song['id'])] = song
+        for song in _fetch_search(query, 1, 30):
+            candidates.setdefault(_text(song['id']), song)
 
     for query in ('popular music', 'new music', 'trending music'):
-        for song in _fetch_search(query, 1, 40):
-            candidates[_text(song['id'])] = song
+        for song in _fetch_search(query, 1, 30):
+            candidates.setdefault(_text(song['id']), song)
 
     return list(candidates.values()), merged_current
 
@@ -351,21 +387,24 @@ def _rank_candidates(user, candidates, limit, current=None):
         candidate_duration = _safe_float(candidate.get('duration'))
         candidate_tempo = _safe_float(candidate.get('tempo'))
 
+        # Historical taste is the primary signal; current-track similarity
+        # is a secondary nudge, not a reason to turn every queue into a
+        # same-artist or same-search-results playlist.
         score = (
-            artist[candidate_artist] * 1.6
-            + album[candidate_album] * 0.5
-            + language[candidate_language] * 0.8
-            + genre[candidate_genre] * 0.8
-            + likes[song_id] * 16
-            - dislikes[song_id] * 30
-            - min(seen[song_id], 8) * 7
-            + min(_safe_float(candidate.get('popularity')), 1000000) / 1000000 * 5
+            artist[candidate_artist] * 2.2
+            + album[candidate_album] * 0.7
+            + language[candidate_language] * 1.25
+            + genre[candidate_genre] * 1.6
+            + likes[song_id] * 20
+            - dislikes[song_id] * 35
+            - min(seen[song_id], 8) * 9
+            + min(_safe_float(candidate.get('popularity')), 1000000) / 1000000 * 3
         )
 
         if current_language and candidate_language:
-            score += 15 if current_language == candidate_language else 0
+            score += 9 if current_language == candidate_language else -1
         if current_genre and candidate_genre:
-            score += 12 if current_genre == candidate_genre else 0
+            score += 14 if current_genre == candidate_genre else 0
         if current_tempo > 0 and candidate_tempo > 0:
             score += max(0.0, 12.0 - abs(current_tempo - candidate_tempo) * 0.25)
         elif current_duration > 0 and candidate_duration > 0:
@@ -373,7 +412,7 @@ def _rank_candidates(user, candidates, limit, current=None):
         if song_id in liked_ids:
             score += 24
         if candidate_artist and candidate_artist == current_artist:
-            score += 4
+            score -= 5
         if candidate_album and candidate_album == current_album:
             score += 1
 
@@ -381,8 +420,8 @@ def _rank_candidates(user, candidates, limit, current=None):
         # recommendations. Small randomization avoids an identical queue
         # ordering on every refill without overriding meaningful taste signals.
         if candidate_artist and candidate_artist != current_artist:
-            score += 10
-        score += random.uniform(-4.0, 4.0)
+            score += 7
+        score += random.uniform(-2.0, 2.0)
         ranked.append((score, candidate))
 
     ranked.sort(key=lambda item: item[0], reverse=True)
@@ -391,7 +430,7 @@ def _rank_candidates(user, candidates, limit, current=None):
     artist_counts = Counter()
     language_counts = Counter()
     max_per_artist = max(2, min(3, (limit + 7) // 12))
-    max_per_language = max(12, int(limit * 0.65))
+    max_per_language = max(12, int(limit * 0.70))
 
     # Round-robin selection keeps the final queue mixed rather than taking
     # all highest-scoring songs from one singer or one language.

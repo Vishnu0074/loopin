@@ -5,9 +5,8 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="15dp">
 
-    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -15,53 +14,72 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="14dp"
-            android:layout_height="14dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:src="@drawable/ic_widget_lyrics" />
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="LOOPIN LIVE LYRICS"
-            android:textColor="#FF4081"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_lyrics_song"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:text="LYRICS"
+            android:textColor="#FFFF6FA8"
+            android:textSize="10sp"
+            android:letterSpacing="0.16"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_lyrics_song"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:gravity="end"
+            android:maxWidth="150dp"
             android:maxLines="1"
-            android:text="No Song Playing"
-            android:textColor="#A09AA8"
+            android:text="No song playing"
+            android:textColor="#FFAAA3AE"
             android:textSize="10sp" />
     </LinearLayout>
 
-    <!-- Lyrics Text Container -->
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="12dp"
         android:layout_weight="1"
         android:background="@drawable/widget_card_bg"
-        android:padding="12dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="13dp">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="match_parent"
+            android:background="#FFFF6FA8" />
 
         <TextView
             android:id="@+id/widget_lyrics_text"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_marginStart="13dp"
+            android:layout_weight="1"
             android:ellipsize="end"
             android:gravity="center_vertical"
-            android:lineSpacingMultiplier="1.25"
+            android:lineSpacingMultiplier="1.35"
             android:maxLines="4"
-            android:text="Play a song with lyrics to see live verses right on your home screen."
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
+            android:text="Play a song with lyrics to see its verses here."
+            android:textColor="#FFF8F4F7"
+            android:textSize="14sp"
+            android:fontFamily="serif"
             android:textStyle="bold" />
-    </FrameLayout>
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="SING ALONG WITH LOOPIN"
+        android:textColor="#66FFFFFF"
+        android:textSize="8sp"
+        android:letterSpacing="0.16"
+        android:textStyle="bold" />
 </LinearLayout>

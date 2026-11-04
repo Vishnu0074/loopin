@@ -320,17 +320,26 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
       await setQueue([proxySong]);
     }
+    final player = await this.player;
+
+    // just_audio's play() future completes when playback stops or finishes,
+    // not when playback has merely started. Do not await it here: awaiting it
+    // would defer recommendation generation until the selected song ends.
+    // Kick off playback first, then let queue generation run independently.
+    unawaited(player.play().catchError((Object error, StackTrace stack) {
+      _audioLog.error('AUDIO failed to start playback: $error');
+      _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
+    }));
+
+    // Permission prompts and now-playing metadata must not delay audio start.
     if (!_originPermissionRequested) {
       _originPermissionRequested = true;
-      await OriginIslandService.requestNotificationPermission();
+      unawaited(OriginIslandService.requestNotificationPermission());
     }
-    final player = await this.player;
-    await player.play();
-    await _syncOriginIsland(force: true);
+    unawaited(_syncOriginIsland(force: true));
 
-    // Start personalized discovery for every single-song play immediately.
-    // A context/playlist queue is preserved, but a direct song selection
-    // should never leave the Up Next panel empty while recommendations load.
+    // Start personalized discovery alongside playback. A context/playlist
+    // queue is preserved, while backend recommendations fill the rolling queue.
     if (remainingContext.isNotEmpty) {
       unawaited(_populateContextQueue(remainingContext, quality));
     }

@@ -19,7 +19,8 @@ def _text(value):
 def _decrypt(value):
     try:
         raw = base64.b64decode(value)
-        return DES.new(DES_KEY, DES.MODE_ECB).decrypt(raw).rstrip(b'\\x00').decode('utf-8', errors='ignore').strip()
+        decrypted = DES.new(DES_KEY, DES.MODE_ECB).decrypt(raw).decode('utf-8', errors='ignore')
+        return re.sub(r'[\\x00-\\x1f\\x7f]', '', decrypted).strip()
     except Exception:
         return ''
 
@@ -43,7 +44,10 @@ def _song(raw):
     if not sid or not title: return None
     artist=_text(raw.get('primary_artists') or raw.get('singers') or raw.get('artist') or raw.get('subtitle')) or 'Unknown Artist'
     album=_text(raw.get('album') or more.get('album'))
-    encrypted=_text(more.get('encrypted_media_url') or more.get('encrypted_media_path') or more.get('encrypted_url') or raw.get('encrypted_media_url'))
+    encrypted=_text(
+        more.get('encrypted_media_url') or more.get('encrypted_media_path') or more.get('encrypted_url')
+        or raw.get('encrypted_media_url') or raw.get('encrypted_media_path') or raw.get('encrypted_url')
+    )
     media=_quality(_decrypt(encrypted), _text(more.get('320kbps')).lower() == 'true') if encrypted else ''
     if not media:
         media=next((x for x in (_text(more.get('media_preview_url')), _text(more.get('vlink')), _text(raw.get('media_preview_url'))) if x.startswith(('http://','https://'))), '')

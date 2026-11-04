@@ -10,7 +10,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  \${cspMeta}
+  ${cspMeta}
   <title>Loopin</title>
   <style>
     :root {
@@ -788,7 +788,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     </div>
   </div>
 
-  <script \${nonce ? \`nonce="\${nonce}"\` : ''}>
+  <script ${nonce ? `nonce="${nonce}"` : ''}>
     const vscode = acquireVsCodeApi();
 
     // State
@@ -1066,14 +1066,13 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
         const currentItem = document.createElement('div');
         currentItem.className = 'queue-item current';
-        currentItem.innerHTML = `
-          <div class="queue-idx">♫</div>
-          <div class="queue-details">
-            <div class="queue-title">\${escapeHtml(currentTrack.title || 'Untitled')}</div>
-            <div class="queue-artist">\${escapeHtml(currentTrack.artist || 'Unknown Artist')}</div>
-          </div>
-          <div class="queue-current-label">PLAYING</div>
-        `;
+        currentItem.innerHTML =
+          '<div class="queue-idx">♫</div>' +
+          '<div class="queue-details">' +
+            '<div class="queue-title">' + escapeHtml(currentTrack.title || 'Untitled') + '</div>' +
+            '<div class="queue-artist">' + escapeHtml(currentTrack.artist || 'Unknown Artist') + '</div>' +
+          '</div>' +
+          '<div class="queue-current-label">PLAYING</div>';
         queueList.appendChild(currentItem);
       }
 
@@ -1087,13 +1086,12 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       upcomingWithoutCurrent.forEach((item, idx) => {
         const div = document.createElement('div');
         div.className = 'queue-item';
-        div.innerHTML = `
-          <div class="queue-idx">\${idx + 1}</div>
-          <div class="queue-details">
-            <div class="queue-title">\${escapeHtml(item.title || 'Untitled')}</div>
-            <div class="queue-artist">\${escapeHtml(item.artist || 'Unknown Artist')}</div>
-          </div>
-        `;
+        div.innerHTML =
+          '<div class="queue-idx">' + (idx + 1) + '</div>' +
+          '<div class="queue-details">' +
+            '<div class="queue-title">' + escapeHtml(item.title || 'Untitled') + '</div>' +
+            '<div class="queue-artist">' + escapeHtml(item.artist || 'Unknown Artist') + '</div>' +
+          '</div>';
         queueList.appendChild(div);
       });
     }

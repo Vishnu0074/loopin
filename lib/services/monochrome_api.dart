@@ -107,6 +107,9 @@ class MonochromeApi {
           tempo: double.tryParse(_firstString(item, ['tempo']).isNotEmpty
               ? _firstString(item, ['tempo'])
               : _firstString(more, ['tempo', 'bpm'])),
+          genre: _firstString(item, ['genre', 'genres', 'category']).isNotEmpty
+              ? _firstString(item, ['genre', 'genres', 'category'])
+              : _firstString(more, ['genre', 'genres', 'category']),
           lyricsId: _firstString(item, ['lyrics_id']).isNotEmpty
               ? _firstString(item, ['lyrics_id'])
               : _string(more, 'lyrics_id'),
@@ -136,6 +139,7 @@ class MonochromeApi {
         imageUrl: _highResArtwork(_string(item, 'image_url').isNotEmpty ? _string(item, 'image_url') : _string(item, 'imageUrl')),
         mediaUrl: _string(item, 'media_url'),
         durationSeconds: int.tryParse(_string(item, 'duration')),
+        genre: _string(item, 'genre').isNotEmpty ? _string(item, 'genre') : _string(item, 'category'),
       );
     }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();
   }

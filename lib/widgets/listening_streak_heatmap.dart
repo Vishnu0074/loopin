@@ -858,9 +858,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
   }
 
   Widget _buildCompactFooter(int totalSongs, int monthsCount) {
-    final periodText = _viewMode == HeatmapViewMode.weeksInMonth
-        ? '$totalSongs plays across $monthsCount ${monthsCount == 1 ? "month" : "months"}'
-        : '$totalSongs past year';
+    final periodText = '$totalSongs plays in the past year';
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,

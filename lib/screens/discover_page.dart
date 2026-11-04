@@ -125,7 +125,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Future<void> _play(Song song) async {
     setState(() => _openingId = song.id);
-    _audio.playSong(song, context: _songs).catchError((e) {
+    // Search results are discovery input, not a playlist. Let the backend
+    // build Up Next from listening history, top repeats and track metadata.
+    _audio.playSong(song).catchError((e) {
       if (mounted) {
         final msg = e
             .toString()

@@ -280,6 +280,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       language: song.language,
       durationSeconds: song.durationSeconds,
       tempo: song.tempo,
+      genre: song.genre,
       lyricsId: song.lyricsId,
     );
 
@@ -314,6 +315,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         language: playableSong.language,
         durationSeconds: playableSong.durationSeconds,
         tempo: playableSong.tempo,
+        genre: playableSong.genre,
         lyricsId: playableSong.lyricsId,
       );
       await setQueue([proxySong]);
@@ -391,6 +393,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             language: candidate.language,
             durationSeconds: candidate.durationSeconds,
             tempo: candidate.tempo,
+            genre: candidate.genre,
             lyricsId: candidate.lyricsId,
           );
         } catch (_) {

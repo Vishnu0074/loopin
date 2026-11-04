@@ -1037,28 +1037,63 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     // Render Queue
     function renderQueue(queue) {
-      queueCount.innerText = queue.length;
+      const upcoming = Array.isArray(queue) ? queue : [];
+      const currentTrack = currentState.track;
+      const sameTrack = (a, b) => a && b && String(a.id) === String(b.id);
+      // Queue payloads may include the active track or only upcoming tracks.
+      // Normalize both payload shapes and avoid showing the current track twice.
+      const upcomingWithoutCurrent = currentTrack
+        ? upcoming.filter(item => !sameTrack(item, currentTrack))
+        : upcoming;
+      const displayCount = upcomingWithoutCurrent.length + (currentTrack ? 1 : 0);
+      queueCount.innerText = displayCount;
       queueList.innerHTML = '';
 
-      if (!queue || queue.length === 0) {
+      if (!currentTrack && upcomingWithoutCurrent.length === 0) {
         queueEmpty.style.display = 'flex';
         queueList.style.display = 'none';
         return;
       }
 
       queueEmpty.style.display = 'none';
-      queueList.style.display = 'block';
+      queueList.style.display = 'flex';
 
-      queue.forEach((item, idx) => {
+      if (currentTrack) {
+        const currentLabel = document.createElement('div');
+        currentLabel.className = 'queue-section-label';
+        currentLabel.innerText = 'Now playing';
+        queueList.appendChild(currentLabel);
+
+        const currentItem = document.createElement('div');
+        currentItem.className = 'queue-item current';
+        currentItem.innerHTML = `
+          <div class="queue-idx">♫</div>
+          <div class="queue-details">
+            <div class="queue-title">${escapeHtml(currentTrack.title || 'Untitled')}</div>
+            <div class="queue-artist">${escapeHtml(currentTrack.artist || 'Unknown Artist')}</div>
+          </div>
+          <div class="queue-current-label">PLAYING</div>
+        `;
+        queueList.appendChild(currentItem);
+      }
+
+      if (upcomingWithoutCurrent.length > 0) {
+        const upcomingLabel = document.createElement('div');
+        upcomingLabel.className = 'queue-section-label';
+        upcomingLabel.innerText = 'Up next';
+        queueList.appendChild(upcomingLabel);
+      }
+
+      upcomingWithoutCurrent.forEach((item, idx) => {
         const div = document.createElement('div');
         div.className = 'queue-item';
-        div.innerHTML = \`
-          <div class="queue-idx">\${idx + 1}</div>
+        div.innerHTML = `
+          <div class="queue-idx">${idx + 1}</div>
           <div class="queue-details">
-            <div class="queue-title">\${escapeHtml(item.title || 'Untitled')}</div>
-            <div class="queue-artist">\${escapeHtml(item.artist || 'Unknown Artist')}</div>
+            <div class="queue-title">${escapeHtml(item.title || 'Untitled')}</div>
+            <div class="queue-artist">${escapeHtml(item.artist || 'Unknown Artist')}</div>
           </div>
-        \`;
+        `;
         queueList.appendChild(div);
       });
     }

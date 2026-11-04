@@ -20,7 +20,7 @@ def _decrypt(value):
     try:
         raw = base64.b64decode(value)
         decrypted = DES.new(DES_KEY, DES.MODE_ECB).decrypt(raw).decode('utf-8', errors='ignore')
-        return re.sub(r'[\\x00-\\x1f\\x7f]', '', decrypted).strip()
+        return re.sub(r'[\x00-\x1f\x7f]', '', decrypted).strip()
     except Exception:
         return ''
 

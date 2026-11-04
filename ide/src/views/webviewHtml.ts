@@ -1069,8 +1069,8 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         currentItem.innerHTML = `
           <div class="queue-idx">♫</div>
           <div class="queue-details">
-            <div class="queue-title">${escapeHtml(currentTrack.title || 'Untitled')}</div>
-            <div class="queue-artist">${escapeHtml(currentTrack.artist || 'Unknown Artist')}</div>
+            <div class="queue-title">\${escapeHtml(currentTrack.title || 'Untitled')}</div>
+            <div class="queue-artist">\${escapeHtml(currentTrack.artist || 'Unknown Artist')}</div>
           </div>
           <div class="queue-current-label">PLAYING</div>
         `;
@@ -1088,10 +1088,10 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         const div = document.createElement('div');
         div.className = 'queue-item';
         div.innerHTML = `
-          <div class="queue-idx">${idx + 1}</div>
+          <div class="queue-idx">\${idx + 1}</div>
           <div class="queue-details">
-            <div class="queue-title">${escapeHtml(item.title || 'Untitled')}</div>
-            <div class="queue-artist">${escapeHtml(item.artist || 'Unknown Artist')}</div>
+            <div class="queue-title">\${escapeHtml(item.title || 'Untitled')}</div>
+            <div class="queue-artist">\${escapeHtml(item.artist || 'Unknown Artist')}</div>
           </div>
         `;
         queueList.appendChild(div);

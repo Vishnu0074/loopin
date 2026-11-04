@@ -7,6 +7,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AlterModelOptions(
+            name="servicecontrol",
+            options={"ordering": ("key",)},
+        ),
         migrations.AlterField(
             model_name="platformsettings",
             name="ide_url",

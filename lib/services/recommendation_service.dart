@@ -80,6 +80,7 @@ class RecommendationService {
         language: item['language']?.toString(),
         durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
         tempo: double.tryParse(item['tempo']?.toString() ?? ''),
+        genre: item['genre']?.toString() ?? item['category']?.toString(),
       );
       if (song.id.isNotEmpty && song.title.isNotEmpty) result.add(song);
     }
@@ -96,6 +97,7 @@ class RecommendationService {
     'language': song.language ?? '',
     'duration': song.durationSeconds ?? 0,
     'tempo': song.tempo ?? 0,
+    'genre': song.genre ?? '',
   };
 
   Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
@@ -105,7 +107,7 @@ class RecommendationService {
         'song_id': song.id, 'title': song.title, 'artist': song.artist,
         'album': song.album ?? '', 'event_type': type,
         'position_seconds': position, 'duration_seconds': song.durationSeconds ?? 0,
-        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': ''},
+        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': song.genre ?? ''},
       });
     } catch (_) {}
   }

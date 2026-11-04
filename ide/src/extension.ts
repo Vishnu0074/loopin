@@ -23,6 +23,20 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   // Status Bar items
+  const statusBarEqualizer = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
+  statusBarEqualizer.tooltip = 'Loopin is playing';
+  const equalizerFrames = ['▂▄▆█', '▄▆█▅', '▆█▅▃', '█▅▃▆', '▅▃▆█', '▃▆█▄'];
+  let equalizerFrame = 0;
+  const equalizerTimer = setInterval(() => {
+    const state = stateManager.getState();
+    const config = vscode.workspace.getConfiguration('loopin');
+    const enabled = config.get<boolean>('statusBar.showEqualizer', true);
+    if (enabled && state.playing && state.track) {
+      statusBarEqualizer.text = equalizerFrames[equalizerFrame % equalizerFrames.length];
+      equalizerFrame++;
+    }
+  }, 170);
+
   const statusBarSong = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   statusBarSong.command = 'loopin.showSidebar';
   statusBarSong.tooltip = 'Click to open Loopin Player & Synced Lyrics';
@@ -44,12 +58,22 @@ export async function activate(context: vscode.ExtensionContext) {
   statusBarNext.text = '$(chevron-right)';
   statusBarNext.tooltip = 'Loopin: Next Track';
 
-  context.subscriptions.push(statusBarSong, statusBarPrev, statusBarPlay, statusBarNext, stateManager, wsClient);
+  context.subscriptions.push(
+    statusBarEqualizer,
+    statusBarSong,
+    statusBarPrev,
+    statusBarPlay,
+    statusBarNext,
+    { dispose: () => clearInterval(equalizerTimer) },
+    stateManager,
+    wsClient
+  );
 
   function updateStatusBar() {
     const config = vscode.workspace.getConfiguration('loopin');
     const showSong = config.get<boolean>('statusBar.showCurrentSong', true);
     const showControls = config.get<boolean>('statusBar.showControls', true);
+    const showEqualizer = config.get<boolean>('statusBar.showEqualizer', true);
 
     const state = stateManager.getState();
     const connStatus = stateManager.getConnectionStatus();
@@ -72,6 +96,12 @@ export async function activate(context: vscode.ExtensionContext) {
         statusBarSong.text = '$(music) Loopin: Idle';
         statusBarSong.tooltip = 'No track currently playing in Loopin';
       }
+    }
+
+    if (showEqualizer && state.playing && state.track) {
+      statusBarEqualizer.show();
+    } else {
+      statusBarEqualizer.hide();
     }
 
     if (showControls && state.track) {

@@ -408,6 +408,12 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       padding: 16px 8px 32px 8px;
     }
 
+    #lyrics-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
     .lyric-line {
       font-size: 1.05rem;
       line-height: 1.5;
@@ -978,6 +984,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     // Render Lyrics
     function renderLyrics(lines) {
       parsedLyrics = lines || [];
+      // The DOM is rebuilt on each state update, so re-apply the active class
+      // even when playback is still within the same lyric line.
+      activeLineIdx = -1;
       lyricsLines.innerHTML = '';
 
       if (!parsedLyrics || parsedLyrics.length === 0) {
@@ -987,7 +996,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       }
 
       lyricsEmpty.style.display = 'none';
-      lyricsLines.style.display = 'block';
+      lyricsLines.style.display = 'flex';
 
       parsedLyrics.forEach((line, idx) => {
         const div = document.createElement('div');

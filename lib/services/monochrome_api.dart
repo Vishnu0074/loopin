@@ -139,6 +139,8 @@ class MonochromeApi {
         imageUrl: _highResArtwork(_string(item, 'image_url').isNotEmpty ? _string(item, 'image_url') : _string(item, 'imageUrl')),
         mediaUrl: _string(item, 'media_url'),
         durationSeconds: int.tryParse(_string(item, 'duration')),
+        language: _string(item, 'language'),
+        tempo: double.tryParse(_string(item, 'tempo')),
         genre: _string(item, 'genre').isNotEmpty ? _string(item, 'genre') : _string(item, 'category'),
       );
     }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();

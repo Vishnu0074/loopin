@@ -587,34 +587,39 @@ class _HomePageState extends State<HomePage> {
                       flex: 5,
                       child: Row(children: metricCards),
                     ),
-                    if (topSongs.isNotEmpty) ...[
-                      const SizedBox(width: 24),
-                      Expanded(
-                        flex: 6,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Row(
-                              children: [
-                                Icon(Icons.repeat_rounded, size: 15, color: AppColors.muted),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Top on Repeat',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.3,
-                                    color: AppColors.text,
-                                  ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                topSongs.isNotEmpty ? Icons.repeat_rounded : Icons.auto_awesome_rounded,
+                                size: 15,
+                                color: AppColors.muted,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                topSongs.isNotEmpty ? 'Top on Repeat' : 'Your Listening Overview',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.3,
+                                  color: AppColors.text,
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            ...topTrackWidgets,
-                          ],
-                        ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (topSongs.isNotEmpty)
+                            ...topTrackWidgets
+                          else
+                            _desktopListeningHighlights(),
+                        ],
                       ),
-                    ],
+                    ),
                   ],
                 )
               else ...[
@@ -644,6 +649,72 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _desktopListeningHighlights() {
+    final totalPlays = (_stats['total_plays'] as num?)?.toInt() ?? 0;
+    final totalLikes = (_stats['total_likes'] as num?)?.toInt() ?? 0;
+    final dailyMinutes = (_stats['daily_minutes'] as num?)?.toInt() ?? 0;
+    final totalHours = (_stats['total_played_hours'] as num?)?.toInt() ?? 0;
+
+    Widget highlight(IconData icon, String label, String value) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 17, color: AppColors.accent),
+              const SizedBox(height: 10),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Your listening habits at a glance.',
+          style: TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            highlight(Icons.play_circle_outline_rounded, 'Total plays', '$totalPlays'),
+            const SizedBox(width: 10),
+            highlight(Icons.favorite_border_rounded, 'Liked songs', '$totalLikes'),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            highlight(Icons.headphones_rounded, 'Listening time', '${totalHours}h'),
+            const SizedBox(width: 10),
+            highlight(Icons.bolt_rounded, 'Today', '${dailyMinutes}m'),
+          ],
+        ),
+      ],
     );
   }
 

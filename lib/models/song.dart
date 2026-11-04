@@ -9,6 +9,7 @@ class Song {
   final String? language;
   final int? durationSeconds;
   final double? tempo;
+  final String? genre;
   final String? lyricsId;
 
   const Song({
@@ -22,6 +23,7 @@ class Song {
     this.language,
     this.durationSeconds,
     this.tempo,
+    this.genre,
     this.lyricsId,
   });
 }

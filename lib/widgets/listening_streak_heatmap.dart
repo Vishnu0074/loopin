@@ -26,7 +26,7 @@ class ListeningStreakHeatmap extends StatefulWidget {
 class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
   final ScrollController _weeksScrollController = ScrollController();
   final ScrollController _allMonthsScrollController = ScrollController();
-  HeatmapViewMode _viewMode = HeatmapViewMode.weeksInMonth;
+  HeatmapViewMode _viewMode = HeatmapViewMode.allMonths;
 
   DateTime? _selectedDate;
   int? _selectedCount;
@@ -201,21 +201,15 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
                 const SizedBox(height: 8),
               ],
 
-              // Grid View: Past months to the left, current month on the right
-              if (_viewMode == HeatmapViewMode.weeksInMonth)
-                _buildMultiMonthWeeksView(monthsList, today, constraints.maxWidth)
-              else
-                _buildAllMonthsView(startSunday, today),
+              // Annual activity view: a compact, responsive year overview.
+              _buildAllMonthsView(startSunday, today),
 
               const SizedBox(height: 8),
               const Divider(color: AppColors.divider, height: 1),
               const SizedBox(height: 6),
 
               // Tiny Footer
-              _buildCompactFooter(
-                _viewMode == HeatmapViewMode.weeksInMonth ? displayedMonthsPlays : annualTotal,
-                monthsCount,
-              ),
+              _buildCompactFooter(annualTotal, 12),
             ],
           ),
         );
@@ -226,7 +220,6 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
   Widget _buildCompactHeader(int monthsCount) {
     return Row(
       children: [
-        // Tiny fire icon
         Container(
           width: 24,
           height: 24,
@@ -235,50 +228,30 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
             borderRadius: BorderRadius.circular(7),
           ),
           child: const Icon(
-            Icons.local_fire_department_rounded,
+            Icons.calendar_month_rounded,
             color: AppColors.accent,
             size: 14,
           ),
         ),
         const SizedBox(width: 8),
-        const Text(
-          'Listening Streak',
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-          ),
-        ),
-        const SizedBox(width: 6),
-        // Streak pill
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: AppColors.accent.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.accent.withValues(alpha: 0.35),
+        const Expanded(
+          child: Text(
+            'Listening Activity',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.bolt_rounded, color: AppColors.accent, size: 12),
-              const SizedBox(width: 2),
-              Text(
-                '${widget.streakDays}d',
-                style: const TextStyle(
-                  color: AppColors.accent,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 10.5,
-                ),
-              ),
-            ],
+        ),
+        Text(
+          'Last 12 months',
+          style: TextStyle(
+            color: AppColors.muted,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        const Spacer(),
-        // Tiny Segmented Switcher: Weeks | All
-        _buildCompactSwitcher(),
       ],
     );
   }

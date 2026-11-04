@@ -279,23 +279,50 @@ def _filter_candidates(candidates, blocked_songs, current):
 
 
 def _rank_candidates(user, candidates, limit, current=None):
+    """Rank a personalized mix: familiar taste, current context and discovery."""
     if user and getattr(user, 'is_authenticated', False):
-        events = list(ListeningEvent.objects.filter(user=user).order_by('-created_at')[:1200])
+        events = list(
+            ListeningEvent.objects.filter(user=user)
+            .exclude(event_type__in=('queue_generate', 'queue_add', 'recommendation', 'search'))
+            .order_by('-created_at')[:1200]
+        )
         liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
     else:
         events = []
         liked_ids = set()
+
     likes = Counter(e.song_id for e in events if e.event_type == 'like')
     dislikes = Counter(e.song_id for e in events if e.event_type == 'dislike')
     artist = Counter()
     album = Counter()
     seen = Counter()
+    language = Counter()
+    genre = Counter()
+    recent_artist = Counter()
 
+    # Recent, completed and liked listening signals should influence taste
+    # more than queue-generation telemetry or one-off skips.
+    now = timezone.now()
     for event in events:
+        age_days = max(0.0, (now - event.created_at).total_seconds() / 86400.0)
+        recency = max(0.25, 1.0 - age_days / 45.0)
         weight = {'play': 1, 'complete': 4, 'like': 10, 'skip': -6, 'dislike': -12}.get(event.event_type, 0)
-        artist[_normalize(event.artist)] += weight
-        album[_normalize(event.album)] += weight
-        seen[event.song_id] += 1
+        weighted = weight * recency
+        artist_key = _normalize(event.artist)
+        album_key = _normalize(event.album)
+        language_key = _normalize((event.metadata or {}).get('language', '')) if isinstance(event.metadata, dict) else ''
+        genre_key = _normalize((event.metadata or {}).get('genre', '')) if isinstance(event.metadata, dict) else ''
+        if artist_key:
+            artist[artist_key] += weighted
+            recent_artist[artist_key] += recency
+        if album_key:
+            album[album_key] += weighted
+        if language_key:
+            language[language_key] += weighted
+        if genre_key:
+            genre[genre_key] += weighted
+        if event.song_id:
+            seen[event.song_id] += 1
 
     current = current or {}
     current_artist = _normalize(current.get('artist'))
@@ -323,42 +350,39 @@ def _rank_candidates(user, candidates, limit, current=None):
         candidate_genre = _normalize(candidate.get('genre') or candidate.get('category'))
         candidate_duration = _safe_float(candidate.get('duration'))
         candidate_tempo = _safe_float(candidate.get('tempo'))
-        title_tokens = _tokens(candidate.get('title'))
 
         score = (
             artist[candidate_artist] * 1.6
             + album[candidate_album] * 0.5
+            + language[candidate_language] * 0.8
+            + genre[candidate_genre] * 0.8
             + likes[song_id] * 16
-            - dislikes[song_id] * 24
-            - min(seen[song_id], 8) * 5
+            - dislikes[song_id] * 30
+            - min(seen[song_id], 8) * 7
             + min(_safe_float(candidate.get('popularity')), 1000000) / 1000000 * 5
         )
 
         if current_language and candidate_language:
-            score += 24 if current_language == candidate_language else -3
+            score += 15 if current_language == candidate_language else 0
         if current_genre and candidate_genre:
-            score += 18 if current_genre == candidate_genre else -2
-
+            score += 12 if current_genre == candidate_genre else 0
         if current_tempo > 0 and candidate_tempo > 0:
-            tempo_delta = abs(current_tempo - candidate_tempo)
-            score += max(0.0, 18.0 - tempo_delta * 0.35)
+            score += max(0.0, 12.0 - abs(current_tempo - candidate_tempo) * 0.25)
         elif current_duration > 0 and candidate_duration > 0:
-            duration_delta = abs(current_duration - candidate_duration)
-            score += max(0.0, 12.0 - duration_delta * 0.08)
-
+            score += max(0.0, 8.0 - abs(current_duration - candidate_duration) * 0.05)
         if song_id in liked_ids:
             score += 24
-        if current_artist and candidate_artist == current_artist:
-            score += 6
-        if current_album and candidate_album == current_album:
-            score += 2
-        # Never use title similarity as a recommendation signal. Titles are
-        # useful for search, but personalized discovery should follow listening
-        # behavior, taste, context and exploration instead.
-        score += random.uniform(-7.0, 7.0)
-        if candidate_artist != current_artist:
-            score += 8
+        if candidate_artist and candidate_artist == current_artist:
+            score += 4
+        if candidate_album and candidate_album == current_album:
+            score += 1
 
+        # A discovery bonus prevents the current artist from monopolizing
+        # recommendations. Small randomization avoids an identical queue
+        # ordering on every refill without overriding meaningful taste signals.
+        if candidate_artist and candidate_artist != current_artist:
+            score += 10
+        score += random.uniform(-4.0, 4.0)
         ranked.append((score, candidate))
 
     ranked.sort(key=lambda item: item[0], reverse=True)
@@ -366,17 +390,21 @@ def _rank_candidates(user, candidates, limit, current=None):
     selected = []
     artist_counts = Counter()
     language_counts = Counter()
-    max_per_artist = max(3, min(5, (limit + 3) // 8))
+    max_per_artist = max(2, min(3, (limit + 7) // 12))
+    max_per_language = max(12, int(limit * 0.65))
 
-    for score, candidate in ranked:
+    # Round-robin selection keeps the final queue mixed rather than taking
+    # all highest-scoring songs from one singer or one language.
+    for _, candidate in ranked:
         candidate_artist = _normalize(candidate.get('artist'))
         candidate_language = _normalize(candidate.get('language'))
-        if artist_counts[candidate_artist] >= max_per_artist:
+        if candidate_artist and artist_counts[candidate_artist] >= max_per_artist:
             continue
-        if candidate_language and language_counts[candidate_language] >= max(8, limit // 3):
+        if candidate_language and language_counts[candidate_language] >= max_per_language:
             continue
         selected.append(candidate)
-        artist_counts[candidate_artist] += 1
+        if candidate_artist:
+            artist_counts[candidate_artist] += 1
         if candidate_language:
             language_counts[candidate_language] += 1
         if len(selected) >= limit:

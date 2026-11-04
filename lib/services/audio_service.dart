@@ -19,6 +19,8 @@ import 'track_normalizer.dart';
 import 'stats_service.dart';
 import 'auth_service.dart';
 import 'realtime_player_service.dart';
+import 'media_session_service_stub.dart'
+    if (dart.library.js_interop) 'media_session_service_web.dart';
 
 final _audioLog = LoopinDebugLogService.instance;
 
@@ -146,6 +148,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
       final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
+        _syncWebMediaSession(song: song);
         _recommendations.recordPlay(song);
         unawaited(StatsService().recordSongPlayed(song));
         unawaited(_refreshRecommendationsForCurrentTrack());
@@ -160,6 +163,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
     });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
+      _syncWebMediaSession();
       unawaited(_syncRealtime());
       if (state.processingState == ProcessingState.completed) {
         unawaited(_handlePlaybackCompleted());
@@ -169,6 +173,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
+      _syncWebMediaSession();
       unawaited(_syncRealtime());
       unawaited(_syncOriginIsland());
       _updateWidgetLyricsLine();
@@ -201,6 +206,45 @@ class GlobalAudioService with WidgetsBindingObserver {
         unawaited(_fadeOutForAutomaticTransition(index));
       }
     });
+  }
+
+  void _syncWebMediaSession({Song? song}) {
+    if (!kIsWeb) return;
+    final activePlayer = _player;
+    if (activePlayer == null) return;
+
+    final index = activePlayer.currentIndex ?? _currentIndex;
+    final activeSong = song ??
+        (index != null && index >= 0 && index < _queue.length
+            ? _queue[index]
+            : null);
+    if (activeSong == null) {
+      MediaSessionService.clear();
+      return;
+    }
+
+    MediaSessionService.update(
+      title: TrackNormalizer.unescapeHtml(activeSong.title),
+      artist: TrackNormalizer.unescapeHtml(activeSong.artist),
+      album: activeSong.album == null
+          ? 'Loopin'
+          : TrackNormalizer.unescapeHtml(activeSong.album!),
+      artworkUrl: activeSong.imageUrl,
+      playing: activePlayer.playing,
+      position: activePlayer.position,
+      duration: activePlayer.duration,
+      onPlay: () async {
+        final currentPlayer = await player;
+        await currentPlayer.play();
+      },
+      onPause: () async {
+        final currentPlayer = await player;
+        await currentPlayer.pause();
+      },
+      onNext: next,
+      onPrevious: previous,
+      onSeek: seek,
+    );
   }
 
   Future<AudioPlayer> get player async { await ready; return _player!; }
@@ -244,6 +288,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await player.setAudioSource(_playlist!, initialIndex: safeIndex, initialPosition: Duration.zero).timeout(const Duration(seconds: 15));
     _currentIndex = safeIndex;
     _currentIndexController.add(_currentIndex);
+    _syncWebMediaSession(song: _queue[safeIndex]);
     await _syncOriginIsland(force: true);
   }
 

@@ -555,6 +555,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               language: candidate.language,
               durationSeconds: candidate.durationSeconds,
               tempo: candidate.tempo,
+              genre: candidate.genre,
               lyricsId: candidate.lyricsId,
             );
           } catch (error) {

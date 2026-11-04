@@ -141,7 +141,19 @@ class MonochromeApi {
   }
 
   Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {
-    if (kIsWeb && song.id.trim().isNotEmpty && !_isHttpUrl(song.mediaUrl)) {
+    // Web catalog results already include a backend-resolved media URL. Use
+    // it directly instead of making a cross-origin JioSaavn API request, which
+    // browsers may reject before the audio player even receives a stream.
+    if (kIsWeb && _isHttpUrl(song.mediaUrl)) {
+      return _selectQuality(
+        song.mediaUrl,
+        quality,
+        song.mediaUrl.contains('_320'),
+      );
+    }
+
+    // On web, resolve missing URLs through our same-origin catalog endpoint.
+    if (kIsWeb && song.id.trim().isNotEmpty) {
       try {
         final response = await AuthService().get(
           '/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
@@ -149,10 +161,12 @@ class MonochromeApi {
         );
         final url = _string(response, 'media_url');
         if (_isHttpUrl(url)) return url;
-      } catch (_) {
-        return null;
+      } catch (error) {
+        _debugLog.warning('Catalog stream resolution failed: $error');
       }
+      return null;
     }
+
     try {
       if (song.id.trim().isNotEmpty) {
         final uri = Uri.parse(_baseUrl).replace(queryParameters: {
@@ -207,8 +221,31 @@ class MonochromeApi {
     } catch (error, stack) {
       _debugLog.error('JIOSAAVN PLAY resolve failed: $error');
       _debugLog.error(_oneLineStack(stack));
-      return null;
     }
+
+    // Native clients can recover through the backend if the direct provider
+    // details request fails or returns an incomplete payload.
+    try {
+      if (song.id.trim().isNotEmpty) {
+        final response = await AuthService().get(
+          '/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
+          authenticated: false,
+        );
+        final url = _string(response, 'media_url');
+        if (_isHttpUrl(url)) return url;
+      }
+    } catch (error) {
+      _debugLog.warning('Backend stream fallback failed: $error');
+    }
+
+    if (_isHttpUrl(song.mediaUrl)) {
+      return _selectQuality(
+        song.mediaUrl,
+        quality,
+        song.mediaUrl.contains('_320'),
+      );
+    }
+    return null;
   }
 
   Future<String?> fetchLyricsId(String songId) async {

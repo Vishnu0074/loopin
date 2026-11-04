@@ -131,6 +131,11 @@
           "default": true,
           "description": "Show quick playback buttons (prev, play/pause, next) in status bar"
         },
+        "loopin.statusBar.showEqualizer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show an animated equalizer in the status bar while Loopin is playing"
+        },
         "loopin.autoScrollLyrics": {
           "type": "boolean",
           "default": true,

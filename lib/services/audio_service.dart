@@ -326,11 +326,13 @@ class GlobalAudioService with WidgetsBindingObserver {
     await player.play();
     await _syncOriginIsland(force: true);
 
+    // Start personalized discovery for every single-song play immediately.
+    // A context/playlist queue is preserved, but a direct song selection
+    // should never leave the Up Next panel empty while recommendations load.
     if (remainingContext.isNotEmpty) {
       unawaited(_populateContextQueue(remainingContext, quality));
-    } else {
-      unawaited(_ensureRecommendations());
     }
+    unawaited(_ensureRecommendations(force: true));
   }
 
   Future<String?> _resolvePlaybackUrl(Song song, {required String quality}) async {

@@ -52,3 +52,27 @@ class AudioSettings(models.Model):
     equalizer_enabled = models.BooleanField(default=False)
     equalizer_bands = models.JSONField(default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class ListeningHistory(models.Model):
+    """One aggregate listening record per user and track."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='listening_history')
+    song_id = models.CharField(max_length=128)
+    title = models.CharField(max_length=255, blank=True)
+    artist = models.CharField(max_length=255, blank=True)
+    album = models.CharField(max_length=255, blank=True)
+    image_url = models.URLField(max_length=1000, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    play_count = models.PositiveIntegerField(default=0)
+    first_played_at = models.DateTimeField()
+    last_played_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'song_id'], name='unique_user_listening_history_song'),
+        ]
+        indexes = [
+            models.Index(fields=['user', '-last_played_at'], name='history_user_last_played_idx'),
+            models.Index(fields=['song_id'], name='history_song_id_idx'),
+        ]
+        ordering = ['-last_played_at']

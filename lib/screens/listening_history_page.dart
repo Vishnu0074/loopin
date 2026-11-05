@@ -31,8 +31,15 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
   final _api = PlaylistService();
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
+  StreamSubscription<int?>? _trackSubscription;
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+    _trackSubscription = GlobalAudioService().currentIndexStream.listen((_) {
+      if (mounted) _load();
+    });
+  }
   Future<void> _load() async {
     try {
       final data = await _api.historyPage(page: 1, pageSize: 12);
@@ -40,6 +47,8 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
       if (mounted) setState(() => _items = rows);
     } catch (_) {} finally { if (mounted) setState(() => _loading = false); }
   }
+  @override
+  void dispose() { _trackSubscription?.cancel(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;

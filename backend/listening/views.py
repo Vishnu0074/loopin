@@ -1,9 +1,11 @@
 from django.db import transaction
+from django.db.models import F, Sum
+from django.utils import timezone
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from catalog.views import service_disabled_response, service_is_enabled
-from .models import AudioSettings, LikedSong, ListeningEvent
+from .models import AudioSettings, LikedSong, ListeningEvent, ListeningHistory
 from .serializers import AudioSettingsSerializer, LikedSongSerializer, ListeningEventSerializer
 
 def _song_payload(request):
@@ -14,9 +16,19 @@ class EventView(APIView):
     @transaction.atomic
     def post(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
-        serializer=ListeningEventSerializer(data=request.data); serializer.is_valid(raise_exception=True); event=serializer.save(user=request.user)
+        serializer=ListeningEventSerializer(data=request.data); serializer.is_valid(raise_exception=True)
+        data=serializer.validated_data
+        if data.get('event_type') == 'play':
+            now=timezone.now()
+            metadata=data.get('metadata') or {}
+            row,created=ListeningHistory.objects.get_or_create(user=request.user,song_id=data['song_id'],defaults={'title':data.get('title',''),'artist':data.get('artist',''),'album':data.get('album',''),'image_url':metadata.get('image_url',''),'metadata':metadata,'play_count':1,'first_played_at':now,'last_played_at':now})
+            if not created:
+                ListeningHistory.objects.filter(pk=row.pk).update(title=data.get('title',''),artist=data.get('artist',''),album=data.get('album',''),image_url=metadata.get('image_url',''),metadata=metadata,play_count=F('play_count')+1,last_played_at=now)
+            return Response({'ok':True,'aggregated':True},status=200)
+        event=serializer.save(user=request.user)
         if event.event_type=='like':
-            LikedSong.objects.update_or_create(user=request.user,song_id=event.song_id,defaults={'title':event.title,'artist':event.artist,'album':event.album,'image_url':event.metadata.get('image_url','')})
+            metadata=event.metadata if isinstance(event.metadata,dict) else {}
+            LikedSong.objects.update_or_create(user=request.user,song_id=event.song_id,defaults={'title':event.title,'artist':event.artist,'album':event.album,'image_url':metadata.get('image_url','')})
         elif event.event_type=='dislike': LikedSong.objects.filter(user=request.user,song_id=event.song_id).delete()
         return Response({'ok':True},status=201)
 

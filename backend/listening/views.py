@@ -152,6 +152,9 @@ class StatsView(APIView):
         for timestamp in listening_events.values_list('created_at', flat=True):
             local_timestamp = timezone.localtime(timestamp)
             active_hours.add(local_timestamp.replace(minute=0, second=0, microsecond=0))
+        for timestamp in history_rows.values_list('last_played_at', flat=True):
+            local_timestamp = timezone.localtime(timestamp)
+            active_hours.add(local_timestamp.replace(minute=0, second=0, microsecond=0))
         ordered_hours = sorted(active_hours, reverse=True)
         current_hour = now.replace(minute=0, second=0, microsecond=0)
         hour_streak = 0

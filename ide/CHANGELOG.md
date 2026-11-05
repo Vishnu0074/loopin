@@ -1,5 +1,14 @@
 # Loopin IDE Extension
 
+## 0.1.9
+
+- Made the reconnect button request a fresh authoritative player snapshot even when the socket is already connected.
+- Exposed backend command errors and active playback-device status in the sidebar instead of silently ignoring them.
+- Automatically opens the sign-in view when no valid session is available.
+- Added a bounded timeout and clearer error messages to song search.
+
+# Loopin IDE Extension
+
 ## 0.1.8
 
 - Hardened WebSocket connection and reconnection handling.

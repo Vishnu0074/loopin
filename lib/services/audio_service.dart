@@ -261,9 +261,14 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> seek(Duration position) async {
     final p = await player;
     final duration = p.duration;
-    final target = duration == null
-        ? (position.isNegative ? Duration.zero : position)
-        : position.clamp(Duration.zero, duration);
+    var target = position.isNegative ? Duration.zero : position;
+    if (duration != null && target > duration) target = duration;
+    if (_fadedTrackIndex != null) {
+      ++_fadeGeneration;
+      final restoreVolume = _fadeRestoreVolume;
+      _fadedTrackIndex = null;
+      await p.setVolume(restoreVolume.clamp(0.0, 1.0).toDouble());
+    }
     final operation = _seekChain.then((_) => p.seek(target));
     _seekChain = operation.catchError((Object error) {
       _audioLog.warning('AUDIO seek failed: $error');

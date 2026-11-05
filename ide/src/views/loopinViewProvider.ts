@@ -122,6 +122,23 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           }
           break;
 
+        case 'searchSongs':
+          try {
+            const results = await this.authManager.searchSongs(String(data.query || ''));
+            this.postMessage({ type: 'searchResults', results });
+          } catch (err: any) {
+            this.postMessage({ type: 'searchResults', results: [], error: err?.message || 'Search failed' });
+          }
+          break;
+
+        case 'playTrack':
+          if (data.track && this.wsClient.playTrack(data.track)) {
+            this.postMessage({ type: 'playTrackResult', success: true });
+          } else {
+            this.postMessage({ type: 'playTrackResult', success: false, error: 'WebSocket is not connected.' });
+          }
+          break;
+
         case 'reconnect':
           this.wsClient.connect();
           break;

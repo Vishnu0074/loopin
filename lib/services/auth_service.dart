@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'app_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
 
@@ -7,7 +7,7 @@ class AuthException implements Exception { final String message; const AuthExcep
 
 class AuthService {
   static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api-xuaf.onrender.com/api');
-  static const _storage=FlutterSecureStorage();
+  static final _storage=AppStorage();
   static const _access='loopin_access_token', _refresh='loopin_refresh_token', _user='loopin_auth_user';
 
   String? _firstError(Map<String,dynamic> data){for(final v in data.values){if(v is List&&v.isNotEmpty)return v.first.toString();if(v is Map&&v.isNotEmpty)return _firstError(v.cast<String,dynamic>());if(v is String)return v;}return null;}

@@ -377,9 +377,11 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       height: 6px;
       background: rgba(255, 255, 255, 0.08);
       border-radius: 3px;
-      cursor: pointer;
+      cursor: ew-resize;
       position: relative;
       overflow: hidden;
+      touch-action: none;
+      user-select: none;
       transition: height 0.15s ease;
     }
 

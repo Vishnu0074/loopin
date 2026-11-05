@@ -252,8 +252,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                   ),
             onTap: () async {
               final p = await _audio.player;
-              await p.seek(Duration.zero, index: index);
-              await p.play();
+              await _audio.playAtIndex(index);
             },
           ),
         );
@@ -312,7 +311,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         final value = position.inMilliseconds.clamp(0, max.toInt()).toDouble();
         return Column(children: [
           SliderTheme(data: SliderTheme.of(context).copyWith(trackHeight: 3, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5), overlayShape: const RoundSliderOverlayShape(overlayRadius: 14)),
-            child: Slider(min: 0, max: max, value: value, activeColor: AppColors.accent, inactiveColor: Colors.white24, onChanged: player == null ? null : (v) => player.seek(Duration(milliseconds: v.toInt())))),
+            child: Slider(min: 0, max: max, value: value, activeColor: AppColors.accent, inactiveColor: Colors.white24, onChanged: player == null ? null : (v) => _audio.seek(Duration(milliseconds: v.toInt())))),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(_duration(position), style: const TextStyle(color: Colors.white54, fontSize: 11)),
             Text(_duration(duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
@@ -481,8 +480,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         final index = _audio.queue.indexOf(song);
         if (index < 0) return;
         final player = await _audio.player;
-        await player.seek(Duration.zero, index: index);
-        await player.play();
+        await _audio.playAtIndex(index);
       },
     ),
   );
@@ -625,8 +623,7 @@ class _QueueSheet extends StatelessWidget {
                     trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
                     onTap: () async {
                       final player = await audio.player;
-                      await player.seek(Duration.zero, index: index);
-                      await player.play();
+                      await audio.playAtIndex(index);
                       if (context.mounted) Navigator.pop(context);
                     },
                   ),

@@ -4,6 +4,11 @@ export interface Track {
   artist: string;
   album?: string;
   image_url?: string;
+  duration_seconds?: number;
+  duration_ms?: number;
+  language?: string;
+  genre?: string;
+  tempo?: string | number;
 }
 
 export interface QueueItem {
@@ -88,6 +93,7 @@ export type InboundWsMessage =
 // Outbound WebSocket Messages
 export type OutboundWsMessage =
   | { action: 'subscribe' }
+  | { action: 'toggle' }
   | { action: 'play' }
   | { action: 'pause' }
   | { action: 'next' }

@@ -69,11 +69,14 @@ export class PlayerStateManager implements vscode.Disposable {
 
     this._lastPositionUpdateTimestamp = Date.now();
 
-    // If lyrics came with state or if track changed
+    // Lyrics belong to one track. Clear them immediately on track changes,
+    // including when playback is stopped, to prevent stale lyrics remaining visible.
+    const trackWasUpdated = Object.prototype.hasOwnProperty.call(newState, 'track');
+    const nextTrackId = this._state.track?.id;
+    const trackChanged = trackWasUpdated && String(nextTrackId ?? '') !== String(prevTrackId ?? '');
     if (newState.lyrics !== undefined && newState.lyrics !== null) {
       this._parsedLyrics = LyricsParser.parse(newState.lyrics);
-    } else if (newState.track && newState.track.id !== prevTrackId && !newState.lyrics) {
-      // New track but lyrics not received yet
+    } else if (trackChanged) {
       this._parsedLyrics = [];
       this._state.lyrics = null;
     }

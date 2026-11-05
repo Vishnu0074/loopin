@@ -160,7 +160,7 @@ class _LoginPageState extends State<LoginPage>
           'Welcome back',
           style: TextStyle(
             fontSize: 34,
-            fontWeight: FontWeight.w750,
+            fontWeight: FontWeight.w700,
             letterSpacing: -1,
           ),
         ),
@@ -280,7 +280,7 @@ class _LoginPageState extends State<LoginPage>
                                 Expanded(
                                   flex: 11,
                                   child: SizedBox(
-                                    height: constraints.maxHeight - 56,
+                                    height: constraints.maxHeight,
                                     child: _brandPanel(compact: false),
                                   ),
                                 ),

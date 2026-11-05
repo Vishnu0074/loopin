@@ -88,7 +88,7 @@ class RealtimePlayerService {
             switch (data['type']) {
               case 'playback_owner':
                 _hasOwnerStatus = true;
-                _isPlaybackOwner = data['is_owner'] == true;
+                _isPlaybackOwner = data['owner_id'] == _clientId || data['is_owner'] == true;
                 break;
               case 'player_command':
                 final command = data['command']?.toString();

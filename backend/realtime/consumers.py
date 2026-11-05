@@ -147,6 +147,8 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             "lyrics": state.get("lyrics", current.get("lyrics")),
             "revision": int(current.get("revision", 0)) + 1,
         }
+        self.state = payload
+        PLAYER_STATES[self.user.pk] = payload
         await self.channel_layer.group_send(
             self.group_name, {"type": "player.event", "payload": payload}
         )

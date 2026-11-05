@@ -243,9 +243,7 @@ def _discover_candidates(user, current, supplied):
     # genres and languages broaden it, while trending results add discovery.
     for value, _ in artist_counts.most_common(10):
         add_query(value)
-    for value, _ in album_counts.most_common(5):
-        add_query(value)
-    for value, _ in genre_counts.most_common(4):
+        for value, _ in genre_counts.most_common(4):
         add_query(value + ' music')
     for value, _ in language_counts.most_common(3):
         add_query(value + ' music')
@@ -391,10 +389,10 @@ def _rank_candidates(user, candidates, limit, current=None):
         # is a secondary nudge, not a reason to turn every queue into a
         # same-artist or same-search-results playlist.
         score = (
-            artist[candidate_artist] * 2.2
-            + album[candidate_album] * 0.7
-            + language[candidate_language] * 1.25
-            + genre[candidate_genre] * 1.6
+            artist[candidate_artist] * 3.8
+            + language[candidate_language] * 3.2
+            + genre[candidate_genre] * 1.2
+            - album[candidate_album] * 0.15
             + likes[song_id] * 20
             - dislikes[song_id] * 35
             - min(seen[song_id], 8) * 9
@@ -402,9 +400,9 @@ def _rank_candidates(user, candidates, limit, current=None):
         )
 
         if current_language and candidate_language:
-            score += 9 if current_language == candidate_language else -1
+            score += 24 if current_language == candidate_language else -14
         if current_genre and candidate_genre:
-            score += 14 if current_genre == candidate_genre else 0
+            score += 8 if current_genre == candidate_genre else 0
         if current_tempo > 0 and candidate_tempo > 0:
             score += max(0.0, 12.0 - abs(current_tempo - candidate_tempo) * 0.25)
         elif current_duration > 0 and candidate_duration > 0:
@@ -412,9 +410,13 @@ def _rank_candidates(user, candidates, limit, current=None):
         if song_id in liked_ids:
             score += 24
         if candidate_artist and candidate_artist == current_artist:
-            score -= 5
+            score += 2
         if candidate_album and candidate_album == current_album:
-            score += 1
+            score -= 22
+        if candidate_artist:
+            score -= min(recent_artist[candidate_artist], 8) * 1.5
+        if dislikes[song_id] > 0:
+            continue
 
         # A discovery bonus prevents the current artist from monopolizing
         # recommendations. Small randomization avoids an identical queue
@@ -462,10 +464,10 @@ def _rank_candidates(user, candidates, limit, current=None):
     return selected
 
 
-def _build_filtered_queue(user, current, supplied_queue, limit):
+def _build_filtered_queue(user, current, supplied_queue, limit, supplied_candidates=None):
     recent_generated = _recent_generated_songs(user)
     blocked_songs = _song_list(supplied_queue) + recent_generated
-    candidates, enriched_current = _discover_candidates(user, current, [])
+    candidates, enriched_current = _discover_candidates(user, current, supplied_candidates or [])
     filtered = _filter_candidates(candidates, blocked_songs, enriched_current)
 
     recommendations = _rank_candidates(
@@ -525,9 +527,21 @@ class RecommendationView(APIView):
         if not service_map()['recommendations'].enabled:
             return Response({'recommendations': [], 'queue': [], 'disabled': True})
 
+        current = request.data.get('current') or {}
         candidates = request.data.get('candidates', [])
-        limit = min(int(request.data.get('limit', 30)), 50)
-        recommendations = _rank_candidates(request.user, candidates, limit)
+        supplied_queue = request.data.get('queue', [])
+        if not isinstance(candidates, list):
+            candidates = []
+        if not isinstance(supplied_queue, list):
+            supplied_queue = []
+        try:
+            limit = max(30, min(int(request.data.get('limit', 30)), 50))
+        except (TypeError, ValueError):
+            limit = 30
+        recommendations, _ = _build_filtered_queue(
+            request.user, current, supplied_queue, limit,
+            supplied_candidates=candidates,
+        )
         return Response({'recommendations': recommendations, 'queue': recommendations})
 
 
@@ -541,6 +555,9 @@ class NextSongView(APIView):
             return Response({'recommendations': [], 'queue': [], 'disabled': True})
 
         current = request.data.get('current') or {}
+        supplied_candidates = request.data.get('candidates', [])
+        if not isinstance(supplied_candidates, list):
+            supplied_candidates = []
         supplied_queue = request.data.get('queue', [])
         if not isinstance(supplied_queue, list):
             supplied_queue = []
@@ -556,6 +573,7 @@ class NextSongView(APIView):
             current,
             supplied_queue,
             limit,
+            supplied_candidates=supplied_candidates,
         )
 
         return Response({

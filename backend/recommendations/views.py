@@ -248,10 +248,6 @@ def _discover_candidates(user, current, supplied):
     preferred_language = language
     if not preferred_language and language_counts:
         preferred_language = language_counts.most_common(1)[0][0]
-    if preferred_language:
-        add_query(preferred_language + ' songs')
-        add_query(preferred_language + ' hits')
-
     # Discover from liked and repeatedly played artists/genres first. Language
     # queries are a smaller supporting source rather than a hard filter.
     for value, _ in artist_counts.most_common(10):

@@ -1081,10 +1081,14 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         play.type = 'button';
         play.textContent = '▶ Play';
         play.addEventListener('click', () => {
+          const requestId = String(Date.now()) + '-' + Math.random().toString(36).slice(2);
           play.disabled = true;
+          play.dataset.requestId = requestId;
           play.textContent = 'Sending…';
+          searchStatus.innerText = 'Sending request to your active Loopin player…';
           vscode.postMessage({
             command: 'playTrack',
+            requestId,
             track: {
               id: String(song.id),
               title: song.title || 'Untitled',
@@ -1641,13 +1645,27 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
           renderSearchResults(msg.results || []);
           break;
 
-        case 'playTrackResult':
+        case 'playTrackPending':
+          searchStatus.innerText = 'Request sent. Waiting for your Loopin player…';
+          break;
+
+        case 'playTrackResult': {
+          const requestId = msg.request_id;
+          const pendingButton = requestId
+            ? searchResults.querySelector('button[data-request-id="' + String(requestId).replace(/["\\]/g, '') + '"]')
+            : null;
+          if (pendingButton) {
+            pendingButton.disabled = false;
+            pendingButton.textContent = msg.success ? 'Playing' : '▶ Retry';
+            pendingButton.removeAttribute('data-request-id');
+          }
           if (msg.success) {
-            searchStatus.innerText = 'Sent to Loopin. Playback will sync here.';
+            searchStatus.innerText = 'Playback started on your active Loopin player.';
           } else {
-            searchStatus.innerText = msg.error || 'Could not start playback.';
+            searchStatus.innerText = msg.error || 'The player could not start this track.';
           }
           break;
+        }
 
         case 'loginResult':
           btnLoginSubmit.disabled = false;

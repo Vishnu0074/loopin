@@ -102,20 +102,32 @@ class MusicStreamView(APIView):
             except Exception: return Response({'detail':'Invalid stream token.'},status=401)
 
             range_header=request.headers.get('Range')
-            headers=dict(HEADERS)
+            headers={**HEADERS, 'Accept-Encoding': 'identity'}
             if range_header: headers['Range']=range_header
-            upstream=requests.get(song['media_url'],headers=headers,stream=True,timeout=20)
+            # Keep the connection open while audio is consumed; use a generous read timeout.
+            upstream=requests.get(song['media_url'],headers=headers,stream=True,timeout=(10, 90))
             if upstream.status_code >= 400:
                 upstream.close()
                 return Response({'detail':'Unable to open audio stream.'},status=upstream.status_code)
 
+            def stream_audio():
+                try:
+                    for chunk in upstream.iter_content(chunk_size=64*1024):
+                        if chunk:
+                            yield chunk
+                finally:
+                    upstream.close()
+
             response=StreamingHttpResponse(
-                upstream.iter_content(chunk_size=64*1024),
+                stream_audio(),
                 content_type=upstream.headers.get('Content-Type','audio/mpeg'),
                 status=upstream.status_code,
             )
             for key in ('Content-Length','Content-Range','Accept-Ranges','Cache-Control'):
                 if key in upstream.headers: response[key]=upstream.headers[key]
+            response['Accept-Ranges']=upstream.headers.get('Accept-Ranges', 'bytes')
+            response['Cache-Control']='no-store, no-transform'
+            response['X-Accel-Buffering']='no'
             response['Access-Control-Allow-Origin']='*'
             response['Access-Control-Expose-Headers']='Content-Length, Content-Range, Accept-Ranges'
             return response

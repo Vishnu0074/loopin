@@ -93,9 +93,24 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         elif action == "play_track":
             track = content.get("track")
             if isinstance(track, dict) and track.get("id"):
-                await self._send_command_to_owner("play_track", {"track": track})
+                await self._send_command_to_owner("play_track", {
+                    "track": track, "request_id": content.get("request_id"),
+                })
             else:
-                await self.send_json({"type": "error", "message": "A valid track is required."})
+                await self.send_json({"type": "error", "request_id": content.get("request_id"), "message": "A valid track is required."})
+        elif action == "command_result":
+            if self._is_owner():
+                reply_channel = content.get("reply_channel")
+                if reply_channel:
+                    await self.channel_layer.send(reply_channel, {
+                        "type": "command.result",
+                        "payload": {
+                            "type": "command_result",
+                            "request_id": content.get("request_id"),
+                            "success": content.get("success") is True,
+                            "error": content.get("error"),
+                        },
+                    })
         else:
             await self.send_json({"type": "error", "message": "Unknown action"})
 
@@ -108,6 +123,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         if not target_channel:
             await self.send_json({
                 "type": "error",
+                "request_id": (content or {}).get("request_id"),
                 "message": "No active Loopin playback device is connected.",
             })
             return
@@ -117,6 +133,8 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             "position_ms": max(0, int((content or {}).get("position_ms", 0))),
             "revision": int(self.state.get("revision", 0)),
             "target_client_id": owner_id,
+            "request_id": (content or {}).get("request_id"),
+            "reply_channel": self.channel_name,
         }
         if command == "play_track":
             payload["track"] = (content or {}).get("track")
@@ -124,6 +142,9 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             self.group_name,
             {"type": "player.event", "payload": payload},
         )
+
+    async def command_result(self, event):
+        await self.send_json(event["payload"])
 
     async def player_event(self, event):
         payload = event["payload"]

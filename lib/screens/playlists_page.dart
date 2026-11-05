@@ -86,20 +86,26 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
        ),
      ),
    );
+   ctl.dispose();
    if (result == null || result['name'].toString().isEmpty) return;
-   try {
-     final playlist = await _api.create(result['name'].toString(), isPublic: result['is_public'] == true);
-     if (mounted) {
-       Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: playlist))).then((_) => _load());
-     }
-   } catch (e) {
-     if (mounted) LoopinSnackBar.show(context, e.toString());
+   if (mounted) {
+     context.read<LibraryBloc>().add(PlaylistCreated(
+       result['name'].toString(),
+       isPublic: result['is_public'] == true,
+     ));
    }
  }
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<LibraryBloc, LibraryState>(
+    return BlocListener<LibraryBloc, LibraryState>(
+      listenWhen: (previous, current) => previous.createdPlaylist != current.createdPlaylist && current.createdPlaylist != null,
+      listener: (context, state) {
+        final playlist = state.createdPlaylist!;
+        context.read<LibraryBloc>().add(const PlaylistCreationAcknowledged());
+        Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: playlist))).then((_) => _load());
+      },
+      child: BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, libraryState) {
         final own = libraryState.playlists.where((p) => p.owner == null || p.isPublic == false).toList();
         final publicItems = libraryState.playlists.where((p) => p.isPublic && p.owner != null).toList();
@@ -170,6 +176,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
             ),
         );
       },
+    ),
     );
   }
 

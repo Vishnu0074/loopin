@@ -140,9 +140,17 @@ class _HistorySongCardState extends State<_HistorySongCard> {
       _preview = player;
       final url = await _resolver.resolveStream(widget.song);
       if (url == null || url.isEmpty) throw Exception('Preview unavailable');
+      if (!mounted || !identical(_preview, player)) {
+        await player.dispose();
+        return;
+      }
       await player.setUrl(url);
-      await player.play();
+      if (!mounted || !identical(_preview, player)) {
+        await player.dispose();
+        return;
+      }
       if (mounted) setState(() => _previewing = true);
+      unawaited(player.play());
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
       await _stopPreview();

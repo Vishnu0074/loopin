@@ -9,6 +9,7 @@ import '../services/playlist_service.dart';
 import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import 'listening_history_page.dart';
 import 'discover_page.dart';
 import 'category_grid_page.dart';
 import 'library_page.dart';
@@ -161,12 +162,12 @@ class _HomePageState extends State<HomePage> {
               SliverToBoxAdapter(child: _artistsRow()),
               SliverToBoxAdapter(
                 child: _sectionTitle(
-                  'Current queue',
-                  'See all',
-                  () => _openLibrary(),
+                  'Recently played',
+                  'View all',
+                  () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ListeningHistoryPage())),
                 ),
               ),
-              SliverToBoxAdapter(child: _recentlyPlayed()),
+              const SliverToBoxAdapter(child: RecentListeningSection()),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
               SliverToBoxAdapter(child: _usageStats()),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
@@ -1223,125 +1224,6 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (_) {}
     return null;
-  }
-
-  Widget _recentlyPlayed() {
-    final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 900;
-    final hPad = isDesktop ? 32.0 : 20.0;
-
-    return StreamBuilder<List<Song>>(
-      stream: _audio.queueStream,
-      initialData: _audio.queue,
-      builder: (context, snapshot) {
-        final songs = snapshot.data ?? const <Song>[];
-        if (songs.isEmpty) {
-          return Padding(
-            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
-            child: const Text(
-              'Your current queue will appear here.',
-              style: TextStyle(color: AppColors.muted),
-            ),
-          );
-        }
-
-        Widget itemTile(Song song) {
-          return Container(
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.divider),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => _play(song, songs),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          song.imageUrl,
-                          width: 64,
-                          height: 64,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            width: 64,
-                            height: 64,
-                            color: AppColors.surfaceElevated,
-                            child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: AppColors.muted, fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-
-        if (isDesktop) {
-          final displaySongs = songs.take(4).toList();
-          return Padding(
-            padding: EdgeInsets.symmetric(horizontal: hPad),
-            child: SizedBox(
-              height: 84,
-              child: Row(
-                children: [
-                  for (var i = 0; i < displaySongs.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 14),
-                    Expanded(child: itemTile(displaySongs[i])),
-                  ],
-                ],
-              ),
-            ),
-          );
-        }
-
-        return SizedBox(
-          height: 110,
-          child: ListView.separated(
-            padding: EdgeInsets.symmetric(horizontal: hPad),
-            scrollDirection: Axis.horizontal,
-            itemCount: songs.take(6).length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, index) {
-              final song = songs[index];
-              return SizedBox(
-                width: 190,
-                child: itemTile(song),
-              );
-            },
-          ),
-        );
-      },
-    );
   }
 
   Future<void> _play(Song song, List<Song> contextSongs) async {

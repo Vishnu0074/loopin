@@ -320,9 +320,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       color: active ? AppColors.accent : AppColors.muted,
                     ),
                     onTap: () async {
-                      final player = await audio.player;
-                      await player.seek(Duration.zero, index: index);
-                      await player.play();
+                      await audio.playAtIndex(index);
                     },
                   ),
                 );

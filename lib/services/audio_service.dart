@@ -77,6 +77,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   int? _fadedTrackIndex;
   double _fadeRestoreVolume = 1.0;
   bool _manualTransitionInProgress = false;
+  Future<void> _seekChain = Future<void>.value();
 
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
@@ -259,7 +260,25 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> seek(Duration position) async {
     final p = await player;
-    await p.seek(position);
+    final duration = p.duration;
+    final target = duration == null
+        ? (position.isNegative ? Duration.zero : position)
+        : position.clamp(Duration.zero, duration);
+    final operation = _seekChain.then((_) => p.seek(target));
+    _seekChain = operation.catchError((Object error) {
+      _audioLog.warning('AUDIO seek failed: $error');
+    });
+    await operation;
+    unawaited(_syncRealtime(force: true));
+  }
+
+  Future<void> playAtIndex(int index) async {
+    final p = await player;
+    if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
+        index >= (p.sequence?.length ?? 0) ||
+        index == (p.currentIndex ?? _currentIndex)) return;
+    await _transitionToIndex(p, index);
+    await _syncRealtime(force: true);
   }
 
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
@@ -602,6 +621,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> next() async {
+    if (_manualTransitionInProgress) return;
     final player = await this.player;
     var index = player.currentIndex ?? _currentIndex;
     if (index != null && index >= 0 && index < _queue.length) {
@@ -640,6 +660,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> previous() async {
+    if (_manualTransitionInProgress) return;
     final player = await this.player;
     if (player.position > const Duration(seconds: 3)) {
       await player.seek(Duration.zero);
@@ -663,7 +684,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _transitionToIndex(AudioPlayer player, int targetIndex) async {
-    if (targetIndex < 0 || targetIndex >= (player.sequence?.length ?? 0)) return;
+    if (_manualTransitionInProgress || targetIndex < 0 || targetIndex >= (player.sequence?.length ?? 0)) return;
 
     _manualTransitionInProgress = true;
     final generation = ++_fadeGeneration;

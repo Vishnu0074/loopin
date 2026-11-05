@@ -962,13 +962,38 @@ class GlobalAudioService with WidgetsBindingObserver {
           await previous();
           break;
         case 'seek':
-          await player.seek(Duration(milliseconds: int.tryParse('${payload['position_ms'] ?? 0}') ?? 0));
+          final duration = player.duration;
+          final requested = int.tryParse('${payload['position_ms'] ?? 0}') ?? 0;
+          final target = requested.clamp(0, duration?.inMilliseconds ?? requested);
+          await player.seek(Duration(milliseconds: target));
+          break;
+        case 'play_track':
+          final raw = payload['track'];
+          if (raw is Map) {
+            final track = Map<String, dynamic>.from(raw);
+            final id = track['id']?.toString() ?? '';
+            final title = track['title']?.toString() ?? '';
+            if (id.isNotEmpty && title.isNotEmpty) {
+              await playSong(Song(
+                id: id,
+                title: title,
+                artist: track['artist']?.toString() ?? 'Unknown Artist',
+                album: track['album']?.toString(),
+                imageUrl: track['image_url']?.toString() ?? '',
+                mediaUrl: track['media_url']?.toString() ?? '',
+                language: track['language']?.toString(),
+                genre: track['genre']?.toString(),
+                durationSeconds: int.tryParse('${track['duration'] ?? track['duration_seconds'] ?? ''}'),
+                tempo: double.tryParse('${track['tempo'] ?? ''}'),
+              ));
+            }
+          }
           break;
       }
     } finally {
       _applyingRemoteCommand = false;
     }
-    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek') {
+    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'play_track') {
       // Remote commands are state transitions. Publish the resulting player
       // state immediately instead of waiting for the normal 350ms throttle;
       // otherwise the web client can briefly keep rendering the old track.

@@ -22,6 +22,14 @@ export class LoopinWsClient implements vscode.Disposable {
     this._commandResultHandler = handler;
   }
 
+  public setServerErrorHandler(handler: (message: string) => void): void {
+    this._serverErrorHandler = handler;
+  }
+
+  public setPlaybackOwnerHandler(handler: (isOwner: boolean, ownerId: string | null) => void): void {
+    this._playbackOwnerHandler = handler;
+  }
+
   constructor(
     private readonly authManager: AuthManager,
     private readonly stateManager: PlayerStateManager

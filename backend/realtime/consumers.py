@@ -48,6 +48,12 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             await self._broadcast_queue(content.get("queue") or [])
         elif action in {"next", "previous"}:
             await self._broadcast_command(action)
+        elif action == "play_track":
+            track = content.get("track")
+            if isinstance(track, dict) and track.get("id"):
+                await self._broadcast_command("play_track", {"track": track})
+            else:
+                await self.send_json({"type": "error", "message": "A valid track is required."})
         elif action in {"play", "pause"}:
             await self._broadcast_playback_command(action)
         elif action == "seek":

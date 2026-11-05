@@ -7,6 +7,7 @@ sealed class LibraryEvent { const LibraryEvent(); }
 class LibraryRequested extends LibraryEvent { const LibraryRequested(); }
 class LibraryRefreshed extends LibraryEvent { const LibraryRefreshed(); }
 class LikeToggled extends LibraryEvent { final Song song; const LikeToggled(this.song); }
+class PlaylistCreationAcknowledged extends LibraryEvent { const PlaylistCreationAcknowledged(); }
 class PlaylistCreated extends LibraryEvent { final String name; final bool isPublic; const PlaylistCreated(this.name,{this.isPublic=false}); }
 class PlaylistSongAdded extends LibraryEvent { final int playlistId; final Song song; const PlaylistSongAdded(this.playlistId,this.song); }
 class PlaylistSongRemoved extends LibraryEvent { final int playlistId; final String songId; const PlaylistSongRemoved(this.playlistId,this.songId); }
@@ -19,11 +20,12 @@ class LibraryState {
   final bool mutating;
   final String? error;
   final Set<String> pendingLikeIds;
-  const LibraryState({this.playlists=const [],this.likedSongs=const [],this.loading=false,this.mutating=false,this.error,this.pendingLikeIds=const {}});
-  LibraryState copyWith({List<Playlist>? playlists,List<Song>? likedSongs,bool? loading,bool? mutating,String? error,bool clearError=false,Set<String>? pendingLikeIds})=>LibraryState(
+  final Playlist? createdPlaylist;
+  const LibraryState({this.playlists=const [],this.likedSongs=const [],this.loading=false,this.mutating=false,this.error,this.pendingLikeIds=const {},this.createdPlaylist});
+  LibraryState copyWith({List<Playlist>? playlists,List<Song>? likedSongs,bool? loading,bool? mutating,String? error,bool clearError=false,Set<String>? pendingLikeIds,Playlist? createdPlaylist,bool clearCreatedPlaylist=false})=>LibraryState(
     playlists:playlists??this.playlists,likedSongs:likedSongs??this.likedSongs,
     loading:loading??this.loading,mutating:mutating??this.mutating,
-    error:clearError?null:(error??this.error),pendingLikeIds:pendingLikeIds??this.pendingLikeIds,
+    error:clearError?null:(error??this.error),pendingLikeIds:pendingLikeIds??this.pendingLikeIds,createdPlaylist:clearCreatedPlaylist?null:(createdPlaylist??this.createdPlaylist),
   );
 }
 
@@ -34,6 +36,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
     on<LibraryRefreshed>((event,emit)=>_load(emit));
     on<LikeToggled>(_toggleLike);
     on<PlaylistCreated>(_createPlaylist);
+    on<PlaylistCreationAcknowledged>((event,emit)=>emit(state.copyWith(clearCreatedPlaylist:true)));
     on<PlaylistSongAdded>(_addSong);
     on<PlaylistSongRemoved>(_removeSong);
     on<PlaylistReordered>(_reorder);
@@ -70,7 +73,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
     emit(state.copyWith(mutating:true,clearError:true));
     try {
       final created=await repository.create(event.name,isPublic:event.isPublic);
-      emit(state.copyWith(playlists:[created,...state.playlists],mutating:false));
+      emit(state.copyWith(playlists:[created,...state.playlists],mutating:false,createdPlaylist:created));
     } catch(error) { emit(state.copyWith(mutating:false,error:error.toString())); }
   }
 

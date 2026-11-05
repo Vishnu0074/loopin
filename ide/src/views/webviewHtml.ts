@@ -1097,7 +1097,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     // Artwork-driven ambient background. Only the glow layer changes; all
     // Loopin controls, typography, borders and accent colours remain static.
     const ambientGlow = document.getElementById('ambient-glow');
-    let ambientEnabled = true;
+    let ambientEnabled = false;
     let currentTrackKey = '';
 
     function setIsPlaying(playing) {
@@ -1113,6 +1113,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       ambientEnabled = !!enabled;
       if (!ambientGlow) return;
       if (!ambientEnabled) {
+        currentTrackKey = '';
         ambientGlow.style.opacity = '0';
         return;
       }
@@ -1131,7 +1132,6 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     }
 
     function applyDefaultAmbient() {
-      currentTrackKey = '';
       applyAmbientColor(38, 38, 46);
     }
 
@@ -1149,6 +1149,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     function extractAndApplyTheme(track) {
       if (!track) {
+        currentTrackKey = '';
         applyDefaultAmbient();
         return;
       }

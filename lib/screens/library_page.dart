@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/library_bloc.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
-import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'playlists_page.dart';
@@ -12,17 +13,9 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final _recommendations = RecommendationService();
-  List<Song> _liked = const [];
-  bool _loadingLikes = true;
-  @override void initState() { super.initState(); _loadLikes(); }
-  Future<void> _loadLikes() async {
-    try {
-      final liked = await _recommendations.loadLikedSongs();
-      if (!mounted) return;
-      setState(() { _liked = liked; _loadingLikes = false; });
-    } catch (_) { if (mounted) setState(() => _loadingLikes = false); }
-  }
+  List<Song> get _liked => context.watch<LibraryBloc>().state.likedSongs;
+  bool get _loadingLikes => context.watch<LibraryBloc>().state.loading;
+  Future<void> _loadLikes() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
   Future<void> _play(Song song) async {
     try {
       await GlobalAudioService().playSong(song);
@@ -35,7 +28,8 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final audio = GlobalAudioService();
-    return Scaffold(
+    return BlocBuilder<LibraryBloc, LibraryState>(
+      builder: (context, libraryState) => Scaffold(
       appBar: AppBar(title: const Text('Your library')),
       body: RefreshIndicator(
         onRefresh: _loadLikes,
@@ -97,6 +91,7 @@ class _LibraryPageState extends State<LibraryPage> {
           },
         ),
       ),
+    ),
     );
   }
 

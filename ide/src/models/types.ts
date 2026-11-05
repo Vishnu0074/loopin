@@ -63,6 +63,13 @@ export interface InboundCommandMessage {
   position_ms?: number;
 }
 
+export interface InboundCommandResultMessage {
+  type: 'command_result';
+  request_id?: string;
+  success: boolean;
+  error?: string;
+}
+
 export interface InboundErrorMessage {
   type: 'error';
   message?: string;
@@ -75,6 +82,7 @@ export type InboundWsMessage =
   | InboundLyricsMessage
   | InboundQueueMessage
   | InboundCommandMessage
+  | InboundCommandResultMessage
   | InboundErrorMessage;
 
 // Outbound WebSocket Messages
@@ -85,4 +93,4 @@ export type OutboundWsMessage =
   | { action: 'next' }
   | { action: 'previous' }
   | { action: 'seek'; position_ms: number }
-  | { action: 'play_track'; track: Track };
+  | { action: 'play_track'; track: Track; request_id?: string };

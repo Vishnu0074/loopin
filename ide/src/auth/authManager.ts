@@ -31,9 +31,29 @@ export class AuthManager {
     return this.context.globalState.get<string>(GLOBAL_USERNAME_KEY) || null;
   }
 
+  private refreshInFlight: Promise<string | null> | null = null;
+
+  private isAccessTokenUsable(token: string): boolean {
+    try {
+      const parts = token.split('.');
+      if (parts.length !== 3) return false;
+      const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const claims = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+      if (typeof claims.exp !== 'number') return false;
+      return claims.exp * 1000 > Date.now() + 60_000;
+    } catch {
+      return false;
+    }
+  }
+
+  public async getUsableAccessToken(): Promise<string | null> {
+    const accessToken = await this.getAccessToken();
+    if (accessToken && this.isAccessTokenUsable(accessToken)) return accessToken;
+    return this.refreshAccessToken();
+  }
+
   public async isAuthenticated(): Promise<boolean> {
-    const token = await this.getAccessToken();
-    return !!token;
+    return !!(await this.getUsableAccessToken());
   }
 
   public async login(username: string, password: string): Promise<AuthTokens> {
@@ -109,47 +129,46 @@ export class AuthManager {
   }
 
   public async refreshAccessToken(): Promise<string | null> {
-    const refreshToken = await this.getRefreshToken();
-    if (!refreshToken) {
-      return null;
+    if (this.refreshInFlight) return this.refreshInFlight;
+    this.refreshInFlight = this.performTokenRefresh();
+    try {
+      return await this.refreshInFlight;
+    } finally {
+      this.refreshInFlight = null;
     }
+  }
 
+  private async performTokenRefresh(): Promise<string | null> {
+    const refreshToken = await this.getRefreshToken();
+    if (!refreshToken) return null;
     const baseUrl = this.getBaseApiUrl();
     const refreshUrl = `${baseUrl}/api/auth/token/refresh/`;
-
     try {
       const response = await fetch(refreshUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({ refresh: refreshToken })
       });
-
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          await this.context.secrets.delete(SECRET_ACCESS_TOKEN_KEY);
+          await this.context.secrets.delete(SECRET_REFRESH_TOKEN_KEY);
+          await this.context.globalState.update(GLOBAL_USERNAME_KEY, undefined);
+          this._onDidChangeAuth.fire(null);
+        }
         return null;
       }
-
       const data: any = await response.json();
-      if (data.access) {
-        await this.context.secrets.store(SECRET_ACCESS_TOKEN_KEY, data.access);
-        if (data.refresh) {
-          await this.context.secrets.store(SECRET_REFRESH_TOKEN_KEY, data.refresh);
-        }
-        this._onDidChangeAuth.fire({
-          access: data.access,
-          refresh: data.refresh || refreshToken
-        });
-        return data.access;
-      }
+      if (!data.access) return null;
+      await this.context.secrets.store(SECRET_ACCESS_TOKEN_KEY, data.access);
+      if (data.refresh) await this.context.secrets.store(SECRET_REFRESH_TOKEN_KEY, data.refresh);
+      this._onDidChangeAuth.fire({ access: data.access, refresh: data.refresh || refreshToken });
+      return data.access;
     } catch (e) {
       console.error('[Loopin Auth] Refresh token error:', e);
+      return null;
     }
-
-    return null;
   }
-
   public async logout(): Promise<void> {
     await this.context.secrets.delete(SECRET_ACCESS_TOKEN_KEY);
     await this.context.secrets.delete(SECRET_REFRESH_TOKEN_KEY);

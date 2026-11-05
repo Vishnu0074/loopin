@@ -98,7 +98,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
   Widget build(BuildContext context) {
     final d = widget.data;
     return Scaffold(appBar: AppBar(title: const Text('Achievements')), body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 32), children: [
-      Center(child: RepaintBoundary(key: key, child: _ShareCard(data: d))), const SizedBox(height: 18),
+      Center(child: FittedBox(fit: BoxFit.scaleDown, child: RepaintBoundary(key: key, child: _ShareCard(data: d)))), const SizedBox(height: 18),
       FilledButton.icon(onPressed: sharing ? null : _share, icon: sharing ? const SizedBox.square(dimension: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.ios_share_rounded), label: Text(sharing ? 'Preparing image…' : 'Share achievement as PNG'), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52))),
       const SizedBox(height: 26), const Text('PLAY MILESTONES', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.8, fontWeight: FontWeight.w800)), const SizedBox(height: 12),
       for (final m in const [1, 100, 500, 1000, 5000, 10000]) _milestone(m, d.plays >= m),

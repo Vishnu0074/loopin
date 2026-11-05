@@ -77,7 +77,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   int? _fadedTrackIndex;
   double _fadeRestoreVolume = 1.0;
   bool _manualTransitionInProgress = false;
-  Future<void> _seekChain = Future<void>.value();
+  Future<void>? _seekJob;
+  Duration? _pendingSeekPosition;
 
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
@@ -269,12 +270,35 @@ class GlobalAudioService with WidgetsBindingObserver {
       _fadedTrackIndex = null;
       await p.setVolume(restoreVolume.clamp(0.0, 1.0).toDouble());
     }
-    final operation = _seekChain.then((_) => p.seek(target));
-    _seekChain = operation.catchError((Object error) {
-      _audioLog.warning('AUDIO seek failed: $error');
-    });
-    await operation;
+    _pendingSeekPosition = target;
+    final activeJob = _seekJob;
+    if (activeJob != null) {
+      await activeJob;
+      return;
+    }
+    final job = _drainSeekRequests(p);
+    _seekJob = job;
+    try {
+      await job;
+    } finally {
+      if (identical(_seekJob, job)) _seekJob = null;
+      if (_pendingSeekPosition != null) {
+        unawaited(seek(_pendingSeekPosition!));
+      }
+    }
     unawaited(_syncRealtime(force: true));
+  }
+
+  Future<void> _drainSeekRequests(AudioPlayer player) async {
+    while (_pendingSeekPosition != null) {
+      final target = _pendingSeekPosition!;
+      _pendingSeekPosition = null;
+      try {
+        await player.seek(target);
+      } catch (error) {
+        _audioLog.warning('AUDIO seek failed: $error');
+      }
+    }
   }
 
   Future<void> playAtIndex(int index) async {

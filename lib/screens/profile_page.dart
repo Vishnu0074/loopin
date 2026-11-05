@@ -5,6 +5,7 @@ import '../bloc/auth_bloc.dart';
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/achievement_section.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -75,6 +76,8 @@ class _ProfilePageState extends State<ProfilePage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _profileHero(user),
+                        const SizedBox(height: 24),
+                        const AchievementSection(),
                         const SizedBox(height: 28),
                         if (_loading && user == null)
                           const Padding(

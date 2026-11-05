@@ -39,6 +39,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void>? _recommendationJob;
   Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
+  List<Song> _pendingRecommendationCandidates = [];
   DateTime? _nextRecommendationRetryAt;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
@@ -385,9 +386,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     // Start personalized discovery alongside playback. A context/playlist
     // queue is preserved, while backend recommendations fill the rolling queue.
-    if (remainingContext.isNotEmpty) {
-      unawaited(_populateContextQueue(remainingContext, quality));
-    }
+    _pendingRecommendationCandidates = remainingContext;
     unawaited(_ensureRecommendations(force: true));
   }
 
@@ -405,77 +404,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     return Uri.parse(
       '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
     ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
-  }
-
-  Future<void> _populateContextQueue(List<Song> candidates, String quality) async {
-    final playlist = _playlist;
-    if (playlist == null || candidates.isEmpty) return;
-
-    final blockedIds = _queue.map((s) => s.id).toSet();
-    final blockedFamilies = _queue.map(TrackNormalizer.trackFamilyKey).toSet();
-
-    for (var offset = 0; offset < candidates.length && offset < 40; offset += 4) {
-      final batch = candidates.skip(offset).take(4).toList();
-      final filtered = <Song>[];
-
-      for (final candidate in batch) {
-        final family = TrackNormalizer.trackFamilyKey(candidate);
-        if (blockedIds.contains(candidate.id) ||
-            blockedFamilies.contains(family) ||
-            _queue.any((s) => TrackNormalizer.isDuplicate(s, candidate))) {
-          continue;
-        }
-        blockedIds.add(candidate.id);
-        blockedFamilies.add(family);
-        filtered.add(candidate);
-      }
-
-      if (filtered.isEmpty) continue;
-
-      final resolved = await Future.wait(filtered.map((candidate) async {
-        try {
-          final mediaUrl = await _resolvePlaybackUrl(candidate, quality: quality);
-          if (mediaUrl == null) return null;
-          return Song(
-            id: candidate.id,
-            title: TrackNormalizer.unescapeHtml(candidate.title),
-            artist: TrackNormalizer.unescapeHtml(candidate.artist),
-            album: candidate.album != null ? TrackNormalizer.unescapeHtml(candidate.album!) : null,
-            imageUrl: candidate.imageUrl,
-            mediaUrl: mediaUrl,
-            isrc: candidate.isrc,
-            language: candidate.language,
-            durationSeconds: candidate.durationSeconds,
-            tempo: candidate.tempo,
-            genre: candidate.genre,
-            lyricsId: candidate.lyricsId,
-          );
-        } catch (_) {
-          return null;
-        }
-      }));
-
-      final newlyAdded = <Song>[];
-      for (final playable in resolved.whereType<Song>()) {
-        await playlist.add(AudioSource.uri(
-          Uri.parse(playable.mediaUrl),
-          tag: MediaItem(
-            id: playable.id,
-            album: playable.album ?? 'Loopin',
-            title: playable.title,
-            artist: playable.artist,
-            artUri: Uri.tryParse(playable.imageUrl),
-          ),
-        ));
-        _queue = [..._queue, playable];
-        newlyAdded.add(playable);
-      }
-
-      if (newlyAdded.isNotEmpty) {
-        _queueController.add(List.unmodifiable(_queue));
-        _recommendations.recordQueueGenerated(newlyAdded);
-      }
-    }
   }
 
   int get _remainingAhead {
@@ -572,7 +500,9 @@ class GlobalAudioService with WidgetsBindingObserver {
           current,
           limit: 30,
           currentQueue: _queue,
+          candidates: _pendingRecommendationCandidates,
         );
+        _pendingRecommendationCandidates = [];
       } catch (error) {
         _scheduleRecommendationRetry();
         _audioLog.warning('Recommendation page failed; retry scheduled: ' + error.toString());

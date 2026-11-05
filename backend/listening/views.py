@@ -75,7 +75,14 @@ class LikesView(APIView):
         payload=_song_payload(request)
         if not payload['song_id'] or not payload['title']: return Response({'detail':'song_id and title are required.'},status=400)
         row=LikedSong.objects.filter(user=request.user,song_id=payload['song_id']).first()
-        if row: row.delete(); return Response({'liked':False})
+        if row:
+            row.delete()
+            history = ListeningHistory.objects.filter(user=request.user, song_id=payload['song_id']).first()
+            if history:
+                metadata = dict(history.metadata) if isinstance(history.metadata, dict) else {}
+                metadata['liked'] = False
+                ListeningHistory.objects.filter(pk=history.pk).update(metadata=metadata)
+            return Response({'liked':False})
         row=LikedSong.objects.create(user=request.user,**payload)
         metadata = {**payload['metadata'], 'image_url': row.image_url, 'liked': True}
         row.metadata = metadata

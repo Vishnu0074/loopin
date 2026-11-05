@@ -84,13 +84,26 @@ class HistoryView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
-        rows=ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')[:200]
-        return Response([{
+        queryset=ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')
+        try:
+            page=max(1,int(request.query_params.get('page',1)))
+            page_size=min(50,max(1,int(request.query_params.get('page_size',20))))
+        except (TypeError,ValueError):
+            return Response({'detail':'page and page_size must be valid integers.'},status=400)
+        total=queryset.count()
+        start=(page-1)*page_size
+        rows=queryset[start:start+page_size]
+        items=[{
             'song_id':row.song_id,'title':row.title,'artist':row.artist,'album':row.album,
             'event_type':'play','play_count':row.play_count,'first_played_at':row.first_played_at,
             'last_played_at':row.last_played_at,'created_at':row.last_played_at,
+            'image_url':row.image_url,
             'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url},
-        } for row in rows])
+        } for row in rows]
+        return Response({
+            'items':items,'total':total,'page':page,'page_size':page_size,
+            'has_next':start+page_size<total,
+        })
 
 class StatsView(APIView):
     permission_classes = [IsAuthenticated]

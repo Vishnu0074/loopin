@@ -1,4 +1,5 @@
 name: Loopin Android Build
+# Manual release builds only; this workflow is not tied to PRs or ordinary app commits.
 
 on:
   workflow_dispatch:

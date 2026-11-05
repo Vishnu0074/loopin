@@ -99,8 +99,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
   @override
   Widget build(BuildContext context) {
     return BlocListener<LibraryBloc, LibraryState>(
-      listenWhen: (previous, current) => previous.createdPlaylist != current.createdPlaylist && current.createdPlaylist != null,
+      listenWhen: (previous, current) => (previous.createdPlaylist != current.createdPlaylist && current.createdPlaylist != null) || (previous.error != current.error && current.error != null),
       listener: (context, state) {
+        if (state.error != null) {
+          LoopinSnackBar.show(context, state.error!);
+          return;
+        }
         final playlist = state.createdPlaylist!;
         context.read<LibraryBloc>().add(const PlaylistCreationAcknowledged());
         Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: playlist))).then((_) => _load());

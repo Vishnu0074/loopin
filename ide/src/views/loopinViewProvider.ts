@@ -1,22 +1,26 @@
 import * as vscode from 'vscode';
 import { AuthManager } from '../auth/authManager';
 import { PlayerStateManager } from '../services/playerStateManager';
-import { ThemeIlluminator } from '../services/themeIlluminator';
 import { LoopinWsClient } from '../ws/loopinWsClient';
 import { getWebviewContent } from './webviewHtml';
 
 export class LoopinViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'loopin.playerView';
   private _view?: vscode.WebviewView;
+  private _playTrackTimeouts = new Map<string, NodeJS.Timeout>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly authManager: AuthManager,
     private readonly stateManager: PlayerStateManager,
-    private readonly wsClient: LoopinWsClient,
-    private readonly themeIlluminator: ThemeIlluminator
+    private readonly wsClient: LoopinWsClient
   ) {
     this.wsClient.setCommandResultHandler((result) => {
+      if (result.request_id) {
+        const timer = this._playTrackTimeouts.get(result.request_id);
+        if (timer) clearTimeout(timer);
+        this._playTrackTimeouts.delete(result.request_id);
+      }
       this.postMessage({ type: 'playTrackResult', ...result });
     });
 
@@ -94,12 +98,6 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           break;
         }
 
-        case 'themeColorsUpdated':
-          if (data.colors) {
-            this.themeIlluminator.setColors(data.colors);
-          }
-          break;
-
         case 'togglePlay':
           this.wsClient.togglePlay();
           break;
@@ -138,9 +136,19 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
         case 'playTrack': {
           const requestId = String(data.requestId || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
           if (data.track && this.wsClient.playTrack(data.track, requestId)) {
+            const timer = setTimeout(() => {
+              this._playTrackTimeouts.delete(requestId);
+              this.postMessage({
+                type: 'playTrackResult',
+                request_id: requestId,
+                success: false,
+                error: 'No playback acknowledgement received. Check that the Loopin app is online and connected.'
+              });
+            }, 15000);
+            this._playTrackTimeouts.set(requestId, timer);
             this.postMessage({ type: 'playTrackPending', requestId });
           } else {
-            this.postMessage({ type: 'playTrackResult', request_id: requestId, success: false, error: 'WebSocket is not connected.' });
+            this.postMessage({ type: 'playTrackResult', request_id: requestId, success: false, error: 'WebSocket is not connected. Reconnect Loopin and try again.' });
           }
           break;
         }
@@ -197,12 +205,24 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
       status: this.stateManager.getConnectionStatus()
     });
 
+    this.refreshAmbientMode();
+
     this.postMessage({
       type: 'state',
       state: this.stateManager.getState(),
       parsedLyrics: this.stateManager.getParsedLyrics(),
       activeLyricIndex: this.stateManager.getActiveLyricIndex()
     });
+  }
+
+  public refreshAmbientMode() {
+    const enabled = vscode.workspace.getConfiguration('loopin').get<boolean>('illuminateIdeTheme', false);
+    this.postMessage({ type: 'ambientMode', enabled });
+  }
+
+  public dispose() {
+    for (const timer of this._playTrackTimeouts.values()) clearTimeout(timer);
+    this._playTrackTimeouts.clear();
   }
 
   public postMessage(message: any) {

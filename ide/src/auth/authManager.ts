@@ -121,9 +121,27 @@ export class AuthManager {
     if (!clean) return [];
     const baseUrl = this.getBaseApiUrl();
     const url = `${baseUrl}/api/catalog/music/search/?q=${encodeURIComponent(clean)}&page=1&limit=20`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(20_000)
+      });
+    } catch (err: any) {
+      const reason = err?.name === 'TimeoutError'
+        ? 'The Loopin search service timed out. Please try again.'
+        : 'Could not reach the Loopin search service. Check your connection and try again.';
+      throw new Error(reason);
+    }
     if (!response.ok) {
-      throw new Error(`Search failed: HTTP ${response.status}`);
+      let detail = `HTTP ${response.status}`;
+      try {
+        const errorData: any = await response.json();
+        detail = errorData.detail || errorData.error || detail;
+      } catch {
+        // Keep the HTTP status when the server does not return JSON.
+      }
+      throw new Error(`Search failed: ${detail}`);
     }
     const data: any = await response.json();
     return Array.isArray(data.results) ? data.results : [];

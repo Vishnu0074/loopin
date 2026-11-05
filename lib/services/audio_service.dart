@@ -527,7 +527,9 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     try {
       await player.seek(Duration.zero, index: nextIndex);
-      await player.play();
+      unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO play failed: $error');
+            }));
       _audioLog.success('Auto-advanced to next track after queue refill.');
       await _syncRealtime(force: true);
     } catch (error) {
@@ -971,7 +973,9 @@ class GlobalAudioService with WidgetsBindingObserver {
 
         if (remotePlaying != player.playing) {
           if (remotePlaying) {
-            await player.play();
+            unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO play failed: $error');
+            }));
           } else {
             await player.pause();
           }
@@ -988,7 +992,9 @@ class GlobalAudioService with WidgetsBindingObserver {
           await player.seek(remotePosition);
         }
         if (remotePlaying) {
-          await player.play();
+          unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO play failed: $error');
+            }));
         } else {
           await player.pause();
         }
@@ -1000,7 +1006,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
       if (remotePlaying != player.playing) {
         if (remotePlaying) {
-          await player.play();
+          unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO play failed: $error');
+            }));
         } else {
           await player.pause();
         }
@@ -1044,7 +1052,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       final player = await this.player;
       switch (command) {
         case 'play':
-          await player.play();
+          unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO play failed: $error');
+            }));
           break;
         case 'pause':
           await player.pause();

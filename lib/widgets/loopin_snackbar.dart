@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
 
 enum LoopinSnackBarType { info, success, error }
 
@@ -15,6 +19,7 @@ class LoopinSnackBar {
   }) {
     final text = message.trim();
     if (text.isEmpty) return;
+
     final overlay = Overlay.of(context, rootOverlay: true);
     _timer?.cancel();
     _current?.remove();
@@ -27,15 +32,19 @@ class LoopinSnackBar {
         type: type,
         duration: duration,
         onDismissed: () {
-          if (identical(_current, entry)) {
-            _current = null;
-          }
+          if (identical(_current, entry)) _current = null;
           if (entry.mounted) entry.remove();
         },
       ),
     );
     _current = entry;
     overlay.insert(entry);
+  }
+
+  static void dismiss() {
+    _timer?.cancel();
+    _current?.remove();
+    _current = null;
   }
 }
 
@@ -61,6 +70,7 @@ class _LoopinSnackBarOverlayState extends State<_LoopinSnackBarOverlay>
   late final AnimationController _controller;
   late final Animation<Offset> _slide;
   late final Animation<double> _fade;
+  Timer? _dismissTimer;
 
   @override
   void initState() {
@@ -81,7 +91,7 @@ class _LoopinSnackBarOverlayState extends State<_LoopinSnackBarOverlay>
     ).animate(curved);
     _fade = curved;
     _controller.forward();
-    Timer(widget.duration, _dismiss);
+    _dismissTimer = Timer(widget.duration, _dismiss);
   }
 
   Future<void> _dismiss() async {
@@ -92,6 +102,7 @@ class _LoopinSnackBarOverlayState extends State<_LoopinSnackBarOverlay>
 
   @override
   void dispose() {
+    _dismissTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -116,46 +127,60 @@ class _LoopinSnackBarOverlayState extends State<_LoopinSnackBarOverlay>
             opacity: _fade,
             child: Align(
               alignment: Alignment.bottomCenter,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: const Color(0xff1b1b1f).withOpacity(.97),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white.withOpacity(.09)),
-                  boxShadow: const [
-                    BoxShadow(
-                      blurRadius: 22,
-                      spreadRadius: 1,
-                      offset: Offset(0, 8),
-                      color: Color(0x55000000),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 11,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: 19, color: Colors.white),
-                        const SizedBox(width: 9),
-                        Flexible(
-                          child: Text(
-                            widget.message,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                            ),
-                          ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface.withOpacity(.72),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: AppColors.accent.withOpacity(.32),
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(.32),
+                          blurRadius: 24,
+                          spreadRadius: 1,
+                          offset: const Offset(0, 8),
+                        ),
+                        BoxShadow(
+                          color: AppColors.accent.withOpacity(.08),
+                          blurRadius: 20,
+                          spreadRadius: -4,
                         ),
                       ],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 17,
+                        vertical: 12,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 19, color: AppColors.accent),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                widget.message,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

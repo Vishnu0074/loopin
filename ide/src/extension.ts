@@ -39,6 +39,9 @@ export async function activate(context: vscode.ExtensionContext) {
   statusBarPlay.tooltip = 'Loopin: Play/Pause';
 
   const statusBarNext = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 97);
+  const statusBarAmbient = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 96);
+  statusBarAmbient.command = 'loopin.toggleThemeIllumination';
+  statusBarAmbient.tooltip = 'Toggle Loopin song ambient IDE theme';
   statusBarNext.command = 'loopin.next';
   statusBarNext.text = '$(chevron-right)';
   statusBarNext.tooltip = 'Loopin: Next Track';
@@ -56,6 +59,9 @@ export async function activate(context: vscode.ExtensionContext) {
     const config = vscode.workspace.getConfiguration('loopin');
     const showControls = config.get<boolean>('statusBar.showControls', true);
     const state = stateManager.getState();
+    const ambientEnabled = config.get<boolean>('illuminateIdeTheme', false);
+    statusBarAmbient.text = ambientEnabled ? '$(paintcan) Ambient On' : '$(paintcan) Ambient Off';
+    statusBarAmbient.show();
 
     if (showControls && state.track) {
       statusBarPlay.text = state.playing ? '$(debug-pause)' : '$(play)';
@@ -177,7 +183,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand('loopin.toggleThemeIllumination', async () => {
       const config = vscode.workspace.getConfiguration('loopin');
-      const current = config.get<boolean>('illuminateIdeTheme', true);
+      const current = config.get<boolean>('illuminateIdeTheme', false);
       const nextVal = !current;
       await config.update('illuminateIdeTheme', nextVal, vscode.ConfigurationTarget.Global);
       vscode.window.showInformationMessage(`Loopin: IDE Theme Illumination ${nextVal ? 'Enabled' : 'Disabled'}.`);

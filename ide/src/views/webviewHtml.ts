@@ -1250,47 +1250,68 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
             tempCtx.drawImage(img, 0, 0, 32, 32);
             const imgData = tempCtx.getImageData(0, 0, 32, 32).data;
 
-            let bestR = 255, bestG = 42, bestB = 109, maxSat = 0;
-            for (let i = 0; i < imgData.length; i += 16) {
+            const hueBuckets = Array.from({ length: 24 }, () => ({ weight: 0, r: 0, g: 0, b: 0, count: 0 }));
+            for (let i = 0; i < imgData.length; i += 4) {
               const r = imgData[i], g = imgData[i + 1], b = imgData[i + 2], a = imgData[i + 3];
-              if (a < 128) continue;
+              if (a < 180) continue;
               const max = Math.max(r, g, b);
               const min = Math.min(r, g, b);
               const sat = max === 0 ? 0 : (max - min) / max;
-              const bright = max / 255;
-              if (sat > maxSat && bright > 0.2 && bright < 0.95) {
-                maxSat = sat;
-                bestR = r; bestG = g; bestB = b;
-              }
+              const light = (max + min) / 510;
+              if (sat < 0.22 || light < 0.16 || light > 0.88) continue;
+              const hue = rgbToHue(r, g, b);
+              const bucket = hueBuckets[Math.floor(hue / 15) % 24];
+              const weight = sat * (1 - Math.abs(light - 0.52)) * (0.35 + Math.min(1, max / 255));
+              bucket.weight += weight;
+              bucket.r += r * weight;
+              bucket.g += g * weight;
+              bucket.b += b * weight;
+              bucket.count++;
             }
-
-            if (maxSat > 0.15) {
-              applyThemeColors(bestR, bestG, bestB);
+            const dominant = hueBuckets.reduce((best, bucket) => bucket.weight > best.weight ? bucket : best, hueBuckets[0]);
+            if (dominant.weight > 0 && dominant.count >= 3) {
+              const red = Math.round(dominant.r / dominant.weight);
+              const green = Math.round(dominant.g / dominant.weight);
+              const blue = Math.round(dominant.b / dominant.weight);
+              applyThemeColors(red, green, blue);
               return;
             }
+            applyDefaultTheme();
           } catch (e) {
             // Fallback on cross-origin taint
           }
-          applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+          applyDefaultTheme();
         };
 
         img.onerror = () => {
           if (done) return;
           done = true;
-          applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+          applyDefaultTheme();
         };
 
         setTimeout(() => {
           if (!done) {
             done = true;
-            applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+            applyDefaultTheme();
           }
         }, 1500);
 
         img.src = track.image_url;
       } else {
-        applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+        applyDefaultTheme();
       }
+    }
+
+    function rgbToHue(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const delta = max - min;
+      if (delta === 0) return 0;
+      let hue;
+      if (max === r) hue = ((g - b) / delta) % 6;
+      else if (max === g) hue = (b - r) / delta + 2;
+      else hue = (r - g) / delta + 4;
+      return (hue * 60 + 360) % 360;
     }
 
     function applyHashFallbackTheme(str) {

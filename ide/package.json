@@ -139,7 +139,7 @@
         },
         "loopin.illuminateIdeTheme": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Dynamically illuminate IDE theme colors (status bar, activity bar, and accents) to match the playing song"
         },
         "loopin.illuminateEditorBackground": {

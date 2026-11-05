@@ -55,7 +55,25 @@ const FULL_IDE_COLOR_KEYS = [
   // Bottom Panels & Integrated Terminal
   'panel.background',
   'panel.border',
-  'terminal.background'
+  'terminal.background',
+  'terminal.foreground', 'terminal.border', 'terminalCursor.foreground', 'terminal.selectionBackground',
+  'terminal.ansiBlack', 'terminal.ansiRed', 'terminal.ansiGreen', 'terminal.ansiYellow',
+  'terminal.ansiBlue', 'terminal.ansiMagenta', 'terminal.ansiCyan', 'terminal.ansiWhite',
+  'terminal.ansiBrightBlack', 'terminal.ansiBrightRed', 'terminal.ansiBrightGreen', 'terminal.ansiBrightYellow',
+  'terminal.ansiBrightBlue', 'terminal.ansiBrightMagenta', 'terminal.ansiBrightCyan', 'terminal.ansiBrightWhite',
+  'editor.selectionBackground', 'editor.inactiveSelectionBackground', 'editor.findMatchBackground',
+  'editor.findMatchHighlightBackground', 'editor.wordHighlightBackground', 'editor.wordHighlightStrongBackground',
+  'editorIndentGuide.activeBackground', 'editorRuler.foreground', 'minimap.selectionHighlight',
+  'editorBracketHighlight.foreground1', 'editorBracketHighlight.foreground2', 'editorBracketHighlight.foreground3',
+  'editorBracketHighlight.foreground4', 'editorBracketHighlight.foreground5', 'editorBracketHighlight.foreground6',
+  'editorWidget.background', 'editorSuggestWidget.background', 'input.background', 'dropdown.background',
+  'button.background', 'list.activeSelectionBackground', 'list.hoverBackground', 'list.focusBackground',
+  'quickInput.background', 'notifications.background', 'notificationCenterHeader.background',
+  'panelTitle.activeBorder', 'panelTitle.activeForeground', 'panelTitle.inactiveForeground',
+  'tab.border', 'tab.unfocusedActiveBorderTop', 'tab.unfocusedActiveForeground',
+  'activityBar.foreground', 'activityBar.inactiveForeground', 'statusBarItem.hoverBackground',
+  'sideBar.foreground', 'sideBarSectionHeader.foreground', 'sideBarSectionHeader.border',
+  'peekView.border', 'peekViewEditor.background', 'peekViewResult.background', 'scrollbarSlider.background'
 ] as const;
 
 export class ThemeIlluminator implements vscode.Disposable {
@@ -121,6 +139,8 @@ export class ThemeIlluminator implements vscode.Disposable {
     }
 
     const [r, g, b] = this.parseHex(colors.primary);
+    const [sr, sg, sb] = this.parseHex(colors.secondary || colors.primary);
+    const [dr, dg, db] = this.parseHex(colors.dark || '#09090b');
     const clamp = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
     const toHex = (n: number) => clamp(n).toString(16).padStart(2, '0');
     const rgbToHex = (cr: number, cg: number, cb: number) => '#' + toHex(cr) + toHex(cg) + toHex(cb);
@@ -130,16 +150,16 @@ export class ThemeIlluminator implements vscode.Disposable {
     const intensity = isPlaying ? 1.0 : 0.65;
 
     // Deep ambient editor, terminal, panels & welcome screen background
-    const editorBg = rgbToHex(14 + r * 0.13 * intensity, 14 + g * 0.13 * intensity, 18 + b * 0.13 * intensity);
+    const editorBg = rgbToHex(dr * 0.72 + r * 0.10 * intensity, dg * 0.72 + g * 0.10 * intensity, db * 0.72 + b * 0.10 * intensity);
 
     // Chrome background for left sidebar, right auxiliary bar, and title bar
-    const chromeBg = rgbToHex(10 + r * 0.08 * intensity, 10 + g * 0.08 * intensity, 14 + b * 0.08 * intensity);
+    const chromeBg = rgbToHex(dr * 0.88 + r * 0.06 * intensity, dg * 0.88 + g * 0.06 * intensity, db * 0.88 + b * 0.06 * intensity);
 
     // Tabs header & inactive tabs
-    const tabsBg = rgbToHex(8 + r * 0.06 * intensity, 8 + g * 0.06 * intensity, 12 + b * 0.06 * intensity);
+    const tabsBg = rgbToHex(dr * 0.96 + sr * 0.04 * intensity, dg * 0.96 + sg * 0.04 * intensity, db * 0.96 + sb * 0.04 * intensity);
 
     // Active tab & elevated surfaces
-    const activeTabBg = rgbToHex(18 + r * 0.17 * intensity, 18 + g * 0.17 * intensity, 22 + b * 0.17 * intensity);
+    const activeTabBg = rgbToHex(dr * 0.62 + r * 0.16 * intensity, dg * 0.62 + g * 0.16 * intensity, db * 0.62 + b * 0.16 * intensity);
 
     // Borders
     const borderHex = rgbToHex(10 + r * 0.22 * intensity, 10 + g * 0.22 * intensity, 14 + b * 0.22 * intensity);
@@ -155,7 +175,32 @@ export class ThemeIlluminator implements vscode.Disposable {
       updated['editorGroup.emptyBackground'] = editorBg;
       updated['welcomePage.background'] = editorBg;
       updated['welcomePage.buttonBackground'] = activeTabBg;
+      updated['editorWidget.background'] = chromeBg;
+      updated['editorSuggestWidget.background'] = chromeBg;
+      updated['input.background'] = tabsBg;
+      updated['dropdown.background'] = tabsBg;
+      updated['button.background'] = p;
+      updated['list.activeSelectionBackground'] = p + '44';
+      updated['list.hoverBackground'] = p + '20';
+      updated['list.focusBackground'] = p + '30';
+      updated['quickInput.background'] = chromeBg;
+      updated['notifications.background'] = chromeBg;
+      updated['notificationCenterHeader.background'] = tabsBg;
+      updated['peekView.border'] = p;
+      updated['peekViewEditor.background'] = editorBg;
+      updated['peekViewResult.background'] = chromeBg;
+      updated['scrollbarSlider.background'] = p + '35';
       updated['editor.lineHighlightBackground'] = p + '18';
+      updated['editor.selectionBackground'] = p + '38';
+      updated['editor.inactiveSelectionBackground'] = p + '20';
+      updated['editor.findMatchBackground'] = p + '55';
+      updated['editor.findMatchHighlightBackground'] = p + '28';
+      updated['editor.wordHighlightBackground'] = p + '22';
+      updated['editor.wordHighlightStrongBackground'] = p + '38';
+      updated['editorIndentGuide.activeBackground'] = p + '88';
+      updated['editorRuler.foreground'] = p + '30';
+      updated['minimap.selectionHighlight'] = p + '66';
+      for (let i = 1; i <= 6; i++) updated['editorBracketHighlight.foreground' + i] = i % 2 ? p : colors.secondary;
       updated['editorCursor.foreground'] = p;
       updated['editorLineNumber.activeForeground'] = p;
       updated['focusBorder'] = p;
@@ -165,6 +210,9 @@ export class ThemeIlluminator implements vscode.Disposable {
       updated['sideBar.border'] = borderHex;
       updated['sideBarSectionHeader.background'] = chromeBg;
       updated['sideBarTitle.foreground'] = '#ffffff';
+      updated['sideBar.foreground'] = '#e8e8ee';
+      updated['sideBarSectionHeader.foreground'] = '#ffffff';
+      updated['sideBarSectionHeader.border'] = borderHex;
 
       // Secondary (Right) Sidebar / Auxiliary Bar
       updated['auxiliaryBar.background'] = chromeBg;
@@ -178,10 +226,15 @@ export class ThemeIlluminator implements vscode.Disposable {
       updated['tab.inactiveBackground'] = tabsBg;
       updated['tab.activeBorderTop'] = p;
       updated['tab.activeForeground'] = '#ffffff';
+      updated['tab.border'] = borderHex;
+      updated['tab.unfocusedActiveBorderTop'] = p;
+      updated['tab.unfocusedActiveForeground'] = '#d8d5dc';
 
       // Title Bar, Activity Bar & Status Bar
       updated['activityBar.background'] = chromeBg;
       updated['activityBar.activeBorder'] = p;
+      updated['activityBar.foreground'] = '#ffffff';
+      updated['activityBar.inactiveForeground'] = '#a9a4b0';
       updated['activityBarBadge.background'] = p;
       updated['titleBar.activeBackground'] = chromeBg;
       updated['titleBar.activeForeground'] = '#ffffff';
@@ -189,11 +242,23 @@ export class ThemeIlluminator implements vscode.Disposable {
       updated['statusBar.background'] = chromeBg;
       updated['statusBar.foreground'] = '#ffffff';
       updated['statusBarItem.prominentBackground'] = p;
+      updated['statusBarItem.hoverBackground'] = colors.secondary || p;
 
       // Terminal & Panels
       updated['panel.background'] = editorBg;
       updated['panel.border'] = borderHex;
+      updated['panelTitle.activeBorder'] = p;
+      updated['panelTitle.activeForeground'] = '#ffffff';
+      updated['panelTitle.inactiveForeground'] = '#a9a4b0';
       updated['terminal.background'] = editorBg;
+      updated['terminal.foreground'] = '#e8e8ee';
+      updated['terminal.border'] = borderHex;
+      updated['terminalCursor.foreground'] = p;
+      updated['terminal.selectionBackground'] = p + '38';
+      updated['terminal.ansiRed'] = p;
+      updated['terminal.ansiMagenta'] = colors.secondary || p;
+      updated['terminal.ansiBrightRed'] = colors.secondary || p;
+      updated['terminal.ansiBrightMagenta'] = p;
     } else {
       // Subtle mode: Status bar, activity bar & title bar only
       updated['statusBar.background'] = chromeBg;

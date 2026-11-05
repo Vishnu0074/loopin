@@ -3,7 +3,7 @@ from django.db.models import Max, Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from listening.models import LikedSong, ListeningEvent
+from listening.models import LikedSong, ListeningHistory
 from .models import Playlist, PlaylistSong
 
 
@@ -153,19 +153,17 @@ class PlaylistSourcesView(APIView):
 
     def get(self, request):
         liked = LikedSong.objects.filter(user=request.user).order_by('-liked_at')[:100]
-        recent = ListeningEvent.objects.filter(user=request.user).exclude(event_type__in=['like', 'dislike']).order_by('-created_at')[:100]
-        recent_ids = set()
+        recent = ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')[:100]
         recent_rows = []
         for row in recent:
-            if row.song_id in recent_ids:
-                continue
-            recent_ids.add(row.song_id)
             recent_rows.append({
                 'song_id': row.song_id,
                 'title': row.title,
                 'artist': row.artist,
                 'album': row.album or '',
-                'image_url': (row.metadata or {}).get('image_url', '') if isinstance(row.metadata, dict) else '',
+                'image_url': row.image_url or '',
+                'play_count': row.play_count,
+                'last_played_at': row.last_played_at,
             })
         return Response({
             'liked': [{

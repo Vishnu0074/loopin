@@ -874,6 +874,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     let activeLineIdx = -1;
     let isAuthenticated = false;
     let currentStatus = 'disconnected';
+    let playbackOwnerId = null;
 
     // Elements
     const statusBadge = document.getElementById('status-badge');
@@ -1400,7 +1401,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       currentStatus = status;
       statusDot.className = 'status-dot ' + status;
       if (status === 'connected') {
-        statusText.innerText = 'Live';
+        statusText.innerText = playbackOwnerId ? 'Player Online' : 'No Player';
       } else if (status === 'connecting') {
         statusText.innerText = 'Connecting...';
       } else if (status === 'unauthorized') {
@@ -1424,6 +1425,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         }
       } else {
         btnAuth.title = 'Sign in to Loopin';
+        if (currentTab === 'lyrics') {
+          switchTab('login');
+        }
       }
     }
 
@@ -1447,6 +1451,19 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
         case 'status':
           setConnectionStatus(msg.status);
+          break;
+
+        case 'playbackOwner':
+          playbackOwnerId = msg.ownerId || null;
+          if (currentStatus === 'connected') {
+            statusText.innerText = playbackOwnerId ? 'Player Online' : 'No Player';
+          }
+          break;
+
+        case 'commandError':
+          statusBadge.title = msg.message || 'Loopin command failed';
+          statusText.innerText = (msg.message || 'Command failed').slice(0, 18);
+          searchStatus.innerText = msg.message || 'Loopin command failed';
           break;
 
         case 'ambientMode':

@@ -179,8 +179,7 @@ export class LoopinWsClient implements vscode.Disposable {
   }
 
   public togglePlay(): boolean {
-    const isPlaying = this.stateManager.getState().playing;
-    return isPlaying ? this.pause() : this.play();
+    return this.send({ action: 'toggle' });
   }
 
   public next(): boolean {

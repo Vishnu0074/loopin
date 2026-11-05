@@ -1080,25 +1080,27 @@ class GlobalAudioService with WidgetsBindingObserver {
           break;
         case 'play_track':
           final raw = payload['track'];
-          if (raw is Map) {
-            final track = Map<String, dynamic>.from(raw);
-            final id = track['id']?.toString() ?? '';
-            final title = track['title']?.toString() ?? '';
-            if (id.isNotEmpty && title.isNotEmpty) {
-              await playSong(Song(
-                id: id,
-                title: title,
-                artist: track['artist']?.toString() ?? 'Unknown Artist',
-                album: track['album']?.toString(),
-                imageUrl: track['image_url']?.toString() ?? '',
-                mediaUrl: track['media_url']?.toString() ?? '',
-                language: track['language']?.toString(),
-                genre: track['genre']?.toString(),
-                durationSeconds: int.tryParse('${track['duration'] ?? track['duration_seconds'] ?? ''}'),
-                tempo: double.tryParse('${track['tempo'] ?? ''}'),
-              ));
-            }
+          if (raw is! Map) {
+            throw StateError('The requested track payload is missing or invalid.');
           }
+          final track = Map<String, dynamic>.from(raw);
+          final id = track['id']?.toString() ?? '';
+          final title = track['title']?.toString() ?? '';
+          if (id.isEmpty || title.isEmpty) {
+            throw StateError('The requested track is missing its ID or title.');
+          }
+          await playSong(Song(
+            id: id,
+            title: title,
+            artist: track['artist']?.toString() ?? 'Unknown Artist',
+            album: track['album']?.toString(),
+            imageUrl: track['image_url']?.toString() ?? '',
+            mediaUrl: track['media_url']?.toString() ?? '',
+            language: track['language']?.toString(),
+            genre: track['genre']?.toString(),
+            durationSeconds: int.tryParse('${track['duration'] ?? track['duration_seconds'] ?? ''}'),
+            tempo: double.tryParse('${track['tempo'] ?? ''}'),
+          ));
           break;
       }
     } finally {

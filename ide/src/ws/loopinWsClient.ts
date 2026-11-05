@@ -11,6 +11,10 @@ export class LoopinWsClient implements vscode.Disposable {
   private _reconnectAttempts = 0;
   private _isExplicitlyClosed = false;
   private _commandResultHandler?: (result: { request_id?: string; success: boolean; error?: string }) => void;
+  private _connectPromise?: Promise<void>;
+  private _heartbeat?: NodeJS.Timeout;
+  private _lastPongAt = 0;
+  private _lastRevision = 0;
 
   public setCommandResultHandler(handler: (result: { request_id?: string; success: boolean; error?: string }) => void): void {
     this._commandResultHandler = handler;
@@ -30,84 +34,111 @@ export class LoopinWsClient implements vscode.Disposable {
   public async connect(): Promise<void> {
     this._isExplicitlyClosed = false;
     this.clearReconnectTimeout();
+    if (this._ws && (this._ws.readyState === WebSocket.OPEN || this._ws.readyState === WebSocket.CONNECTING)) return;
+    if (this._connectPromise) return this._connectPromise;
 
+    const task = this.connectInternal();
+    this._connectPromise = task;
+    try {
+      await task;
+    } finally {
+      if (this._connectPromise === task) this._connectPromise = undefined;
+    }
+  }
+
+  private async connectInternal(): Promise<void> {
     const token = await this.authManager.getUsableAccessToken();
+    if (this._isExplicitlyClosed) return;
     if (!token) {
       log.log('[WS] No access token found. Marking unauthorized.');
       this.stateManager.setConnectionStatus('unauthorized');
       return;
     }
-
-    if (this._ws && (this._ws.readyState === WebSocket.OPEN || this._ws.readyState === WebSocket.CONNECTING)) {
-      log.log('[WS] Already connected or connecting.');
-      return;
-    }
+    if (this._ws && (this._ws.readyState === WebSocket.OPEN || this._ws.readyState === WebSocket.CONNECTING)) return;
 
     this.stateManager.setConnectionStatus('connecting');
-
     const baseUrl = this.getWsBaseUrl();
     const targetUrl = `${baseUrl}?token=${encodeURIComponent(token)}&role=controller`;
     log.log(`[WS] Connecting to ${baseUrl}?token=...`);
 
-    try {
-      this._ws = new WebSocket(targetUrl);
+    const socket = new WebSocket(targetUrl);
+    this._ws = socket;
 
-      this._ws.on('open', () => {
-        log.log('[WS] Connected successfully! Sending initial subscribe...');
-        this._reconnectAttempts = 0;
-        this.stateManager.setConnectionStatus('connected');
-        // Initial subscription
-        this.send({ action: 'subscribe' });
-      });
+    socket.on('open', () => {
+      if (this._ws !== socket) return;
+      log.log('[WS] Connected. Requesting authoritative playback snapshot.');
+      this._reconnectAttempts = 0;
+      this._lastPongAt = Date.now();
+      this.stateManager.setConnectionStatus('connected');
+      this.send({ action: 'subscribe' });
+      this.startHeartbeat(socket);
+    });
 
-      this._ws.on('message', (data: WebSocket.RawData) => {
-        try {
-          const rawStr = data.toString();
-          const message: any = JSON.parse(rawStr);
-          log.log('[WS Incoming]', message);
-          this.handleMessage(message);
-        } catch (err) {
-          log.log('[WS Parse Error]', err);
-        }
-      });
+    socket.on('pong', () => {
+      if (this._ws === socket) this._lastPongAt = Date.now();
+    });
 
-      this._ws.on('close', async (code: number, reason: Buffer) => {
-        const reasonStr = reason ? reason.toString() : '';
-        console.log(`[Loopin WS] Closed code: ${code}, reason: ${reasonStr}`);
+    socket.on('message', (data: WebSocket.RawData) => {
+      if (this._ws !== socket) return;
+      try {
+        const message = JSON.parse(data.toString());
+        log.log('[WS Incoming]', message);
+        this.handleMessage(message);
+      } catch (error) {
+        log.log('[WS Parse Error]', error);
+      }
+    });
 
-        if (code === 4401) {
-          console.warn('[Loopin WS] Authentication failed (4401). Attempting token refresh...');
-          this.stateManager.setConnectionStatus('unauthorized');
+    socket.on('close', async (code: number, reason: Buffer) => {
+      if (this._ws !== socket) return;
+      this.stopHeartbeat();
+      this._ws = undefined;
+      const reasonText = reason ? reason.toString() : '';
+      log.log(`[WS] Closed code=${code}, reason=${reasonText}`);
 
-          // Attempt token refresh
-          const refreshedToken = await this.authManager.refreshAccessToken();
-          if (refreshedToken) {
-            console.log('[Loopin WS] Token refreshed successfully. Reconnecting...');
-            this.connect();
-            return;
-          } else {
-            vscode.window.showErrorMessage('Loopin session expired. Please log in again.');
-            return;
-          }
-        }
-
-        if (!this._isExplicitlyClosed) {
-          this.stateManager.setConnectionStatus('disconnected');
-          this.scheduleReconnect();
+      if (this._isExplicitlyClosed) {
+        this.stateManager.setConnectionStatus('disconnected');
+        return;
+      }
+      if (code === 4401) {
+        this.stateManager.setConnectionStatus('unauthorized');
+        const refreshedToken = await this.authManager.refreshAccessToken();
+        if (this._isExplicitlyClosed) return;
+        if (refreshedToken) {
+          log.log('[WS] Token refreshed. Reconnecting.');
+          void this.connect();
         } else {
-          this.stateManager.setConnectionStatus('disconnected');
+          vscode.window.showErrorMessage('Loopin session expired. Please log in again.');
         }
-      });
-
-      this._ws.on('error', (err: Error) => {
-        console.error('[Loopin WS] Error:', err);
-        this.stateManager.setConnectionStatus('error');
-      });
-    } catch (err) {
-      console.error('[Loopin WS] Exception in connect():', err);
-      this.stateManager.setConnectionStatus('error');
+        return;
+      }
+      this.stateManager.setConnectionStatus('disconnected');
       this.scheduleReconnect();
-    }
+    });
+
+    socket.on('error', (error: Error) => {
+      if (this._ws !== socket) return;
+      log.error('[WS] Socket error:', error);
+      this.stateManager.setConnectionStatus('error');
+    });
+  }
+
+  private startHeartbeat(socket: WebSocket): void {
+    this.stopHeartbeat();
+    this._heartbeat = setInterval(() => {
+      if (this._ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - this._lastPongAt > 60000) {
+        log.log('[WS] Heartbeat timed out. Terminating stale socket.');
+        socket.terminate();
+        return;
+      }
+      socket.ping();
+    }, 25000);
+  }
+
+  private stopHeartbeat(): void {
+    if (this._heartbeat) clearInterval(this._heartbeat);
+    this._heartbeat = undefined;
   }
 
   private handleMessage(msg: any) {
@@ -121,13 +152,23 @@ export class LoopinWsClient implements vscode.Disposable {
       case 'player_state':
       case 'state': {
         const statePayload = msg.state || msg;
+        const revision = Number(statePayload.revision || 0);
+        if (revision > 0 && revision <= this._lastRevision) {
+          log.log(`[WS] Ignoring stale playback revision ${revision} (latest ${this._lastRevision}).`);
+          break;
+        }
+        if (revision > 0) this._lastRevision = revision;
+        const track = statePayload.track === undefined ? undefined : (statePayload.track || null);
+        const durationMs = typeof statePayload.duration_ms === 'number'
+          ? statePayload.duration_ms
+          : (typeof statePayload.duration_seconds === 'number' ? statePayload.duration_seconds * 1000 : undefined);
         this.stateManager.updatePlayerState({
-          track: statePayload.track || null,
-          position_ms: typeof statePayload.position_ms === 'number' ? statePayload.position_ms : 0,
-          duration_ms: typeof statePayload.duration_ms === 'number' ? statePayload.duration_ms : 0,
-          playing: Boolean(statePayload.playing),
-          queue: Array.isArray(statePayload.queue) ? statePayload.queue : undefined,
-          lyrics: statePayload.lyrics !== undefined ? statePayload.lyrics : undefined
+          ...(track !== undefined ? { track } : {}),
+          ...(typeof statePayload.position_ms === 'number' ? { position_ms: Math.max(0, statePayload.position_ms) } : {}),
+          ...(durationMs !== undefined ? { duration_ms: Math.max(0, durationMs) } : {}),
+          ...(typeof statePayload.playing === 'boolean' ? { playing: statePayload.playing } : {}),
+          ...(Array.isArray(statePayload.queue) ? { queue: statePayload.queue } : {}),
+          ...(statePayload.lyrics !== undefined ? { lyrics: statePayload.lyrics } : {})
         });
         break;
       }
@@ -234,6 +275,7 @@ export class LoopinWsClient implements vscode.Disposable {
   public disconnect() {
     this._isExplicitlyClosed = true;
     this.clearReconnectTimeout();
+    this.stopHeartbeat();
     if (this._ws) {
       this._ws.close();
       this._ws = undefined;

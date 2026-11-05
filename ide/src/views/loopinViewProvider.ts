@@ -16,6 +16,10 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
     private readonly wsClient: LoopinWsClient,
     private readonly themeIlluminator: ThemeIlluminator
   ) {
+    this.wsClient.setCommandResultHandler((result) => {
+      this.postMessage({ type: 'playTrackResult', ...result });
+    });
+
     // Listen to state changes
     this.stateManager.onDidChangeState((state) => {
       this.postMessage({
@@ -131,13 +135,15 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           }
           break;
 
-        case 'playTrack':
-          if (data.track && this.wsClient.playTrack(data.track)) {
-            this.postMessage({ type: 'playTrackResult', success: true });
+        case 'playTrack': {
+          const requestId = String(data.requestId || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+          if (data.track && this.wsClient.playTrack(data.track, requestId)) {
+            this.postMessage({ type: 'playTrackPending', requestId });
           } else {
-            this.postMessage({ type: 'playTrackResult', success: false, error: 'WebSocket is not connected.' });
+            this.postMessage({ type: 'playTrackResult', request_id: requestId, success: false, error: 'WebSocket is not connected.' });
           }
           break;
+        }
 
         case 'reconnect':
           this.wsClient.connect();

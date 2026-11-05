@@ -192,14 +192,10 @@ class _SignupPageState extends State<SignupPage>
                                                 phoneValue.isEmpty ||
                                                 password.isEmpty ||
                                                 confirmation.isEmpty) {
-                                              ScaffoldMessenger.of(
+                                              LoopinSnackBar.show(
                                                 context,
-                                              ).showSnackBar(
-                                                const SnackBar(
-                                                  content: Text(
-                                                    'Complete all fields to create your account.',
-                                                  ),
-                                                ),
+                                                'Complete all fields to create your account.',
+                                                type: LoopinSnackBarType.error,
                                               );
                                               return;
                                             }

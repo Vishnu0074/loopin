@@ -208,9 +208,14 @@ export class LoopinWsClient implements vscode.Disposable {
         this._commandResultHandler?.({ request_id: msg.request_id, success: msg.success === true, error: msg.error });
         break;
 
+      case 'playback_owner':
+        this._playbackOwnerHandler?.(msg.is_owner === true, msg.owner_id ?? null);
+        break;
+
       case 'error': {
         const errMsg = msg.message || msg.error || 'Unknown Loopin error';
-        console.warn('[Loopin Server Error]', errMsg);
+        log.error('[WS Server Error]', errMsg);
+        this._serverErrorHandler?.(errMsg);
         if (msg.request_id) this._commandResultHandler?.({ request_id: msg.request_id, success: false, error: errMsg });
         break;
       }

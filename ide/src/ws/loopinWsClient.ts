@@ -68,6 +68,7 @@ export class LoopinWsClient implements vscode.Disposable {
       if (this._ws !== socket) return;
       log.log('[WS] Connected. Requesting authoritative playback snapshot.');
       this._reconnectAttempts = 0;
+      this._lastRevision = 0; // A backend restart may reset its in-memory revision counter.
       this._lastPongAt = Date.now();
       this.stateManager.setConnectionStatus('connected');
       this.send({ action: 'subscribe' });

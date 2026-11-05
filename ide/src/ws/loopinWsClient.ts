@@ -11,6 +11,8 @@ export class LoopinWsClient implements vscode.Disposable {
   private _reconnectAttempts = 0;
   private _isExplicitlyClosed = false;
   private _commandResultHandler?: (result: { request_id?: string; success: boolean; error?: string }) => void;
+  private _serverErrorHandler?: (message: string) => void;
+  private _playbackOwnerHandler?: (isOwner: boolean, ownerId: string | null) => void;
   private _connectPromise?: Promise<void>;
   private _heartbeat?: NodeJS.Timeout;
   private _lastPongAt = 0;

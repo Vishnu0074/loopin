@@ -226,9 +226,16 @@ def _discover_candidates(user, current, supplied):
     )
     for liked in liked_rows:
         if liked.artist:
-            artist_counts[liked.artist] += 5
+            artist_counts[liked.artist] += 12
         if liked.album:
-            album_counts[liked.album] += 2
+            album_counts[liked.album] += 1
+        liked_metadata = liked.metadata if isinstance(liked.metadata, dict) else {}
+        liked_genre = _text(liked_metadata.get('genre') or liked_metadata.get('category'))
+        liked_language = _text(liked_metadata.get('language'))
+        if liked_genre:
+            genre_counts[liked_genre] += 5
+        if liked_language:
+            language_counts[liked_language] += 1
 
     queries = []
     def add_query(value):
@@ -245,17 +252,18 @@ def _discover_candidates(user, current, supplied):
         add_query(preferred_language + ' songs')
         add_query(preferred_language + ' hits')
 
-    # Language-specific discovery comes first; taste signals then diversify
-    # within that language. Broad discovery is deliberately a small tail.
-    for value, _ in language_counts.most_common(3):
-        add_query(value + ' songs')
-    add_query(genre + ' ' + preferred_language + ' songs' if genre and preferred_language else '')
-    for value, _ in genre_counts.most_common(3):
-        add_query(value + ' ' + preferred_language + ' songs' if preferred_language else value + ' music')
-    for value, _ in artist_counts.most_common(8):
+    # Discover from liked and repeatedly played artists/genres first. Language
+    # queries are a smaller supporting source rather than a hard filter.
+    for value, _ in artist_counts.most_common(10):
         add_query(value)
+    for value, _ in genre_counts.most_common(5):
+        add_query(value + ' music')
     add_query(artist)
     add_query(genre + ' music' if genre else '')
+    for value, _ in language_counts.most_common(2):
+        add_query(value + ' songs')
+    if preferred_language:
+        add_query(preferred_language + ' songs')
 
     # Bound the broad artist/genre discovery pool. Avoid adding a large global
     # trending pool that can overwhelm language-matched recommendations.
@@ -263,7 +271,7 @@ def _discover_candidates(user, current, supplied):
         for song in _fetch_search(query, 1, 30):
             candidates.setdefault(_text(song['id']), song)
 
-    for query in ('popular ' + preferred_language + ' songs', 'new ' + preferred_language + ' songs') if preferred_language else ('popular music',):
+    for query in ('popular ' + preferred_language + ' songs',) if preferred_language else ('popular music',):
         for song in _fetch_search(query, 1, 15):
             candidates.setdefault(_text(song['id']), song)
 
@@ -354,14 +362,14 @@ def _rank_candidates(user, candidates, limit, current=None):
         language_key = _normalize(metadata.get('language', ''))
         genre_key = _normalize(metadata.get('genre') or metadata.get('category', ''))
         if artist_key:
-            artist[artist_key] += weight
+            artist[artist_key] += weight * 1.35
             recent_artist[artist_key] += recency
         if album_key:
             album[album_key] += weight
         if language_key:
-            language[language_key] += weight
+            language[language_key] += weight * 0.8
         if genre_key:
-            genre[genre_key] += weight
+            genre[genre_key] += weight * 3.2
         if row.song_id:
             seen[row.song_id] += row.play_count
 
@@ -376,14 +384,14 @@ def _rank_candidates(user, candidates, limit, current=None):
         language_key = _normalize((event.metadata or {}).get('language', '')) if isinstance(event.metadata, dict) else ''
         genre_key = _normalize((event.metadata or {}).get('genre', '')) if isinstance(event.metadata, dict) else ''
         if artist_key:
-            artist[artist_key] += weighted
+            artist[artist_key] += weighted * 1.35
             recent_artist[artist_key] += recency
         if album_key:
             album[album_key] += weighted
         if language_key:
-            language[language_key] += weighted
+            language[language_key] += weighted * 0.8
         if genre_key:
-            genre[genre_key] += weighted
+            genre[genre_key] += weighted * 3.2
         if event.song_id and event.event_type in ('like', 'dislike'):
             seen[event.song_id] += 1
 
@@ -418,26 +426,24 @@ def _rank_candidates(user, candidates, limit, current=None):
         # is a secondary nudge, not a reason to turn every queue into a
         # same-artist or same-search-results playlist.
         score = (
-            artist[candidate_artist] * 3.8
-            + language[candidate_language] * 2.2
-            + genre[candidate_genre] * 1.2
+            artist[candidate_artist] * 4.5
+            + language[candidate_language] * 0.9
+            + genre[candidate_genre] * 3.0
             - album[candidate_album] * 0.15
-            + likes[song_id] * 20
+            + likes[song_id] * 45
             - dislikes[song_id] * 35
             - min(seen[song_id], 8) * 9
             + min(_safe_float(candidate.get('popularity')), 1000000) / 1000000 * 3
         )
 
-        # Language is a first-class preference, not a weak similarity hint.
-        # Matching-language tracks receive a clear advantage and known
-        # out-of-language tracks are pushed down unless user taste signals
-        # (likes/repeats) are exceptionally strong.
+        # Language is a supporting preference. Repeated listening, likes and
+        # genre affinity are stronger signals than the current track language.
         if current_language and candidate_language:
-            score += 38 if current_language == candidate_language else -42
+            score += 8 if current_language == candidate_language else -5
         elif current_language and not candidate_language:
-            score -= 5
+            score -= 1
         if current_genre and candidate_genre:
-            score += 8 if current_genre == candidate_genre else 0
+            score += 16 if current_genre == candidate_genre else 0
         if current_tempo > 0 and candidate_tempo > 0:
             score += max(0.0, 12.0 - abs(current_tempo - candidate_tempo) * 0.25)
         elif current_duration > 0 and candidate_duration > 0:

@@ -13,6 +13,17 @@ class PlaylistService {
   Future<void> removeSong(int id,String songId) async { await _api.delete('/playlists/$id/songs/?song_id=${Uri.encodeComponent(songId)}'); }
   Future<void> reorder(int id,List<String> ids) async { await _api.patch('/playlists/$id/reorder/',{'song_ids':ids}); }
   Future<Map<String,dynamic>> sources() => _api.get('/playlists/sources/');
+  Future<List<Song>> likedSongs() async {
+    final data=await _api.get('/listening/likes/');
+    return (data['likes'] as List? ?? const []).whereType<Map>().map((row)=>Song(
+      id:row['song_id']?.toString()??'',
+      title:row['title']?.toString()??'',
+      artist:row['artist']?.toString()??'Unknown Artist',
+      album:row['album']?.toString(),
+      imageUrl:row['image_url']?.toString()??'',
+      mediaUrl:'',
+    )).where((song)=>song.id.isNotEmpty).toList();
+  }
   Future<Map<String,dynamic>> historyPage({int page=1,int pageSize=20}) =>
       _api.get('/listening/history/?page=$page&page_size=$pageSize');
   Future<bool> toggleLike(Song song) async {

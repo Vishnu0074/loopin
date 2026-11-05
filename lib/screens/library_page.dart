@@ -211,7 +211,11 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
           title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: const Icon(Icons.favorite_rounded, color: AppColors.accent),
+          trailing: IconButton(
+            tooltip: 'Remove from liked songs',
+            icon: const Icon(Icons.favorite_rounded, color: AppColors.accent),
+            onPressed: () => context.read<LibraryBloc>().add(LikeToggled(song)),
+          ),
           onTap: () => _play(song),
         ),
       )).toList(),

@@ -10,6 +10,11 @@ export class LoopinWsClient implements vscode.Disposable {
   private _reconnectTimeout?: NodeJS.Timeout;
   private _reconnectAttempts = 0;
   private _isExplicitlyClosed = false;
+  private _commandResultHandler?: (result: { request_id?: string; success: boolean; error?: string }) => void;
+
+  public setCommandResultHandler(handler: (result: { request_id?: string; success: boolean; error?: string }) => void): void {
+    this._commandResultHandler = handler;
+  }
 
   constructor(
     private readonly authManager: AuthManager,
@@ -147,9 +152,14 @@ export class LoopinWsClient implements vscode.Disposable {
         this.stateManager.handleCommand(msg.command, msg.position_ms);
         break;
 
+      case 'command_result':
+        this._commandResultHandler?.({ request_id: msg.request_id, success: msg.success === true, error: msg.error });
+        break;
+
       case 'error': {
         const errMsg = msg.message || msg.error || 'Unknown Loopin error';
         console.warn('[Loopin Server Error]', errMsg);
+        if (msg.request_id) this._commandResultHandler?.({ request_id: msg.request_id, success: false, error: errMsg });
         break;
       }
 
@@ -194,8 +204,8 @@ export class LoopinWsClient implements vscode.Disposable {
     return this.send({ action: 'seek', position_ms: Math.max(0, Math.floor(positionMs)) });
   }
 
-  public playTrack(track: import('../models/types').Track): boolean {
-    return this.send({ action: 'play_track', track });
+  public playTrack(track: import('../models/types').Track, requestId?: string): boolean {
+    return this.send({ action: 'play_track', track, request_id: requestId });
   }
 
   public subscribe(): boolean {

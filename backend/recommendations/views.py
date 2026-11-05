@@ -327,7 +327,7 @@ def _rank_candidates(user, candidates, limit, current=None):
     """Rank a personalized mix: familiar taste, current context and discovery."""
     if user and getattr(user, 'is_authenticated', False):
         events = list(
-            ListeningEvent.objects.filter(user=user, event_type__in=('complete', 'skip', 'like', 'dislike'))
+            ListeningEvent.objects.filter(user=user, event_type__in=('like', 'dislike'))
             .order_by('-created_at')[:1200]
         )
         history_rows = list(ListeningHistory.objects.filter(user=user).order_by('-last_played_at')[:1200])

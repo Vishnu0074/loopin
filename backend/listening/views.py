@@ -162,6 +162,9 @@ class HistoryView(APIView):
             'image_url':row.image_url,
             'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url,'liked':row.song_id in liked_ids},
             'liked':row.song_id in liked_ids,'completion_count':row.completion_count,'skip_count':row.skip_count,
+            'language':(row.metadata or {}).get('language','') if isinstance(row.metadata,dict) else '',
+            'genre':(row.metadata or {}).get('genre') or (row.metadata or {}).get('category','') if isinstance(row.metadata,dict) else '',
+            'tempo':(row.metadata or {}).get('tempo',0) if isinstance(row.metadata,dict) else 0,
         } for row in rows]
         return Response({
             'items':items,'total':total,'page':page,'page_size':page_size,

@@ -502,7 +502,14 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(children: [
               const Expanded(child: Text('Add songs', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-              TextButton(onPressed: () => Navigator.pop(context, _changed), child: const Text('Done')),
+              BlocBuilder<LibraryBloc, LibraryState>(
+                builder: (context, state) => TextButton(
+                  onPressed: state.mutating ? null : () => Navigator.pop(context, _changed),
+                  child: state.mutating
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Done'),
+                ),
+              ),
             ]),
           ),
           Padding(

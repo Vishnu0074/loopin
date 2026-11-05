@@ -4,8 +4,10 @@ export interface Track {
   artist: string;
   album?: string;
   image_url?: string;
+  duration?: number;
   duration_seconds?: number;
   duration_ms?: number;
+  media_url?: string;
   language?: string;
   genre?: string;
   tempo?: string | number;
@@ -64,8 +66,10 @@ export interface InboundQueueMessage {
 
 export interface InboundCommandMessage {
   type: 'player_command';
-  command: 'play' | 'pause' | 'next' | 'previous' | 'seek';
+  command: 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek' | 'play_track';
   position_ms?: number;
+  track?: Track;
+  request_id?: string;
 }
 
 export interface InboundCommandResultMessage {

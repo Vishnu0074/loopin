@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 
 from catalog.views import service_map
 from catalog.music_api import _song as _catalog_song
-from listening.models import LikedSong, ListeningEvent
+from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 
 JIOSAAVN_URL = 'https://www.jiosaavn.com/api.php'
@@ -198,8 +198,7 @@ def _discover_candidates(user, current, supplied):
     # smaller amount of context from the current artist/genre/language and
     # broad discovery. This is closer to a personalized "Up Next" system.
     history = list(
-        ListeningEvent.objects.filter(user=user)
-        .order_by('-created_at')[:160]
+        ListeningHistory.objects.filter(user=user).order_by('-last_played_at')[:160]
     ) if is_authenticated else []
     # Build candidate sources from top-repeat listening patterns and likes.
     # Search text itself is deliberately never used as a recommendation query.
@@ -207,16 +206,14 @@ def _discover_candidates(user, current, supplied):
     album_counts = Counter()
     genre_counts = Counter()
     language_counts = Counter()
-    for event in history:
-        if event.event_type not in ('play', 'complete', 'like'):
-            continue
-        artist_name = _text(event.artist)
-        album_name = _text(event.album)
-        metadata = event.metadata if isinstance(event.metadata, dict) else {}
+    for row in history:
+        artist_name = _text(row.artist)
+        album_name = _text(row.album)
+        metadata = row.metadata if isinstance(row.metadata, dict) else {}
         if artist_name:
-            artist_counts[artist_name] += 3 if event.event_type == 'complete' else 2
+            artist_counts[artist_name] += min(row.play_count, 20) * 2
         if album_name:
-            album_counts[album_name] += 1
+            album_counts[album_name] += min(row.play_count, 10)
         genre_name = _text(metadata.get('genre') or metadata.get('category'))
         language_name = _text(metadata.get('language'))
         if genre_name:
@@ -316,13 +313,14 @@ def _rank_candidates(user, candidates, limit, current=None):
     """Rank a personalized mix: familiar taste, current context and discovery."""
     if user and getattr(user, 'is_authenticated', False):
         events = list(
-            ListeningEvent.objects.filter(user=user)
-            .exclude(event_type__in=('queue_generate', 'queue_add', 'recommendation', 'search'))
+            ListeningEvent.objects.filter(user=user, event_type__in=('complete', 'skip', 'like', 'dislike'))
             .order_by('-created_at')[:1200]
         )
+        history_rows = list(ListeningHistory.objects.filter(user=user).order_by('-last_played_at')[:1200])
         liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
     else:
         events = []
+        history_rows = []
         liked_ids = set()
 
     likes = Counter(e.song_id for e in events if e.event_type == 'like')
@@ -334,9 +332,30 @@ def _rank_candidates(user, candidates, limit, current=None):
     genre = Counter()
     recent_artist = Counter()
 
-    # Recent, completed and liked listening signals should influence taste
-    # more than queue-generation telemetry or one-off skips.
+    # Aggregate play counts and last-played timestamps keep taste signals compact.
     now = timezone.now()
+    for row in history_rows:
+        age_days = max(0.0, (now - row.last_played_at).total_seconds() / 86400.0)
+        recency = max(0.25, 1.0 - age_days / 45.0)
+        weight = min(row.play_count, 20) * recency
+        artist_key = _normalize(row.artist)
+        album_key = _normalize(row.album)
+        metadata = row.metadata if isinstance(row.metadata, dict) else {}
+        language_key = _normalize(metadata.get('language', ''))
+        genre_key = _normalize(metadata.get('genre') or metadata.get('category', ''))
+        if artist_key:
+            artist[artist_key] += weight
+            recent_artist[artist_key] += recency
+        if album_key:
+            album[album_key] += weight
+        if language_key:
+            language[language_key] += weight
+        if genre_key:
+            genre[genre_key] += weight
+        if row.song_id:
+            seen[row.song_id] += row.play_count
+
+    # Completion, skip, like and dislike remain event-level signals.
     for event in events:
         age_days = max(0.0, (now - event.created_at).total_seconds() / 86400.0)
         recency = max(0.25, 1.0 - age_days / 45.0)
@@ -355,7 +374,7 @@ def _rank_candidates(user, candidates, limit, current=None):
             language[language_key] += weighted
         if genre_key:
             genre[genre_key] += weighted
-        if event.song_id:
+        if event.song_id and event.event_type in ('like', 'dislike'):
             seen[event.song_id] += 1
 
     current = current or {}

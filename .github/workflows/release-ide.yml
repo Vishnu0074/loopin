@@ -44,7 +44,7 @@ jobs:
       - name: Package VSIX
         run: |
           npm install --global @vscode/vsce
-          vsce package --no-dependencies --out loopin-vscode-$(node -p "require('./package.json').version").vsix
+          vsce package --out loopin-vscode-$(node -p "require('./package.json').version").vsix
 
       - name: Create GitHub release and upload VSIX
         env:
@@ -61,4 +61,5 @@ jobs:
           - Added IDE song search with playable results.
           - Added remote track selection and synchronized playback seeking.
           - Improved seek dragging and track-duration clamping.
-          - Updated WebSocket player controls and real-time playback synchronization."
+          - Updated WebSocket player controls and real-time playback synchronization.
+          - Fixed VSIX packaging so the required WebSocket runtime dependency is included."

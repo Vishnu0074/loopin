@@ -217,7 +217,7 @@ def _discover_candidates(user, current, supplied):
         genre_name = _text(metadata.get('genre') or metadata.get('category'))
         language_name = _text(metadata.get('language'))
         if genre_name:
-            genre_counts[genre_name] += 2
+            genre_counts[genre_name] += min(row.play_count, 20) * 2
         if language_name:
             language_counts[language_name] += 1
 
@@ -553,14 +553,29 @@ def _build_filtered_queue(user, current, supplied_queue, limit, supplied_candida
         blocked = blocked_songs + recommendations
         for page in range(4, 7):
             preferred_language = _text(enriched_current.get('language'))
-            queries = (
-                preferred_language + ' songs',
-                preferred_language + ' popular songs',
-                _text(enriched_current.get('artist')),
-            ) if preferred_language else (
-                _text(enriched_current.get('artist')),
-                'popular songs',
-            )
+            taste_history = ListeningHistory.objects.filter(user=user).order_by('-play_count', '-last_played_at')[:8] if user and getattr(user, 'is_authenticated', False) else []
+            liked_taste = LikedSong.objects.filter(user=user).order_by('-liked_at')[:8] if user and getattr(user, 'is_authenticated', False) else []
+            taste_queries = []
+            for row in liked_taste:
+                if row.artist:
+                    taste_queries.append(row.artist)
+                metadata = row.metadata if isinstance(row.metadata, dict) else {}
+                genre_name = _text(metadata.get('genre') or metadata.get('category'))
+                if genre_name:
+                    taste_queries.append(genre_name + ' music')
+            for row in taste_history:
+                if row.artist:
+                    taste_queries.append(row.artist)
+                metadata = row.metadata if isinstance(row.metadata, dict) else {}
+                genre_name = _text(metadata.get('genre') or metadata.get('category'))
+                if genre_name:
+                    taste_queries.append(genre_name + ' music')
+            queries = list(dict.fromkeys(taste_queries))[:8]
+            queries += [_text(enriched_current.get('artist'))]
+            if preferred_language:
+                queries.append(preferred_language + ' songs')
+            if not queries:
+                queries = ['popular songs']
             extra = []
             for query in queries:
                 if not query.strip():

@@ -10,7 +10,7 @@ class ListeningEventSerializer(serializers.ModelSerializer):
 class LikedSongSerializer(serializers.ModelSerializer):
     class Meta:
         model = LikedSong
-        fields = ('id', 'song_id', 'title', 'artist', 'album', 'image_url', 'liked_at')
+        fields = ('id', 'song_id', 'title', 'artist', 'album', 'image_url', 'metadata', 'liked_at')
         read_only_fields = ('id', 'liked_at')
 
 class AudioSettingsSerializer(serializers.ModelSerializer):
@@ -23,5 +23,5 @@ class AudioSettingsSerializer(serializers.ModelSerializer):
 class ListeningHistorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ListeningHistory
-        fields = ('song_id', 'title', 'artist', 'album', 'image_url', 'metadata', 'play_count', 'first_played_at', 'last_played_at')
+        fields = ('song_id', 'title', 'artist', 'album', 'image_url', 'metadata', 'play_count', 'completion_count', 'skip_count', 'first_played_at', 'last_played_at')
         read_only_fields = fields

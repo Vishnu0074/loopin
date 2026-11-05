@@ -125,14 +125,16 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
       : p).toList();
     emit(state.copyWith(playlists:optimistic));
     _beginMutation(emit);
+    var succeeded = false;
     try {
       await repository.addSong(event.playlistId,event.song);
-      if (!isClosed) add(const LibraryRefreshed());
+      succeeded = true;
     } catch(error) {
       if (!isClosed) emit(state.copyWith(playlists:before,error:error.toString()));
     } finally {
       if (!isClosed) _endMutation(emit);
     }
+    if (succeeded && !isClosed) add(const LibraryRefreshed());
   }
 
   Future<void> _removeSong(PlaylistSongRemoved event,Emitter<LibraryState> emit) async {
@@ -142,14 +144,16 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
       : p).toList();
     emit(state.copyWith(playlists:optimistic));
     _beginMutation(emit);
+    var succeeded = false;
     try {
       await repository.removeSong(event.playlistId,event.songId);
-      if (!isClosed) add(const LibraryRefreshed());
+      succeeded = true;
     } catch(error) {
       if (!isClosed) emit(state.copyWith(playlists:before,error:error.toString()));
     } finally {
       if (!isClosed) _endMutation(emit);
     }
+    if (succeeded && !isClosed) add(const LibraryRefreshed());
   }
 
   Future<void> _reorder(PlaylistReordered event,Emitter<LibraryState> emit) async {

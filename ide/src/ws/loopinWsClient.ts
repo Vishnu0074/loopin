@@ -26,7 +26,7 @@ export class LoopinWsClient implements vscode.Disposable {
     this._isExplicitlyClosed = false;
     this.clearReconnectTimeout();
 
-    const token = await this.authManager.getAccessToken();
+    const token = await this.authManager.getUsableAccessToken();
     if (!token) {
       log.log('[WS] No access token found. Marking unauthorized.');
       this.stateManager.setConnectionStatus('unauthorized');

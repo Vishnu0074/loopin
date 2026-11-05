@@ -405,12 +405,132 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   }
 }
 
-class _AddSongsSheet extends StatefulWidget { final int playlistId; final PlaylistService api; const _AddSongsSheet({required this.playlistId,required this.api}); @override State<_AddSongsSheet> createState()=>_AddSongsSheetState(); }
+class _AddSongsSheet extends StatefulWidget {
+  final int playlistId;
+  final PlaylistService api;
+  const _AddSongsSheet({required this.playlistId, required this.api});
+  @override
+  State<_AddSongsSheet> createState() => _AddSongsSheetState();
+}
+
 class _AddSongsSheetState extends State<_AddSongsSheet> {
- final _search=TextEditingController(); final _searchApi=MonochromeApi(); Map<String,dynamic> _sources={}; List<Song> _results=[]; bool _loading=true; String _tab='Liked';
- @override void initState(){super.initState();_load();}
- Future<void> _load() async {try{final d=await widget.api.sources();if(mounted)setState(()=>_sources=d);}finally{if(mounted)setState(()=>_loading=false);}}
- Song _song(Map x)=>Song(id:x['song_id']?.toString()??'',title:x['title']?.toString()??'',artist:x['artist']?.toString()??'',album:x['album']?.toString(),imageUrl:x['image_url']?.toString()??'',mediaUrl:'');
- Future<void> _searchSongs() async {if(_search.text.trim().isEmpty)return;setState(()=>_loading=true);try{final x=await _searchApi.searchPage(_search.text.trim(),page:1,limit:30);if(mounted)setState(()=>_results=x);}finally{if(mounted)setState(()=>_loading=false);}}
- @override Widget build(BuildContext context){final raw=_sources[_tab.toLowerCase()] as List? ?? const [];final source=raw.whereType<Map>().map(_song).toList();final songs=_tab=='Search'?_results:source;return SafeArea(child:SizedBox(height:MediaQuery.of(context).size.height*.78,child:Column(children:[const SizedBox(height:12),const Text('Add songs',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),Padding(padding:const EdgeInsets.all(16),child:TextField(controller:_search,onSubmitted:(_)=>_searchSongs(),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Search songs',suffixIcon:IconButton(onPressed:_searchSongs,icon:const Icon(Icons.arrow_forward))))),Row(mainAxisAlignment:MainAxisAlignment.center,children:['Liked','Recent','Search'].map((x)=>Padding(padding:const EdgeInsets.all(4),child:ChoiceChip(label:Text(x),selected:_tab==x,onSelected:(_){setState(()=>_tab=x);}))).toList()),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):ListView.builder(itemCount:songs.length,itemBuilder:(c,i){final s=songs[i];return ListTile(title:Text(s.title),subtitle:Text(s.artist),trailing:IconButton(icon:const Icon(Icons.add_circle_outline),onPressed:()async{try{await widget.api.addSong(widget.playlistId,s);if(mounted)LoopinSnackBar.show(context, 'Added to playlist');}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}}));}))])));}
+  final _search = TextEditingController();
+  final _searchApi = MonochromeApi();
+  final Set<String> _addedIds = {};
+  Map<String, dynamic> _sources = {};
+  List<Song> _results = [];
+  bool _loading = true;
+  bool _changed = false;
+  String _tab = 'Liked';
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    try {
+      final data = await widget.api.sources();
+      if (mounted) setState(() => _sources = data);
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Song _song(Map row) => Song(
+    id: row['song_id']?.toString() ?? '',
+    title: row['title']?.toString() ?? '',
+    artist: row['artist']?.toString() ?? '',
+    album: row['album']?.toString(),
+    imageUrl: row['image_url']?.toString() ?? '',
+    mediaUrl: '',
+  );
+
+  Future<void> _searchSongs() async {
+    if (_search.text.trim().isEmpty) return;
+    setState(() => _loading = true);
+    try {
+      final songs = await _searchApi.searchPage(_search.text.trim(), page: 1, limit: 30);
+      if (mounted) setState(() => _results = songs);
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _add(Song song) async {
+    if (song.id.isEmpty || _addedIds.contains(song.id)) return;
+    setState(() => _addedIds.add(song.id));
+    try {
+      await widget.api.addSong(widget.playlistId, song);
+      _changed = true;
+      if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _addedIds.remove(song.id));
+        LoopinSnackBar.show(context, e.toString());
+      }
+    }
+  }
+
+  @override
+  void dispose() { _search.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = _sources[_tab.toLowerCase()] as List? ?? const [];
+    final source = raw.whereType<Map>().map(_song).where((s) => s.id.isNotEmpty).toList();
+    final songs = _tab == 'Search' ? _results : source;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * .78,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(children: [
+              const Expanded(child: Text('Add songs', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+              TextButton(onPressed: () => Navigator.pop(context, _changed), child: const Text('Done')),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: _search,
+              onSubmitted: (_) => _searchSongs(),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Search songs',
+                suffixIcon: IconButton(onPressed: _searchSongs, icon: const Icon(Icons.arrow_forward)),
+              ),
+            ),
+          ),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: ['Liked', 'Recent', 'Search'].map((tab) => Padding(
+            padding: const EdgeInsets.all(4),
+            child: ChoiceChip(label: Text(tab), selected: _tab == tab, onSelected: (_) => setState(() => _tab = tab)),
+          )).toList()),
+          Expanded(
+            child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView.builder(
+                  itemCount: songs.length,
+                  itemBuilder: (context, index) {
+                    final song = songs[index];
+                    final added = _addedIds.contains(song.id);
+                    return ListTile(
+                      title: Text(song.title),
+                      subtitle: Text(song.artist),
+                      trailing: IconButton(
+                        tooltip: added ? 'Added' : 'Add to playlist',
+                        icon: Icon(added ? Icons.check_circle : Icons.add_circle_outline, color: added ? Colors.green : null),
+                        onPressed: added ? null : () => _add(song),
+                      ),
+                    );
+                  },
+                ),
+          ),
+        ]),
+      ),
+    );
+  }
 }

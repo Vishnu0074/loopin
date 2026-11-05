@@ -240,7 +240,7 @@ def _discover_candidates(user, current, supplied):
     # genres and languages broaden it, while trending results add discovery.
     for value, _ in artist_counts.most_common(10):
         add_query(value)
-        for value, _ in genre_counts.most_common(4):
+    for value, _ in genre_counts.most_common(4):
         add_query(value + ' music')
     for value, _ in language_counts.most_common(3):
         add_query(value + ' music')

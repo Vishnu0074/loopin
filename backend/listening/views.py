@@ -8,6 +8,18 @@ from catalog.views import service_disabled_response, service_is_enabled
 from .models import AudioSettings, LikedSong, ListeningEvent, ListeningHistory
 from .serializers import AudioSettingsSerializer, LikedSongSerializer, ListeningEventSerializer
 
+def _merge_song_metadata(existing, incoming):
+    merged = dict(existing) if isinstance(existing, dict) else {}
+    if isinstance(incoming, dict):
+        for key, value in incoming.items():
+            if value is None or value == '':
+                continue
+            if value == 0 and merged.get(key):
+                continue
+            merged[key] = value
+    return merged
+
+
 def _song_payload(request):
     return {'song_id':str(request.data.get('song_id','')).strip(),'title':str(request.data.get('title','')).strip(),'artist':str(request.data.get('artist','')).strip(),'album':str(request.data.get('album','')).strip(),'image_url':str(request.data.get('image_url','')).strip(),'metadata':request.data.get('metadata') if isinstance(request.data.get('metadata'),dict) else {}}
 
@@ -23,7 +35,7 @@ class EventView(APIView):
             metadata=data.get('metadata') or {}
             row,created=ListeningHistory.objects.get_or_create(user=request.user,song_id=data['song_id'],defaults={'title':data.get('title',''),'artist':data.get('artist',''),'album':data.get('album',''),'image_url':metadata.get('image_url',''),'metadata':metadata,'play_count':1,'first_played_at':now,'last_played_at':now})
             if not created:
-                merged_metadata = {**(row.metadata if isinstance(row.metadata, dict) else {}), **metadata}
+                merged_metadata = _merge_song_metadata(row.metadata, metadata)
                 ListeningHistory.objects.filter(pk=row.pk).update(
                     title=data.get('title') or row.title,
                     artist=data.get('artist') or row.artist,
@@ -49,7 +61,7 @@ class EventView(APIView):
         elif event.event_type == 'dislike':
             LikedSong.objects.filter(user=request.user, song_id=event.song_id).delete()
         if history:
-            merged = {**(history.metadata if isinstance(history.metadata, dict) else {}), **metadata}
+            merged = _merge_song_metadata(history.metadata, metadata)
             if event.event_type == 'like':
                 merged['liked'] = True
                 merged['last_liked_at'] = event.created_at.isoformat()
@@ -84,7 +96,7 @@ class LikesView(APIView):
                 ListeningHistory.objects.filter(pk=history.pk).update(metadata=metadata)
             return Response({'liked':False})
         row=LikedSong.objects.create(user=request.user,**payload)
-        metadata = {**payload['metadata'], 'image_url': row.image_url, 'liked': True}
+        metadata = _merge_song_metadata(payload['metadata'], {'image_url': row.image_url, 'liked': True})
         row.metadata = metadata
         row.save(update_fields=['metadata'])
         history = ListeningHistory.objects.filter(user=request.user, song_id=row.song_id).first()

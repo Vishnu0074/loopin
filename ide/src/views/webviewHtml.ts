@@ -46,51 +46,20 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       position: relative;
     }
 
-    .twinkle-canvas {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.85;
-      transition: opacity 0.5s ease;
-    }
-
     .ambient-glow {
       position: fixed;
-      top: -25%;
-      left: -25%;
-      width: 150%;
-      height: 150%;
+      inset: -18%;
       pointer-events: none;
       z-index: 0;
-      background: radial-gradient(circle at 50% 20%, var(--loopin-accent-glow) 0%, rgba(9, 9, 11, 0) 70%);
-      opacity: 0.45;
-      filter: blur(45px);
-      transition: background 1.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.8s ease;
-      animation: ambientBreathe 5s ease-in-out infinite alternate;
+      background: transparent;
+      opacity: 0;
+      filter: blur(52px);
+      transform: translateZ(0);
+      transition: background 1.2s ease, opacity 0.8s ease;
     }
 
     body.playing .ambient-glow {
-      opacity: 0.8;
-      animation-duration: 2.8s;
-    }
-
-    @keyframes ambientBreathe {
-      0% {
-        transform: scale(0.95) translate3d(0, 0, 0);
-        opacity: 0.4;
-      }
-      50% {
-        transform: scale(1.06) translate3d(0, -8px, 0);
-        opacity: 0.75;
-      }
-      100% {
-        transform: scale(0.98) translate3d(0, 6px, 0);
-        opacity: 0.45;
-      }
+      opacity: 0.62;
     }
 
     .top-bar, .tabs, .player-card, .tab-content, #login-view {
@@ -764,7 +733,6 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 <body>
 
   <div id="ambient-glow" class="ambient-glow"></div>
-  <canvas id="twinkle-canvas" class="twinkle-canvas"></canvas>
 
   <!-- Top Bar -->
   <div class="top-bar">
@@ -1126,184 +1094,45 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     });
 
     // ==========================================
-    // Ambient Illumination & Beat Twinkle Engine
-    // ==========================================
-    const twinkleCanvas = document.getElementById('twinkle-canvas');
-    const twinkleCtx = twinkleCanvas ? twinkleCanvas.getContext('2d') : null;
-    let canvasW = 0, canvasH = 0;
-    let particles = [];
-    let isTrackPlaying = false;
-    let beatPulseIntensity = 0;
-    let themeR = 255, themeG = 42, themeB = 109;
+    // Artwork-driven ambient background. Only the glow layer changes; all
+    // Loopin controls, typography, borders and accent colours remain static.
+    const ambientGlow = document.getElementById('ambient-glow');
+    let ambientEnabled = true;
     let currentTrackKey = '';
 
-    function resizeTwinkleCanvas() {
-      if (!twinkleCanvas) return;
-      canvasW = twinkleCanvas.width = window.innerWidth;
-      canvasH = twinkleCanvas.height = window.innerHeight;
-      initTwinkleParticles();
+    function setIsPlaying(playing) {
+      document.body.classList.toggle('playing', !!playing);
+      if (ambientGlow) ambientGlow.style.opacity = ambientEnabled ? (playing ? '0.62' : '0.34') : '0';
     }
-
-    function initTwinkleParticles() {
-      particles = [];
-      const count = Math.min(48, Math.max(22, Math.floor((canvasW * canvasH) / 13000)));
-      for (let i = 0; i < count; i++) {
-        particles.push({
-          x: Math.random() * canvasW,
-          y: Math.random() * canvasH,
-          baseRadius: Math.random() * 1.5 + 0.6,
-          baseAlpha: Math.random() * 0.55 + 0.2,
-          speed: Math.random() * 0.03 + 0.015,
-          phase: Math.random() * Math.PI * 2,
-          vx: (Math.random() - 0.5) * 0.22,
-          vy: (Math.random() - 0.5) * 0.22 - 0.08
-        });
-      }
-    }
-
-    window.addEventListener('resize', resizeTwinkleCanvas);
-    setTimeout(resizeTwinkleCanvas, 50);
 
     function beatPulse() {
-      beatPulseIntensity = 1.0;
+      // Intentionally empty: ambient mode no longer recolours UI elements.
     }
 
-    function setIsPlaying(playing) {
-      isTrackPlaying = !!playing;
-      document.body.classList.toggle('playing', isTrackPlaying);
-    }
-
-    function renderTwinkleLoop(now) {
-      if (twinkleCtx && canvasW > 0 && canvasH > 0) {
-        twinkleCtx.clearRect(0, 0, canvasW, canvasH);
-
-        // Musical tempo breathing cycle (~125 BPM)
-        const tempo = (now / 480) * Math.PI;
-        const rhythmicBeat = isTrackPlaying ? Math.pow(Math.max(0, Math.sin(tempo)), 3) : 0;
-
-        if (beatPulseIntensity > 0.01) {
-          beatPulseIntensity *= 0.91;
-        } else {
-          beatPulseIntensity = 0;
-        }
-
-        const totalPulse = Math.min(1.6, rhythmicBeat * 0.75 + beatPulseIntensity * 1.3);
-
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          p.phase += p.speed * (isTrackPlaying ? 1.5 : 0.7);
-
-          p.x += p.vx * (isTrackPlaying ? 1.2 : 0.7);
-          p.y += p.vy * (isTrackPlaying ? 1.2 : 0.7);
-
-          if (p.x < 0) p.x = canvasW;
-          if (p.x > canvasW) p.x = 0;
-          if (p.y < 0) p.y = canvasH;
-          if (p.y > canvasH) p.y = 0;
-
-          const twinkle = Math.sin(p.phase);
-          const dynamicAlpha = Math.max(0.12, Math.min(1, p.baseAlpha + twinkle * 0.35 + totalPulse * 0.45));
-          const currentRadius = p.baseRadius * (1 + totalPulse * 0.65 + Math.max(0, twinkle) * 0.3);
-
-          // Glowing star aura in current song theme color
-          const grad = twinkleCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, currentRadius * 3.5);
-          grad.addColorStop(0, 'rgba(' + themeR + ',' + themeG + ',' + themeB + ',' + dynamicAlpha + ')');
-          grad.addColorStop(0.35, 'rgba(' + themeR + ',' + themeG + ',' + themeB + ',' + (dynamicAlpha * 0.45) + ')');
-          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-          twinkleCtx.fillStyle = grad;
-          twinkleCtx.beginPath();
-          twinkleCtx.arc(p.x, p.y, currentRadius * 3.5, 0, Math.PI * 2);
-          twinkleCtx.fill();
-
-          // Star bright core
-          twinkleCtx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(1, dynamicAlpha * 1.3) + ')';
-          twinkleCtx.beginPath();
-          twinkleCtx.arc(p.x, p.y, Math.max(0.6, currentRadius * 0.65), 0, Math.PI * 2);
-          twinkleCtx.fill();
-        }
-      }
-
-      requestAnimationFrame(renderTwinkleLoop);
-    }
-    requestAnimationFrame(renderTwinkleLoop);
-
-    function extractAndApplyTheme(track) {
-      if (!track) {
-        applyDefaultTheme();
+    function setAmbientMode(enabled) {
+      ambientEnabled = !!enabled;
+      if (!ambientGlow) return;
+      if (!ambientEnabled) {
+        ambientGlow.style.opacity = '0';
         return;
       }
+      if (currentState && currentState.track) extractAndApplyTheme(currentState.track);
+      setIsPlaying(!!(currentState && currentState.playing));
+    }
 
-      const trackKey = String(track.id || '') + '::' + String(track.title || '');
-      if (trackKey === currentTrackKey) return;
-      currentTrackKey = trackKey;
+    function applyAmbientColor(r, g, b) {
+      if (!ambientGlow || !ambientEnabled) return;
+      const dr = Math.max(5, Math.round(r * 0.12));
+      const dg = Math.max(5, Math.round(g * 0.12));
+      const db = Math.max(7, Math.round(b * 0.12));
+      ambientGlow.style.background =
+        'radial-gradient(ellipse at 50% 18%, rgba(' + r + ',' + g + ',' + b + ',0.48) 0%, ' +
+        'rgba(' + dr + ',' + dg + ',' + db + ',0.30) 42%, rgba(9,9,11,0) 78%)';
+    }
 
-      if (track.image_url) {
-        const img = new Image();
-        img.crossOrigin = 'Anonymous';
-        let done = false;
-
-        img.onload = () => {
-          if (done) return;
-          done = true;
-          try {
-            const tempCanvas = document.createElement('canvas');
-            tempCanvas.width = 32;
-            tempCanvas.height = 32;
-            const tempCtx = tempCanvas.getContext('2d');
-            tempCtx.drawImage(img, 0, 0, 32, 32);
-            const imgData = tempCtx.getImageData(0, 0, 32, 32).data;
-
-            const hueBuckets = Array.from({ length: 24 }, () => ({ weight: 0, r: 0, g: 0, b: 0, count: 0 }));
-            for (let i = 0; i < imgData.length; i += 4) {
-              const r = imgData[i], g = imgData[i + 1], b = imgData[i + 2], a = imgData[i + 3];
-              if (a < 180) continue;
-              const max = Math.max(r, g, b);
-              const min = Math.min(r, g, b);
-              const sat = max === 0 ? 0 : (max - min) / max;
-              const light = (max + min) / 510;
-              if (sat < 0.22 || light < 0.16 || light > 0.88) continue;
-              const hue = rgbToHue(r, g, b);
-              const bucket = hueBuckets[Math.floor(hue / 15) % 24];
-              const weight = sat * (1 - Math.abs(light - 0.52)) * (0.35 + Math.min(1, max / 255));
-              bucket.weight += weight;
-              bucket.r += r * weight;
-              bucket.g += g * weight;
-              bucket.b += b * weight;
-              bucket.count++;
-            }
-            const dominant = hueBuckets.reduce((best, bucket) => bucket.weight > best.weight ? bucket : best, hueBuckets[0]);
-            if (dominant.weight > 0 && dominant.count >= 3) {
-              const red = Math.round(dominant.r / dominant.weight);
-              const green = Math.round(dominant.g / dominant.weight);
-              const blue = Math.round(dominant.b / dominant.weight);
-              applyThemeColors(red, green, blue);
-              return;
-            }
-            applyDefaultTheme();
-          } catch (e) {
-            // Fallback on cross-origin taint
-          }
-          applyDefaultTheme();
-        };
-
-        img.onerror = () => {
-          if (done) return;
-          done = true;
-          applyDefaultTheme();
-        };
-
-        setTimeout(() => {
-          if (!done) {
-            done = true;
-            applyDefaultTheme();
-          }
-        }, 1500);
-
-        img.src = track.image_url;
-      } else {
-        applyDefaultTheme();
-      }
+    function applyDefaultAmbient() {
+      currentTrackKey = '';
+      applyAmbientColor(38, 38, 46);
     }
 
     function rgbToHue(r, g, b) {
@@ -1318,83 +1147,67 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       return (hue * 60 + 360) % 360;
     }
 
-    function applyHashFallbackTheme(str) {
-      let hash = 0;
-      for (let i = 0; i < str.length; i++) {
-        hash = (hash << 5) - hash + str.charCodeAt(i);
-        hash |= 0;
+    function extractAndApplyTheme(track) {
+      if (!track) {
+        applyDefaultAmbient();
+        return;
       }
-      const hue = Math.abs(hash) % 360;
-      const rgb = hslToRgb(hue / 360, 0.88, 0.58);
-      applyThemeColors(rgb[0], rgb[1], rgb[2]);
-    }
-
-    function hslToRgb(h, s, l) {
-      let r, g, b;
-      if (s === 0) {
-        r = g = b = l;
-      } else {
-        const hue2rgb = (p, q, t) => {
-          if (t < 0) t += 1;
-          if (t > 1) t -= 1;
-          if (t < 1/6) return p + (q - p) * 6 * t;
-          if (t < 1/2) return q;
-          if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
-          return p;
-        };
-        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-        const p = 2 * l - q;
-        r = hue2rgb(p, q, h + 1/3);
-        g = hue2rgb(p, q, h);
-        b = hue2rgb(p, q, h - 1/3);
-      }
-      return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
-    }
-
-    function applyThemeColors(r, g, b) {
-      themeR = r;
-      themeG = g;
-      themeB = b;
-
-      const primary = 'rgb(' + r + ', ' + g + ', ' + b + ')';
-      const accent = 'rgb(' + Math.min(255, Math.round(r * 1.15)) + ', ' + Math.min(255, Math.round(g * 1.15)) + ', ' + Math.min(255, Math.round(b * 1.15)) + ')';
-      const glow = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.55)';
-      const cardBorder = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.28)';
-      const darkR = Math.max(7, Math.round(r * 0.08));
-      const darkG = Math.max(7, Math.round(g * 0.08));
-      const darkB = Math.max(11, Math.round(b * 0.08));
-      const dark = 'rgb(' + darkR + ', ' + darkG + ', ' + darkB + ')';
-
-      const root = document.documentElement;
-      root.style.setProperty('--loopin-primary', primary);
-      root.style.setProperty('--loopin-accent', accent);
-      root.style.setProperty('--loopin-accent-glow', glow);
-      root.style.setProperty('--loopin-bg-card-border', cardBorder);
-
-      const ambientGlow = document.getElementById('ambient-glow');
-      if (ambientGlow) {
-        ambientGlow.style.background = 'radial-gradient(circle at 50% 25%, ' + glow + ' 0%, rgba(' + darkR + ', ' + darkG + ', ' + darkB + ', 0.2) 50%, rgba(9, 9, 11, 0) 75%)';
+      const trackKey = String(track.id || '') + '::' + String(track.title || '');
+      if (trackKey === currentTrackKey) return;
+      currentTrackKey = trackKey;
+      if (!track.image_url || !ambientEnabled) {
+        applyDefaultAmbient();
+        return;
       }
 
-      const toHex = (n) => n.toString(16).padStart(2, '0');
-      const primaryHex = '#' + toHex(r) + toHex(g) + toHex(b);
-      const darkHex = '#' + toHex(darkR) + toHex(darkG) + toHex(darkB);
-      const accentHex = '#' + toHex(Math.min(255, Math.round(r * 1.15))) + toHex(Math.min(255, Math.round(g * 1.15))) + toHex(Math.min(255, Math.round(b * 1.15)));
-
-      vscode.postMessage({
-        command: 'themeColorsUpdated',
-        colors: {
-          primary: primaryHex,
-          secondary: accentHex,
-          dark: darkHex,
-          glow: glow
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      let completed = false;
+      const fallback = () => {
+        if (completed) return;
+        completed = true;
+        applyDefaultAmbient();
+      };
+      img.onload = () => {
+        if (completed || !ambientEnabled || currentTrackKey !== trackKey) return;
+        completed = true;
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 32;
+          canvas.height = 32;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return applyDefaultAmbient();
+          ctx.drawImage(img, 0, 0, 32, 32);
+          const pixels = ctx.getImageData(0, 0, 32, 32).data;
+          const buckets = Array.from({ length: 24 }, () => ({ weight: 0, r: 0, g: 0, b: 0, count: 0 }));
+          for (let i = 0; i < pixels.length; i += 4) {
+            const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
+            if (a < 180) continue;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            const saturation = max === 0 ? 0 : (max - min) / max;
+            const lightness = (max + min) / 510;
+            if (saturation < 0.22 || lightness < 0.14 || lightness > 0.90) continue;
+            const bucket = buckets[Math.floor(rgbToHue(r, g, b) / 15) % 24];
+            const weight = saturation * (1 - Math.abs(lightness - 0.52));
+            bucket.weight += weight;
+            bucket.r += r * weight;
+            bucket.g += g * weight;
+            bucket.b += b * weight;
+            bucket.count++;
+          }
+          const dominant = buckets.reduce((best, item) => item.weight > best.weight ? item : best, buckets[0]);
+          if (dominant.weight > 0 && dominant.count >= 3) {
+            applyAmbientColor(Math.round(dominant.r / dominant.weight), Math.round(dominant.g / dominant.weight), Math.round(dominant.b / dominant.weight));
+          } else {
+            applyDefaultAmbient();
+          }
+        } catch (_error) {
+          applyDefaultAmbient();
         }
-      });
-    }
-
-    function applyDefaultTheme() {
-      currentTrackKey = '';
-      applyThemeColors(255, 42, 109);
+      };
+      img.onerror = fallback;
+      img.src = track.image_url;
+      setTimeout(fallback, 1800);
     }
 
     // Format mm:ss
@@ -1633,6 +1446,10 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
         case 'status':
           setConnectionStatus(msg.status);
+          break;
+
+        case 'ambientMode':
+          setAmbientMode(msg.enabled);
           break;
 
         case 'auth':

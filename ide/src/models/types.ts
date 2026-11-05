@@ -84,4 +84,5 @@ export type OutboundWsMessage =
   | { action: 'pause' }
   | { action: 'next' }
   | { action: 'previous' }
-  | { action: 'seek'; position_ms: number };
+  | { action: 'seek'; position_ms: number }
+  | { action: 'play_track'; track: Track };

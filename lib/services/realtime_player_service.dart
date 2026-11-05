@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'auth_service.dart';
 import '../models/song.dart';
@@ -25,6 +26,8 @@ class RealtimePlayerService {
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
   bool _disposed = false;
+  final String _clientId = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random.secure().nextInt(1 << 32).toRadixString(36)}';
+  bool _isPlaybackOwner = false;
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
   RealtimeLyricsHandler? _onLyrics;
@@ -70,7 +73,7 @@ class RealtimePlayerService {
       return;
     }
     try {
-      final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token});
+      final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token, 'client_id': _clientId, 'role': 'player'});
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
       _subscription = channel.stream.listen(
@@ -80,6 +83,9 @@ class RealtimePlayerService {
             if (decoded is! Map) return;
             final data = Map<String, dynamic>.from(decoded);
             switch (data['type']) {
+              case 'playback_owner':
+                _isPlaybackOwner = data['is_owner'] == true;
+                break;
               case 'player_command':
                 final command = data['command']?.toString();
                 if (command != null && _onCommand != null) {

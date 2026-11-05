@@ -41,7 +41,7 @@ export class LoopinWsClient implements vscode.Disposable {
     this.stateManager.setConnectionStatus('connecting');
 
     const baseUrl = this.getWsBaseUrl();
-    const targetUrl = `${baseUrl}?token=${encodeURIComponent(token)}`;
+    const targetUrl = `${baseUrl}?token=${encodeURIComponent(token)}&role=controller`;
     log.log(`[WS] Connecting to ${baseUrl}?token=...`);
 
     try {

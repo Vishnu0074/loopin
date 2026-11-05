@@ -186,6 +186,7 @@ export async function activate(context: vscode.ExtensionContext) {
       const current = config.get<boolean>('illuminateIdeTheme', false);
       const nextVal = !current;
       await config.update('illuminateIdeTheme', nextVal, vscode.ConfigurationTarget.Global);
+      updateStatusBar();
       vscode.window.showInformationMessage(`Loopin: IDE Theme Illumination ${nextVal ? 'Enabled' : 'Disabled'}.`);
     }),
 

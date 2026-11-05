@@ -99,7 +99,7 @@ export class ThemeIlluminator implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('loopin.illuminateIdeTheme') || e.affectsConfiguration('loopin.illuminateMode')) {
           const config = vscode.workspace.getConfiguration('loopin');
-          const enabled = config.get<boolean>('illuminateIdeTheme', true);
+          const enabled = config.get<boolean>('illuminateIdeTheme', false);
           if (!enabled) {
             this.restoreOriginals();
           } else if (this._currentColors) {
@@ -120,7 +120,7 @@ export class ThemeIlluminator implements vscode.Disposable {
 
   public async applyTheme(colors: ThemeColors): Promise<void> {
     const config = vscode.workspace.getConfiguration('loopin');
-    const enabled = config.get<boolean>('illuminateIdeTheme', true);
+    const enabled = config.get<boolean>('illuminateIdeTheme', false);
     if (!enabled) {
       return;
     }

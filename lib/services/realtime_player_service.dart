@@ -27,13 +27,13 @@ class RealtimePlayerService {
   Timer? _heartbeatTimer;
   bool _disposed = false;
   final String _clientId = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random.secure().nextInt(1 << 32).toRadixString(36)}';
-  bool _isPlaybackOwner = false;
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
   RealtimeLyricsHandler? _onLyrics;
   RealtimeQueueHandler? _onQueue;
 
-  bool get connected => _channel != null;
+  bool _socketReady = false;
+  bool get connected => _socketReady;
   bool _hasOwnerStatus = false;
   bool _isPlaybackOwner = true;
   bool get isPlaybackOwner => !_hasOwnerStatus || _isPlaybackOwner;
@@ -48,7 +48,7 @@ class RealtimePlayerService {
     _onState = onState ?? _onState;
     _onLyrics = onLyrics ?? _onLyrics;
     _onQueue = onQueue ?? _onQueue;
-    if (_channel != null || _connecting != null) {
+    if (_socketReady || _connecting != null) {
       return _connecting ?? Future.value();
     }
     _connecting = _connectInternal();
@@ -61,24 +61,30 @@ class RealtimePlayerService {
 
   Future<void> _connectInternal() async {
     if (_disposed) return;
-    // Refresh before establishing a background/reconnect socket so a long-lived
-    // playback session does not reconnect with an expired access token.
-    final auth = AuthService();
-    final tokenBeforeRefresh = await auth.accessToken();
-    if (tokenBeforeRefresh == null || tokenBeforeRefresh.isEmpty) {
-      _scheduleReconnect();
-      return;
-    }
-    await auth.refreshAccessToken();
-    final token = await auth.accessToken();
-    if (token == null || token.isEmpty) {
-      _scheduleReconnect();
-      return;
-    }
     try {
+      // Refresh before establishing a background/reconnect socket so a long-lived
+      // playback session does not reconnect with an expired access token.
+      final auth = AuthService();
+      final tokenBeforeRefresh = await auth.accessToken();
+      if (tokenBeforeRefresh == null || tokenBeforeRefresh.isEmpty) {
+        _scheduleReconnect();
+        return;
+      }
+      await auth.refreshAccessToken();
+      final token = await auth.accessToken();
+      if (token == null || token.isEmpty) {
+        _scheduleReconnect();
+        return;
+      }
       final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token, 'client_id': _clientId, 'role': 'player'});
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
+      await channel.ready;
+      if (_disposed || !identical(_channel, channel)) {
+        await channel.sink.close();
+        return;
+      }
+      _socketReady = true;
       _subscription = channel.stream.listen(
         (raw) async {
           try {
@@ -164,6 +170,9 @@ class RealtimePlayerService {
   }
 
   void _reset() {
+    _socketReady = false;
+    _hasOwnerStatus = false;
+    _isPlaybackOwner = true;
     _subscription?.cancel();
     _subscription = null;
     _channel = null;
@@ -295,5 +304,7 @@ class RealtimePlayerService {
     _subscription = null;
     await _channel?.sink.close();
     _channel = null;
+    _socketReady = false;
+    _hasOwnerStatus = false;
   }
 }

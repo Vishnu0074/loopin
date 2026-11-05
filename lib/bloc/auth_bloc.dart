@@ -63,8 +63,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   AuthBloc(this.service) : super(const AuthChecking()) {
     on<AuthStarted>((event, emit) async {
-      final user = await service.restore();
-      emit(user == null ? const AuthUnauthenticated() : AuthAuthenticated(user));
+      try {
+        final user = await service.restore();
+        emit(user == null ? const AuthUnauthenticated() : AuthAuthenticated(user));
+      } catch (error) {
+        // A storage/plugin failure must never leave the web app on a blank
+        // splash screen. Authentication can still be completed interactively.
+        emit(AuthUnauthenticated('Unable to restore your session. Please sign in.'));
+      }
     });
 
     on<LoginSubmitted>((event, emit) async {

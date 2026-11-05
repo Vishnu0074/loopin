@@ -38,6 +38,69 @@ jobs:
       - name: Compile extension
         run: npm run compile
 
+      - name: Lint extension
+        run: npm run lint
+
+      - name: Package VSIX
+        run: |
+          npm install --global @vscode/vsce
+          vsce package --no-dependencies --out loopin-vscode-$(node -p "require('./package.json').version").vsix
+
+      - name: Create GitHub release and upload VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="ide-v${VERSION}"
+          ASSET="loopin-vscode-${VERSION}.vsix"
+          gh release create "${TAG}" "${ASSET}"             --repo "${GITHUB_REPOSITORY}"             --title "Loopin IDE Extension v${VERSION}"             --notes "Loopin IDE Extension v${VERSION}.
+
+          - Added IDE song search with playable results.
+          - Added remote track selection and synchronized playback seeking.
+          - Improved seek dragging and track-duration clamping.
+          - Updated WebSocket player controls and real-time playback synchronization."
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "ide/**"
+      - ".github/workflows/release-ide.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: loopin-ide-release
+  cancel-in-progress: false
+
+jobs:
+  package-and-release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ide
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ide/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile extension
+        run: npm run compile
+
+      - name: Lint extension
+        run: npm run lint
+
       - name: Package VSIX
         run: |
           npm install --global @vscode/vsce

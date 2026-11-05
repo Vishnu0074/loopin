@@ -80,7 +80,13 @@ class HistoryView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
-        rows=ListeningEvent.objects.filter(user=request.user).order_by('-created_at')[:200]; return Response(ListeningEventSerializer(rows,many=True).data)
+        rows=ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')[:200]
+        return Response([{
+            'song_id':row.song_id,'title':row.title,'artist':row.artist,'album':row.album,
+            'event_type':'play','play_count':row.play_count,'first_played_at':row.first_played_at,
+            'last_played_at':row.last_played_at,'created_at':row.last_played_at,
+            'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url},
+        } for row in rows])
 
 class StatsView(APIView):
     permission_classes = [IsAuthenticated]
@@ -118,8 +124,10 @@ class StatsView(APIView):
         # Streaks are based only on actual listening events. Likes, searches,
         # queue generation, and profile activity must not keep a music streak
         # alive.
+        history_rows = ListeningHistory.objects.filter(user=user)
         active_dates = sorted(
-            set(listening_events.values_list('created_at__date', flat=True)),
+            set(listening_events.values_list('created_at__date', flat=True)) |
+            set(history_rows.values_list('last_played_at__date', flat=True)),
             reverse=True,
         )
         day_streak = 0
@@ -151,34 +159,19 @@ class StatsView(APIView):
                 hour_streak += 1
                 expected_hour -= timedelta(hours=1)
 
-        top_song_rows = (
-            events.filter(event_type='play')
-            .exclude(song_id='')
-            .values('song_id', 'title', 'artist')
-            .annotate(plays=Count('id'), latest=Max('created_at'))
-            .order_by('-plays', '-latest')[:10]
-        )
-        top_songs = []
-        for row in top_song_rows:
-            sample_event = (
-                events.filter(song_id=row['song_id'])
-                .exclude(metadata={})
-                .order_by('-created_at')
-                .first()
-            )
-            metadata = sample_event.metadata if sample_event and isinstance(sample_event.metadata, dict) else {}
-            top_songs.append({
-                'song_id': row['song_id'],
-                'title': row['title'] or 'Unknown Track',
-                'artist': row['artist'] or 'Unknown Artist',
-                'plays': row['plays'],
-                'image_url': metadata.get('image_url', ''),
-            })
+        top_song_rows = history_rows.order_by('-play_count', '-last_played_at')[:10]
+        top_songs = [{
+            'song_id': row.song_id,
+            'title': row.title or 'Unknown Track',
+            'artist': row.artist or 'Unknown Artist',
+            'plays': row.play_count,
+            'image_url': row.image_url,
+        } for row in top_song_rows]
 
         # Daily play counts for streak heatmap over the past 365 days
         one_year_ago = (now - timedelta(days=365)).date()
         daily_play_counts = (
-            listening_events.filter(event_type='play', created_at__date__gte=one_year_ago)
+            listening_events.filter(event_type__in=('complete', 'skip'), created_at__date__gte=one_year_ago)
             .values('created_at__date')
             .annotate(count=Count('id'))
         )
@@ -198,7 +191,7 @@ class StatsView(APIView):
             'daily_minutes': round(today_seconds / 60.0),
             'listening_streak_days': day_streak,
             'listening_streak_hours': hour_streak,
-            'total_plays': listening_events.filter(event_type='play').count(),
+            'total_plays': history_rows.aggregate(total=Sum('play_count'))['total'] or 0,
             'total_likes': LikedSong.objects.filter(user=user).count(),
             'top_songs': top_songs,
             'daily_plays': daily_plays,

@@ -132,6 +132,7 @@ class RecommendationService {
       final response = await _backend.post('/listening/likes/', {
         'song_id': song.id, 'title': song.title, 'artist': song.artist,
         'album': song.album ?? '', 'image_url': song.imageUrl,
+        'metadata': {'language': song.language ?? '', 'genre': song.genre ?? '', 'tempo': song.tempo ?? 0},
       });
       final serverLiked = response['liked'] == true;
       if (serverLiked != liked) {
@@ -183,7 +184,7 @@ class RecommendationService {
       'song_id': song.id, 'title': song.title, 'artist': song.artist,
       'album': song.album ?? '', 'event_type': 'dislike',
       'position_seconds': 0, 'duration_seconds': song.durationSeconds ?? 0,
-      'metadata': {'image_url': song.imageUrl},
+      'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'genre': song.genre ?? '', 'tempo': song.tempo ?? 0},
     });
   }
 

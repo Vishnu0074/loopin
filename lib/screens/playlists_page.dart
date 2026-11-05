@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/library_bloc.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/playlist_service.dart';
@@ -10,9 +12,8 @@ import '../widgets/loopin_snackbar.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
- final _api=PlaylistService(); List<Playlist> _items=[]; bool _loading=true;
- @override void initState(){super.initState();_load();}
- Future<void> _load() async { try{final x=await _api.list();if(mounted)setState(()=>_items=x);}catch(e){if(mounted)LoopinSnackBar.show(context, e.toString());}finally{if(mounted)setState(()=>_loading=false);} }
+ final _api=PlaylistService();
+ Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
  Future<void> _create() async {
    final ctl = TextEditingController();
    bool isPublic = false;
@@ -98,17 +99,19 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final own = _items.where((p) => p.owner == null || p.isPublic == false).toList();
-    final publicItems = _items.where((p) => p.isPublic && p.owner != null).toList();
-
-    return Scaffold(
+    return BlocBuilder<LibraryBloc, LibraryState>(
+      builder: (context, libraryState) {
+        final own = libraryState.playlists.where((p) => p.owner == null || p.isPublic == false).toList();
+        final publicItems = libraryState.playlists.where((p) => p.isPublic && p.owner != null).toList();
+        final loading = libraryState.loading && libraryState.playlists.isEmpty;
+        return Scaffold(
       appBar: AppBar(
         title: const Text('Playlists'),
         actions: [
           IconButton(onPressed: _create, icon: const Icon(Icons.add_rounded)),
         ],
       ),
-      body: _loading
+      body: loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
@@ -165,6 +168,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                 },
               ),
             ),
+        );
+      },
     );
   }
 

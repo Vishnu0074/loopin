@@ -911,20 +911,54 @@ class GlobalAudioService with WidgetsBindingObserver {
     try {
       final player = await this.player;
 
+      if (!_realtime.isPlaybackOwner) {
+        final rawQueue = state['queue'];
+        final remoteQueue = rawQueue is List
+            ? rawQueue.map(_songFromRealtime).whereType<Song>().toList()
+            : <Song>[];
+        final remoteIds = remoteQueue.map((song) => song.id).toList();
+        final localIds = _queue.map((song) => song.id).toList();
+        final queueChanged = remoteQueue.isNotEmpty &&
+            (remoteIds.length != localIds.length ||
+                List.generate(remoteIds.length, (i) => i >= localIds.length || remoteIds[i] != localIds[i]).any((v) => v));
+
+        if (queueChanged) {
+          final selectedId = remoteTrack?.id;
+          final targetIndex = selectedId == null
+              ? 0
+              : remoteQueue.indexWhere((song) => song.id == selectedId);
+          await setQueue(remoteQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
+          await player.seek(remotePosition);
+        } else if (trackChanged && remoteTrack != null) {
+          final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
+          if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
+            await player.seek(remotePosition, index: targetIndex);
+          } else {
+            await setQueue([remoteTrack]);
+            await player.seek(remotePosition);
+          }
+        } else if ((player.position - remotePosition).abs() > const Duration(milliseconds: 1200)) {
+          await player.seek(remotePosition);
+        }
+
+        if (remotePlaying != player.playing) {
+          if (remotePlaying) {
+            await player.play();
+          } else {
+            await player.pause();
+          }
+        }
+        return;
+      }
+
       if (trackChanged && remoteTrack != null) {
-        // If the track already exists in the local playlist, only move the
-        // playback index. Do NOT call setQueue(), which destroys the user's
-        // upcoming queue and recreates it with a single song.
         final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
         if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
           await player.seek(remotePosition, index: targetIndex);
         } else {
-          // A genuinely external track can still be adopted, but only as a
-          // fallback when it is not already present in our maintained queue.
           await setQueue([remoteTrack]);
           await player.seek(remotePosition);
         }
-
         if (remotePlaying) {
           await player.play();
         } else {

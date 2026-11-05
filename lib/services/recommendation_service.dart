@@ -41,6 +41,7 @@ class RecommendationService {
     Song current, {
     int limit = 30,
     Iterable<Song> currentQueue = const [],
+    Iterable<Song> candidates = const [],
   }) async {
     if (!await _services.enabled('recommendations')) return const [];
 
@@ -63,6 +64,7 @@ class RecommendationService {
     final response = await _backend.post('/recommendations/next/', {
       'current': _songPayload(current),
       'queue': queue.map(_songPayload).toList(),
+      'candidates': candidates.map(_songPayload).toList(),
       'limit': limit < 30 ? 30 : limit,
     });
 

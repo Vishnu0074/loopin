@@ -9,7 +9,7 @@ from .models import AudioSettings, LikedSong, ListeningEvent, ListeningHistory
 from .serializers import AudioSettingsSerializer, LikedSongSerializer, ListeningEventSerializer
 
 def _song_payload(request):
-    return {'song_id':str(request.data.get('song_id','')).strip(),'title':str(request.data.get('title','')).strip(),'artist':str(request.data.get('artist','')).strip(),'album':str(request.data.get('album','')).strip(),'image_url':str(request.data.get('image_url','')).strip()}
+    return {'song_id':str(request.data.get('song_id','')).strip(),'title':str(request.data.get('title','')).strip(),'artist':str(request.data.get('artist','')).strip(),'album':str(request.data.get('album','')).strip(),'image_url':str(request.data.get('image_url','')).strip(),'metadata':request.data.get('metadata') if isinstance(request.data.get('metadata'),dict) else {}}
 
 class EventView(APIView):
     permission_classes=[IsAuthenticated]
@@ -23,13 +23,45 @@ class EventView(APIView):
             metadata=data.get('metadata') or {}
             row,created=ListeningHistory.objects.get_or_create(user=request.user,song_id=data['song_id'],defaults={'title':data.get('title',''),'artist':data.get('artist',''),'album':data.get('album',''),'image_url':metadata.get('image_url',''),'metadata':metadata,'play_count':1,'first_played_at':now,'last_played_at':now})
             if not created:
-                ListeningHistory.objects.filter(pk=row.pk).update(title=data.get('title',''),artist=data.get('artist',''),album=data.get('album',''),image_url=metadata.get('image_url',''),metadata=metadata,play_count=F('play_count')+1,last_played_at=now)
+                merged_metadata = {**(row.metadata if isinstance(row.metadata, dict) else {}), **metadata}
+                ListeningHistory.objects.filter(pk=row.pk).update(
+                    title=data.get('title') or row.title,
+                    artist=data.get('artist') or row.artist,
+                    album=data.get('album') or row.album,
+                    image_url=metadata.get('image_url') or row.image_url,
+                    metadata=merged_metadata,
+                    play_count=F('play_count') + 1,
+                    last_played_at=now,
+                )
             return Response({'ok':True,'aggregated':True},status=200)
         event=serializer.save(user=request.user)
-        if event.event_type=='like':
-            metadata=event.metadata if isinstance(event.metadata,dict) else {}
-            LikedSong.objects.update_or_create(user=request.user,song_id=event.song_id,defaults={'title':event.title,'artist':event.artist,'album':event.album,'image_url':metadata.get('image_url','')})
-        elif event.event_type=='dislike': LikedSong.objects.filter(user=request.user,song_id=event.song_id).delete()
+        metadata = event.metadata if isinstance(event.metadata, dict) else {}
+        history = ListeningHistory.objects.filter(user=request.user, song_id=event.song_id).first()
+        if event.event_type == 'like':
+            LikedSong.objects.update_or_create(
+                user=request.user, song_id=event.song_id,
+                defaults={
+                    'title': event.title, 'artist': event.artist, 'album': event.album,
+                    'image_url': metadata.get('image_url', ''),
+                    'metadata': metadata,
+                },
+            )
+        elif event.event_type == 'dislike':
+            LikedSong.objects.filter(user=request.user, song_id=event.song_id).delete()
+        if history:
+            merged = {**(history.metadata if isinstance(history.metadata, dict) else {}), **metadata}
+            if event.event_type == 'like':
+                merged['liked'] = True
+                merged['last_liked_at'] = event.created_at.isoformat()
+            elif event.event_type == 'dislike':
+                merged['liked'] = False
+                merged['disliked'] = True
+            updates = {'metadata': merged}
+            if event.event_type == 'complete':
+                updates['completion_count'] = F('completion_count') + 1
+            elif event.event_type == 'skip':
+                updates['skip_count'] = F('skip_count') + 1
+            ListeningHistory.objects.filter(pk=history.pk).update(**updates)
         return Response({'ok':True},status=201)
 
 class LikesView(APIView):
@@ -45,7 +77,14 @@ class LikesView(APIView):
         row=LikedSong.objects.filter(user=request.user,song_id=payload['song_id']).first()
         if row: row.delete(); return Response({'liked':False})
         row=LikedSong.objects.create(user=request.user,**payload)
-        ListeningEvent.objects.create(user=request.user,song_id=row.song_id,title=row.title,artist=row.artist,album=row.album,event_type='like',metadata={'image_url':row.image_url})
+        metadata = {**payload['metadata'], 'image_url': row.image_url, 'liked': True}
+        row.metadata = metadata
+        row.save(update_fields=['metadata'])
+        history = ListeningHistory.objects.filter(user=request.user, song_id=row.song_id).first()
+        if history:
+            merged = {**(history.metadata if isinstance(history.metadata, dict) else {}), **metadata}
+            ListeningHistory.objects.filter(pk=history.pk).update(metadata=merged)
+        ListeningEvent.objects.create(user=request.user,song_id=row.song_id,title=row.title,artist=row.artist,album=row.album,event_type='like',metadata=metadata)
         return Response({'liked':True,'song':LikedSongSerializer(row).data},status=201)
 
 class AdminListeningView(APIView):
@@ -85,6 +124,7 @@ class HistoryView(APIView):
     def get(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
         queryset=ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')
+        liked_ids = set(LikedSong.objects.filter(user=request.user).values_list('song_id', flat=True))
         # Keep the legacy array response for older clients; paginated clients
         # opt in by supplying either pagination parameter.
         if 'page' not in request.query_params and 'page_size' not in request.query_params:
@@ -94,7 +134,8 @@ class HistoryView(APIView):
                 'event_type':'play','play_count':row.play_count,'first_played_at':row.first_played_at,
                 'last_played_at':row.last_played_at,'created_at':row.last_played_at,
                 'image_url':row.image_url,
-                'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url},
+                'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url,'liked':row.song_id in liked_ids},
+                'liked':row.song_id in liked_ids,'completion_count':row.completion_count,'skip_count':row.skip_count,
             } for row in rows])
         try:
             page=max(1,int(request.query_params.get('page',1)))
@@ -109,7 +150,8 @@ class HistoryView(APIView):
             'event_type':'play','play_count':row.play_count,'first_played_at':row.first_played_at,
             'last_played_at':row.last_played_at,'created_at':row.last_played_at,
             'image_url':row.image_url,
-            'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url},
+            'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url,'liked':row.song_id in liked_ids},
+            'liked':row.song_id in liked_ids,'completion_count':row.completion_count,'skip_count':row.skip_count,
         } for row in rows]
         return Response({
             'items':items,'total':total,'page':page,'page_size':page_size,

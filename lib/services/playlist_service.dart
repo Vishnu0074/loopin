@@ -13,5 +13,14 @@ class PlaylistService {
   Future<void> removeSong(int id,String songId) async { await _api.delete('/playlists/$id/songs/?song_id=${Uri.encodeComponent(songId)}'); }
   Future<void> reorder(int id,List<String> ids) async { await _api.patch('/playlists/$id/reorder/',{'song_ids':ids}); }
   Future<Map<String,dynamic>> sources() => _api.get('/playlists/sources/');
+  Future<Map<String,dynamic>> historyPage({int page=1,int pageSize=20}) =>
+      _api.get('/listening/history/?page=$page&page_size=$pageSize');
+  Future<bool> toggleLike(Song song) async {
+    final result=await _api.post('/listening/likes/',{
+      'song_id':song.id,'title':song.title,'artist':song.artist,
+      'album':song.album??'','image_url':song.imageUrl,
+    });
+    return result['liked']==true;
+  }
   Future<Map<String,dynamic>> stats() => StatsService().getCombinedStats();
 }

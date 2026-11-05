@@ -199,6 +199,19 @@ class StatsView(APIView):
             'image_url': row.image_url,
         } for row in top_song_rows]
 
+        # Aggregate genre identity from metadata captured with play events.
+        genre_counts = {}
+        for row in history_rows.only('metadata', 'play_count'):
+            metadata = row.metadata if isinstance(row.metadata, dict) else {}
+            genre = str(metadata.get('genre') or metadata.get('category') or '').strip()
+            if genre:
+                genre_counts[genre] = genre_counts.get(genre, 0) + row.play_count
+        top_genre = max(genre_counts, key=genre_counts.get) if genre_counts else ''
+        genres = [
+            {'genre': name, 'plays': count}
+            for name, count in sorted(genre_counts.items(), key=lambda item: item[1], reverse=True)[:8]
+        ]
+
         # Daily play counts for streak heatmap over the past 365 days
         one_year_ago = (now - timedelta(days=365)).date()
         daily_play_counts = (
@@ -225,6 +238,8 @@ class StatsView(APIView):
             'total_plays': history_rows.aggregate(total=Sum('play_count'))['total'] or 0,
             'total_likes': LikedSong.objects.filter(user=user).count(),
             'top_songs': top_songs,
+            'top_genre': top_genre,
+            'genres': genres,
             'daily_plays': daily_plays,
         })
 

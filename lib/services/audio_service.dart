@@ -237,10 +237,18 @@ class GlobalAudioService with WidgetsBindingObserver {
       position: activePlayer.position,
       duration: activePlayer.duration,
       onPlay: () async {
+        if (!_realtime.isPlaybackOwner) {
+          await _realtime.sendCommand('play');
+          return;
+        }
         final currentPlayer = await player;
-        await currentPlayer.play();
+        unawaited(currentPlayer.play());
       },
       onPause: () async {
+        if (!_realtime.isPlaybackOwner) {
+          await _realtime.sendCommand('pause');
+          return;
+        }
         final currentPlayer = await player;
         await currentPlayer.pause();
       },

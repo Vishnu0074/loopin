@@ -75,6 +75,10 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   }
 
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
+    if (event.affectsConfiguration('loopin.illuminateIdeTheme')) updateStatusBar();
+  }));
+
   stateManager.onDidChangeState(() => updateStatusBar());
   stateManager.onDidChangeStatus(() => updateStatusBar());
 

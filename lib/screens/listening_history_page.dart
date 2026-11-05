@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/library_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
@@ -173,13 +175,13 @@ class _HistorySongCardState extends State<_HistorySongCard> {
   }
   Future<void> _like() async {
     try {
-      final liked = await _api.toggleLike(widget.song);
-      if (mounted) LoopinSnackBar.show(context, liked ? 'Added to liked songs' : 'Removed from liked songs');
+      context.read<LibraryBloc>().add(LikeToggled(widget.song));
+      if (mounted) LoopinSnackBar.show(context, 'Liked songs updated');
     } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
   }
   Future<void> _addToPlaylist() async {
     try {
-      final playlists = await _api.list();
+      final playlists = context.read<LibraryBloc>().state.playlists;
       if (!mounted) return;
       final selected = await showModalBottomSheet<dynamic>(
         context: context, backgroundColor: AppColors.surface,
@@ -195,7 +197,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
         )),
       );
       if (selected == null) return;
-      await _api.addSong(selected as int, widget.song);
+      context.read<LibraryBloc>().add(PlaylistSongAdded(selected as int, widget.song));
       if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
     } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
   }

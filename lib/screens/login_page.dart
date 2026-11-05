@@ -165,14 +165,10 @@ class _LoginPageState extends State<LoginPage>
                                               final password = pass.text;
                                               if (email.isEmpty ||
                                                   password.isEmpty) {
-                                                ScaffoldMessenger.of(
+                                                LoopinSnackBar.show(
                                                   context,
-                                                ).showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Enter your email and password.',
-                                                    ),
-                                                  ),
+                                                  'Enter your email and password.',
+                                                  type: LoopinSnackBarType.error,
                                                 );
                                                 return;
                                               }

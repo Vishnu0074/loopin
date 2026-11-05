@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'app_storage.dart';
 
 import '../models/song.dart';
 import 'auth_service.dart';
@@ -10,7 +10,7 @@ class StatsService {
   factory StatsService() => _instance;
   StatsService._internal();
 
-  final _storage = const FlutterSecureStorage();
+  final _storage = AppStorage();
   final _api = AuthService();
   static const _statsKey = 'loopin_cached_listening_stats';
   static const _localTrackingKey = 'loopin_local_listening_tracking';

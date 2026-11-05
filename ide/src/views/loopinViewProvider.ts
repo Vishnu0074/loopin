@@ -24,6 +24,14 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
       this.postMessage({ type: 'playTrackResult', ...result });
     });
 
+    this.wsClient.setServerErrorHandler((message) => {
+      this.postMessage({ type: 'commandError', message });
+    });
+
+    this.wsClient.setPlaybackOwnerHandler((isOwner, ownerId) => {
+      this.postMessage({ type: 'playbackOwner', isOwner, ownerId });
+    });
+
     // Listen to state changes
     this.stateManager.onDidChangeState((state) => {
       this.postMessage({
@@ -154,7 +162,7 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
         }
 
         case 'reconnect':
-          this.wsClient.connect();
+          this.wsClient.reconnect();
           break;
 
         case 'login':

@@ -34,6 +34,9 @@ class RealtimePlayerService {
   RealtimeQueueHandler? _onQueue;
 
   bool get connected => _channel != null;
+  bool _hasOwnerStatus = false;
+  bool _isPlaybackOwner = true;
+  bool get isPlaybackOwner => !_hasOwnerStatus || _isPlaybackOwner;
 
   Future<void> connect({
     RealtimeCommandHandler? onCommand,
@@ -84,6 +87,7 @@ class RealtimePlayerService {
             final data = Map<String, dynamic>.from(decoded);
             switch (data['type']) {
               case 'playback_owner':
+                _hasOwnerStatus = true;
                 _isPlaybackOwner = data['is_owner'] == true;
                 break;
               case 'player_command':
@@ -252,6 +256,17 @@ class RealtimePlayerService {
           'media_url': song.mediaUrl,
         }).toList(),
       }));
+    } catch (_) {
+      _reset();
+    }
+  }
+
+  Future<void> sendPlayTrack(Map<String, dynamic> track) async {
+    await connect();
+    final channel = _channel;
+    if (channel == null) return;
+    try {
+      channel.sink.add(jsonEncode({'action': 'play_track', 'track': track}));
     } catch (_) {
       _reset();
     }

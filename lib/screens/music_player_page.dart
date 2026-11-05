@@ -329,7 +329,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       GestureDetector(
         onTap: player == null ? null : () async {
           final playing = player.playing;
-          if (playing) await player.pause(); else await player.play();
+          await _audio.togglePlayback();
         },
         child: Container(width: 74, height: 74, decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
           child: StreamBuilder<PlayerState>(

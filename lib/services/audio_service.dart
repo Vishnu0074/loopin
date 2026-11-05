@@ -260,6 +260,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   int? get currentIndex => _currentIndex;
 
   Future<void> seek(Duration position) async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendCommand('seek', positionMs: position.inMilliseconds);
+      return;
+    }
     final p = await player;
     final duration = p.duration;
     var target = position.isNegative ? Duration.zero : position;
@@ -302,6 +306,13 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> playAtIndex(int index) async {
+    if (!_realtime.isPlaybackOwner) {
+      if (index >= 0 && index < _queue.length) {
+        final song = _queue[index];
+        await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'tempo': song.tempo, 'duration_seconds': song.durationSeconds});
+      }
+      return;
+    }
     final p = await player;
     if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
         index >= (p.sequence?.length ?? 0) ||
@@ -342,6 +353,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'tempo': song.tempo, 'duration_seconds': song.durationSeconds});
+      return;
+    }
     if (!await ServiceConfigService().enabled('streaming')) {
       throw StateError('Music streaming is temporarily unavailable.');
     }
@@ -650,6 +665,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> next() async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendCommand('next');
+      return;
+    }
     if (_manualTransitionInProgress) return;
     final player = await this.player;
     var index = player.currentIndex ?? _currentIndex;
@@ -689,6 +708,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> previous() async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendCommand('previous');
+      return;
+    }
     if (_manualTransitionInProgress) return;
     final player = await this.player;
     if (player.position > const Duration(seconds: 3)) {
@@ -777,6 +800,15 @@ class GlobalAudioService with WidgetsBindingObserver {
         await Future.delayed(_transitionFadeDuration ~/ steps);
       }
     }
+  }
+
+  Future<void> togglePlayback() async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendCommand(_player?.playing == true ? 'pause' : 'play');
+      return;
+    }
+    final p = await player;
+    if (p.playing) { await p.pause(); } else { await p.play(); }
   }
 
   Future<void> toggleShuffle() async { final player = await this.player; await player.setShuffleModeEnabled(!player.shuffleModeEnabled); }

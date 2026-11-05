@@ -179,9 +179,9 @@ class MiniPlayer extends StatelessWidget {
                                     ? null
                                     : () async {
                                         if (playing) {
-                                          await player.pause();
+                                          await audio.togglePlayback();
                                         } else {
-                                          await player.play();
+                                          await audio.togglePlayback();
                                         }
                                       },
                                 icon: buffering
@@ -431,9 +431,9 @@ class MiniPlayer extends StatelessWidget {
                         tooltip: playing ? 'Pause' : 'Play',
                         onPressed: () async {
                           if (playing) {
-                            await player.pause();
+                            await audio.togglePlayback();
                           } else {
-                            await player.play();
+                            await audio.togglePlayback();
                           }
                         },
                         icon: Icon(

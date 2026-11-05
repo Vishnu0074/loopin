@@ -141,7 +141,7 @@
           "type": "boolean",
           "default": false,
           "description": "Use current song artwork colors only in the Loopin player view background; never changes IDE theme colors"
-        },
+        }
       }
     }
   },

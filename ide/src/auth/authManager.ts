@@ -95,6 +95,19 @@ export class AuthManager {
     return tokens;
   }
 
+  public async searchSongs(query: string): Promise<any[]> {
+    const clean = query.trim();
+    if (!clean) return [];
+    const baseUrl = this.getBaseApiUrl();
+    const url = `${baseUrl}/api/catalog/music/search/?q=${encodeURIComponent(clean)}&page=1&limit=20`;
+    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if (!response.ok) {
+      throw new Error(`Search failed: HTTP ${response.status}`);
+    }
+    const data: any = await response.json();
+    return Array.isArray(data.results) ? data.results : [];
+  }
+
   public async refreshAccessToken(): Promise<string | null> {
     const refreshToken = await this.getRefreshToken();
     if (!refreshToken) {

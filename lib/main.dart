@@ -47,23 +47,84 @@ class _Splash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: Color(0xff0d0d0d),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              height: 100,
-              width: 200,
-              child: Image(image: AssetImage('assets/images/Lloopin.png')),
-            ),
-            Text(
-              'Because one play is never enough!',
-              style: TextStyle(color: Colors.white),
-            ),
-          ],
-        ),
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 760;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                top: -constraints.maxWidth * .18,
+                right: -constraints.maxWidth * .12,
+                child: Container(
+                  width: constraints.maxWidth * .55,
+                  height: constraints.maxWidth * .55,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        AppColors.accent.withOpacity(.16),
+                        AppColors.accent.withOpacity(0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.asset(
+                          'assets/images/Lloopin.png',
+                          height: wide ? 112 : 86,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'YOUR SOUND. YOUR WORLD.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(.88),
+                            fontSize: wide ? 17 : 13,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: wide ? 4 : 2.2,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Because one play is never enough.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(.48),
+                            fontSize: wide ? 14 : 12,
+                            letterSpacing: .3,
+                          ),
+                        ),
+                        const SizedBox(height: 34),
+                        SizedBox(
+                          width: 92,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: const LinearProgressIndicator(
+                              minHeight: 2,
+                              backgroundColor: Colors.white12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

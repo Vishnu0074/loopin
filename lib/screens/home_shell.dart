@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
@@ -15,8 +16,28 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
+  LibraryBloc? _libraryBloc;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The bloc is owned by the child provider; the resume hook is dispatched
+    // from the content subtree instead (see _HomeShellContent).
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   static const _pages = <Widget>[
     HomePage(),
@@ -28,6 +49,33 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => LibraryBloc(PlaylistService())..add(const LibraryRequested()),
+      child: _HomeShellContent(index: _index, onIndexChanged: (value) => setState(() => _index = value)),
+    );
+  }
+}
+
+class _HomeShellContent extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onIndexChanged;
+  const _HomeShellContent({required this.index, required this.onIndexChanged});
+
+  static const _pages = <Widget>[HomePage(), DiscoverPage(), LibraryPage()];
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _libraryBloc?.add(const LibraryRefreshed());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) {
+        final bloc = LibraryBloc(PlaylistService())..add(const LibraryRequested());
+        _libraryBloc = bloc;
+        return bloc;
+      },
       child: _HomeShellContent(index: _index, onIndexChanged: (value) => setState(() => _index = value)),
     );
   }

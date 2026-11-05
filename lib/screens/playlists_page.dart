@@ -319,7 +319,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     _songs.insert(newIndex, x);
     setState(() {});
     try {
-      await _api.reorder(widget.playlist.id, _songs.map((x) => x.songId).toList());
+      context.read<LibraryBloc>().add(PlaylistReordered(widget.playlist.id, _songs.map((x) => x.songId).toList()));
     } catch (_) {
       _load();
     }
@@ -392,8 +392,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                         ? IconButton(
                                             icon: const Icon(Icons.remove_circle_outline),
                                             onPressed: () async {
-                                              await _api.removeSong(widget.playlist.id, s.songId);
-                                              _load();
+                                              context.read<LibraryBloc>().add(PlaylistSongRemoved(widget.playlist.id, s.songId));
+                                              setState(() => _songs.removeWhere((item) => item.songId == s.songId));
                                             },
                                           )
                                         : null,
@@ -468,9 +468,9 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     if (song.id.isEmpty || _addedIds.contains(song.id)) return;
     setState(() => _addedIds.add(song.id));
     try {
-      await widget.api.addSong(widget.playlistId, song);
+      context.read<LibraryBloc>().add(PlaylistSongAdded(widget.playlistId, song));
       _changed = true;
-      if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
+      if (mounted) LoopinSnackBar.show(context, 'Adding to playlist…');
     } catch (e) {
       if (mounted) {
         setState(() => _addedIds.remove(song.id));

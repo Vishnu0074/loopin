@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AudioSettings, LikedSong, ListeningEvent
+from .models import AudioSettings, LikedSong, ListeningEvent, ListeningHistory
 
 class ListeningEventSerializer(serializers.ModelSerializer):
     class Meta:
@@ -18,3 +18,10 @@ class AudioSettingsSerializer(serializers.ModelSerializer):
         model = AudioSettings
         fields = ('quality', 'balance', 'mono', 'equalizer_enabled', 'equalizer_bands', 'updated_at')
         read_only_fields = ('updated_at',)
+
+
+class ListeningHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ListeningHistory
+        fields = ('song_id', 'title', 'artist', 'album', 'image_url', 'metadata', 'play_count', 'first_played_at', 'last_played_at')
+        read_only_fields = fields

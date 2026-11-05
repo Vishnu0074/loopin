@@ -826,7 +826,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> togglePlayback() async {
     if (!_realtime.isPlaybackOwner) {
-      await _realtime.sendCommand(_player?.playing == true ? 'pause' : 'play');
+      await _realtime.sendCommand('toggle');
       return;
     }
     final p = await player;
@@ -1049,6 +1049,13 @@ class GlobalAudioService with WidgetsBindingObserver {
         case 'pause':
           await player.pause();
           break;
+        case 'toggle':
+          if (player.playing) {
+            await player.pause();
+          } else {
+            unawaited(player.play());
+          }
+          break;
         case 'next':
           await next();
           break;
@@ -1087,7 +1094,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     } finally {
       _applyingRemoteCommand = false;
     }
-    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'play_track') {
+    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track') {
       // Remote commands are state transitions. Publish the resulting player
       // state immediately instead of waiting for the normal 350ms throttle;
       // otherwise the web client can briefly keep rendering the old track.

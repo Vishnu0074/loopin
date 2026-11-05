@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { AuthManager } from '../auth/authManager';
 import { PlayerStateManager } from '../services/playerStateManager';
+import { ThemeIlluminator } from '../services/themeIlluminator';
 import { LoopinWsClient } from '../ws/loopinWsClient';
 import { getWebviewContent } from './webviewHtml';
 
@@ -12,7 +13,8 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly authManager: AuthManager,
     private readonly stateManager: PlayerStateManager,
-    private readonly wsClient: LoopinWsClient
+    private readonly wsClient: LoopinWsClient,
+    private readonly themeIlluminator: ThemeIlluminator
   ) {
     // Listen to state changes
     this.stateManager.onDidChangeState((state) => {
@@ -87,6 +89,12 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           await this.sendInitialState();
           break;
         }
+
+        case 'themeColorsUpdated':
+          if (data.colors) {
+            this.themeIlluminator.setColors(data.colors);
+          }
+          break;
 
         case 'togglePlay':
           this.wsClient.togglePlay();

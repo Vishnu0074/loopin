@@ -43,6 +43,74 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       flex-direction: column;
       height: 100vh;
       user-select: none;
+      position: relative;
+    }
+
+    .twinkle-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.85;
+      transition: opacity 0.5s ease;
+    }
+
+    .ambient-glow {
+      position: fixed;
+      top: -25%;
+      left: -25%;
+      width: 150%;
+      height: 150%;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(circle at 50% 20%, var(--loopin-accent-glow) 0%, rgba(9, 9, 11, 0) 70%);
+      opacity: 0.45;
+      filter: blur(45px);
+      transition: background 1.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.8s ease;
+      animation: ambientBreathe 5s ease-in-out infinite alternate;
+    }
+
+    body.playing .ambient-glow {
+      opacity: 0.8;
+      animation-duration: 2.8s;
+    }
+
+    @keyframes ambientBreathe {
+      0% {
+        transform: scale(0.95) translate3d(0, 0, 0);
+        opacity: 0.4;
+      }
+      50% {
+        transform: scale(1.06) translate3d(0, -8px, 0);
+        opacity: 0.75;
+      }
+      100% {
+        transform: scale(0.98) translate3d(0, 6px, 0);
+        opacity: 0.45;
+      }
+    }
+
+    .top-bar, .tabs, .player-card, .tab-content, #login-view {
+      position: relative;
+      z-index: 1;
+    }
+
+    body.playing .player-card {
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 24px var(--loopin-accent-glow);
+    }
+
+    body.playing .album-art {
+      box-shadow: 0 4px 20px var(--loopin-accent-glow);
+      animation: artBeat 2.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes artBeat {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+      100% { transform: scale(1); }
     }
 
     /* Scrollbars */
@@ -676,6 +744,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 </head>
 <body>
 
+  <div id="ambient-glow" class="ambient-glow"></div>
+  <canvas id="twinkle-canvas" class="twinkle-canvas"></canvas>
+
   <!-- Top Bar -->
   <div class="top-bar">
     <div class="brand">
@@ -926,6 +997,257 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       });
     });
 
+    // ==========================================
+    // Ambient Illumination & Beat Twinkle Engine
+    // ==========================================
+    const twinkleCanvas = document.getElementById('twinkle-canvas');
+    const twinkleCtx = twinkleCanvas ? twinkleCanvas.getContext('2d') : null;
+    let canvasW = 0, canvasH = 0;
+    let particles = [];
+    let isTrackPlaying = false;
+    let beatPulseIntensity = 0;
+    let themeR = 255, themeG = 42, themeB = 109;
+    let currentTrackKey = '';
+
+    function resizeTwinkleCanvas() {
+      if (!twinkleCanvas) return;
+      canvasW = twinkleCanvas.width = window.innerWidth;
+      canvasH = twinkleCanvas.height = window.innerHeight;
+      initTwinkleParticles();
+    }
+
+    function initTwinkleParticles() {
+      particles = [];
+      const count = Math.min(48, Math.max(22, Math.floor((canvasW * canvasH) / 13000)));
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: Math.random() * canvasW,
+          y: Math.random() * canvasH,
+          baseRadius: Math.random() * 1.5 + 0.6,
+          baseAlpha: Math.random() * 0.55 + 0.2,
+          speed: Math.random() * 0.03 + 0.015,
+          phase: Math.random() * Math.PI * 2,
+          vx: (Math.random() - 0.5) * 0.22,
+          vy: (Math.random() - 0.5) * 0.22 - 0.08
+        });
+      }
+    }
+
+    window.addEventListener('resize', resizeTwinkleCanvas);
+    setTimeout(resizeTwinkleCanvas, 50);
+
+    function beatPulse() {
+      beatPulseIntensity = 1.0;
+    }
+
+    function setIsPlaying(playing) {
+      isTrackPlaying = !!playing;
+      document.body.classList.toggle('playing', isTrackPlaying);
+    }
+
+    function renderTwinkleLoop(now) {
+      if (twinkleCtx && canvasW > 0 && canvasH > 0) {
+        twinkleCtx.clearRect(0, 0, canvasW, canvasH);
+
+        // Musical tempo breathing cycle (~125 BPM)
+        const tempo = (now / 480) * Math.PI;
+        const rhythmicBeat = isTrackPlaying ? Math.pow(Math.max(0, Math.sin(tempo)), 3) : 0;
+
+        if (beatPulseIntensity > 0.01) {
+          beatPulseIntensity *= 0.91;
+        } else {
+          beatPulseIntensity = 0;
+        }
+
+        const totalPulse = Math.min(1.6, rhythmicBeat * 0.75 + beatPulseIntensity * 1.3);
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.phase += p.speed * (isTrackPlaying ? 1.5 : 0.7);
+
+          p.x += p.vx * (isTrackPlaying ? 1.2 : 0.7);
+          p.y += p.vy * (isTrackPlaying ? 1.2 : 0.7);
+
+          if (p.x < 0) p.x = canvasW;
+          if (p.x > canvasW) p.x = 0;
+          if (p.y < 0) p.y = canvasH;
+          if (p.y > canvasH) p.y = 0;
+
+          const twinkle = Math.sin(p.phase);
+          const dynamicAlpha = Math.max(0.12, Math.min(1, p.baseAlpha + twinkle * 0.35 + totalPulse * 0.45));
+          const currentRadius = p.baseRadius * (1 + totalPulse * 0.65 + Math.max(0, twinkle) * 0.3);
+
+          // Glowing star aura in current song theme color
+          const grad = twinkleCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, currentRadius * 3.5);
+          grad.addColorStop(0, 'rgba(' + themeR + ',' + themeG + ',' + themeB + ',' + dynamicAlpha + ')');
+          grad.addColorStop(0.35, 'rgba(' + themeR + ',' + themeG + ',' + themeB + ',' + (dynamicAlpha * 0.45) + ')');
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+          twinkleCtx.fillStyle = grad;
+          twinkleCtx.beginPath();
+          twinkleCtx.arc(p.x, p.y, currentRadius * 3.5, 0, Math.PI * 2);
+          twinkleCtx.fill();
+
+          // Star bright core
+          twinkleCtx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(1, dynamicAlpha * 1.3) + ')';
+          twinkleCtx.beginPath();
+          twinkleCtx.arc(p.x, p.y, Math.max(0.6, currentRadius * 0.65), 0, Math.PI * 2);
+          twinkleCtx.fill();
+        }
+      }
+
+      requestAnimationFrame(renderTwinkleLoop);
+    }
+    requestAnimationFrame(renderTwinkleLoop);
+
+    function extractAndApplyTheme(track) {
+      if (!track) {
+        applyDefaultTheme();
+        return;
+      }
+
+      const trackKey = String(track.id || '') + '::' + String(track.title || '');
+      if (trackKey === currentTrackKey) return;
+      currentTrackKey = trackKey;
+
+      if (track.image_url) {
+        const img = new Image();
+        img.crossOrigin = 'Anonymous';
+        let done = false;
+
+        img.onload = () => {
+          if (done) return;
+          done = true;
+          try {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = 32;
+            tempCanvas.height = 32;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(img, 0, 0, 32, 32);
+            const imgData = tempCtx.getImageData(0, 0, 32, 32).data;
+
+            let bestR = 255, bestG = 42, bestB = 109, maxSat = 0;
+            for (let i = 0; i < imgData.length; i += 16) {
+              const r = imgData[i], g = imgData[i + 1], b = imgData[i + 2], a = imgData[i + 3];
+              if (a < 128) continue;
+              const max = Math.max(r, g, b);
+              const min = Math.min(r, g, b);
+              const sat = max === 0 ? 0 : (max - min) / max;
+              const bright = max / 255;
+              if (sat > maxSat && bright > 0.2 && bright < 0.95) {
+                maxSat = sat;
+                bestR = r; bestG = g; bestB = b;
+              }
+            }
+
+            if (maxSat > 0.15) {
+              applyThemeColors(bestR, bestG, bestB);
+              return;
+            }
+          } catch (e) {
+            // Fallback on cross-origin taint
+          }
+          applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+        };
+
+        img.onerror = () => {
+          if (done) return;
+          done = true;
+          applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+        };
+
+        setTimeout(() => {
+          if (!done) {
+            done = true;
+            applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+          }
+        }, 1500);
+
+        img.src = track.image_url;
+      } else {
+        applyHashFallbackTheme(String(track.title || '') + ' ' + String(track.artist || ''));
+      }
+    }
+
+    function applyHashFallbackTheme(str) {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = (hash << 5) - hash + str.charCodeAt(i);
+        hash |= 0;
+      }
+      const hue = Math.abs(hash) % 360;
+      const rgb = hslToRgb(hue / 360, 0.88, 0.58);
+      applyThemeColors(rgb[0], rgb[1], rgb[2]);
+    }
+
+    function hslToRgb(h, s, l) {
+      let r, g, b;
+      if (s === 0) {
+        r = g = b = l;
+      } else {
+        const hue2rgb = (p, q, t) => {
+          if (t < 0) t += 1;
+          if (t > 1) t -= 1;
+          if (t < 1/6) return p + (q - p) * 6 * t;
+          if (t < 1/2) return q;
+          if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+          return p;
+        };
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        r = hue2rgb(p, q, h + 1/3);
+        g = hue2rgb(p, q, h);
+        b = hue2rgb(p, q, h - 1/3);
+      }
+      return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+    }
+
+    function applyThemeColors(r, g, b) {
+      themeR = r;
+      themeG = g;
+      themeB = b;
+
+      const primary = 'rgb(' + r + ', ' + g + ', ' + b + ')';
+      const accent = 'rgb(' + Math.min(255, Math.round(r * 1.15)) + ', ' + Math.min(255, Math.round(g * 1.15)) + ', ' + Math.min(255, Math.round(b * 1.15)) + ')';
+      const glow = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.55)';
+      const cardBorder = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.28)';
+      const darkR = Math.max(7, Math.round(r * 0.08));
+      const darkG = Math.max(7, Math.round(g * 0.08));
+      const darkB = Math.max(11, Math.round(b * 0.08));
+      const dark = 'rgb(' + darkR + ', ' + darkG + ', ' + darkB + ')';
+
+      const root = document.documentElement;
+      root.style.setProperty('--loopin-primary', primary);
+      root.style.setProperty('--loopin-accent', accent);
+      root.style.setProperty('--loopin-accent-glow', glow);
+      root.style.setProperty('--loopin-bg-card-border', cardBorder);
+
+      const ambientGlow = document.getElementById('ambient-glow');
+      if (ambientGlow) {
+        ambientGlow.style.background = 'radial-gradient(circle at 50% 25%, ' + glow + ' 0%, rgba(' + darkR + ', ' + darkG + ', ' + darkB + ', 0.2) 50%, rgba(9, 9, 11, 0) 75%)';
+      }
+
+      const toHex = (n) => n.toString(16).padStart(2, '0');
+      const primaryHex = '#' + toHex(r) + toHex(g) + toHex(b);
+      const darkHex = '#' + toHex(darkR) + toHex(darkG) + toHex(darkB);
+      const accentHex = '#' + toHex(Math.min(255, Math.round(r * 1.15))) + toHex(Math.min(255, Math.round(g * 1.15))) + toHex(Math.min(255, Math.round(b * 1.15)));
+
+      vscode.postMessage({
+        command: 'themeColorsUpdated',
+        colors: {
+          primary: primaryHex,
+          secondary: accentHex,
+          dark: darkHex,
+          glow: glow
+        }
+      });
+    }
+
+    function applyDefaultTheme() {
+      currentTrackKey = '';
+      applyThemeColors(255, 42, 109);
+    }
+
     // Format mm:ss
     function formatTime(ms) {
       if (isNaN(ms) || ms < 0) return '0:00';
@@ -938,6 +1260,8 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     // Update Player View
     function renderPlayer(state) {
       currentState = state;
+      setIsPlaying(!!state.playing);
+      extractAndApplyTheme(state.track);
       if (state.track) {
         trackTitle.innerText = state.track.title || 'Unknown Title';
         trackArtist.innerText = state.track.artist || 'Unknown Artist';
@@ -1018,6 +1342,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     function highlightLyricIndex(idx) {
       if (idx === activeLineIdx) return;
       activeLineIdx = idx;
+      if (idx >= 0 && typeof beatPulse === 'function') {
+        beatPulse();
+      }
 
       const lineEls = lyricsLines.querySelectorAll('.lyric-line');
       lineEls.forEach((el, i) => {

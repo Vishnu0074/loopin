@@ -1,0 +1,287 @@
+import * as vscode from 'vscode';
+import { PlayerStateManager } from './playerStateManager';
+import { log } from '../utils/logger';
+
+export interface ThemeColors {
+  primary: string;
+  secondary: string;
+  dark: string;
+  glow: string;
+}
+
+const FULL_IDE_COLOR_KEYS = [
+  // Editor (open code file & empty/welcome state)
+  'editor.background',
+  'editorGutter.background',
+  'breadcrumb.background',
+  'editorGroup.emptyBackground',
+  'welcomePage.background',
+  'welcomePage.buttonBackground',
+  'editor.lineHighlightBackground',
+  'editorCursor.foreground',
+  'editorLineNumber.activeForeground',
+  'focusBorder',
+
+  // Primary (Left) Sidebar
+  'sideBar.background',
+  'sideBar.border',
+  'sideBarSectionHeader.background',
+  'sideBarTitle.foreground',
+
+  // Secondary (Right) Sidebar / Auxiliary Bar
+  'auxiliaryBar.background',
+  'auxiliaryBar.border',
+  'auxiliaryBarSectionHeader.background',
+  'auxiliaryBarTitle.foreground',
+
+  // Tabs & Group Headers
+  'editorGroupHeader.tabsBackground',
+  'tab.activeBackground',
+  'tab.inactiveBackground',
+  'tab.activeBorderTop',
+  'tab.activeForeground',
+
+  // Activity Bar, Title Bar & Status Bar
+  'activityBar.background',
+  'activityBar.activeBorder',
+  'activityBarBadge.background',
+  'titleBar.activeBackground',
+  'titleBar.activeForeground',
+  'titleBar.inactiveBackground',
+  'statusBar.background',
+  'statusBar.foreground',
+  'statusBarItem.prominentBackground',
+
+  // Bottom Panels & Integrated Terminal
+  'panel.background',
+  'panel.border',
+  'terminal.background'
+] as const;
+
+export class ThemeIlluminator implements vscode.Disposable {
+  private _applied = false;
+  private _originalCustomizations: Record<string, string | undefined> = {};
+  private _currentColors: ThemeColors | null = null;
+  private _disposables: vscode.Disposable[] = [];
+
+  constructor(private readonly stateManager: PlayerStateManager) {
+    // Listen for state changes (track change, playback pause/resume, stop)
+    this._disposables.push(
+      this.stateManager.onDidChangeState((state) => {
+        if (!state.track) {
+          this.restoreOriginals();
+        } else if (this._currentColors) {
+          this.applyTheme(this._currentColors);
+        }
+      })
+    );
+
+    // Listen for configuration changes
+    this._disposables.push(
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('loopin.illuminateIdeTheme') || e.affectsConfiguration('loopin.illuminateMode')) {
+          const config = vscode.workspace.getConfiguration('loopin');
+          const enabled = config.get<boolean>('illuminateIdeTheme', true);
+          if (!enabled) {
+            this.restoreOriginals();
+          } else if (this._currentColors) {
+            this.applyTheme(this._currentColors);
+          }
+        }
+      })
+    );
+  }
+
+  public setColors(colors: ThemeColors) {
+    this._currentColors = colors;
+    const state = this.stateManager.getState();
+    if (state.track) {
+      this.applyTheme(colors);
+    }
+  }
+
+  public async applyTheme(colors: ThemeColors): Promise<void> {
+    const config = vscode.workspace.getConfiguration('loopin');
+    const enabled = config.get<boolean>('illuminateIdeTheme', true);
+    if (!enabled) {
+      return;
+    }
+
+    const mode = config.get<string>('illuminateMode', 'full');
+    const workbenchConfig = vscode.workspace.getConfiguration('workbench');
+    const currentCustomizations = workbenchConfig.get<Record<string, string>>('colorCustomizations') || {};
+
+    // Save originals on first application before modifying anything
+    if (!this._applied) {
+      for (const key of FULL_IDE_COLOR_KEYS) {
+        if (key in currentCustomizations) {
+          this._originalCustomizations[key] = currentCustomizations[key];
+        }
+      }
+    }
+
+    const [r, g, b] = this.parseHex(colors.primary);
+    const clamp = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
+    const toHex = (n: number) => clamp(n).toString(16).padStart(2, '0');
+    const rgbToHex = (cr: number, cg: number, cb: number) => '#' + toHex(cr) + toHex(cg) + toHex(cb);
+
+    const isPlaying = this.stateManager.getState().playing;
+    // When playing, provide rich full color immersion; when paused, provide slightly deeper tone
+    const intensity = isPlaying ? 1.0 : 0.65;
+
+    // Deep ambient editor, terminal, panels & welcome screen background
+    const editorBg = rgbToHex(14 + r * 0.13 * intensity, 14 + g * 0.13 * intensity, 18 + b * 0.13 * intensity);
+
+    // Chrome background for left sidebar, right auxiliary bar, and title bar
+    const chromeBg = rgbToHex(10 + r * 0.08 * intensity, 10 + g * 0.08 * intensity, 14 + b * 0.08 * intensity);
+
+    // Tabs header & inactive tabs
+    const tabsBg = rgbToHex(8 + r * 0.06 * intensity, 8 + g * 0.06 * intensity, 12 + b * 0.06 * intensity);
+
+    // Active tab & elevated surfaces
+    const activeTabBg = rgbToHex(18 + r * 0.17 * intensity, 18 + g * 0.17 * intensity, 22 + b * 0.17 * intensity);
+
+    // Borders
+    const borderHex = rgbToHex(10 + r * 0.22 * intensity, 10 + g * 0.22 * intensity, 14 + b * 0.22 * intensity);
+
+    const updated: Record<string, string> = { ...currentCustomizations };
+    const p = colors.primary;
+
+    if (mode === 'full') {
+      // Editor (active code file + empty editor / welcome page)
+      updated['editor.background'] = editorBg;
+      updated['editorGutter.background'] = editorBg;
+      updated['breadcrumb.background'] = editorBg;
+      updated['editorGroup.emptyBackground'] = editorBg;
+      updated['welcomePage.background'] = editorBg;
+      updated['welcomePage.buttonBackground'] = activeTabBg;
+      updated['editor.lineHighlightBackground'] = p + '18';
+      updated['editorCursor.foreground'] = p;
+      updated['editorLineNumber.activeForeground'] = p;
+      updated['focusBorder'] = p;
+
+      // Primary (Left) Sidebar
+      updated['sideBar.background'] = chromeBg;
+      updated['sideBar.border'] = borderHex;
+      updated['sideBarSectionHeader.background'] = chromeBg;
+      updated['sideBarTitle.foreground'] = '#ffffff';
+
+      // Secondary (Right) Sidebar / Auxiliary Bar
+      updated['auxiliaryBar.background'] = chromeBg;
+      updated['auxiliaryBar.border'] = borderHex;
+      updated['auxiliaryBarSectionHeader.background'] = chromeBg;
+      updated['auxiliaryBarTitle.foreground'] = '#ffffff';
+
+      // Tabs
+      updated['editorGroupHeader.tabsBackground'] = tabsBg;
+      updated['tab.activeBackground'] = activeTabBg;
+      updated['tab.inactiveBackground'] = tabsBg;
+      updated['tab.activeBorderTop'] = p;
+      updated['tab.activeForeground'] = '#ffffff';
+
+      // Title Bar, Activity Bar & Status Bar
+      updated['activityBar.background'] = chromeBg;
+      updated['activityBar.activeBorder'] = p;
+      updated['activityBarBadge.background'] = p;
+      updated['titleBar.activeBackground'] = chromeBg;
+      updated['titleBar.activeForeground'] = '#ffffff';
+      updated['titleBar.inactiveBackground'] = tabsBg;
+      updated['statusBar.background'] = chromeBg;
+      updated['statusBar.foreground'] = '#ffffff';
+      updated['statusBarItem.prominentBackground'] = p;
+
+      // Terminal & Panels
+      updated['panel.background'] = editorBg;
+      updated['panel.border'] = borderHex;
+      updated['terminal.background'] = editorBg;
+    } else {
+      // Subtle mode: Status bar, activity bar & title bar only
+      updated['statusBar.background'] = chromeBg;
+      updated['statusBar.foreground'] = '#ffffff';
+      updated['statusBarItem.prominentBackground'] = p;
+      updated['activityBar.activeBorder'] = p;
+      updated['activityBarBadge.background'] = p;
+      updated['titleBar.activeBackground'] = chromeBg;
+      updated['titleBar.activeForeground'] = '#ffffff';
+
+      // Restore other workbench keys
+      for (const key of FULL_IDE_COLOR_KEYS) {
+        if (
+          key !== 'statusBar.background' &&
+          key !== 'statusBar.foreground' &&
+          key !== 'statusBarItem.prominentBackground' &&
+          key !== 'activityBar.activeBorder' &&
+          key !== 'activityBarBadge.background' &&
+          key !== 'titleBar.activeBackground' &&
+          key !== 'titleBar.activeForeground'
+        ) {
+          if (this._originalCustomizations[key] !== undefined) {
+            updated[key] = this._originalCustomizations[key]!;
+          } else {
+            delete updated[key];
+          }
+        }
+      }
+    }
+
+    try {
+      this._applied = true;
+      await workbenchConfig.update('colorCustomizations', updated, vscode.ConfigurationTarget.Global);
+      log.log(`[ThemeIlluminator] Applied full song theme: ${colors.primary} (editor: ${editorBg}, chrome: ${chromeBg})`);
+    } catch (err: any) {
+      log.error(`[ThemeIlluminator] Failed to update workbench colors: ${err?.message || err}`);
+    }
+  }
+
+  public async restoreOriginals(): Promise<void> {
+    if (!this._applied) {
+      return;
+    }
+
+    const workbenchConfig = vscode.workspace.getConfiguration('workbench');
+    const currentCustomizations = workbenchConfig.get<Record<string, string>>('colorCustomizations') || {};
+    const updated = { ...currentCustomizations };
+
+    for (const key of FULL_IDE_COLOR_KEYS) {
+      if (this._originalCustomizations[key] !== undefined) {
+        updated[key] = this._originalCustomizations[key]!;
+      } else {
+        delete updated[key];
+      }
+    }
+
+    try {
+      this._applied = false;
+      this._originalCustomizations = {};
+      const hasAnyKeys = Object.keys(updated).length > 0;
+      await workbenchConfig.update(
+        'colorCustomizations',
+        hasAnyKeys ? updated : undefined,
+        vscode.ConfigurationTarget.Global
+      );
+      log.log('[ThemeIlluminator] Restored original workbench theme.');
+    } catch (err: any) {
+      log.error(`[ThemeIlluminator] Failed to restore colors: ${err?.message || err}`);
+    }
+  }
+
+  private parseHex(hex: string): [number, number, number] {
+    let clean = (hex || '').replace('#', '').trim();
+    if (clean.length === 3) {
+      clean = clean.split('').map((c) => c + c).join('');
+    }
+    const num = parseInt(clean, 16);
+    if (isNaN(num)) {
+      return [255, 42, 109];
+    }
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  }
+
+  public dispose() {
+    this.restoreOriginals();
+    for (const d of this._disposables) {
+      d.dispose();
+    }
+    this._disposables = [];
+  }
+}

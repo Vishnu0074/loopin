@@ -21,6 +21,10 @@ class Logger {
     console.log(`[Loopin] ${message}`, data !== undefined ? data : '');
   }
 
+  public error(message: string, data?: any) {
+    this.log(`ERROR: ${message}`, data);
+  }
+
   public show() {
     if (this._channel) {
       this._channel.show(true);

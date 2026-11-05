@@ -1,9 +1,12 @@
 import * as vscode from 'vscode';
 import { AuthManager } from './auth/authManager';
 import { PlayerStateManager } from './services/playerStateManager';
+import { ThemeIlluminator } from './services/themeIlluminator';
 import { LoopinViewProvider } from './views/loopinViewProvider';
 import { LoopinWsClient } from './ws/loopinWsClient';
 import { log } from './utils/logger';
+
+let activeThemeIlluminator: ThemeIlluminator | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
   log.init();
@@ -11,8 +14,11 @@ export async function activate(context: vscode.ExtensionContext) {
 
   const authManager = new AuthManager(context);
   const stateManager = new PlayerStateManager();
+  const themeIlluminator = new ThemeIlluminator(stateManager);
+  activeThemeIlluminator = themeIlluminator;
+
   const wsClient = new LoopinWsClient(authManager, stateManager);
-  const viewProvider = new LoopinViewProvider(context, authManager, stateManager, wsClient);
+  const viewProvider = new LoopinViewProvider(context, authManager, stateManager, wsClient, themeIlluminator);
 
   // Register Webview View
   context.subscriptions.push(
@@ -42,7 +48,8 @@ export async function activate(context: vscode.ExtensionContext) {
     statusBarPlay,
     statusBarNext,
     stateManager,
-    wsClient
+    wsClient,
+    themeIlluminator
   );
 
   function updateStatusBar() {
@@ -168,6 +175,14 @@ export async function activate(context: vscode.ExtensionContext) {
       }
     }),
 
+    vscode.commands.registerCommand('loopin.toggleThemeIllumination', async () => {
+      const config = vscode.workspace.getConfiguration('loopin');
+      const current = config.get<boolean>('illuminateIdeTheme', true);
+      const nextVal = !current;
+      await config.update('illuminateIdeTheme', nextVal, vscode.ConfigurationTarget.Global);
+      vscode.window.showInformationMessage(`Loopin: IDE Theme Illumination ${nextVal ? 'Enabled' : 'Disabled'}.`);
+    }),
+
     vscode.commands.registerCommand('loopin.showSidebar', () => {
       vscode.commands.executeCommand('loopin.playerView.focus');
     }),
@@ -189,4 +204,8 @@ export async function activate(context: vscode.ExtensionContext) {
   updateStatusBar();
 }
 
-export function deactivate() {}
+export function deactivate() {
+  if (activeThemeIlluminator) {
+    activeThemeIlluminator.restoreOriginals();
+  }
+}

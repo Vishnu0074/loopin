@@ -88,6 +88,12 @@
         "title": "Loopin: Show Output Logs",
         "category": "Loopin",
         "icon": "$(output)"
+      },
+      {
+        "command": "loopin.toggleThemeIllumination",
+        "title": "Loopin: Toggle IDE Theme Illumination",
+        "category": "Loopin",
+        "icon": "$(color-mode)"
       }
     ],
     "viewsContainers": {
@@ -130,6 +136,26 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically scroll synced lyrics to keep the active line centered"
+        },
+        "loopin.illuminateIdeTheme": {
+          "type": "boolean",
+          "default": true,
+          "description": "Dynamically illuminate IDE theme colors (status bar, activity bar, and accents) to match the playing song"
+        },
+        "loopin.illuminateEditorBackground": {
+          "type": "boolean",
+          "default": false,
+          "description": "Subtly tint the editor background to match the playing song (may conflict with some custom themes)"
+        },
+        "loopin.illuminateMode": {
+          "type": "string",
+          "enum": [
+            "full",
+            "subtle",
+            "off"
+          ],
+          "default": "full",
+          "description": "Scope of song theme illumination: full (editor, sidebar, tabs, terminal, title bar) or subtle (status bar and active indicators)"
         }
       }
     }

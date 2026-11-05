@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -119,7 +118,7 @@ class _ShareCard extends StatelessWidget {
   final AchievementData data;
   @override
   Widget build(BuildContext context) => SizedBox(width: 360, height: 540, child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Stack(fit: StackFit.expand, children: [
-    const CustomPaint(painter: _BackdropPainter()),
+    Image.asset('assets/images/Neon Rose-Gold Vinyl Music Trophy.png', width: 360, height: 540, fit: BoxFit.cover),
     const Positioned(top: 20, left: 22, child: Row(children: [Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 22), SizedBox(width: 7), Text('Loopin', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))])),
     const Positioned(top: 74, left: 0, right: 0, child: Icon(Icons.workspace_premium_rounded, color: Color(0xFFFF70CF), size: 48)),
     Positioned(top: 145, left: 18, right: 18, child: Column(children: [
@@ -136,28 +135,7 @@ class _ShareCard extends StatelessWidget {
 }
 Widget _shareStat(IconData icon, String value, String label) => Expanded(child: Column(children: [Icon(icon, color: AppColors.accent, size: 19), const SizedBox(height: 6), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)), const SizedBox(height: 3), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 8))]));
 
-class _BackdropPainter extends CustomPainter {
-  const _BackdropPainter();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF21051F), Color(0xFF09070E), Color(0xFF16051B)]).createShader(rect));
-    final center = Offset(size.width / 2, size.height * .37);
-    canvas.drawCircle(center, size.width * .39, Paint()..shader = RadialGradient(colors: [const Color(0xAAE91E9B), const Color(0x332E0C4D), Colors.transparent]).createShader(Rect.fromCircle(center: center, radius: size.width * .39)));
-    final ring = Paint()..style = PaintingStyle.stroke..strokeWidth = 2.5..color = const Color(0xFFFF70D0);
-    canvas.drawCircle(center, size.width * .29, ring); ring.strokeWidth = 1; ring.color = const Color(0x667B24FF); canvas.drawCircle(center, size.width * .34, ring);
-    canvas.drawCircle(center, size.width * .265, Paint()..shader = RadialGradient(colors: [const Color(0xFF28102D), const Color(0xFF08070D)]).createShader(Rect.fromCircle(center: center, radius: size.width * .27)));
-    final p = Paint()..style = PaintingStyle.stroke..strokeWidth = 5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round..color = const Color(0xFFFF70CF);
-    final crown = Path()..moveTo(center.dx - 43, center.dy + 18)..lineTo(center.dx - 54, center.dy - 27)..lineTo(center.dx - 20, center.dy - 5)..lineTo(center.dx, center.dy - 39)..lineTo(center.dx + 20, center.dy - 5)..lineTo(center.dx + 54, center.dy - 27)..lineTo(center.dx + 43, center.dy + 18)..close();
-    canvas.drawPath(crown, p); canvas.drawLine(Offset(center.dx - 42, center.dy + 28), Offset(center.dx + 42, center.dy + 28), p);
-    final bars = Paint()..strokeCap = StrokeCap.round..strokeWidth = 3;
-    for (var i = 0; i < 15; i++) { final h = 8 + math.sin(i * .9).abs() * 28 + (i % 4 * 3); bars.color = Color.lerp(const Color(0xFF7B24FF), const Color(0xFFFF45B8), i / 14)!; canvas.drawLine(Offset(size.width * .08 + i * 5.2, center.dy), Offset(size.width * .08 + i * 5.2, center.dy - h), bars); canvas.drawLine(Offset(size.width * .92 - i * 5.2, center.dy), Offset(size.width * .92 - i * 5.2, center.dy - h), bars); }
-    final fade = Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, const Color(0x44220A28), const Color(0xAA08060D)]).createShader(Rect.fromLTWH(0, size.height * .55, size.width, size.height * .45));
-    canvas.drawRect(Rect.fromLTWH(0, size.height * .55, size.width, size.height * .45), fade);
-  }
-  @override
-  bool shouldRepaint(covariant _BackdropPainter oldDelegate) => false;
-}
+
 Widget _panel(Widget child) => Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: .06))), child: child);
 Widget _stat(String value, String label) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 8, letterSpacing: .7))]));
 String _hours(double value) { final mins = (value * 60).round(); if (mins < 60) return mins.toString() + 'm'; final h = mins ~/ 60; final m = mins % 60; return m == 0 ? h.toString() + 'h' : h.toString() + 'h ' + m.toString() + 'm'; }

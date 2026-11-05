@@ -88,7 +88,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         elif action == "queue":
             if self._is_owner():
                 await self._broadcast_queue(content.get("queue") or [])
-        elif action in {"next", "previous", "play", "pause", "seek"}:
+        elif action in {"next", "previous", "play", "pause", "toggle", "seek"}:
             await self._send_command_to_owner(action, content)
         elif action == "play_track":
             track = content.get("track")

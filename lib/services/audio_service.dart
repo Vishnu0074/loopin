@@ -676,17 +676,14 @@ class GlobalAudioService with WidgetsBindingObserver {
       _recommendations.recordSkip(_queue[index], listened: player.position);
     }
 
-    // If the listener is already at the tail, wait for the rolling generator
-    // before declaring that there is no next song.
+    // Refill in the background; never hold the Next button hostage to a
+    // recommendation/API request when there is already a queued track.
     if (_remainingAhead < 3) {
-      await _ensureRecommendations();
-      // Recommendation generation is asynchronous; the current track may
-      // have changed while we were waiting, so never calculate the next index
-      // from a stale snapshot.
-      index = player.currentIndex ?? _currentIndex;
+      unawaited(_ensureRecommendations());
     }
 
-    final targetIndex = index == null ? 0 : index + 1;
+    index = player.currentIndex ?? _currentIndex;
+    var targetIndex = index == null ? 0 : index + 1;
     if (targetIndex >= 0 &&
         targetIndex < _queue.length &&
         targetIndex < (player.sequence?.length ?? 0)) {
@@ -695,14 +692,29 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
 
-    if (player.hasNext) {
+    // If recommendations are still resolving and the current queue is at
+    // its end, give the in-flight refill a short bounded window.
+    if (targetIndex >= _queue.length) {
+      try {
+        await _ensureRecommendations().timeout(const Duration(seconds: 4));
+      } catch (_) {
+        // Keep the current track responsive if discovery is unavailable.
+      }
+      index = player.currentIndex ?? _currentIndex;
+      targetIndex = index == null ? 0 : index + 1;
+    }
+    if (targetIndex >= 0 && targetIndex < _queue.length &&
+        targetIndex < (player.sequence?.length ?? 0)) {
+      await _transitionToIndex(player, targetIndex);
+      await _syncRealtime(force: true);
+    } else if (player.hasNext) {
       final nextIndex = player.nextIndex;
       if (nextIndex != null) {
         await _transitionToIndex(player, nextIndex);
         await _syncRealtime(force: true);
       } else {
         await player.seekToNext();
-        await player.play();
+        unawaited(player.play());
       }
     }
   }
@@ -724,7 +736,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         await _transitionToIndex(player, previousIndex);
       } else {
         await player.seekToPrevious();
-        await player.play();
+        unawaited(player.play());
       }
       return;
     }
@@ -752,7 +764,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         generation: generation,
       );
       await player.seek(Duration.zero, index: targetIndex);
-      await player.play();
+      unawaited(player.play().catchError((Object error, StackTrace stack) {
+        _audioLog.error('AUDIO transition playback failed: $error');
+      }));
       final fadeInGeneration = ++_fadeGeneration;
       await _fadeVolume(
         player,
@@ -808,7 +822,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
     final p = await player;
-    if (p.playing) { await p.pause(); } else { await p.play(); }
+    if (p.playing) {
+      await p.pause();
+    } else {
+      unawaited(p.play().catchError((Object error, StackTrace stack) {
+        _audioLog.error('AUDIO play failed: $error');
+      }));
+    }
   }
 
   Future<void> toggleShuffle() async { final player = await this.player; await player.setShuffleModeEnabled(!player.shuffleModeEnabled); }

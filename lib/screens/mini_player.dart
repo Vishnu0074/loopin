@@ -259,7 +259,7 @@ class MiniPlayer extends StatelessWidget {
                                       inactiveColor: Colors.white12,
                                       onChanged: player == null
                                           ? null
-                                          : (v) => player.seek(Duration(milliseconds: v.toInt())),
+                                          : (v) => audio.seek(Duration(milliseconds: v.toInt())),
                                     ),
                                   ),
                                 ),

@@ -430,6 +430,7 @@ def _rank_candidates(user, candidates, limit, current=None):
 
     selected = []
     artist_counts = Counter()
+    album_counts = Counter()
     language_counts = Counter()
     max_per_artist = max(2, min(3, (limit + 7) // 12))
     max_per_language = max(12, int(limit * 0.70))
@@ -438,14 +439,19 @@ def _rank_candidates(user, candidates, limit, current=None):
     # all highest-scoring songs from one singer or one language.
     for _, candidate in ranked:
         candidate_artist = _normalize(candidate.get('artist'))
+        candidate_album = _normalize(candidate.get('album'))
         candidate_language = _normalize(candidate.get('language'))
         if candidate_artist and artist_counts[candidate_artist] >= max_per_artist:
+            continue
+        if candidate_album and album_counts[candidate_album] >= 2:
             continue
         if candidate_language and language_counts[candidate_language] >= max_per_language:
             continue
         selected.append(candidate)
         if candidate_artist:
             artist_counts[candidate_artist] += 1
+        if candidate_album:
+            album_counts[candidate_album] += 1
         if candidate_language:
             language_counts[candidate_language] += 1
         if len(selected) >= limit:

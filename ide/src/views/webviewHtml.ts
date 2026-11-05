@@ -628,6 +628,23 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       text-overflow: ellipsis;
     }
 
+    /* Song Search */
+    #search-view { display: none; flex-direction: column; gap: 10px; padding: 10px 4px 18px; }
+    .search-form { display: flex; gap: 7px; }
+    .search-input { flex: 1; min-width: 0; background: rgba(0,0,0,.42); border: 1px solid var(--loopin-bg-card-border); border-radius: 8px; padding: 9px 10px; color: #fff; font: inherit; outline: none; }
+    .search-input:focus { border-color: var(--loopin-primary); box-shadow: 0 0 0 1px var(--loopin-primary); }
+    .search-submit { border: 0; border-radius: 8px; padding: 0 12px; background: linear-gradient(135deg,#ff2a6d,#d90429); color: #fff; font-weight: 700; cursor: pointer; }
+    .search-submit:disabled { opacity: .5; cursor: wait; }
+    #search-status { color: var(--loopin-text-dim); font-size: .72rem; min-height: 16px; }
+    #search-results { display: flex; flex-direction: column; gap: 8px; }
+    .search-result { display: flex; align-items: center; gap: 9px; padding: 8px; border: 1px solid var(--loopin-bg-card-border); border-radius: 9px; background: var(--loopin-bg-card); }
+    .search-result-art { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: #19151d; }
+    .search-result-info { flex: 1; min-width: 0; }
+    .search-result-title { color: #fff; font-size: .8rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .search-result-artist { color: var(--loopin-text-muted); font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .search-play { border: 1px solid rgba(255,42,109,.35); border-radius: 7px; padding: 6px 9px; color: #ff6b94; background: rgba(255,42,109,.1); cursor: pointer; font-size: .72rem; font-weight: 700; }
+    .search-play:hover { background: rgba(255,42,109,.22); }
+
     /* Login Form View */
     #login-view {
       display: none;
@@ -773,6 +790,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
   <div class="tabs" id="tabs-container">
     <button class="tab-btn active" data-tab="lyrics">Lyrics</button>
     <button class="tab-btn" data-tab="queue">Queue (<span id="queue-count">0</span>)</button>
+    <button class="tab-btn" data-tab="search">Search</button>
   </div>
 
   <!-- Player Card -->
@@ -836,6 +854,16 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       <div id="queue-list"></div>
     </div>
 
+    <!-- Search View -->
+    <div id="search-view">
+      <form id="search-form" class="search-form">
+        <input id="search-input" class="search-input" type="search" placeholder="Search songs, artists…" autocomplete="off" />
+        <button id="search-submit" class="search-submit" type="submit">Search</button>
+      </form>
+      <div id="search-status">Find a song and play it on your Loopin device.</div>
+      <div id="search-results"></div>
+    </div>
+
     <!-- Login View -->
     <div id="login-view">
       <div class="login-card">
@@ -887,6 +915,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     const tabBtns = document.querySelectorAll('.tab-btn');
     const lyricsView = document.getElementById('lyrics-view');
     const queueView = document.getElementById('queue-view');
+    const searchView = document.getElementById('search-view');
     const loginView = document.getElementById('login-view');
     const lyricsEmpty = document.getElementById('lyrics-empty');
     const lyricsLines = document.getElementById('lyrics-lines');
@@ -909,6 +938,13 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     const playPauseIcon = document.getElementById('play-pause-icon');
     const btnNext = document.getElementById('btn-next');
 
+    const searchForm = document.getElementById('search-form');
+    const searchInput = document.getElementById('search-input');
+    const searchSubmit = document.getElementById('search-submit');
+    const searchStatus = document.getElementById('search-status');
+    const searchResults = document.getElementById('search-results');
+    let isSeeking = false;
+    let pendingSeekMs = 0;
     const loginForm = document.getElementById('login-form');
     const inputUsername = document.getElementById('input-username');
     const inputPassword = document.getElementById('input-password');
@@ -933,13 +969,22 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         lyricsView.style.display = 'flex';
         queueView.style.display = 'none';
         loginView.style.display = 'none';
+        searchView.style.display = 'none';
       } else if (tab === 'queue') {
         lyricsView.style.display = 'none';
         queueView.style.display = 'flex';
         loginView.style.display = 'none';
+        searchView.style.display = 'none';
+      } else if (tab === 'search') {
+        lyricsView.style.display = 'none';
+        queueView.style.display = 'none';
+        loginView.style.display = 'none';
+        searchView.style.display = 'flex';
+        searchInput.focus();
       } else if (tab === 'login') {
         lyricsView.style.display = 'none';
         queueView.style.display = 'none';
+        searchView.style.display = 'none';
         loginView.style.display = 'flex';
       }
     }
@@ -969,15 +1014,92 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       }
     });
 
-    // Seek Click
-    progressContainer.addEventListener('click', (e) => {
+    // Scrubbable playback seeker. Preview locally while dragging and commit
+    // one seek command on release to avoid flooding the WebSocket.
+    function previewSeek(clientX) {
       if (!currentState.duration_ms) return;
       const rect = progressContainer.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-      const seekMs = Math.round(ratio * currentState.duration_ms);
-      vscode.postMessage({ command: 'seek', position_ms: seekMs });
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      pendingSeekMs = Math.round(ratio * currentState.duration_ms);
+      updateProgress(pendingSeekMs, currentState.duration_ms, true);
+    }
+    progressContainer.addEventListener('pointerdown', (event) => {
+      if (!currentState.duration_ms) return;
+      isSeeking = true;
+      progressContainer.setPointerCapture(event.pointerId);
+      previewSeek(event.clientX);
     });
+    progressContainer.addEventListener('pointermove', (event) => {
+      if (isSeeking) previewSeek(event.clientX);
+    });
+    progressContainer.addEventListener('pointerup', (event) => {
+      if (!isSeeking) return;
+      previewSeek(event.clientX);
+      isSeeking = false;
+      vscode.postMessage({ command: 'seek', position_ms: pendingSeekMs });
+    });
+    progressContainer.addEventListener('pointercancel', () => { isSeeking = false; });
+
+    searchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const query = searchInput.value.trim();
+      if (!query) return;
+      searchSubmit.disabled = true;
+      searchStatus.innerText = 'Searching…';
+      searchResults.innerHTML = '';
+      vscode.postMessage({ command: 'searchSongs', query });
+    });
+
+    function renderSearchResults(results) {
+      searchResults.innerHTML = '';
+      if (!Array.isArray(results) || results.length === 0) return;
+      results.forEach((song) => {
+        const row = document.createElement('div');
+        row.className = 'search-result';
+        if (song.image_url) {
+          const art = document.createElement('img');
+          art.className = 'search-result-art';
+          art.src = song.image_url;
+          art.alt = '';
+          row.appendChild(art);
+        }
+        const info = document.createElement('div');
+        info.className = 'search-result-info';
+        const title = document.createElement('div');
+        title.className = 'search-result-title';
+        title.textContent = song.title || 'Untitled';
+        const artist = document.createElement('div');
+        artist.className = 'search-result-artist';
+        artist.textContent = song.artist || 'Unknown Artist';
+        info.appendChild(title);
+        info.appendChild(artist);
+        row.appendChild(info);
+        const play = document.createElement('button');
+        play.className = 'search-play';
+        play.type = 'button';
+        play.textContent = '▶ Play';
+        play.addEventListener('click', () => {
+          play.disabled = true;
+          play.textContent = 'Sending…';
+          vscode.postMessage({
+            command: 'playTrack',
+            track: {
+              id: String(song.id),
+              title: song.title || 'Untitled',
+              artist: song.artist || 'Unknown Artist',
+              album: song.album || '',
+              image_url: song.image_url || '',
+              duration: song.duration || 0,
+              language: song.language || '',
+              genre: song.genre || '',
+              tempo: song.tempo || ''
+            }
+          });
+        });
+        row.appendChild(play);
+        searchResults.appendChild(row);
+      });
+    }
 
     // Login Form Submit
     loginForm.addEventListener('submit', (e) => {
@@ -1293,7 +1415,8 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       renderQueue(state.queue || []);
     }
 
-    function updateProgress(posMs, durMs) {
+    function updateProgress(posMs, durMs, force = false) {
+      if (isSeeking && !force) return;
       timeCurrent.innerText = formatTime(posMs);
       timeTotal.innerText = formatTime(durMs);
 
@@ -1487,6 +1610,20 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
         case 'auth':
           setAuthStatus(msg.isAuthenticated, msg.username);
+          break;
+
+        case 'searchResults':
+          searchSubmit.disabled = false;
+          searchStatus.innerText = msg.error || ((msg.results || []).length + ' songs found');
+          renderSearchResults(msg.results || []);
+          break;
+
+        case 'playTrackResult':
+          if (msg.success) {
+            searchStatus.innerText = 'Sent to Loopin. Playback will sync here.';
+          } else {
+            searchStatus.innerText = msg.error || 'Could not start playback.';
+          }
           break;
 
         case 'loginResult':

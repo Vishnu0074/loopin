@@ -98,8 +98,18 @@ class RealtimePlayerService {
                 break;
               case 'player_command':
                 final command = data['command']?.toString();
+                final requestId = data['request_id']?.toString();
                 if (command != null && _onCommand != null) {
-                  await _onCommand!(command, data);
+                  try {
+                    await _onCommand!(command, data);
+                    if (requestId != null) {
+                      _sendCommandResult(requestId, true, replyChannel: data['reply_channel']?.toString());
+                    }
+                  } catch (error) {
+                    if (requestId != null) {
+                      _sendCommandResult(requestId, false, error: error.toString(), replyChannel: data['reply_channel']?.toString());
+                    }
+                  }
                 }
                 break;
               case 'player_state':
@@ -276,6 +286,22 @@ class RealtimePlayerService {
     if (channel == null) return;
     try {
       channel.sink.add(jsonEncode({'action': 'play_track', 'track': track}));
+    } catch (_) {
+      _reset();
+    }
+  }
+
+  void _sendCommandResult(String requestId, bool success, {String? error, String? replyChannel}) {
+    final channel = _channel;
+    if (channel == null || !_socketReady) return;
+    try {
+      channel.sink.add(jsonEncode({
+        'action': 'command_result',
+        'request_id': requestId,
+        'success': success,
+        if (error != null) 'error': error,
+        if (replyChannel != null) 'reply_channel': replyChannel,
+      }));
     } catch (_) {
       _reset();
     }

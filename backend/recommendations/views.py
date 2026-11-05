@@ -532,8 +532,12 @@ def _build_filtered_queue(user, current, supplied_queue, limit, supplied_candida
     if len(recommendations) < limit:
         blocked = blocked_songs + recommendations
         for page in range(4, 7):
+            preferred_language = _text(enriched_current.get('language'))
             queries = (
-                _text(enriched_current.get('language')) + ' songs',
+                preferred_language + ' songs',
+                preferred_language + ' popular songs',
+                _text(enriched_current.get('artist')),
+            ) if preferred_language else (
                 _text(enriched_current.get('artist')),
                 'popular songs',
             )

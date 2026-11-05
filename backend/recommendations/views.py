@@ -236,28 +236,38 @@ def _discover_candidates(user, current, supplied):
         if query and _normalize(query) not in {_normalize(item) for item in queries}:
             queries.append(query)
 
-    # Top-repeat artists and liked artists lead the candidate pool. Albums,
-    # genres and languages broaden it, while trending results add discovery.
-    for value, _ in artist_counts.most_common(10):
-        add_query(value)
-    for value, _ in genre_counts.most_common(4):
-        add_query(value + ' music')
+    # Prefer the currently playing language. If provider metadata is missing,
+    # infer the listener's preferred language from their weighted play history.
+    preferred_language = language
+    if not preferred_language and language_counts:
+        preferred_language = language_counts.most_common(1)[0][0]
+    if preferred_language:
+        add_query(preferred_language + ' songs')
+        add_query(preferred_language + ' hits')
+
+    # Language-specific discovery comes first; taste signals then diversify
+    # within that language. Broad discovery is deliberately a small tail.
     for value, _ in language_counts.most_common(3):
-        add_query(value + ' music')
+        add_query(value + ' songs')
+    add_query(genre + ' ' + preferred_language + ' songs' if genre and preferred_language else '')
+    for value, _ in genre_counts.most_common(3):
+        add_query(value + ' ' + preferred_language + ' songs' if preferred_language else value + ' music')
+    for value, _ in artist_counts.most_common(8):
+        add_query(value)
     add_query(artist)
     add_query(genre + ' music' if genre else '')
-    add_query(language + ' music' if language else '')
 
-    # Cap per-source work so a single prolific artist cannot dominate the pool.
-    for query in queries[:18]:
+    # Bound the broad artist/genre discovery pool. Avoid adding a large global
+    # trending pool that can overwhelm language-matched recommendations.
+    for query in queries[:16]:
         for song in _fetch_search(query, 1, 30):
             candidates.setdefault(_text(song['id']), song)
 
-    for query in ('popular music', 'new music', 'trending music'):
-        for song in _fetch_search(query, 1, 30):
+    for query in ('popular ' + preferred_language + ' songs', 'new ' + preferred_language + ' songs') if preferred_language else ('popular music',):
+        for song in _fetch_search(query, 1, 15):
             candidates.setdefault(_text(song['id']), song)
 
-    return list(candidates.values()), merged_current
+    return list(candidates.values()), {**merged_current, 'language': preferred_language or language}
 
 
 def _recent_generated_songs(user):
@@ -409,7 +419,7 @@ def _rank_candidates(user, candidates, limit, current=None):
         # same-artist or same-search-results playlist.
         score = (
             artist[candidate_artist] * 3.8
-            + language[candidate_language] * 3.2
+            + language[candidate_language] * 2.2
             + genre[candidate_genre] * 1.2
             - album[candidate_album] * 0.15
             + likes[song_id] * 20
@@ -418,8 +428,14 @@ def _rank_candidates(user, candidates, limit, current=None):
             + min(_safe_float(candidate.get('popularity')), 1000000) / 1000000 * 3
         )
 
+        # Language is a first-class preference, not a weak similarity hint.
+        # Matching-language tracks receive a clear advantage and known
+        # out-of-language tracks are pushed down unless user taste signals
+        # (likes/repeats) are exceptionally strong.
         if current_language and candidate_language:
-            score += 24 if current_language == candidate_language else -14
+            score += 38 if current_language == candidate_language else -42
+        elif current_language and not candidate_language:
+            score -= 5
         if current_genre and candidate_genre:
             score += 8 if current_genre == candidate_genre else 0
         if current_tempo > 0 and candidate_tempo > 0:
@@ -452,7 +468,9 @@ def _rank_candidates(user, candidates, limit, current=None):
     album_counts = Counter()
     language_counts = Counter()
     max_per_artist = max(2, min(3, (limit + 7) // 12))
-    max_per_language = max(12, int(limit * 0.70))
+    # Do not force language diversity when the listener has a clear
+    # preferred language; allow the queue to remain strongly language-focused.
+    max_per_language = limit
 
     # Round-robin selection keeps the final queue mixed rather than taking
     # all highest-scoring songs from one singer or one language.

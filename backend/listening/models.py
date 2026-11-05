@@ -34,6 +34,7 @@ class LikedSong(models.Model):
     artist = models.CharField(max_length=255, blank=True)
     album = models.CharField(max_length=255, blank=True)
     image_url = models.URLField(max_length=1000, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
     liked_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -64,6 +65,8 @@ class ListeningHistory(models.Model):
     image_url = models.URLField(max_length=1000, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     play_count = models.PositiveIntegerField(default=0)
+    completion_count = models.PositiveIntegerField(default=0)
+    skip_count = models.PositiveIntegerField(default=0)
     first_played_at = models.DateTimeField()
     last_played_at = models.DateTimeField()
 

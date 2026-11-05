@@ -85,6 +85,17 @@ class HistoryView(APIView):
     def get(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
         queryset=ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')
+        # Keep the legacy array response for older clients; paginated clients
+        # opt in by supplying either pagination parameter.
+        if 'page' not in request.query_params and 'page_size' not in request.query_params:
+            rows=queryset[:200]
+            return Response([{
+                'song_id':row.song_id,'title':row.title,'artist':row.artist,'album':row.album,
+                'event_type':'play','play_count':row.play_count,'first_played_at':row.first_played_at,
+                'last_played_at':row.last_played_at,'created_at':row.last_played_at,
+                'image_url':row.image_url,
+                'metadata':{**(row.metadata if isinstance(row.metadata,dict) else {}),'image_url':row.image_url},
+            } for row in rows])
         try:
             page=max(1,int(request.query_params.get('page',1)))
             page_size=min(50,max(1,int(request.query_params.get('page_size',20))))

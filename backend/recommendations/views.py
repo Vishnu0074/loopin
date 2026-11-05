@@ -331,10 +331,12 @@ def _rank_candidates(user, candidates, limit, current=None):
             .order_by('-created_at')[:1200]
         )
         history_rows = list(ListeningHistory.objects.filter(user=user).order_by('-last_played_at')[:1200])
-        liked_ids = set(LikedSong.objects.filter(user=user).values_list('song_id', flat=True))
+        liked_rows = list(LikedSong.objects.filter(user=user).order_by('-liked_at')[:300])
+        liked_ids = {row.song_id for row in liked_rows}
     else:
         events = []
         history_rows = []
+        liked_rows = []
         liked_ids = set()
 
     likes = Counter(e.song_id for e in events if e.event_type == 'like')
@@ -351,7 +353,7 @@ def _rank_candidates(user, candidates, limit, current=None):
     for row in history_rows:
         age_days = max(0.0, (now - row.last_played_at).total_seconds() / 86400.0)
         recency = max(0.25, 1.0 - age_days / 45.0)
-        weight = min(row.play_count, 20) * recency
+        weight = (min(row.play_count, 20) + min(row.completion_count, 10) * 0.8 - min(row.skip_count, 10) * 0.7) * recency
         artist_key = _normalize(row.artist)
         album_key = _normalize(row.album)
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
@@ -368,6 +370,22 @@ def _rank_candidates(user, candidates, limit, current=None):
             genre[genre_key] += weight * 3.2
         if row.song_id:
             seen[row.song_id] += row.play_count
+
+    # Explicit likes are a stronger, durable signal than a single play event.
+    for liked in liked_rows:
+        artist_key = _normalize(liked.artist)
+        album_key = _normalize(liked.album)
+        metadata = liked.metadata if isinstance(liked.metadata, dict) else {}
+        language_key = _normalize(metadata.get('language', ''))
+        genre_key = _normalize(metadata.get('genre') or metadata.get('category', ''))
+        if artist_key:
+            artist[artist_key] += 24
+        if album_key:
+            album[album_key] += 2
+        if language_key:
+            language[language_key] += 0.5
+        if genre_key:
+            genre[genre_key] += 18
 
     # Completion, skip, like and dislike remain event-level signals.
     for event in events:

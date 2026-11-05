@@ -192,16 +192,25 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Auto-connect if token exists
-  const hasToken = await authManager.isAuthenticated();
-  if (hasToken) {
-    console.log('[Loopin] Saved token found, connecting to WebSocket...');
-    wsClient.connect();
-  } else {
-    stateManager.setConnectionStatus('unauthorized');
-  }
-
+  // Finish activation immediately. Token refresh and WebSocket connection must
+  // never block the IDE extension host from completing activation.
+  stateManager.setConnectionStatus('connecting');
   updateStatusBar();
+
+  void (async () => {
+    try {
+      const hasToken = await authManager.isAuthenticated();
+      if (hasToken) {
+        log.log('[Loopin] Saved session found. Connecting to WebSocket...');
+        await wsClient.connect();
+      } else {
+        stateManager.setConnectionStatus('unauthorized');
+      }
+    } catch (error) {
+      log.log('[Loopin] Background session restore failed:', error);
+      stateManager.setConnectionStatus('error');
+    }
+  })();
 }
 
 export function deactivate() {

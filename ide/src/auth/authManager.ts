@@ -68,7 +68,8 @@ export class AuthManager {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password }),
+        signal: AbortSignal.timeout(10_000)
       });
     } catch (err: any) {
       throw new Error(`Failed to reach Loopin server: ${err?.message || err}`);
@@ -147,7 +148,8 @@ export class AuthManager {
       const response = await fetch(refreshUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ refresh: refreshToken })
+        body: JSON.stringify({ refresh: refreshToken }),
+        signal: AbortSignal.timeout(10_000)
       });
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {

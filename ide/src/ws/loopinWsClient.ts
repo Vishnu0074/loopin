@@ -195,6 +195,10 @@ export class LoopinWsClient implements vscode.Disposable {
     return this.send({ action: 'seek', position_ms: Math.max(0, Math.floor(positionMs)) });
   }
 
+  public playTrack(track: import('../models/types').Track): boolean {
+    return this.send({ action: 'play_track', track });
+  }
+
   public subscribe(): boolean {
     return this.send({ action: 'subscribe' });
   }

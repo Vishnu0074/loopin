@@ -964,7 +964,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         case 'seek':
           final duration = player.duration;
           final requested = int.tryParse('${payload['position_ms'] ?? 0}') ?? 0;
-          final target = requested.clamp(0, duration?.inMilliseconds ?? requested);
+          final target = requested.clamp(0, duration?.inMilliseconds ?? requested).toInt();
           await player.seek(Duration(milliseconds: target));
           break;
         case 'play_track':

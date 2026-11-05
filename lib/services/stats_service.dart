@@ -225,6 +225,8 @@ class StatsService {
           (remote['listening_streak_hours'] as num?)?.toInt() ?? localHourStreak,
       'total_plays': remote['total_plays'] ?? topSongs.length,
       'total_likes': remote['total_likes'] ?? 0,
+      'top_genre': remote['top_genre'] ?? 'Discovering',
+      'genres': remote['genres'] ?? const [],
       'top_songs': topSongs,
       'daily_plays': localDailyPlays,
     };

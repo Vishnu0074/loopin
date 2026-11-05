@@ -53,7 +53,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   }
 
   void _endMutation(Emitter<LibraryState> emit) {
-    _activeMutations = (_activeMutations - 1).clamp(0, 1 << 30);
+    _activeMutations = (_activeMutations - 1).clamp(0, 1 << 30).toInt();
     emit(state.copyWith(mutating:_activeMutations > 0));
   }
 
@@ -102,7 +102,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   Future<void> _createPlaylist(PlaylistCreated event,Emitter<LibraryState> emit) async {
     final tempId=_temporaryPlaylistId--;
     final optimistic=Playlist(id:tempId,name:event.name,songCount:0,isPublic:event.isPublic);
-    emit(state.copyWith(playlists:[optimistic,...state.playlists],createdPlaylist:optimistic,clearError:true));
+    emit(state.copyWith(playlists:[optimistic,...state.playlists],clearError:true));
     _beginMutation(emit);
     try {
       final created=await repository.create(event.name,isPublic:event.isPublic);
@@ -140,7 +140,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   Future<void> _removeSong(PlaylistSongRemoved event,Emitter<LibraryState> emit) async {
     final before=state.playlists;
     final optimistic=before.map((p)=>p.id==event.playlistId
-      ? Playlist(id:p.id,name:p.name,imageUrl:p.imageUrl,owner:p.owner,songCount:(p.songCount-1).clamp(0,1<<30),isPublic:p.isPublic)
+      ? Playlist(id:p.id,name:p.name,imageUrl:p.imageUrl,owner:p.owner,songCount:(p.songCount-1).clamp(0,1<<30).toInt(),isPublic:p.isPublic)
       : p).toList();
     emit(state.copyWith(playlists:optimistic));
     _beginMutation(emit);

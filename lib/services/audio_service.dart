@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
@@ -1012,11 +1011,11 @@ class GlobalAudioService with WidgetsBindingObserver {
             }
             _queueController.add(List.unmodifiable(_queue));
             // The current source remains loaded and playback continues.
-            if (trackChanged && remoteTrack != null) {
+            if (trackChanged) {
               final target = _queue.indexWhere((song) => song.id == remoteTrack.id);
               if (target >= 0) await player.seek(remotePosition, index: target);
             }
-          } else if (trackChanged && remoteTrack != null) {
+          } else if (trackChanged) {
             // A different ordered queue is not a reason to reload the active
             // source. Rebuild only when the owner has actually changed tracks.
             final playableQueue = await _resolveRemoteQueue(remoteQueue);
@@ -1037,7 +1036,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             // playback; the next authoritative track change reconciles it.
             _audioLog.info('Realtime queue changed while the current track stayed the same; deferring source reconciliation.');
           }
-        } else if (trackChanged && remoteTrack != null) {
+        } else if (trackChanged) {
           final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
           if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
             await player.seek(remotePosition, index: targetIndex);
@@ -1064,7 +1063,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
 
-      if (trackChanged && remoteTrack != null) {
+      if (trackChanged) {
         final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
         if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
           await player.seek(remotePosition, index: targetIndex);
@@ -1366,6 +1365,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   void dispose() {
+    _backgroundSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_realtime.dispose());
     _indexSubscription?.cancel();
     _playerStateSubscription?.cancel();

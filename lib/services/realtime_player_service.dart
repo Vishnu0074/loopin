@@ -84,15 +84,13 @@ class RealtimePlayerService {
       final auth = AuthService();
       final tokenBeforeRefresh = await auth.accessToken();
       if (tokenBeforeRefresh == null || tokenBeforeRefresh.isEmpty) {
-        _scheduleReconnect();
+        // Guests and signed-out sessions have no realtime work to perform.
+        // Do not run a permanent reconnect loop while the app is on splash/home.
         return;
       }
       await auth.refreshAccessToken();
       final token = await auth.accessToken();
-      if (token == null || token.isEmpty) {
-        _scheduleReconnect();
-        return;
-      }
+      if (token == null || token.isEmpty) return;
       final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token, 'client_id': _clientId, 'role': 'player'});
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;

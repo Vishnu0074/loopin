@@ -541,11 +541,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     final activeJob = _recommendationJob;
     if (activeJob != null) {
       if (_recommendationJobGeneration == _queueGeneration) return activeJob;
-      return activeJob.whenComplete(() {
-        if (_recommendationJob == null && _realtime.isPlaybackOwner) {
-          unawaited(_ensureRecommendations(force: force));
-        }
-      });
+      // If this request belongs to the previous queue, wait for it and then
+      // await a refill for the current queue. This keeps Next from checking
+      // the queue before the new recommendation request has finished.
+      return activeJob.catchError((Object _) {}).then((_) => _ensureRecommendations(force: force));
     }
     final retryAt = _nextRecommendationRetryAt;
     if (!force && retryAt != null && DateTime.now().isBefore(retryAt)) {

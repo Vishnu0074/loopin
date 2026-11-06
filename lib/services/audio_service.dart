@@ -71,11 +71,6 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   // just_audio exposes volume control, so we can make both manual and automatic
   // track transitions feel intentional without replacing the existing player.
-  static const Duration _transitionFadeDuration = Duration(milliseconds: 650);
-  static const Duration _automaticFadeLead = Duration(milliseconds: 700);
-  int _fadeGeneration = 0;
-  int? _fadedTrackIndex;
-  double _fadeRestoreVolume = 1.0;
   bool _manualTransitionInProgress = false;
   Future<void>? _seekJob;
   Duration? _pendingSeekPosition;
@@ -131,25 +126,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       _currentIndex = index;
       _currentIndexController.add(index);
 
-      // just_audio advances the playlist automatically. If we faded the old
-      // track down first, restore the listener's volume on the new track.
-      if (index != null && index != previousIndex &&
-          !_manualTransitionInProgress &&
-          _fadedTrackIndex == previousIndex) {
-        final player = _player;
-        final restoreVolume = _fadeRestoreVolume;
-        _fadedTrackIndex = null;
-        final generation = ++_fadeGeneration;
-        if (player != null) {
-          unawaited(_fadeVolume(
-            player,
-            from: player.volume,
-            to: restoreVolume,
-            generation: generation,
-          ));
-        }
-      }
-      final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
+      // Track changes never alter the user's output volume.
+            final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _syncWebMediaSession(song: song);
         // Only the authoritative device owns recommendation generation and
@@ -167,10 +145,6 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_syncOriginIsland(force: true));
     });
     _playbackEventSubscription = _player!.playbackEventStream.listen((_) {}, onError: (Object error, StackTrace stack) {
-      final activePlayer = _player;
-      if (activePlayer != null) {
-        unawaited(_restoreTransitionVolume(activePlayer));
-      }
       _audioLog.error('AUDIO playback error: $error');
       _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
     });
@@ -203,22 +177,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         unawaited(_ensureRecommendations());
       }
 
-      // Fade the current track out shortly before an automatic playlist
-      // transition. The next-index listener fades the new track back in.
-      final player = _player;
-      final duration = player?.duration;
-      if (player != null &&
-          player.playing &&
-          duration != null &&
-          duration > Duration.zero &&
-          duration - pos <= _automaticFadeLead &&
-          player.loopMode != LoopMode.one &&
-          (player.hasNext || player.loopMode == LoopMode.all) &&
-          index != null &&
-          _fadedTrackIndex != index &&
-          !_manualTransitionInProgress) {
-        unawaited(_fadeOutForAutomaticTransition(index));
-      }
+      // Keep output volume constant during automatic transitions.
     });
   }
 
@@ -287,12 +246,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     final duration = p.duration;
     var target = position.isNegative ? Duration.zero : position;
     if (duration != null && target > duration) target = duration;
-    if (_fadedTrackIndex != null) {
-      ++_fadeGeneration;
-      final restoreVolume = _fadeRestoreVolume;
-      _fadedTrackIndex = null;
-      await p.setVolume(restoreVolume.clamp(0.0, 1.0).toDouble());
-    }
     _pendingSeekPosition = target;
     final activeJob = _seekJob;
     if (activeJob != null) {
@@ -344,18 +297,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (songs.isEmpty) return;
     final player = await this.player;
 
-    // Replacing the queue is a hard playback transition. Cancel any pending
-    // automatic fade from the old queue and restore the user's volume before
-    // loading the new source.
-    final restoreVolume = _fadedTrackIndex != null
-        ? _fadeRestoreVolume
-        : player.volume;
-    ++_fadeGeneration;
-    _fadedTrackIndex = null;
     _manualTransitionInProgress = false;
-    if ((player.volume - restoreVolume).abs() > 0.001) {
-      await player.setVolume(restoreVolume.clamp(0.0, 1.0).toDouble());
-    }
 
     _queue = List.of(songs);
     _queueController.add(List.unmodifiable(_queue));
@@ -552,9 +494,6 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> _advanceAfterCompletion() async {
     if (!_realtime.isPlaybackOwner) return;
     final player = await this.player;
-    // A failed or exhausted next source can leave the outgoing track faded
-    // to silence. Restore the user's volume before attempting queue recovery.
-    await _restoreTransitionVolume(player);
     final completedIndex = player.currentIndex ?? _currentIndex;
     if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
       _recommendations.recordCompletion(_queue[completedIndex]);
@@ -820,82 +759,20 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _transitionToIndex(AudioPlayer player, int targetIndex) async {
-    if (_manualTransitionInProgress || targetIndex < 0 || targetIndex >= (player.sequence?.length ?? 0)) return;
+    if (_manualTransitionInProgress || targetIndex < 0 ||
+        targetIndex >= (player.sequence?.length ?? 0)) {
+      return;
+    }
 
     _manualTransitionInProgress = true;
-    final generation = ++_fadeGeneration;
-    final restoreVolume = player.volume.clamp(0.0, 1.0).toDouble();
-    _fadeRestoreVolume = restoreVolume;
-    _fadedTrackIndex = null;
-
     try {
-      await _fadeVolume(
-        player,
-        from: player.volume,
-        to: 0.0,
-        generation: generation,
-      );
+      // Never fade the output to silence while a next-track source is loading.
       await player.seek(Duration.zero, index: targetIndex);
       unawaited(player.play().catchError((Object error, StackTrace stack) {
         _audioLog.error('AUDIO transition playback failed: $error');
       }));
-      final fadeInGeneration = ++_fadeGeneration;
-      await _fadeVolume(
-        player,
-        from: player.volume,
-        to: restoreVolume,
-        generation: fadeInGeneration,
-      );
     } finally {
       _manualTransitionInProgress = false;
-      // Restore even when seek/play throws halfway through the fade.
-      if ((player.volume - restoreVolume).abs() > 0.001) {
-        await player.setVolume(restoreVolume);
-      }
-    }
-  }
-
-  Future<void> _restoreTransitionVolume(AudioPlayer player) async {
-    if (_fadedTrackIndex == null) return;
-    final restoreVolume = _fadeRestoreVolume.clamp(0.0, 1.0).toDouble();
-    ++_fadeGeneration;
-    _fadedTrackIndex = null;
-    if ((player.volume - restoreVolume).abs() > 0.001) {
-      await player.setVolume(restoreVolume);
-    }
-  }
-
-  Future<void> _fadeOutForAutomaticTransition(int index) async {
-    final player = _player;
-    if (player == null || _fadedTrackIndex == index || _manualTransitionInProgress) return;
-    if (!player.playing || player.loopMode == LoopMode.one) return;
-
-    _fadedTrackIndex = index;
-    _fadeRestoreVolume = player.volume.clamp(0.0, 1.0).toDouble();
-    final generation = ++_fadeGeneration;
-    await _fadeVolume(
-      player,
-      from: player.volume,
-      to: 0.0,
-      generation: generation,
-    );
-  }
-
-  Future<void> _fadeVolume(
-    AudioPlayer player, {
-    required double from,
-    required double to,
-    required int generation,
-  }) async {
-    const steps = 10;
-    for (var step = 1; step <= steps; step++) {
-      if (generation != _fadeGeneration) return;
-      final progress = step / steps;
-      final value = from + ((to - from) * progress);
-      await player.setVolume(value.clamp(0.0, 1.0).toDouble());
-      if (step < steps) {
-        await Future.delayed(_transitionFadeDuration ~/ steps);
-      }
     }
   }
 

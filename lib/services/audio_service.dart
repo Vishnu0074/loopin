@@ -434,6 +434,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     try {
       await setQueue([playableSong]);
     } catch (error) {
+      if (selectionGeneration != _playSelectionGeneration) return;
       _audioLog.warning('Direct audio source failed: $error');
       if (proxyMediaUrl == null) rethrow;
       final proxySong = Song(
@@ -452,6 +453,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
       await setQueue([proxySong]);
     }
+    if (selectionGeneration != _playSelectionGeneration) return;
     final player = await this.player;
 
     // just_audio's play() future completes when playback stops or finishes,

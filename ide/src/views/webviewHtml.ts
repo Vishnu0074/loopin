@@ -923,11 +923,13 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     const loginError = document.getElementById('login-error');
 
     // Tab Switching
-    tabBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.tab;
-        switchTab(tab);
-      });
+    // Delegate tab clicks so clicks on nested elements (such as the queue count)
+    // are handled consistently by the same navigation path.
+    tabsContainer.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest('.tab-btn') : null;
+      if (!target || !tabsContainer.contains(target)) return;
+      const tab = target.getAttribute('data-tab');
+      if (tab) switchTab(tab);
     });
 
     function switchTab(tab) {
@@ -979,9 +981,19 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     btnAuth.addEventListener('click', () => {
       if (isAuthenticated) {
-        vscode.postMessage({ command: 'requestLogout' });
+        vscode.postMessage({ command: 'requestProfile' });
       } else {
         switchTab('login');
+      }
+    });
+
+    // Explicitly submit from the visible Search button as well as Enter.
+    searchSubmit.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (typeof searchForm.requestSubmit === 'function') {
+        searchForm.requestSubmit();
+      } else {
+        searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       }
     });
 
@@ -1466,6 +1478,12 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
           searchStatus.innerText = msg.message || 'Loopin command failed';
           break;
 
+        case 'refreshStarted':
+          btnReconnect.disabled = true;
+          btnReconnect.title = 'Restarting Loopin connection…';
+          statusText.innerText = 'Restarting…';
+          break;
+
         case 'ambientMode':
           setAmbientMode(msg.enabled);
           break;
@@ -1515,6 +1533,18 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
           }
           break;
       }
+    });
+
+    // Surface webview JavaScript failures in the extension output channel.
+    window.addEventListener('error', (event) => {
+      vscode.postMessage({
+        command: 'webviewError',
+        message: event.message || 'Unknown webview error'
+      });
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+      const reason = event.reason && event.reason.message ? event.reason.message : String(event.reason || 'Unknown rejection');
+      vscode.postMessage({ command: 'webviewError', message: 'Unhandled promise rejection: ' + reason });
     });
 
     // Notify extension ready

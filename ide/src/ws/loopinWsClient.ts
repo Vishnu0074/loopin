@@ -269,13 +269,31 @@ export class LoopinWsClient implements vscode.Disposable {
     return this.send({ action: 'subscribe' });
   }
 
-  public reconnect(): void {
-    if (this._ws?.readyState === WebSocket.OPEN) {
-      log.log('[WS] Refresh requested. Re-subscribing for authoritative state.');
-      this.send({ action: 'subscribe' });
-      return;
+  public async restart(): Promise<void> {
+    log.log('[WS] Restart requested. Closing the current connection and opening a fresh socket.');
+    this._isExplicitlyClosed = true;
+    this.clearReconnectTimeout();
+    this.stopHeartbeat();
+
+    const previousSocket = this._ws;
+    this._ws = undefined;
+    if (previousSocket && previousSocket.readyState !== WebSocket.CLOSED) {
+      try {
+        previousSocket.close(1000, 'User requested refresh');
+      } catch (error) {
+        log.log('[WS] Graceful close failed; terminating the old socket.', error);
+        previousSocket.terminate();
+      }
     }
-    void this.connect();
+
+    this.stateManager.setConnectionStatus('connecting');
+    await new Promise<void>((resolve) => setTimeout(resolve, 150));
+    this._isExplicitlyClosed = false;
+    await this.connect();
+  }
+
+  public reconnect(): void {
+    void this.restart();
   }
 
   private scheduleReconnect() {

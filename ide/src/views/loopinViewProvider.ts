@@ -231,7 +231,7 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           break;
         }
       }
-    })
+    });
 
     webviewView.webview.html = getWebviewContent(webviewView.webview, logoUri.toString(), nonce);
 

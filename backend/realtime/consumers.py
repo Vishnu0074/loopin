@@ -90,6 +90,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         action = content.get("action")
         if action == "subscribe":
             await self._send_owner_status()
+            self.state = PLAYER_STATES.get(self.user.pk, self.state)
             await self.send_json(self.state)
         elif action == "state":
             if self._is_owner():
@@ -168,7 +169,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         target = payload.get("target_client_id")
         if target and target != self.client_id:
             return
-        if payload.get("type") == "player_state":
+        if payload.get("type") in {"player_state", "playback_event", "queue", "lyrics"}:
             self.state = self._merge_state(payload)
             PLAYER_STATES[self.user.pk] = self.state
         await self.send_json(payload)
@@ -251,6 +252,13 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             merged["queue"] = payload.get("queue", [])
         elif payload.get("type") == "lyrics":
             merged["lyrics"] = payload.get("lyrics")
+        elif payload.get("type") == "playback_event":
+            if payload.get("event") == "seek" and "position_ms" in payload:
+                merged["position_ms"] = payload["position_ms"]
+            elif payload.get("event") in {"play", "pause"}:
+                merged["playing"] = payload.get("event") == "play"
+            if "revision" in payload:
+                merged["revision"] = payload["revision"]
         return merged
 
     async def _authenticate(self):

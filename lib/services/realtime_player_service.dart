@@ -103,6 +103,7 @@ class RealtimePlayerService {
       _socketReady = true;
       _subscription = channel.stream.listen(
         (raw) async {
+          if (!identical(_channel, channel)) return;
           try {
             final decoded = raw is String ? jsonDecode(raw) : raw;
             if (decoded is! Map) return;
@@ -180,8 +181,12 @@ class RealtimePlayerService {
             }
           } catch (_) {}
         },
-        onDone: _reset,
-        onError: (_, __) => _reset(),
+        onDone: () {
+          if (identical(_channel, channel)) _reset();
+        },
+        onError: (_, __) {
+          if (identical(_channel, channel)) _reset();
+        },
         cancelOnError: false,
       );
       _onConnected?.call();

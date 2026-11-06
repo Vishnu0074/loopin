@@ -608,7 +608,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // until there is a healthy amount of music ahead. If stream resolution
     // rejects some candidates, later candidates are still attempted.
     var attempts = 0;
-    while (attempts < 6 && _remainingAhead < _recommendationTargetAhead) {
+    while (_realtime.isPlaybackOwner &&
+        attempts < 6 &&
+        _remainingAhead < _recommendationTargetAhead) {
       attempts++;
       final currentIndex = _currentIndex;
       if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
@@ -672,6 +674,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
         final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
+          if (!_realtime.isPlaybackOwner) return;
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.

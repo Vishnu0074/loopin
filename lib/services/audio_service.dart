@@ -1240,7 +1240,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (command == 'seek') {
       final index = _currentIndex;
       final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
-      unawaited(_realtime.publishPlaybackEvent('seek', positionMs: player.position.inMilliseconds, trackId: trackId));
+      unawaited(_realtime.publishPlaybackEvent('seek', positionMs: _player?.position.inMilliseconds ?? 0, trackId: trackId));
     }
     if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track') {
       // Remote commands are state transitions. Publish the resulting player

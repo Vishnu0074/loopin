@@ -855,7 +855,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_manualTransitionInProgress) return;
     final player = await this.player;
     if (player.position > const Duration(seconds: 3)) {
-      await player.seek(Duration.zero);
+      // Route this through the shared seek path so the explicit seek event is
+      // broadcast to the web player and IDE extension as well.
+      await seek(Duration.zero);
       return;
     }
     if (player.hasPrevious) {
@@ -920,6 +922,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _queueController.add(List.unmodifiable(_queue));
     _currentIndex = player.currentIndex;
     _currentIndexController.add(_currentIndex);
+    unawaited(_syncRealtime(force: true));
     await _syncOriginIsland(force: true);
   }
 

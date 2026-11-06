@@ -91,19 +91,9 @@ class _Splash extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: AppFonts.mono(
                             color: Colors.white.withOpacity(.88),
-                            fontSize: wide ? 32 : 24,
+                            fontSize: wide ? 42 : 34,
                             fontWeight: FontWeight.w700,
                             letterSpacing: wide ? 3 : 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Because one play is never enough.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(.48),
-                            fontSize: wide ? 14 : 12,
-                            letterSpacing: .3,
                           ),
                         ),
                         const SizedBox(height: 34),

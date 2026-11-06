@@ -122,12 +122,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       });
     }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
-      final previousIndex = _currentIndex;
       _currentIndex = index;
       _currentIndexController.add(index);
 
-      // Track changes never alter the user's output volume.
-            final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
+final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _syncWebMediaSession(song: song);
         // Only the authoritative device owns recommendation generation and

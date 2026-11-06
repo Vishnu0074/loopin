@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'dart:js_util' as js_util;
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'package:web/web.dart' as web;
 
 /// Publishes Loopin's active track to the browser Media Session API.
 ///
@@ -29,10 +31,7 @@ class MediaSessionService {
     required Future<void> Function(Duration position) onSeek,
   }) {
     try {
-      final navigator = js_util.getProperty<Object?>(js_util.globalThis, 'navigator');
-      if (navigator == null) return;
-      final session = js_util.getProperty<Object?>(navigator, 'mediaSession');
-      if (session == null) return;
+      final session = web.window.navigator.mediaSession;
 
       _onPlay = onPlay;
       _onPause = onPause;
@@ -41,33 +40,26 @@ class MediaSessionService {
       _onSeek = onSeek;
       _registerHandlers(session);
 
-      final artwork = artworkUrl.trim().isEmpty
-          ? <Object>[]
-          : <Object>[
-              <String, String>{
-                'src': artworkUrl,
-                'sizes': '512x512',
-              },
-            ];
-      final metadataInit = js_util.jsify(<String, Object>{
-        'title': title,
-        'artist': artist,
-        'album': album,
-        'artwork': artwork,
-      });
-      final metadataConstructor = js_util.getProperty<Object?>(
-        js_util.globalThis,
-        'MediaMetadata',
-      );
-      if (metadataConstructor != null) {
-        final metadata = js_util.callConstructor(
-          metadataConstructor,
-          <Object?>[metadataInit],
+      final artworkList = <web.MediaImage>[];
+      if (artworkUrl.trim().isNotEmpty) {
+        artworkList.add(
+          web.MediaImage(
+            src: artworkUrl,
+            sizes: '512x512',
+          ),
         );
-        js_util.setProperty(session, 'metadata', metadata);
       }
 
-      js_util.setProperty(session, 'playbackState', playing ? 'playing' : 'paused');
+      session.metadata = web.MediaMetadata(
+        web.MediaMetadataInit(
+          title: title,
+          artist: artist,
+          album: album,
+          artwork: artworkList.toJS,
+        ),
+      );
+
+      session.playbackState = playing ? 'playing' : 'paused';
 
       // Position updates are throttled because browsers do not need a new
       // position state for every audio position event.
@@ -76,13 +68,13 @@ class MediaSessionService {
           now.difference(_lastPositionUpdate!) >= const Duration(seconds: 1)) {
         final total = duration?.inMilliseconds ?? 0;
         if (total > 0) {
-          js_util.callMethod<void>(session, 'setPositionState', <Object?>[
-            js_util.jsify(<String, num>{
-              'duration': total / 1000,
-              'playbackRate': 1,
-              'position': (position.inMilliseconds / 1000).clamp(0, total / 1000),
-            }),
-          ]);
+          session.setPositionState(
+            web.MediaPositionState(
+              duration: total / 1000,
+              playbackRate: 1,
+              position: (position.inMilliseconds / 1000).clamp(0, total / 1000),
+            ),
+          );
           _lastPositionUpdate = now;
         }
       }
@@ -93,39 +85,38 @@ class MediaSessionService {
 
   static void clear() {
     try {
-      final navigator = js_util.getProperty<Object?>(js_util.globalThis, 'navigator');
-      final session = navigator == null
-          ? null
-          : js_util.getProperty<Object?>(navigator, 'mediaSession');
-      if (session == null) return;
-      js_util.setProperty(session, 'metadata', null);
-      js_util.setProperty(session, 'playbackState', 'none');
+      final session = web.window.navigator.mediaSession;
+      session.metadata = null;
+      session.playbackState = 'none';
     } catch (_) {
       // Ignore unsupported or partially implemented Media Session APIs.
     }
   }
 
-  static void _registerHandlers(Object session) {
+  static void _registerHandlers(web.MediaSession session) {
     if (_handlersRegistered) return;
     _handlersRegistered = true;
 
     void register(String action, Future<void> Function()? Function() callback) {
       try {
-        js_util.callMethod<void>(session, 'setActionHandler', <Object?>[
+        session.setActionHandler(
           action,
-          js_util.allowInterop((dynamic details) {
+          ((JSObject? details) {
             final actionCallback = callback();
             if (actionCallback != null) {
               unawaited(actionCallback().catchError((Object _) {}));
             } else if (action == 'seekto' && details != null && _onSeek != null) {
-              final seconds = js_util.getProperty<num?>(details, 'seekTime');
-              if (seconds != null) {
-                unawaited(_onSeek!(Duration(milliseconds: (seconds * 1000).round()))
-                    .catchError((Object _) {}));
+              if (details.hasProperty('seekTime'.toJS).toDart) {
+                final seekTime = details.getProperty<JSNumber?>('seekTime'.toJS);
+                if (seekTime != null) {
+                  final seconds = seekTime.toDartDouble;
+                  unawaited(_onSeek!(Duration(milliseconds: (seconds * 1000).round()))
+                      .catchError((Object _) {}));
+                }
               }
             }
-          }),
-        ]);
+          }).toJS,
+        );
       } catch (_) {
         // Some browsers implement only a subset of media actions.
       }

@@ -31,6 +31,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   int _nextPage = 3;
   String? _error;
   String? _openingId;
+  int _searchGeneration = 0;
 
   static const _quickSearches = [
     'Malayalam hits',
@@ -57,33 +58,48 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Future<void> _load(String query) async {
-    if (!await _services.enabled('search')) {
-      final message = await _services.message('search');
-      if (mounted)
-        setState(() {
-          _songs = const [];
-          _error = message;
-        });
-      return;
-    }
+    final generation = ++_searchGeneration;
     final clean = query.trim();
     if (clean.isEmpty) {
+      if (!mounted) return;
       setState(() {
         _songs = const [];
         _error = null;
+        _loading = false;
+        _loadingMore = false;
+        _hasMore = false;
+        _nextPage = 1;
       });
       return;
     }
 
-    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
+      _hasMore = false;
     });
 
+    if (!await _services.enabled('search')) {
+      if (!mounted || generation != _searchGeneration) return;
+      final message = await _services.message('search');
+      if (mounted && generation == _searchGeneration) {
+        setState(() {
+          _songs = const [];
+          _loading = false;
+          _error = message;
+        });
+      }
+      return;
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+
     try {
+      // Android and web use the same catalog search contract and two-page
+      // result window. Ignore responses from an older query.
       final songs = await _api.search(clean, pages: 2);
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _songs = songs;
         _nextPage = 3;
@@ -91,7 +107,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _songs = const [];
         _loading = false;
@@ -102,14 +118,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore || _controller.text.trim().isEmpty) return;
+    final generation = _searchGeneration;
+    final query = _controller.text.trim();
     setState(() => _loadingMore = true);
     try {
       final page = await _api.searchPage(
-        _controller.text.trim(),
+        query,
         page: _nextPage,
         limit: 20,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
+      if (query != _controller.text.trim()) {
+        setState(() => _loadingMore = false);
+        return;
+      }
       final existing = _songs.map((song) => song.id).toSet();
       final fresh = page.where((song) => existing.add(song.id)).toList();
       setState(() {
@@ -119,7 +141,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && generation == _searchGeneration) setState(() => _loadingMore = false);
     }
   }
 
@@ -326,9 +348,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       tooltip: 'Clear',
                       onPressed: () {
                         _controller.clear();
+                        _searchGeneration++;
                         setState(() {
                           _songs = const [];
                           _error = null;
+                          _loading = false;
+                          _loadingMore = false;
+                          _hasMore = false;
+                          _nextPage = 1;
                         });
                       },
                       icon: const Icon(Icons.close_rounded),

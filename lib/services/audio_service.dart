@@ -362,6 +362,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       _currentIndexController.add(_currentIndex);
       _syncWebMediaSession(song: _queue[safeIndex]);
       await _syncOriginIsland(force: true);
+      // Queue replacement is a track-selection event; publish the new track
+      // and ordered queue immediately instead of waiting for the 20s snapshot.
+      unawaited(_syncRealtime(force: true));
     } finally {
       _replacingQueue = false;
       mutationDone.complete();
@@ -1087,7 +1090,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void _handleRealtimeCommandResult(Map<String, dynamic> result) {
     if (result['success'] == true) return;
-    _audioLog.warning('Realtime command failed (request ${result['request_id'] ?? 'unknown'}): ${result['error'] ?? 'Unknown error'}');
+    _audioLog.warning("Realtime command failed (request ${result['request_id'] ?? 'unknown'}): ${result['error'] ?? 'Unknown error'}");
   }
 
   Future<void> _handleRealtimePlaybackEvent(Map<String, dynamic> event) async {

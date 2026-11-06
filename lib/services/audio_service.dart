@@ -362,14 +362,14 @@ class GlobalAudioService with WidgetsBindingObserver {
       _queueController.add(List.unmodifiable(_queue));
       _currentIndexController.add(_currentIndex);
       _syncWebMediaSession(song: _queue[safeIndex]);
-      await _syncOriginIsland(force: true);
-      // Queue replacement is a track-selection event; publish the new track
-      // and ordered queue immediately instead of waiting for the 20s snapshot.
-      unawaited(_syncRealtime(force: true));
     } finally {
       _replacingQueue = false;
       mutationDone.complete();
     }
+    await _syncOriginIsland(force: true);
+    // Queue replacement is a track-selection event; publish the new track
+    // and ordered queue immediately instead of waiting for the 20s snapshot.
+    unawaited(_syncRealtime(force: true));
   }
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (!_realtime.isPlaybackOwner) {

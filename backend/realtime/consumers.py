@@ -44,10 +44,10 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
                 PLAYER_OWNERS[self.user.pk] = self.client_id
 
         await self.accept()
-        # Ownership must arrive before the initial snapshot. Otherwise a newly
-        # opened app briefly assumes it owns playback and starts its own queue
-        # before learning that the web player is already authoritative.
-        await self._broadcast_owner_status()
+        # Send ownership directly before the initial snapshot so the newly
+        # connected player cannot briefly act as a second queue generator.
+        await self._send_owner_status()
+        await self._broadcast_owner_status(exclude_channel=self.channel_name)
         await self.send_json(self.state)
 
     async def disconnect(self, close_code):
@@ -75,12 +75,14 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             "is_owner": PLAYER_OWNERS.get(self.user.pk) == self.client_id,
         })
 
-    async def _broadcast_owner_status(self):
+    async def _broadcast_owner_status(self, exclude_channel=None):
         owner_id = PLAYER_OWNERS.get(self.user.pk)
         await self.channel_layer.group_send(
             self.group_name,
             {"type": "player.event", "payload": {
-                "type": "playback_owner", "owner_id": owner_id,
+                "type": "playback_owner",
+                "owner_id": owner_id,
+                "exclude_channel": exclude_channel,
             }},
         )
 
@@ -158,6 +160,8 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
 
     async def player_event(self, event):
         payload = event["payload"]
+        if payload.get("exclude_channel") == self.channel_name:
+            return
         target = payload.get("target_client_id")
         if target and target != self.client_id:
             return

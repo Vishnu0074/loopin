@@ -107,8 +107,8 @@ class _LoginPageState extends State<LoginPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'YOUR SOUND.\nYOUR WORLD.',
-                    style: TextStyle(
+                    'One play is.\nnever enough.',
+                    style: AppFonts.mono(
                       fontSize: compact ? 30 : 48,
                       height: 1.08,
                       fontWeight: FontWeight.w800,
@@ -129,8 +129,14 @@ class _LoginPageState extends State<LoginPage>
                     spacing: 9,
                     runSpacing: 9,
                     children: const [
-                      _FeatureChip(icon: Icons.headphones_rounded, label: 'Made for listening'),
-                      _FeatureChip(icon: Icons.favorite_rounded, label: 'Your personal library'),
+                      _FeatureChip(
+                        icon: Icons.headphones_rounded,
+                        label: 'Made for listening',
+                      ),
+                      _FeatureChip(
+                        icon: Icons.favorite_rounded,
+                        label: 'Your personal library',
+                      ),
                     ],
                   ),
                 ],
@@ -156,9 +162,9 @@ class _LoginPageState extends State<LoginPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           'Welcome back',
-          style: TextStyle(
+          style: AppFonts.mono(
             fontSize: 34,
             fontWeight: FontWeight.w700,
             letterSpacing: -1,
@@ -190,7 +196,9 @@ class _LoginPageState extends State<LoginPage>
             suffixIcon: IconButton(
               onPressed: () => setState(() => obscure = !obscure),
               icon: Icon(
-                obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                obscure
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
               ),
             ),
           ),
@@ -227,7 +235,9 @@ class _LoginPageState extends State<LoginPage>
                   child: OutlinedButton.icon(
                     onPressed: loading
                         ? null
-                        : () => context.read<AuthBloc>().add(const GuestRequested()),
+                        : () => context.read<AuthBloc>().add(
+                            const GuestRequested(),
+                          ),
                     icon: const Icon(Icons.person_outline_rounded, size: 19),
                     label: const Text('Continue as guest'),
                   ),
@@ -242,7 +252,10 @@ class _LoginPageState extends State<LoginPage>
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('New to Loopin? ', style: TextStyle(color: AppColors.muted)),
+              const Text(
+                'New to Loopin? ',
+                style: TextStyle(color: AppColors.muted),
+              ),
               TextButton(
                 onPressed: _openSignup,
                 child: const Text('Create an account'),
@@ -289,8 +302,12 @@ class _LoginPageState extends State<LoginPage>
                                   flex: 8,
                                   child: Center(
                                     child: ConstrainedBox(
-                                      constraints: const BoxConstraints(maxWidth: 430),
-                                      child: SingleChildScrollView(child: _loginForm()),
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 430,
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: _loginForm(),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -299,7 +316,9 @@ class _LoginPageState extends State<LoginPage>
                           : SingleChildScrollView(
                               child: Center(
                                 child: ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 460),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 460,
+                                  ),
                                   child: Column(
                                     children: [
                                       if (compact) ...[
@@ -352,7 +371,10 @@ class _FeatureChip extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: AppColors.accent),
           const SizedBox(width: 7),
-          Text(label, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: Colors.white70),
+          ),
         ],
       ),
     );

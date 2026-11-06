@@ -10,14 +10,67 @@ class AppColors {
   static const divider = Colors.white10;
 }
 
+class AppFonts {
+  static const displayFamily = 'Tangerine';
+  static const displayFallback = <String>['cursive', 'serif'];
+
+  static TextStyle display({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) {
+    return TextStyle(
+      fontFamily: displayFamily,
+      fontFamilyFallback: displayFallback,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+    );
+  }
+
+  // Alias for backward compatibility if referenced
+  static TextStyle mono({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) => display(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
+}
+
 class AppTheme {
   static ThemeData dark() {
     final scheme = ColorScheme.fromSeed(seedColor: AppColors.accent, brightness: Brightness.dark);
+    final baseTextTheme = Typography.material2021(platform: TargetPlatform.android).white;
+    const displayStyle = TextStyle(
+      fontFamily: AppFonts.displayFamily,
+      fontFamilyFallback: AppFonts.displayFallback,
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: scheme.copyWith(primary: AppColors.accent, secondary: AppColors.accent, surface: AppColors.surface),
+      textTheme: baseTextTheme.copyWith(
+        displayLarge: baseTextTheme.displayLarge?.merge(displayStyle),
+        displayMedium: baseTextTheme.displayMedium?.merge(displayStyle),
+        displaySmall: baseTextTheme.displaySmall?.merge(displayStyle),
+        headlineLarge: baseTextTheme.headlineLarge?.merge(displayStyle),
+        headlineMedium: baseTextTheme.headlineMedium?.merge(displayStyle),
+        headlineSmall: baseTextTheme.headlineSmall?.merge(displayStyle),
+        titleLarge: baseTextTheme.titleLarge?.merge(displayStyle),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.text,
@@ -26,6 +79,13 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: AppFonts.displayFamily,
+          fontFamilyFallback: AppFonts.displayFallback,
+          fontSize: 26,
+          fontWeight: FontWeight.w700,
+          color: AppColors.text,
+        ),
       ),
       navigationBarTheme: const NavigationBarThemeData(
         backgroundColor: AppColors.background,

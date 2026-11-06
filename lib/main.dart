@@ -89,7 +89,7 @@ class _Splash extends StatelessWidget {
                         Text(
                           'YOUR SOUND. YOUR WORLD.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: AppFonts.mono(
                             color: Colors.white.withOpacity(.88),
                             fontSize: wide ? 17 : 13,
                             fontWeight: FontWeight.w700,

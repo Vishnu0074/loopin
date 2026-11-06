@@ -1412,6 +1412,8 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     function setConnectionStatus(status) {
       currentStatus = status;
       statusDot.className = 'status-dot ' + status;
+      btnReconnect.disabled = status === 'connecting';
+      btnReconnect.title = status === 'connecting' ? 'Connecting to Loopin…' : 'Restart connection';
       if (status === 'connected') {
         statusText.innerText = playbackOwnerId ? 'Player Online' : 'No Player';
       } else if (status === 'connecting') {

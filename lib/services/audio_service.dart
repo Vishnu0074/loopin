@@ -1338,6 +1338,7 @@ class GlobalAudioService with WidgetsBindingObserver {
           final existingIndex = _queue.indexWhere((song) => song.id == id);
           if (existingIndex >= 0) {
             await playAtIndex(existingIndex);
+            await _waitForPlaybackStart(player);
             break;
           }
           await playSong(Song(

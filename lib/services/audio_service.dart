@@ -99,6 +99,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       onQueue: _handleRealtimeQueue,
       onPlaybackEvent: _handleRealtimePlaybackEvent,
       onCommandResult: _handleRealtimeCommandResult,
+      onOwnershipChanged: (isOwner) {
+        if (isOwner) unawaited(_syncRealtime(force: true));
+      },
     ));
   }
 
@@ -198,6 +201,9 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       // Keep output volume constant during automatic transitions.
     });
+    // If the WebSocket ownership handshake completed before the player was
+    // initialized, publish the now-ready local state once initialization ends.
+    unawaited(_syncRealtime(force: true));
   }
 
   void _syncWebMediaSession({Song? song}) {

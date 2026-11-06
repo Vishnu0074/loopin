@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
-import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
-import '../services/service_config_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'listening_history_page.dart';
@@ -25,32 +23,33 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
-  final Map<String, Future<String?>> _artworkCache = {};
-  final _api = MonochromeApi();
-  final _services = ServiceConfigService();
   final _playlistService = PlaylistService();
-  StreamSubscription<int?>? _indexSub;
-
   Map<String, dynamic> _stats = const {};
+  bool _statsLoading = false;
+  DateTime? _statsLoadedAt;
 
   @override
   void initState() {
     super.initState();
     _loadStats();
-    _indexSub = _audio.currentIndexStream.listen((_) {
-      if (mounted) _loadStats();
-    });
   }
 
   @override
   void dispose() {
-    _indexSub?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadStats() async {
+  Future<void> _loadStats({bool force = false}) async {
+    if (_statsLoading) return;
+    final lastLoaded = _statsLoadedAt;
+    if (!force && lastLoaded != null &&
+        DateTime.now().difference(lastLoaded) < const Duration(minutes: 5)) {
+      return;
+    }
+    _statsLoading = true;
     try {
       final data = await _playlistService.stats();
+      _statsLoadedAt = DateTime.now();
       if (mounted) {
         setState(() => _stats = data);
       }
@@ -66,6 +65,7 @@ class _HomePageState extends State<HomePage> {
       final topPlays = topSongs.isNotEmpty
           ? (topSongs.first['plays']?.toString() ?? '★')
           : '★';
+      if (!mounted) return;
       await HomeWidgetService.updateStats(
         totalPlayedHours: hours,
         dailyMinutes: mins,
@@ -73,7 +73,11 @@ class _HomePageState extends State<HomePage> {
         topTrack: topTrack,
         topPlays: topPlays,
       );
-    } catch (_) {}
+    } catch (_) {
+      // Keep the last rendered snapshot; retry only on an explicit refresh.
+    } finally {
+      _statsLoading = false;
+    }
   }
 
   static const _languages = [
@@ -105,7 +109,7 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _loadStats,
+          onRefresh: () => _loadStats(force: true),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -1172,27 +1176,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _categoryImage(String query) {
-    return FutureBuilder<String?>(
-      future: _artworkFuture(query),
-      builder: (context, snapshot) {
-        final url = snapshot.data;
-        if (url == null || url.isEmpty) {
-          return Container(color: AppColors.surfaceElevated);
-        }
-
-        return Image.network(
-          url,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
-          errorBuilder: (_, __, ___) {
-            return Container(color: AppColors.surfaceElevated);
-          },
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return Container(color: AppColors.surfaceElevated);
-          },
-        );
-      },
+    // Home category artwork is intentionally local: building the homepage must
+    // not fan out into one search request per card.
+    return Container(
+      color: AppColors.surfaceElevated,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.graphic_eq_rounded,
+        size: 34,
+        color: AppColors.muted.withValues(alpha: 0.45),
+      ),
     );
   }
 
@@ -1209,21 +1202,6 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
-  }
-
-  Future<String?> _artworkFuture(String query) {
-    return _artworkCache.putIfAbsent(query, () => _fetchArtwork(query));
-  }
-
-  Future<String?> _fetchArtwork(String query) async {
-    if (!await _services.enabled('search')) return null;
-    try {
-      final songs = await _api.search(query);
-      for (final song in songs) {
-        if (song.imageUrl.isNotEmpty) return song.imageUrl;
-      }
-    } catch (_) {}
-    return null;
   }
 
   Future<void> _play(Song song, List<Song> contextSongs) async {

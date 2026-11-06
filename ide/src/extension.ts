@@ -132,8 +132,8 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
 
     vscode.commands.registerCommand('loopin.reconnect', async () => {
-      vscode.window.showInformationMessage('Loopin: Reconnecting WebSocket...');
-      await wsClient.connect();
+      vscode.window.showInformationMessage('Loopin: Restarting WebSocket connection...');
+      await wsClient.restart();
     }),
 
     vscode.commands.registerCommand('loopin.togglePlay', () => {

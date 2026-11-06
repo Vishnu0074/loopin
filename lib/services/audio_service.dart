@@ -367,7 +367,13 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       _queueController.add(List.unmodifiable(_queue));
       _currentIndexController.add(_currentIndex);
-      _syncWebMediaSession(song: _queue[safeIndex]);
+      final selectedSong = _queue[safeIndex];
+      _syncWebMediaSession(song: selectedSong);
+      if (_realtime.isPlaybackOwner) {
+        _recommendations.recordPlay(selectedSong);
+        unawaited(StatsService().recordSongPlayed(selectedSong));
+      }
+      unawaited(_fetchLyricsForWidget(selectedSong));
     } finally {
       _replacingQueue = false;
       mutationDone.complete();

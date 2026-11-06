@@ -366,7 +366,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _replacingQueue = false;
       mutationDone.complete();
     }
-    await _syncOriginIsland(force: true);
+    unawaited(_syncOriginIsland(force: true));
     // Queue replacement is a track-selection event; publish the new track
     // and ordered queue immediately instead of waiting for the 20s snapshot.
     unawaited(_syncRealtime(force: true));

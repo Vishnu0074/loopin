@@ -182,7 +182,7 @@ class RealtimePlayerService {
   void _reset() {
     _socketReady = false;
     _hasOwnerStatus = false;
-    _isPlaybackOwner = true;
+    _isPlaybackOwner = false;
     _subscription?.cancel();
     _subscription = null;
     _channel = null;

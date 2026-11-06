@@ -270,8 +270,12 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             })
         elif payload.get("type") == "queue":
             merged["queue"] = payload.get("queue", [])
+            if "revision" in payload:
+                merged["revision"] = payload["revision"]
         elif payload.get("type") == "lyrics":
             merged["lyrics"] = payload.get("lyrics")
+            if "revision" in payload:
+                merged["revision"] = payload["revision"]
         elif payload.get("type") == "playback_event":
             if payload.get("event") == "seek" and "position_ms" in payload:
                 merged["position_ms"] = payload["position_ms"]

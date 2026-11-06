@@ -5,6 +5,7 @@ input and serialize the result. Provider calls are deliberately capped and run
 concurrently so queue refills cannot block playback for dozens of seconds.
 """
 from collections import Counter
+from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 
@@ -27,7 +28,7 @@ def _text(value):
 
 
 def _normalize(value):
-    return re.sub(r"\\s+", " ", re.sub(r"[^a-z0-9\\s]", " ", _text(value).lower())).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", _text(value).lower())).strip()
 
 
 def _number(value):
@@ -192,7 +193,7 @@ def _blocked_songs(user, queue, current):
     if isinstance(current, dict) and current.get("id"):
         blocked.append(current)
     if user and user.is_authenticated:
-        cutoff = timezone.now() - timezone.timedelta(hours=RECENTLY_GENERATED_HOURS)
+        cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
         generated = ListeningEvent.objects.filter(
             user=user, event_type="queue_generate", created_at__gte=cutoff
         ).only("song_id", "title", "artist")

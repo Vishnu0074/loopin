@@ -193,18 +193,37 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         )
 
     async def _broadcast_lyrics(self, content):
-        payload = {"type": "lyrics", "track_id": content.get("track_id"), "lyrics": content.get("lyrics")}
-        state = dict(self.state)
-        state["lyrics"] = payload["lyrics"]
-        await self._broadcast_state(state)
+        current = PLAYER_STATES.get(self.user.pk, self.state)
+        payload = {
+            "type": "lyrics",
+            "track_id": content.get("track_id"),
+            "lyrics": content.get("lyrics"),
+            "revision": int(current.get("revision", 0)) + 1,
+        }
+        updated = dict(current)
+        updated["lyrics"] = payload["lyrics"]
+        updated["revision"] = payload["revision"]
+        self.state = updated
+        PLAYER_STATES[self.user.pk] = updated
         await self.channel_layer.group_send(
             self.group_name, {"type": "player.event", "payload": payload}
         )
 
     async def _broadcast_queue(self, queue):
+        current = PLAYER_STATES.get(self.user.pk, self.state)
+        payload = {
+            "type": "queue",
+            "queue": queue,
+            "revision": int(current.get("revision", 0)) + 1,
+        }
+        updated = dict(current)
+        updated["queue"] = queue
+        updated["revision"] = payload["revision"]
+        self.state = updated
+        PLAYER_STATES[self.user.pk] = updated
         await self.channel_layer.group_send(
             self.group_name,
-            {"type": "player.event", "payload": {"type": "queue", "queue": queue}},
+            {"type": "player.event", "payload": payload},
         )
 
     async def _broadcast_playback_event(self, content):

@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
 import 'services/auth_service.dart';
-import 'services/audio_service.dart';
 import 'theme/app_theme.dart';
 import 'bloc/auth_bloc.dart';
 
@@ -122,8 +120,5 @@ class _Splash extends StatelessWidget {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  GlobalAudioService().ready.catchError(
-    (error, stack) => debugPrint('Loopin audio initialization failed: $error'),
-  );
   runApp(const LoopinApp());
 }

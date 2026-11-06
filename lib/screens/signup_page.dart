@@ -114,10 +114,10 @@ class _SignupPageState extends State<SignupPage>
                               ),
                             ),
                             const SizedBox(height: 44),
-                            const Text(
+                            Text(
                               'Create your account.',
-                              style: TextStyle(
-                                fontSize: 34,
+                              style: AppFonts.mono(
+                                fontSize: 48,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),

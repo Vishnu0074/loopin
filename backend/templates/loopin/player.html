@@ -79,7 +79,7 @@
 {% block scripts %}
 <script>
 let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,lyricsTrackId=null,liked=false,likeTrackId=null;
-let musicSearchBusy=false,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
+let musicSearchBusy=false,musicSearchRequest=0,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
 let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;
 function readAppSyncPreference(){
   try{
@@ -324,11 +324,44 @@ function renderMusicResults(results){
   musicResults.innerHTML=musicSearchResults.map((s,i)=>'<article class="music-result"><img src="'+esc((s.image_url||s.imageUrl)||'/static/loopin/site/vinyl.svg')+'" alt=""><div><strong>'+esc(s.title)+'</strong><small>'+esc(s.artist)+(s.album?' · '+esc(s.album):'')+'</small></div><button type="button" data-song-index="'+i+'">Play</button></article>').join('');
 }
 async function searchMusic(query){
-  if(musicSearchBusy||!query.trim())return;
-  musicSearchBusy=true;musicSearchStatus.textContent='Searching…';musicResults.innerHTML='';
-  try{const r=await Loopin.api('/catalog/music/search/?q='+encodeURIComponent(query.trim())+'&limit=30');if(!r.ok)throw new Error('Search unavailable');const d=await r.json();renderMusicResults(d.results||[]);musicSearchStatus.textContent=(d.results||[]).length+' results';if(!d.results?.length)musicSearchStatus.textContent='No songs found.'}
-  catch(e){musicSearchStatus.textContent='Unable to search music right now.'}
-  finally{musicSearchBusy=false}
+  const clean=String(query||'').trim();
+  const request=++musicSearchRequest;
+  if(!clean){
+    musicSearchBusy=false;
+    renderMusicResults([]);
+    musicSearchStatus.textContent='Search for a song to start listening.';
+    return;
+  }
+  musicSearchBusy=true;
+  musicSearchStatus.textContent='Searching…';
+  musicResults.innerHTML='';
+  try{
+    // Match the Flutter Discover search: fetch the first two 20-result pages
+    // from the same catalog endpoint and deduplicate by provider track ID.
+    const pages=await Promise.all([1,2].map(async page=>{
+      const r=await Loopin.api('/catalog/music/search/?q='+encodeURIComponent(clean)+'&page='+page+'&limit=20');
+      if(!r.ok)throw new Error('Search unavailable');
+      const d=await r.json();
+      return Array.isArray(d.results)?d.results:[];
+    }));
+    if(request!==musicSearchRequest)return;
+    const seen=new Set();
+    const results=pages.flat().filter(song=>{
+      const id=String(song?.id||'');
+      if(!id||seen.has(id))return false;
+      seen.add(id);
+      return true;
+    });
+    renderMusicResults(results);
+    musicSearchStatus.textContent=results.length?results.length+' results':'No songs found.';
+  }catch(e){
+    if(request===musicSearchRequest){
+      renderMusicResults([]);
+      musicSearchStatus.textContent='Unable to search music right now.';
+    }
+  }finally{
+    if(request===musicSearchRequest)musicSearchBusy=false;
+  }
 }
 function showWebRecommendationLoading(message='Finding your next songs…'){
   const root=document.getElementById('webRecommendations');

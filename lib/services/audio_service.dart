@@ -1050,12 +1050,18 @@ class GlobalAudioService with WidgetsBindingObserver {
                 queueGeneration != _queueGeneration ||
                 !identical(_playlist, activePlaylist)) return;
             for (final song in additions) {
+              if (_realtime.isPlaybackOwner ||
+                  queueGeneration != _queueGeneration ||
+                  !identical(_playlist, activePlaylist)) return;
               if (song.mediaUrl.isEmpty) continue;
               await activePlaylist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
                 id: song.id, album: song.album ?? 'Loopin',
                 title: song.title, artist: song.artist,
                 artUri: Uri.tryParse(song.imageUrl),
               )));
+              if (_realtime.isPlaybackOwner ||
+                  queueGeneration != _queueGeneration ||
+                  !identical(_playlist, activePlaylist)) return;
               _queue = [..._queue, song];
             }
             _queueController.add(List.unmodifiable(_queue));
@@ -1240,16 +1246,26 @@ class GlobalAudioService with WidgetsBindingObserver {
       // setAudioSource, which would interrupt the currently playing song.
       final additions = remoteSongs.skip(localIds.length).toList();
       if (additions.isEmpty) return;
-      final resolvedAdditions = await _resolveRemoteQueue(additions);
       final playlist = _playlist;
-      if (playlist == null || _realtime.isPlaybackOwner) return;
+      if (playlist == null) return;
+      final queueGeneration = _queueGeneration;
+      final resolvedAdditions = await _resolveRemoteQueue(additions);
+      if (_realtime.isPlaybackOwner ||
+          queueGeneration != _queueGeneration ||
+          !identical(_playlist, playlist)) return;
       for (final song in resolvedAdditions) {
+        if (_realtime.isPlaybackOwner ||
+            queueGeneration != _queueGeneration ||
+            !identical(_playlist, playlist)) return;
         if (song.mediaUrl.isEmpty) continue;
         await playlist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
           id: song.id, album: song.album ?? 'Loopin',
           title: song.title, artist: song.artist,
           artUri: Uri.tryParse(song.imageUrl),
         )));
+        if (_realtime.isPlaybackOwner ||
+            queueGeneration != _queueGeneration ||
+            !identical(_playlist, playlist)) return;
         _queue = [..._queue, song];
       }
       _queueController.add(List.unmodifiable(_queue));

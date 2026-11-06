@@ -959,18 +959,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
         return;
       }
 
-      // The playback owner is authoritative. A stale incoming snapshot must
-      // not seek or pause the device that is producing playback.
-      return;
-      if (remotePlaying != player.playing) {
-        if (remotePlaying) {
-          unawaited(player.play().catchError((Object error, StackTrace stack) {
-              _audioLog.error('AUDIO play failed: $error');
-            }));
-        } else {
-          await player.pause();
-        }
-      }
+      // Owner state is authoritative; never apply a stale incoming snapshot.
     } finally {
       _applyingRemoteState = false;
     }

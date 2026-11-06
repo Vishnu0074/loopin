@@ -75,6 +75,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   // just_audio exposes volume control, so we can make both manual and automatic
   // track transitions feel intentional without replacing the existing player.
   bool _manualTransitionInProgress = false;
+  bool _replacingQueue = false;
   int _playSelectionGeneration = 0;
   Future<void> _queueMutationJob = Future<void>.value();
   Future<void>? _seekJob;
@@ -130,8 +131,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
       _currentIndexController.add(index);
+      if (_replacingQueue) return;
 
-final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
+      final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _syncWebMediaSession(song: song);
         // Only the authoritative device owns recommendation generation and
@@ -314,7 +316,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
 
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;
-    final player = await this.player;
+    final activePlayer = await player;
     final previousMutation = _queueMutationJob;
     final mutationDone = Completer<void>();
     _queueMutationJob = mutationDone.future;
@@ -323,23 +325,47 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       _queueGeneration++;
       _manualTransitionInProgress = false;
 
-      _queue = List.of(songs);
-    _queueController.add(List.unmodifiable(_queue));
-    final sources = songs.map((song) => AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
-      id: song.id, album: song.album ?? 'Loopin', title: song.title, artist: song.artist, artUri: Uri.tryParse(song.imageUrl),
-    ))).toList();
-    final safeIndex = initialIndex.clamp(0, sources.length - 1);
-    _playlist = ConcatenatingAudioSource(children: sources);
-    await player.setAudioSource(_playlist!, initialIndex: safeIndex, initialPosition: Duration.zero).timeout(const Duration(seconds: 15));
-    _currentIndex = safeIndex;
-    _currentIndexController.add(_currentIndex);
-    _syncWebMediaSession(song: _queue[safeIndex]);
-    await _syncOriginIsland(force: true);
+      final sources = songs.map((song) => AudioSource.uri(
+        Uri.parse(song.mediaUrl),
+        tag: MediaItem(
+          id: song.id,
+          album: song.album ?? 'Loopin',
+          title: song.title,
+          artist: song.artist,
+          artUri: Uri.tryParse(song.imageUrl),
+        ),
+      )).toList();
+      final safeIndex = initialIndex.clamp(0, sources.length - 1);
+      final nextPlaylist = ConcatenatingAudioSource(children: sources);
+
+      // Keep the old queue metadata intact until just_audio confirms that the
+      // replacement source has loaded successfully.
+      _replacingQueue = true;
+      try {
+        await activePlayer.setAudioSource(
+          nextPlaylist,
+          initialIndex: safeIndex,
+          initialPosition: Duration.zero,
+        ).timeout(const Duration(seconds: 15));
+        _queue = List.of(songs);
+        _playlist = nextPlaylist;
+        _currentIndex = safeIndex;
+      } catch (_) {
+        _currentIndex = activePlayer.currentIndex;
+        rethrow;
+      } finally {
+        _replacingQueue = false;
+      }
+
+      _queueController.add(List.unmodifiable(_queue));
+      _currentIndexController.add(_currentIndex);
+      _syncWebMediaSession(song: _queue[safeIndex]);
+      await _syncOriginIsland(force: true);
     } finally {
+      _replacingQueue = false;
       mutationDone.complete();
     }
   }
-
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'duration_seconds': song.durationSeconds});

@@ -11,6 +11,7 @@ typedef RealtimeLyricsHandler = Future<void> Function(String? trackId, String? l
 typedef RealtimeQueueHandler = Future<void> Function(List<Map<String, dynamic>> queue);
 typedef RealtimePlaybackEventHandler = Future<void> Function(Map<String, dynamic> event);
 typedef RealtimeCommandResultHandler = void Function(Map<String, dynamic> result);
+typedef RealtimeOwnershipHandler = void Function(bool isOwner);
 
 class RealtimePlayerService {
   static final RealtimePlayerService _instance = RealtimePlayerService._();
@@ -35,6 +36,7 @@ class RealtimePlayerService {
   RealtimeQueueHandler? _onQueue;
   RealtimePlaybackEventHandler? _onPlaybackEvent;
   RealtimeCommandResultHandler? _onCommandResult;
+  RealtimeOwnershipHandler? _onOwnershipChanged;
 
   bool _socketReady = false;
   bool get connected => _socketReady;
@@ -49,6 +51,7 @@ class RealtimePlayerService {
     RealtimeQueueHandler? onQueue,
     RealtimePlaybackEventHandler? onPlaybackEvent,
     RealtimeCommandResultHandler? onCommandResult,
+    RealtimeOwnershipHandler? onOwnershipChanged,
   }) async {
     _onCommand = onCommand ?? _onCommand;
     _onState = onState ?? _onState;
@@ -56,6 +59,7 @@ class RealtimePlayerService {
     _onQueue = onQueue ?? _onQueue;
     _onPlaybackEvent = onPlaybackEvent ?? _onPlaybackEvent;
     _onCommandResult = onCommandResult ?? _onCommandResult;
+    _onOwnershipChanged = onOwnershipChanged ?? _onOwnershipChanged;
     if (_socketReady || _connecting != null) {
       return _connecting ?? Future.value();
     }
@@ -100,10 +104,15 @@ class RealtimePlayerService {
             if (decoded is! Map) return;
             final data = Map<String, dynamic>.from(decoded);
             switch (data['type']) {
-              case 'playback_owner':
+              case 'playback_owner': {
+                final wasOwner = _isPlaybackOwner;
                 _hasOwnerStatus = true;
                 _isPlaybackOwner = data['owner_id'] == _clientId || data['is_owner'] == true;
+                if (wasOwner != _isPlaybackOwner) {
+                  _onOwnershipChanged?.call(_isPlaybackOwner);
+                }
                 break;
+              }
               case 'player_command':
                 final command = data['command']?.toString();
                 final requestId = data['request_id']?.toString();
@@ -203,9 +212,11 @@ class RealtimePlayerService {
   }
 
   void _reset() {
+    final wasOwner = _isPlaybackOwner;
     _socketReady = false;
     _hasOwnerStatus = false;
     _isPlaybackOwner = false;
+    if (wasOwner) _onOwnershipChanged?.call(false);
     _subscription?.cancel();
     _subscription = null;
     _channel = null;

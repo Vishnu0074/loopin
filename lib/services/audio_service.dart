@@ -484,6 +484,43 @@ class GlobalAudioService with WidgetsBindingObserver {
     ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
   }
 
+  Future<List<Song>> _resolveRemoteQueue(List<Song> songs) async {
+    final resolved = <Song>[];
+    // Resolve in small batches to avoid opening dozens of provider requests
+    // when a follower joins an already-running long queue.
+    for (var offset = 0; offset < songs.length; offset += 4) {
+      final batch = songs.skip(offset).take(4).toList();
+      final playableBatch = await Future.wait(batch.map((song) async {
+        try {
+          final mediaUrl = await _resolvePlaybackUrl(
+            song,
+            quality: _audioSettings.quality,
+          );
+          if (mediaUrl == null) return song;
+          return Song(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            imageUrl: song.imageUrl,
+            mediaUrl: mediaUrl,
+            isrc: song.isrc,
+            language: song.language,
+            durationSeconds: song.durationSeconds,
+            tempo: song.tempo,
+            genre: song.genre,
+            lyricsId: song.lyricsId,
+          );
+        } catch (error) {
+          _audioLog.warning('Remote queue stream resolution failed for ${song.id}: $error');
+          return song;
+        }
+      }));
+      resolved.addAll(playableBatch);
+    }
+    return resolved;
+  }
+
   int get _remainingAhead {
     final index = _currentIndex;
     if (index == null || index < 0 || index >= _queue.length) return 0;
@@ -978,7 +1015,8 @@ class GlobalAudioService with WidgetsBindingObserver {
           final targetIndex = selectedId == null
               ? 0
               : remoteQueue.indexWhere((song) => song.id == selectedId);
-          await setQueue(remoteQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
+          final playableQueue = await _resolveRemoteQueue(remoteQueue);
+          await setQueue(playableQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
           await player.seek(remotePosition);
         } else if (trackChanged && remoteTrack != null) {
           final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
@@ -1049,7 +1087,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (remoteQueue.isEmpty || _applyingRemoteState) return;
     final songs = remoteQueue.map(_songFromRealtime).toList();
     if (songs.any((song) => song == null)) return;
-    final resolved = songs.whereType<Song>().toList();
+    final remoteSongs = songs.whereType<Song>().toList();
+    final resolved = await _resolveRemoteQueue(remoteSongs);
     final localIds = _queue.map((song) => song.id).toList();
     final remoteIds = resolved.map((song) => song.id).toList();
     if (localIds.length == remoteIds.length && List.generate(localIds.length, (i) => localIds[i] == remoteIds[i]).every((v) => v)) return;

@@ -3,6 +3,7 @@ import { AuthManager } from '../auth/authManager';
 import { PlayerStateManager } from '../services/playerStateManager';
 import { LoopinWsClient } from '../ws/loopinWsClient';
 import { getWebviewContent } from './webviewHtml';
+import { log } from '../utils/logger';
 
 export class LoopinViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'loopin.playerView';
@@ -83,6 +84,7 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
     _token: vscode.CancellationToken
   ) {
     this._view = webviewView;
+    log.log('[Webview] View resolved; configuring message bridge.');
 
     webviewView.webview.options = {
       enableScripts: true,
@@ -94,20 +96,13 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'Lloopin.png')
     );
 
-    webviewView.webview.html = getWebviewContent(webviewView.webview, logoUri.toString(), nonce);
-
-    // Initial push once HTML is set
-    this.sendInitialState();
-
-    webviewView.onDidChangeVisibility(() => {
-      if (webviewView.visible) {
-        this.sendInitialState();
-      }
-    });
-
+    // Register the host message bridge before the webview script can emit its ready handshake.
     webviewView.webview.onDidReceiveMessage(async (data) => {
+      log.log('[Webview <-] Message received:', data?.command || data?.type || 'unknown');
       switch (data.command) {
         case 'ready': {
+          log.log('[Webview] Ready handshake received.');
+          this.postMessage({ type: 'bridgeReady' });
           await this.sendInitialState();
           break;
         }
@@ -236,7 +231,20 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           break;
         }
       }
+    })
+
+    webviewView.webview.html = getWebviewContent(webviewView.webview, logoUri.toString(), nonce);
+
+    // Initial push once HTML is set
+    this.sendInitialState();
+
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) {
+        this.sendInitialState();
+      }
     });
+
+;
   }
 
   private sendControl(send: () => boolean, label: string): void {

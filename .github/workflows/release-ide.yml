@@ -63,8 +63,7 @@ jobs:
             --title "Loopin IDE Extension v${VERSION}" \
             --notes "Loopin IDE Extension v${VERSION}.
 
-          - Added IDE song search with playable results.
-          - Added remote track selection and synchronized playback seeking.
-          - Improved seek dragging and track-duration clamping.
-          - Updated WebSocket player controls and real-time playback synchronization.
-          - Fixed VSIX packaging so the required WebSocket runtime dependency is included."
+          - Improved playback ownership synchronization when a player connects or reconnects.
+          - Notify connected controllers when the active playback device changes.
+          - Recover stale playback ownership and surface failed playback-control sends.
+          - Improve realtime connection diagnostics for playback controls."

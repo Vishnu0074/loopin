@@ -37,6 +37,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   String? _currentLyricsSongId;
   int? _lastWidgetLyricIndex;
   Future<void>? _recommendationJob;
+  int? _recommendationJobGeneration;
+  int _queueGeneration = 0;
   Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
   List<Song> _pendingRecommendationCandidates = [];
@@ -318,9 +320,10 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     _queueMutationJob = mutationDone.future;
     try {
       await previousMutation;
+      _queueGeneration++;
       _manualTransitionInProgress = false;
 
-    _queue = List.of(songs);
+      _queue = List.of(songs);
     _queueController.add(List.unmodifiable(_queue));
     final sources = songs.map((song) => AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
       id: song.id, album: song.album ?? 'Loopin', title: song.title, artist: song.artist, artUri: Uri.tryParse(song.imageUrl),
@@ -507,12 +510,24 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> _ensureRecommendations({bool force = false}) {
-    if (_recommendationJob != null) return _recommendationJob!;
+    final activeJob = _recommendationJob;
+    if (activeJob != null) {
+      if (_recommendationJobGeneration == _queueGeneration) return activeJob;
+      return activeJob.whenComplete(() {
+        if (_recommendationJob == null && _realtime.isPlaybackOwner) {
+          unawaited(_ensureRecommendations(force: force));
+        }
+      });
+    }
     final retryAt = _nextRecommendationRetryAt;
     if (!force && retryAt != null && DateTime.now().isBefore(retryAt)) {
       return Future<void>.value();
     }
-    _recommendationJob = _populateRecommendations().whenComplete(() => _recommendationJob = null);
+    _recommendationJobGeneration = _queueGeneration;
+    _recommendationJob = _populateRecommendations().whenComplete(() {
+      _recommendationJob = null;
+      _recommendationJobGeneration = null;
+    });
     return _recommendationJob!;
   }
 
@@ -581,6 +596,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
 
     final playlist = _playlist;
     if (playlist == null) return;
+    final queueGeneration = _queueGeneration;
 
     // This is a rolling queue, not a one-shot playlist. Whenever the listener
     // gets close to the end, ask Django for another page and keep doing that
@@ -603,6 +619,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
           currentQueue: _queue,
           candidates: _pendingRecommendationCandidates,
         );
+        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
         _pendingRecommendationCandidates = [];
       } catch (error) {
         _scheduleRecommendationRetry();
@@ -650,10 +667,11 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
             return null;
           }
         }));
+        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
 
         final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
-          if (!_realtime.isPlaybackOwner) return;
+          if (!_realtime.isPlaybackOwner || queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.
@@ -672,6 +690,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
               ),
             ),
           );
+          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
           _queue = [..._queue, playable];
           newlyAdded.add(playable);
           added++;

@@ -344,7 +344,11 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      channel.sink.add(jsonEncode({'action': 'play_track', 'track': track}));
+      channel.sink.add(jsonEncode({
+        'action': 'play_track',
+        'track': track,
+        'request_id': '${DateTime.now().microsecondsSinceEpoch}-play_track',
+      }));
     } catch (_) {
       _reset();
     }

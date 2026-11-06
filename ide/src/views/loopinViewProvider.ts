@@ -162,7 +162,42 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
         }
 
         case 'reconnect':
-          this.wsClient.reconnect();
+          this.postMessage({ type: 'refreshStarted' });
+          await this.wsClient.restart();
+          break;
+
+        case 'requestProfile': {
+          const username = this.authManager.getSavedUsername() || 'Loopin account';
+          const isAuthed = await this.authManager.isAuthenticated();
+          if (!isAuthed) {
+            this.postMessage({ type: 'auth', isAuthenticated: false, username: null });
+            break;
+          }
+          const selection = await vscode.window.showQuickPick(
+            [
+              { label: '$(account) ' + username, description: 'Signed in to Loopin' },
+              { label: '$(sign-out) Sign out', description: 'Disconnect this Loopin account' }
+            ],
+            { placeHolder: 'Loopin account' }
+          );
+          if (selection?.label.includes('Sign out')) {
+            const choice = await vscode.window.showWarningMessage(
+              'Are you sure you want to log out of Loopin?',
+              { modal: true },
+              'Log Out'
+            );
+            if (choice === 'Log Out') {
+              await this.authManager.logout();
+              this.wsClient.disconnect();
+              this.stateManager.reset();
+              vscode.window.showInformationMessage('Loopin: You have been logged out.');
+            }
+          }
+          break;
+        }
+
+        case 'webviewError':
+          console.error('[Loopin Webview]', String(data.message || 'Unknown webview error'));
           break;
 
         case 'login':

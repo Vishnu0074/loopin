@@ -922,7 +922,10 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
             await setQueue([remoteTrack]);
             await player.seek(remotePosition);
           }
-        } else if ((player.position - remotePosition).abs() > const Duration(milliseconds: 1200)) {
+        } else if (!player.playing &&
+            (player.position - remotePosition).abs() > const Duration(seconds: 4)) {
+          // Position snapshots are delayed by transport latency. Never
+          // repeatedly seek a playing follower to stale positions.
           await player.seek(remotePosition);
         }
 
@@ -956,9 +959,9 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
         return;
       }
 
-      if ((player.position - remotePosition).abs() > const Duration(milliseconds: 1200)) {
-        await player.seek(remotePosition);
-      }
+      // The playback owner is authoritative. A stale incoming snapshot must
+      // not seek or pause the device that is producing playback.
+      return;
       if (remotePlaying != player.playing) {
         if (remotePlaying) {
           unawaited(player.play().catchError((Object error, StackTrace stack) {
@@ -984,8 +987,32 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     final songs = remoteQueue.map(_songFromRealtime).toList();
     if (songs.any((song) => song == null)) return;
     final remoteSongs = songs.whereType<Song>().toList();
-    final resolved = await _resolveRemoteQueue(remoteSongs);
+    // A queue notification must never replace the owner's audio source.
+    if (_realtime.isPlaybackOwner) return;
     final localIds = _queue.map((song) => song.id).toList();
+    final remoteIdsBeforeResolve = remoteSongs.map((song) => song.id).toList();
+    if (remoteIdsBeforeResolve.length >= localIds.length &&
+        List.generate(localIds.length, (i) => localIds[i] == remoteIdsBeforeResolve[i]).every((v) => v)) {
+      // The owner appended tracks. Extend the playlist without calling
+      // setAudioSource, which would interrupt the currently playing song.
+      final additions = remoteSongs.skip(localIds.length).toList();
+      if (additions.isEmpty) return;
+      final resolvedAdditions = await _resolveRemoteQueue(additions);
+      final playlist = _playlist;
+      if (playlist == null || _realtime.isPlaybackOwner) return;
+      for (final song in resolvedAdditions) {
+        if (song.mediaUrl.isEmpty) continue;
+        await playlist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
+          id: song.id, album: song.album ?? 'Loopin',
+          title: song.title, artist: song.artist,
+          artUri: Uri.tryParse(song.imageUrl),
+        )));
+        _queue = [..._queue, song];
+      }
+      _queueController.add(List.unmodifiable(_queue));
+      return;
+    }
+    final resolved = await _resolveRemoteQueue(remoteSongs);
     final remoteIds = resolved.map((song) => song.id).toList();
     if (localIds.length == remoteIds.length && List.generate(localIds.length, (i) => localIds[i] == remoteIds[i]).every((v) => v)) return;
 
@@ -996,7 +1023,16 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     _lastRemoteSync = DateTime.now();
     _applyingRemoteState = true;
     try {
+      final player = await this.player;
+      final wasPlaying = player.playing;
+      final previousPosition = player.position;
       await setQueue(resolved, initialIndex: nextIndex);
+      await player.seek(previousPosition);
+      if (wasPlaying) {
+        unawaited(player.play().catchError((Object error, StackTrace stack) {
+          _audioLog.error('AUDIO queue reconciliation failed: $error');
+        }));
+      }
     } finally {
       _applyingRemoteState = false;
     }
@@ -1044,6 +1080,11 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
           final title = track['title']?.toString() ?? '';
           if (id.isEmpty || title.isEmpty) {
             throw StateError('The requested track is missing its ID or title.');
+          }
+          final existingIndex = _queue.indexWhere((song) => song.id == id);
+          if (existingIndex >= 0) {
+            await playAtIndex(existingIndex);
+            break;
           }
           await playSong(Song(
             id: id,

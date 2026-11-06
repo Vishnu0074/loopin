@@ -123,6 +123,13 @@ class RealtimePlayerService {
               case 'command_result':
                 _onCommandResult?.call(data);
                 break;
+              case 'error':
+                _onCommandResult?.call({
+                  'success': false,
+                  'request_id': data['request_id'],
+                  'error': data['message'] ?? data['error'] ?? 'Realtime command failed.',
+                });
+                break;
               case 'player_state':
                 if (_onState != null) {
                   await _onState!({

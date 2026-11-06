@@ -184,6 +184,19 @@ export class LoopinWsClient implements vscode.Disposable {
         break;
       }
 
+      case 'playback_event': {
+        const revision = Number(msg.revision || 0);
+        if (revision > 0 && revision <= this._lastRevision) break;
+        if (revision > 0) this._lastRevision = revision;
+        const event = msg.event;
+        if (event === 'play' || event === 'pause') {
+          this.stateManager.handleCommand(event);
+        } else if (event === 'seek' && typeof msg.position_ms === 'number') {
+          this.stateManager.handleCommand('seek', Math.max(0, msg.position_ms));
+        }
+        break;
+      }
+
       case 'lyrics': {
         const trackId = msg.track_id || (msg.track && msg.track.id);
         const lyrics = msg.lyrics;

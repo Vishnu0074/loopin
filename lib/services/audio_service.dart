@@ -132,8 +132,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
-      _currentIndexController.add(index);
       if (_replacingQueue) return;
+      _currentIndexController.add(index);
 
       final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
@@ -157,6 +157,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
     });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
+      if (_replacingQueue) {
+        _lastObservedPlaying = state.playing;
+        return;
+      }
       _syncWebMediaSession();
       if (_realtime.isPlaybackOwner && _lastObservedPlaying != state.playing) {
         _lastObservedPlaying = state.playing;
@@ -172,6 +176,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
+      if (_replacingQueue) return;
       _syncWebMediaSession();
       // Position ticks are local UI/lyrics updates. Explicit events and periodic
       // snapshots keep remote clients synchronized without flooding the socket.
@@ -354,6 +359,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         _currentIndex = safeIndex;
       } catch (_) {
         _currentIndex = activePlayer.currentIndex;
+        _currentIndexController.add(_currentIndex);
         rethrow;
       } finally {
         _replacingQueue = false;

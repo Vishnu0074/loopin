@@ -97,10 +97,10 @@ export type InboundWsMessage =
 // Outbound WebSocket Messages
 export type OutboundWsMessage =
   | { action: 'subscribe' }
-  | { action: 'toggle' }
-  | { action: 'play' }
-  | { action: 'pause' }
-  | { action: 'next' }
-  | { action: 'previous' }
-  | { action: 'seek'; position_ms: number }
+  | { action: 'toggle'; request_id?: string }
+  | { action: 'play'; request_id?: string }
+  | { action: 'pause'; request_id?: string }
+  | { action: 'next'; request_id?: string }
+  | { action: 'previous'; request_id?: string }
+  | { action: 'seek'; position_ms: number; request_id?: string }
   | { action: 'play_track'; track: Track; request_id?: string };

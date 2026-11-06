@@ -10,6 +10,7 @@ typedef RealtimeStateHandler = Future<void> Function(Map<String, dynamic> state)
 typedef RealtimeLyricsHandler = Future<void> Function(String? trackId, String? lyrics);
 typedef RealtimeQueueHandler = Future<void> Function(List<Map<String, dynamic>> queue);
 typedef RealtimePlaybackEventHandler = Future<void> Function(Map<String, dynamic> event);
+typedef RealtimeCommandResultHandler = void Function(Map<String, dynamic> result);
 
 class RealtimePlayerService {
   static final RealtimePlayerService _instance = RealtimePlayerService._();
@@ -33,6 +34,7 @@ class RealtimePlayerService {
   RealtimeLyricsHandler? _onLyrics;
   RealtimeQueueHandler? _onQueue;
   RealtimePlaybackEventHandler? _onPlaybackEvent;
+  RealtimeCommandResultHandler? _onCommandResult;
 
   bool _socketReady = false;
   bool get connected => _socketReady;
@@ -46,12 +48,14 @@ class RealtimePlayerService {
     RealtimeLyricsHandler? onLyrics,
     RealtimeQueueHandler? onQueue,
     RealtimePlaybackEventHandler? onPlaybackEvent,
+    RealtimeCommandResultHandler? onCommandResult,
   }) async {
     _onCommand = onCommand ?? _onCommand;
     _onState = onState ?? _onState;
     _onLyrics = onLyrics ?? _onLyrics;
     _onQueue = onQueue ?? _onQueue;
     _onPlaybackEvent = onPlaybackEvent ?? _onPlaybackEvent;
+    _onCommandResult = onCommandResult ?? _onCommandResult;
     if (_socketReady || _connecting != null) {
       return _connecting ?? Future.value();
     }
@@ -117,12 +121,7 @@ class RealtimePlayerService {
                 }
                 break;
               case 'command_result':
-                if (data['success'] != true) {
-                  // Command failures are surfaced in the Loopin debug log rather
-                  // than being silently discarded by the realtime transport.
-                  // The requesting UI can still show its own pending/error state.
-                  // (The service intentionally does not own presentation.)
-                }
+                _onCommandResult?.call(data);
                 break;
               case 'player_state':
                 if (_onState != null) {

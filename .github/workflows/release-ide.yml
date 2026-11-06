@@ -63,7 +63,7 @@ jobs:
             --title "Loopin IDE Extension v${VERSION}" \
             --notes "Loopin IDE Extension v${VERSION}.
 
-          - Improved playback ownership synchronization when a player connects or reconnects.
-          - Notify connected controllers when the active playback device changes.
-          - Recover stale playback ownership and surface failed playback-control sends.
-          - Improve realtime connection diagnostics for playback controls."
+          - Refresh now restarts the WebSocket connection instead of only resubscribing.
+          - Added an account menu with signed-in account details and sign-out.
+          - Improved Search and Queue tab interactions.
+          - Forward webview JavaScript errors to extension logs."

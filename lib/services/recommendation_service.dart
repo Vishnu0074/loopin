@@ -78,7 +78,7 @@ class RecommendationService {
         artist: item['artist']?.toString() ?? 'Unknown Artist',
         album: item['album']?.toString(),
         imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
-        mediaUrl: '',
+        mediaUrl: item['media_url']?.toString() ?? '',
         language: item['language']?.toString(),
         durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
         tempo: double.tryParse(item['tempo']?.toString() ?? ''),

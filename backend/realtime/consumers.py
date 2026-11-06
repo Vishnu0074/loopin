@@ -42,7 +42,10 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
 
         await self.accept()
         await self.send_json(self.state)
-        await self._send_owner_status()
+        # Notify every already-connected controller when a player registers.
+        # Sending owner status only to the newly connected socket leaves the IDE
+        # stuck on "No Player" until it reconnects or manually subscribes.
+        await self._broadcast_owner_status()
 
     async def disconnect(self, close_code):
         if not hasattr(self, "group_name"):
@@ -60,12 +63,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
                     PLAYER_OWNERS[self.user.pk] = next_owner
                 else:
                     PLAYER_OWNERS.pop(self.user.pk, None)
-                await self.channel_layer.group_send(
-                    self.group_name,
-                    {"type": "player.event", "payload": {
-                        "type": "playback_owner", "owner_id": next_owner,
-                    }},
-                )
+                await self._broadcast_owner_status()
 
     async def _send_owner_status(self):
         await self.send_json({
@@ -73,6 +71,15 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             "owner_id": PLAYER_OWNERS.get(self.user.pk),
             "is_owner": PLAYER_OWNERS.get(self.user.pk) == self.client_id,
         })
+
+    async def _broadcast_owner_status(self):
+        owner_id = PLAYER_OWNERS.get(self.user.pk)
+        await self.channel_layer.group_send(
+            self.group_name,
+            {"type": "player.event", "payload": {
+                "type": "playback_owner", "owner_id": owner_id,
+            }},
+        )
 
     async def receive_json(self, content, **kwargs):
         action = content.get("action")

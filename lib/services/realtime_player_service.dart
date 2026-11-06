@@ -9,6 +9,7 @@ typedef RealtimeCommandHandler = Future<void> Function(String command, Map<Strin
 typedef RealtimeStateHandler = Future<void> Function(Map<String, dynamic> state);
 typedef RealtimeLyricsHandler = Future<void> Function(String? trackId, String? lyrics);
 typedef RealtimeQueueHandler = Future<void> Function(List<Map<String, dynamic>> queue);
+typedef RealtimePlaybackEventHandler = Future<void> Function(Map<String, dynamic> event);
 
 class RealtimePlayerService {
   static final RealtimePlayerService _instance = RealtimePlayerService._();
@@ -31,6 +32,7 @@ class RealtimePlayerService {
   RealtimeStateHandler? _onState;
   RealtimeLyricsHandler? _onLyrics;
   RealtimeQueueHandler? _onQueue;
+  RealtimePlaybackEventHandler? _onPlaybackEvent;
 
   bool _socketReady = false;
   bool get connected => _socketReady;
@@ -43,11 +45,13 @@ class RealtimePlayerService {
     RealtimeStateHandler? onState,
     RealtimeLyricsHandler? onLyrics,
     RealtimeQueueHandler? onQueue,
+    RealtimePlaybackEventHandler? onPlaybackEvent,
   }) async {
     _onCommand = onCommand ?? _onCommand;
     _onState = onState ?? _onState;
     _onLyrics = onLyrics ?? _onLyrics;
     _onQueue = onQueue ?? _onQueue;
+    _onPlaybackEvent = onPlaybackEvent ?? _onPlaybackEvent;
     if (_socketReady || _connecting != null) {
       return _connecting ?? Future.value();
     }
@@ -123,6 +127,11 @@ class RealtimePlayerService {
                     'lyrics': data['lyrics'],
                     'revision': _asInt(data['revision']),
                   });
+                }
+                break;
+              case 'playback_event':
+                if (_onPlaybackEvent != null) {
+                  await _onPlaybackEvent!(data);
                 }
                 break;
               case 'lyrics':
@@ -262,6 +271,22 @@ class RealtimePlayerService {
     }
   }
 
+  Future<void> publishPlaybackEvent(String event, {int? positionMs, String? trackId}) async {
+    await connect();
+    final channel = _channel;
+    if (channel == null || !_isPlaybackOwner) return;
+    try {
+      channel.sink.add(jsonEncode({
+        'action': 'playback_event',
+        'event': event,
+        if (positionMs != null) 'position_ms': positionMs,
+        if (trackId != null) 'track_id': trackId,
+      }));
+    } catch (_) {
+      _reset();
+    }
+  }
+
   Future<void> publishLyrics(String trackId, String lyrics) async {
     await connect();
     final channel = _channel;
@@ -332,7 +357,10 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      final payload = <String, dynamic>{'action': action};
+      final payload = <String, dynamic>{
+        'action': action,
+        'request_id': '${DateTime.now().microsecondsSinceEpoch}-$action',
+      };
       if (action == 'seek') payload['position_ms'] = positionMs ?? 0;
       channel.sink.add(jsonEncode(payload));
     } catch (_) {

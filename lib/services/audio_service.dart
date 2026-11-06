@@ -57,6 +57,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _applyingRemoteCommand = false;
   DateTime? _lastRemoteSync;
   int _lastRealtimeRevision = 0;
+  Map<String, dynamic>? _pendingRealtimeState;
+  final List<Map<String, dynamic>> _pendingRealtimePlaybackEvents = [];
   Future<void>? _realtimeSyncJob;
   bool _realtimeSyncPending = false;
   bool _realtimeSyncForcePending = false;
@@ -964,7 +966,15 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _handleRealtimeState(Map<String, dynamic> state) async {
-    if (_applyingRemoteState || _applyingRemoteCommand) return;
+    if (_applyingRemoteCommand) return;
+    if (_applyingRemoteState) {
+      final incomingRevision = int.tryParse('${state['revision'] ?? 0}') ?? 0;
+      final pendingRevision = int.tryParse('${_pendingRealtimeState?['revision'] ?? 0}') ?? 0;
+      if (_pendingRealtimeState == null || incomingRevision >= pendingRevision) {
+        _pendingRealtimeState = Map<String, dynamic>.from(state);
+      }
+      return;
+    }
     final revision = int.tryParse('${state['revision'] ?? 0}') ?? 0;
     if (revision > 0 && revision <= _lastRealtimeRevision) return;
     if (revision > 0) _lastRealtimeRevision = revision;
@@ -1084,6 +1094,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       // Owner state is authoritative; never apply a stale incoming snapshot.
     } finally {
       _applyingRemoteState = false;
+      _drainPendingRealtimeUpdates();
     }
   }
 
@@ -1093,7 +1104,16 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _handleRealtimePlaybackEvent(Map<String, dynamic> event) async {
-    if (_realtime.isPlaybackOwner || _applyingRemoteCommand || _applyingRemoteState) return;
+    if (_realtime.isPlaybackOwner || _applyingRemoteCommand) return;
+    if (_applyingRemoteState) {
+      final queued = Map<String, dynamic>.from(event);
+      if (queued['event'] == 'seek') {
+        _pendingRealtimePlaybackEvents.removeWhere((item) =>
+            item['event'] == 'seek' && item['track_id'] == queued['track_id']);
+      }
+      _pendingRealtimePlaybackEvents.add(queued);
+      return;
+    }
     final revision = int.tryParse('${event['revision'] ?? 0}') ?? 0;
     if (revision > 0 && revision <= _lastRealtimeRevision) return;
     if (revision > 0) _lastRealtimeRevision = revision;
@@ -1126,6 +1146,21 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     } finally {
       _applyingRemoteState = false;
+      _drainPendingRealtimeUpdates();
+    }
+  }
+
+  void _drainPendingRealtimeUpdates() {
+    if (_applyingRemoteState || _applyingRemoteCommand || _realtime.isPlaybackOwner) return;
+    final pendingState = _pendingRealtimeState;
+    if (pendingState != null) {
+      _pendingRealtimeState = null;
+      unawaited(_handleRealtimeState(pendingState));
+      return;
+    }
+    if (_pendingRealtimePlaybackEvents.isNotEmpty) {
+      final nextEvent = _pendingRealtimePlaybackEvents.removeAt(0);
+      unawaited(_handleRealtimePlaybackEvent(nextEvent));
     }
   }
 

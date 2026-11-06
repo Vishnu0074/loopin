@@ -1087,6 +1087,9 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> _handleRealtimePlaybackEvent(Map<String, dynamic> event) async {
     if (_realtime.isPlaybackOwner || _applyingRemoteCommand || _applyingRemoteState) return;
+    final revision = int.tryParse('${event['revision'] ?? 0}') ?? 0;
+    if (revision > 0 && revision <= _lastRealtimeRevision) return;
+    if (revision > 0) _lastRealtimeRevision = revision;
     final eventType = event['event']?.toString();
     final eventTrackId = event['track_id']?.toString();
     final index = _currentIndex;
@@ -1225,6 +1228,11 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     } finally {
       _applyingRemoteCommand = false;
+    }
+    if (command == 'seek') {
+      final index = _currentIndex;
+      final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
+      unawaited(_realtime.publishPlaybackEvent('seek', positionMs: player.position.inMilliseconds, trackId: trackId));
     }
     if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track') {
       // Remote commands are state transitions. Publish the resulting player

@@ -13,32 +13,32 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   late final LibraryBloc _libraryBloc;
+  bool _libraryLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _libraryBloc = LibraryBloc(PlaylistService())..add(const LibraryRequested());
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _libraryBloc.add(const LibraryRefreshed());
-    }
+    _libraryBloc = LibraryBloc(PlaylistService());
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _libraryBloc.close();
     super.dispose();
   }
 
   static const _pages = <Widget>[HomePage(), DiscoverPage(), LibraryPage()];
+
+  void _selectTab(int value) {
+    if (value == 2 && !_libraryLoaded) {
+      _libraryLoaded = true;
+      _libraryBloc.add(const LibraryRequested());
+    }
+    setState(() => _index = value);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +56,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 minWidth: 88,
                 minExtendedWidth: 200,
                 selectedIndex: _index,
-                onDestinationSelected: (value) => setState(() => _index = value),
+                onDestinationSelected: _selectTab,
                 labelType: isWide ? NavigationRailLabelType.none : NavigationRailLabelType.all,
                 leading: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -84,7 +84,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           body: content,
           bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
             const MiniPlayer(),
-            NavigationBar(selectedIndex: _index, onDestinationSelected: (value) => setState(() => _index = value), destinations: const [
+            NavigationBar(selectedIndex: _index, onDestinationSelected: _selectTab, destinations: const [
               NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
               NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore_rounded), label: 'Discover'),
               NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music_rounded), label: 'Library'),

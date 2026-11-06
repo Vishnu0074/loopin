@@ -79,6 +79,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _replacingQueue = false;
   int _playSelectionGeneration = 0;
   Future<void> _queueMutationJob = Future<void>.value();
+  Future<void> _remoteCommandJob = Future<void>.value();
   Future<void>? _seekJob;
   Duration? _pendingSeekPosition;
 
@@ -1245,6 +1246,27 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _handleRealtimeCommand(String command, Map<String, dynamic> payload) async {
+    if (!_realtime.isPlaybackOwner) {
+      throw StateError('This device is no longer the active playback owner.');
+    }
+    final previousCommand = _remoteCommandJob;
+    final commandDone = Completer<void>();
+    _remoteCommandJob = commandDone.future;
+    try {
+      await previousCommand;
+      if (!_realtime.isPlaybackOwner) {
+        throw StateError('Playback ownership changed before the command could run.');
+      }
+      await _applyRealtimeCommand(command, payload);
+    } finally {
+      commandDone.complete();
+    }
+  }
+
+  Future<void> _applyRealtimeCommand(String command, Map<String, dynamic> payload) async {
+    if (!_realtime.isPlaybackOwner) {
+      throw StateError('This device is no longer the active playback owner.');
+    }
     _applyingRemoteCommand = true;
     try {
       final player = await this.player;

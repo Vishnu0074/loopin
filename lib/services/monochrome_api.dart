@@ -147,10 +147,10 @@ class MonochromeApi {
   }
 
   Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {
-    // Web catalog results already include a backend-resolved media URL. Use
-    // it directly instead of making a cross-origin JioSaavn API request, which
-    // browsers may reject before the audio player even receives a stream.
-    if (kIsWeb && _isHttpUrl(song.mediaUrl)) {
+    // Search and recommendation responses already carry a resolved provider
+    // URL. Reuse it on every platform instead of issuing another song-details
+    // request for every item while building the upcoming queue.
+    if (_isHttpUrl(song.mediaUrl)) {
       return _selectQuality(
         song.mediaUrl,
         quality,

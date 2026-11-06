@@ -152,9 +152,14 @@ class GlobalAudioService with WidgetsBindingObserver {
       final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _syncWebMediaSession(song: song);
-        _recommendations.recordPlay(song);
-        unawaited(StatsService().recordSongPlayed(song));
-        unawaited(_refreshRecommendationsForCurrentTrack());
+        // Only the authoritative device owns recommendation generation and
+        // listening statistics. Followers mirror its queue instead of creating
+        // a competing recommendation list of their own.
+        if (_realtime.isPlaybackOwner) {
+          _recommendations.recordPlay(song);
+          unawaited(StatsService().recordSongPlayed(song));
+          unawaited(_refreshRecommendationsForCurrentTrack());
+        }
         unawaited(_fetchLyricsForWidget(song));
       }
       // Track transitions must bypass the normal realtime throttle.
@@ -181,14 +186,16 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_syncOriginIsland());
       _updateWidgetLyricsLine();
       final index = _currentIndex;
-      if (index != null && index >= 0 && index < _queue.length) {
+      if (_realtime.isPlaybackOwner &&
+          index != null && index >= 0 && index < _queue.length) {
         unawaited(StatsService().recordActiveProgress(pos, _queue[index]));
       }
 
       // Refill before the listener can hear the end of the queue. This also
       // retries recommendation generation if a previous network/stream
       // resolution attempt failed, instead of waiting until playback stops.
-      if (_remainingAhead < _recommendationRefillThreshold) {
+      if (_realtime.isPlaybackOwner &&
+          _remainingAhead < _recommendationRefillThreshold) {
         unawaited(_ensureRecommendations());
       }
 
@@ -502,6 +509,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _advanceAfterCompletion() async {
+    if (!_realtime.isPlaybackOwner) return;
     final player = await this.player;
     final completedIndex = player.currentIndex ?? _currentIndex;
     if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
@@ -544,12 +552,14 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _refreshRecommendationsForCurrentTrack() async {
+    if (!_realtime.isPlaybackOwner) return;
     // Track changes should preserve the upcoming queue. The refill method
     // appends unique recommendations only when the remaining queue is short.
     await _ensureRecommendations();
   }
 
   Future<void> _populateRecommendations() async {
+    if (!_realtime.isPlaybackOwner) return;
     if (_currentIndex == null || _currentIndex! < 0 || _currentIndex! >= _queue.length) return;
     if (_remainingAhead >= _recommendationRefillThreshold) return;
 
@@ -654,6 +664,11 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
 
       _queueController.add(List.unmodifiable(_queue));
+      if (added > 0) {
+        // Publish immediately so web, mobile, and desktop followers all receive
+        // the exact same ordered queue without waiting for a position tick.
+        unawaited(_syncRealtime(force: true));
+      }
       if (added == 0) {
         // Do not spin forever on an exhausted/broken provider response.
         _scheduleRecommendationRetry();
@@ -878,7 +893,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _sendRealtimeSnapshot({bool force = false}) async {
-    if (_applyingRemoteState || _applyingRemoteCommand) return;
+    if (_applyingRemoteState || _applyingRemoteCommand || !_realtime.isPlaybackOwner) return;
     if (!force && _lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 350)) return;
     final index = _currentIndex;
     final player = _player;
@@ -920,6 +935,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       album: data['album']?.toString(),
       imageUrl: data['image_url']?.toString() ?? '',
       mediaUrl: mediaUrl,
+      isrc: data['isrc']?.toString(),
+      language: data['language']?.toString(),
+      durationSeconds: int.tryParse('${data['duration_seconds'] ?? ''}'),
+      tempo: double.tryParse('${data['tempo'] ?? ''}'),
+      genre: data['genre']?.toString(),
+      lyricsId: data['lyrics_id']?.toString(),
     );
   }
 

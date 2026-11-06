@@ -26,7 +26,7 @@ class RealtimePlayerService {
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
   bool _disposed = false;
-  final String _clientId = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random.secure().nextInt(1 << 32).toRadixString(36)}';
+  final String _clientId = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random().nextInt(1 << 32).toRadixString(36)}';
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
   RealtimeLyricsHandler? _onLyrics;

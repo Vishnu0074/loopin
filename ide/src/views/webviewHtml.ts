@@ -859,6 +859,12 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
   <script ${nonce ? `nonce="${nonce}"` : ''}>
     const vscode = acquireVsCodeApi();
+    let bridgeSequence = 0;
+    function postToHost(message) {
+      const sequence = ++bridgeSequence;
+      console.debug('[Loopin bridge -> host]', sequence, message && (message.command || message.type));
+      vscode.postMessage({ ...message, __bridgeSequence: sequence });
+    }
 
     // State
     let currentTab = 'lyrics';
@@ -964,24 +970,24 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     // Playback Controls
     btnPlayPause.addEventListener('click', () => {
-      vscode.postMessage({ command: 'togglePlay' });
+      postToHost({ command: 'togglePlay' });
     });
 
     btnPrev.addEventListener('click', () => {
-      vscode.postMessage({ command: 'previous' });
+      postToHost({ command: 'previous' });
     });
 
     btnNext.addEventListener('click', () => {
-      vscode.postMessage({ command: 'next' });
+      postToHost({ command: 'next' });
     });
 
     btnReconnect.addEventListener('click', () => {
-      vscode.postMessage({ command: 'reconnect' });
+      postToHost({ command: 'reconnect' });
     });
 
     btnAuth.addEventListener('click', () => {
       if (isAuthenticated) {
-        vscode.postMessage({ command: 'requestProfile' });
+        postToHost({ command: 'requestProfile' });
       } else {
         switchTab('login');
       }
@@ -1019,7 +1025,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       if (!isSeeking) return;
       previewSeek(event.clientX);
       isSeeking = false;
-      vscode.postMessage({ command: 'seek', position_ms: pendingSeekMs });
+      postToHost({ command: 'seek', position_ms: pendingSeekMs });
     });
     progressContainer.addEventListener('pointercancel', () => { isSeeking = false; });
 
@@ -1030,7 +1036,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       searchSubmit.disabled = true;
       searchStatus.innerText = 'Searching…';
       searchResults.innerHTML = '';
-      vscode.postMessage({ command: 'searchSongs', query });
+      postToHost({ command: 'searchSongs', query });
     });
 
     function renderSearchResults(results) {
@@ -1067,7 +1073,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
           play.dataset.requestId = requestId;
           play.textContent = 'Sending…';
           searchStatus.innerText = 'Sending request to your active Loopin player…';
-          vscode.postMessage({
+          postToHost({
             command: 'playTrack',
             requestId,
             track: {
@@ -1099,7 +1105,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       btnLoginSubmit.innerText = 'Signing in...';
       loginError.style.display = 'none';
 
-      vscode.postMessage({
+      postToHost({
         command: 'login',
         username,
         password
@@ -1308,7 +1314,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         if (line.timeMs >= 0) {
           div.title = formatTime(line.timeMs);
           div.addEventListener('click', () => {
-            vscode.postMessage({ command: 'seek', position_ms: line.timeMs });
+            postToHost({ command: 'seek', position_ms: line.timeMs });
           });
         }
 
@@ -1451,6 +1457,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       if (!msg) return;
 
       switch (msg.type) {
+        case 'bridgeReady':
+          console.debug('[Loopin bridge] Extension host acknowledged the webview.');
+          break;
         case 'state':
           renderPlayer(msg.state);
           renderLyrics(msg.parsedLyrics);
@@ -1539,18 +1548,18 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     // Surface webview JavaScript failures in the extension output channel.
     window.addEventListener('error', (event) => {
-      vscode.postMessage({
+      postToHost({
         command: 'webviewError',
         message: event.message || 'Unknown webview error'
       });
     });
     window.addEventListener('unhandledrejection', (event) => {
       const reason = event.reason && event.reason.message ? event.reason.message : String(event.reason || 'Unknown rejection');
-      vscode.postMessage({ command: 'webviewError', message: 'Unhandled promise rejection: ' + reason });
+      postToHost({ command: 'webviewError', message: 'Unhandled promise rejection: ' + reason });
     });
 
     // Notify extension ready
-    vscode.postMessage({ command: 'ready' });
+    postToHost({ command: 'ready' });
   </script>
 </body>
 </html>`;

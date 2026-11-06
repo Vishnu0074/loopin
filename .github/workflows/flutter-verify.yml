@@ -50,6 +50,8 @@ jobs:
           fi
       - name: Run Flutter tests
         run: flutter test
+      - name: Build Flutter web release
+        run: flutter build web --release
 
   backend-syntax:
     runs-on: ubuntu-latest

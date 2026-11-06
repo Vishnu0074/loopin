@@ -1009,10 +1009,15 @@ class GlobalAudioService with WidgetsBindingObserver {
           final isAppend = remoteQueue.length >= _queue.length &&
               List.generate(_queue.length, (i) => _queue[i].id == remoteQueue[i].id).every((same) => same);
           if (isAppend && _playlist != null && _queue.isNotEmpty) {
+            final activePlaylist = _playlist!;
+            final queueGeneration = _queueGeneration;
             final additions = await _resolveRemoteQueue(remoteQueue.skip(_queue.length).toList());
+            if (_realtime.isPlaybackOwner ||
+                queueGeneration != _queueGeneration ||
+                !identical(_playlist, activePlaylist)) return;
             for (final song in additions) {
               if (song.mediaUrl.isEmpty) continue;
-              await _playlist!.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
+              await activePlaylist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
                 id: song.id, album: song.album ?? 'Loopin',
                 title: song.title, artist: song.artist,
                 artUri: Uri.tryParse(song.imageUrl),

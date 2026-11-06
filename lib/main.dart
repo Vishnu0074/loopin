@@ -87,7 +87,7 @@ class _Splash extends StatelessWidget {
                         ),
                         const SizedBox(height: 22),
                         Text(
-                          'YOUR SOUND. YOUR WORLD.',
+                          'Because one play is never enough.',
                           textAlign: TextAlign.center,
                           style: AppFonts.mono(
                             color: Colors.white.withOpacity(.88),

@@ -2,7 +2,7 @@
   "name": "loopin-vscode",
   "displayName": "Loopin - Real-time Music & Synced Lyrics",
   "description": "Stream live music player state, queue, synced LRC lyrics, and playback controls directly in VS Code & Antigravity IDE connected to Loopin.",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "publisher": "Loopin",
   "icon": "media/Lloopin.png",
   "repository": {

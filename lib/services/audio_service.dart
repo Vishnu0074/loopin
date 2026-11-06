@@ -73,6 +73,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   // just_audio exposes volume control, so we can make both manual and automatic
   // track transitions feel intentional without replacing the existing player.
   bool _manualTransitionInProgress = false;
+  int _playSelectionGeneration = 0;
+  Future<void> _queueMutationJob = Future<void>.value();
   Future<void>? _seekJob;
   Duration? _pendingSeekPosition;
 
@@ -287,6 +289,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> playAtIndex(int index) async {
+    _playSelectionGeneration++;
     if (!_realtime.isPlaybackOwner) {
       if (index >= 0 && index < _queue.length) {
         final song = _queue[index];
@@ -296,8 +299,13 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     }
     final p = await player;
     if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
-        index >= (p.sequence?.length ?? 0) ||
-        index == (p.currentIndex ?? _currentIndex)) return;
+        index >= (p.sequence?.length ?? 0)) return;
+    if (index == (p.currentIndex ?? _currentIndex)) {
+      if (!p.playing) unawaited(p.play().catchError((Object error, StackTrace stack) {
+        _audioLog.error('AUDIO resume failed: $error');
+      }));
+      return;
+    }
     await _transitionToIndex(p, index);
     await _syncRealtime(force: true);
   }
@@ -305,8 +313,12 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;
     final player = await this.player;
-
-    _manualTransitionInProgress = false;
+    final previousMutation = _queueMutationJob;
+    final mutationDone = Completer<void>();
+    _queueMutationJob = mutationDone.future;
+    try {
+      await previousMutation;
+      _manualTransitionInProgress = false;
 
     _queue = List.of(songs);
     _queueController.add(List.unmodifiable(_queue));
@@ -320,13 +332,17 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     _currentIndexController.add(_currentIndex);
     _syncWebMediaSession(song: _queue[safeIndex]);
     await _syncOriginIsland(force: true);
+    } finally {
+      mutationDone.complete();
+    }
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (!_realtime.isPlaybackOwner) {
-      await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'tempo': song.tempo, 'duration_seconds': song.durationSeconds});
+      await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'duration_seconds': song.durationSeconds});
       return;
     }
+    final selectionGeneration = ++_playSelectionGeneration;
     final queuedIndex = _queue.indexWhere((queued) => queued.id == song.id);
     if (queuedIndex >= 0 && queuedIndex < (_player?.sequence?.length ?? 0)) {
       await playAtIndex(queuedIndex);
@@ -340,12 +356,14 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     }
     final quality = await ServiceConfigService().enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
+    if (selectionGeneration != _playSelectionGeneration) return;
     if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
 
     // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
     // authenticated CORS-enabled stream proxy on web; keep direct provider
     // playback first on native platforms where it is more resilient.
     final accessToken = await AuthService().accessToken();
+    if (selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
     if (accessToken != null && accessToken.isNotEmpty) {
       final proxyUri = Uri.parse(
@@ -383,6 +401,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       }
     }
 
+    if (selectionGeneration != _playSelectionGeneration) return;
     try {
       await setQueue([playableSong]);
     } catch (error) {
@@ -690,6 +709,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> next() async {
+    _playSelectionGeneration++;
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendCommand('next');
       return;
@@ -745,6 +765,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> previous() async {
+    _playSelectionGeneration++;
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendCommand('previous');
       return;

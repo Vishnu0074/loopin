@@ -63,7 +63,7 @@ jobs:
             --title "Loopin IDE Extension v${VERSION}" \
             --notes "Loopin IDE Extension v${VERSION}.
 
-          - Refresh now restarts the WebSocket connection instead of only resubscribing.
-          - Added an account menu with signed-in account details and sign-out.
-          - Improved Search and Queue tab interactions.
-          - Forward webview JavaScript errors to extension logs."
+          - Added reliable real-time play, pause, and seek synchronization with the Loopin player.
+          - Serialized incoming WebSocket messages to preserve playback event ordering.
+          - Added request IDs and command acknowledgements for playback controls.
+          - Improved error reporting for failed remote playback commands."

@@ -945,20 +945,26 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
               final target = _queue.indexWhere((song) => song.id == remoteTrack.id);
               if (target >= 0) await player.seek(remotePosition, index: target);
             }
-          } else {
-            final selectedId = remoteTrack?.id;
-            final targetIndex = selectedId == null
-                ? 0
-                : remoteQueue.indexWhere((song) => song.id == selectedId);
+          } else if (trackChanged && remoteTrack != null) {
+            // A different ordered queue is not a reason to reload the active
+            // source. Rebuild only when the owner has actually changed tracks.
             final playableQueue = await _resolveRemoteQueue(remoteQueue);
-            final wasPlaying = player.playing;
-            await setQueue(playableQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
-            await player.seek(remotePosition);
-            if (wasPlaying) {
-              unawaited(player.play().catchError((Object error, StackTrace stack) {
-                _audioLog.error('AUDIO remote queue resume failed: $error');
-              }));
+            final targetIndex = playableQueue.indexWhere((song) => song.id == remoteTrack.id);
+            if (targetIndex >= 0) {
+              final wasPlaying = player.playing;
+              await setQueue(playableQueue, initialIndex: targetIndex);
+              await player.seek(remotePosition);
+              if (wasPlaying || remotePlaying) {
+                unawaited(player.play().catchError((Object error, StackTrace stack) {
+                  _audioLog.error('AUDIO remote track resume failed: $error');
+                }));
+              }
             }
+          } else {
+            // Queue reorder/removal while the current track is unchanged is
+            // deferred. Replacing the ConcatenatingAudioSource here interrupts
+            // playback; the next authoritative track change reconciles it.
+            _audioLog.info('Realtime queue changed while the current track stayed the same; deferring source reconciliation.');
           }
         } else if (trackChanged && remoteTrack != null) {
           final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
@@ -1081,30 +1087,10 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       _queueController.add(List.unmodifiable(_queue));
       return;
     }
-    final resolved = await _resolveRemoteQueue(remoteSongs);
-    final remoteIds = resolved.map((song) => song.id).toList();
-    if (localIds.length == remoteIds.length && List.generate(localIds.length, (i) => localIds[i] == remoteIds[i]).every((v) => v)) return;
-
-    final currentId = _currentIndex != null && _currentIndex! >= 0 && _currentIndex! < _queue.length ? _queue[_currentIndex!].id : null;
-    final nextIndex = currentId == null ? 0 : resolved.indexWhere((song) => song.id == currentId);
-    if (nextIndex < 0) return;
-
-    _lastRemoteSync = DateTime.now();
-    _applyingRemoteState = true;
-    try {
-      final player = await this.player;
-      final wasPlaying = player.playing;
-      final previousPosition = player.position;
-      await setQueue(resolved, initialIndex: nextIndex);
-      await player.seek(previousPosition);
-      if (wasPlaying) {
-        unawaited(player.play().catchError((Object error, StackTrace stack) {
-          _audioLog.error('AUDIO queue reconciliation failed: $error');
-        }));
-      }
-    } finally {
-      _applyingRemoteState = false;
-    }
+    // Full queue replacement can interrupt a playing source. This handler
+    // therefore applies append-only updates; a new current track is reconciled
+    // by the authoritative player_state handler.
+    return;
   }
 
   Future<void> _handleRealtimeCommand(String command, Map<String, dynamic> payload) async {

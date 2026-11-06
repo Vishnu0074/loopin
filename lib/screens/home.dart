@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
-import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
@@ -22,7 +21,6 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final _audio = GlobalAudioService();
   final _playlistService = PlaylistService();
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;

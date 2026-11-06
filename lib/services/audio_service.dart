@@ -416,14 +416,14 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     final quality = await ServiceConfigService().enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
-    if (selectionGeneration != _playSelectionGeneration) return;
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
 
     // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
     // authenticated CORS-enabled stream proxy on web; keep direct provider
     // playback first on native platforms where it is more resilient.
     final accessToken = await AuthService().accessToken();
-    if (selectionGeneration != _playSelectionGeneration) return;
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
     if (accessToken != null && accessToken.isNotEmpty) {
       final proxyUri = Uri.parse(
@@ -461,11 +461,11 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     }
 
-    if (selectionGeneration != _playSelectionGeneration) return;
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     try {
       await setQueue([playableSong]);
     } catch (error) {
-      if (selectionGeneration != _playSelectionGeneration) return;
+      if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
       _audioLog.warning('Direct audio source failed: $error');
       if (proxyMediaUrl == null) rethrow;
       final proxySong = Song(
@@ -484,7 +484,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
       await setQueue([proxySong]);
     }
-    if (selectionGeneration != _playSelectionGeneration) return;
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     final player = await this.player;
 
     // just_audio's play() future completes when playback stops or finishes,

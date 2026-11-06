@@ -1119,14 +1119,16 @@ class GlobalAudioService with WidgetsBindingObserver {
       _pendingRealtimePlaybackEvents.add(queued);
       return;
     }
-    final revision = int.tryParse('${event['revision'] ?? 0}') ?? 0;
-    if (revision > 0 && revision <= _lastRealtimeRevision) return;
-    if (revision > 0) _lastRealtimeRevision = revision;
     final eventType = event['event']?.toString();
     final eventTrackId = event['track_id']?.toString();
     final index = _currentIndex;
     final localTrackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
-    if (eventTrackId != null && localTrackId != null && eventTrackId != localTrackId) return;
+    // A track transition snapshot may still be in transit. Do not consume the
+    // event revision until its matching track has been applied locally.
+    if (eventTrackId != null && eventTrackId != localTrackId) return;
+    final revision = int.tryParse('${event['revision'] ?? 0}') ?? 0;
+    if (revision > 0 && revision <= _lastRealtimeRevision) return;
+    if (revision > 0) _lastRealtimeRevision = revision;
 
     final activePlayer = await player;
     _applyingRemoteState = true;

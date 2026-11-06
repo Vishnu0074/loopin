@@ -102,6 +102,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       onOwnershipChanged: (isOwner) {
         if (isOwner) unawaited(_syncRealtime(force: true));
       },
+      onConnected: () {
+        // The backend keeps revisions in process memory; a server restart can
+        // legitimately reset the counter, so begin a fresh revision window.
+        _lastRealtimeRevision = 0;
+        _pendingRealtimeState = null;
+        _pendingRealtimePlaybackEvents.clear();
+      },
     ));
   }
 

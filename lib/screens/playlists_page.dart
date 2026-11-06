@@ -339,7 +339,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Future<void> _play() async {
     if (_songs.isEmpty) return;
     final audio = GlobalAudioService();
-    await audio.playSong(_songs.first.toSong());
+    await audio.playSong(
+      _songs.first.toSong(),
+      context: _songs.map((song) => song.toSong()).toList(growable: false),
+    );
     if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const MusicPlayerPage()));
   }
 

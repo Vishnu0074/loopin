@@ -12,6 +12,7 @@ typedef RealtimeQueueHandler = Future<void> Function(List<Map<String, dynamic>> 
 typedef RealtimePlaybackEventHandler = Future<void> Function(Map<String, dynamic> event);
 typedef RealtimeCommandResultHandler = void Function(Map<String, dynamic> result);
 typedef RealtimeOwnershipHandler = void Function(bool isOwner);
+typedef RealtimeConnectionHandler = void Function();
 
 class RealtimePlayerService {
   static final RealtimePlayerService _instance = RealtimePlayerService._();
@@ -37,6 +38,7 @@ class RealtimePlayerService {
   RealtimePlaybackEventHandler? _onPlaybackEvent;
   RealtimeCommandResultHandler? _onCommandResult;
   RealtimeOwnershipHandler? _onOwnershipChanged;
+  RealtimeConnectionHandler? _onConnected;
 
   bool _socketReady = false;
   bool get connected => _socketReady;
@@ -52,6 +54,7 @@ class RealtimePlayerService {
     RealtimePlaybackEventHandler? onPlaybackEvent,
     RealtimeCommandResultHandler? onCommandResult,
     RealtimeOwnershipHandler? onOwnershipChanged,
+    RealtimeConnectionHandler? onConnected,
   }) async {
     _onCommand = onCommand ?? _onCommand;
     _onState = onState ?? _onState;
@@ -60,6 +63,7 @@ class RealtimePlayerService {
     _onPlaybackEvent = onPlaybackEvent ?? _onPlaybackEvent;
     _onCommandResult = onCommandResult ?? _onCommandResult;
     _onOwnershipChanged = onOwnershipChanged ?? _onOwnershipChanged;
+    _onConnected = onConnected ?? _onConnected;
     if (_socketReady || _connecting != null) {
       return _connecting ?? Future.value();
     }
@@ -180,6 +184,7 @@ class RealtimePlayerService {
         onError: (_, __) => _reset(),
         cancelOnError: false,
       );
+      _onConnected?.call();
       channel.sink.add(jsonEncode({'action': 'subscribe'}));
       _heartbeatTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
         final active = _channel;

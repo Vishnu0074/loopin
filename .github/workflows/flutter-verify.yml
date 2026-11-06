@@ -1,0 +1,69 @@
+name: Loopin Flutter and Backend Verification
+
+on:
+  push:
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'backend/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/flutter-verify.yml'
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'backend/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/flutter-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-verify-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze Flutter code
+        shell: bash
+        run: |
+          set +e
+          flutter analyze --no-pub > "$RUNNER_TEMP/flutter-analyze.log" 2>&1
+          analyze_status=$?
+          cat "$RUNNER_TEMP/flutter-analyze.log"
+          if grep -E ' error • ' "$RUNNER_TEMP/flutter-analyze.log"; then
+            echo "Flutter analyzer reported errors."
+            exit 1
+          fi
+          if [ "$analyze_status" -ne 0 ]; then
+            echo "Analyzer reported existing warnings/info; no compilation errors were found."
+          fi
+      - name: Run Flutter tests
+        run: flutter test
+      - name: Build Flutter web release
+        run: flutter build web --release
+
+  backend-syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile backend Python files
+        run: python -m compileall -q backend

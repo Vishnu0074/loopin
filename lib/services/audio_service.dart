@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
@@ -37,6 +36,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   String? _currentLyricsSongId;
   int? _lastWidgetLyricIndex;
   Future<void>? _recommendationJob;
+  int? _recommendationJobGeneration;
+  int _queueGeneration = 0;
   Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
   List<Song> _pendingRecommendationCandidates = [];
@@ -56,9 +57,12 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _applyingRemoteCommand = false;
   DateTime? _lastRemoteSync;
   int _lastRealtimeRevision = 0;
+  Map<String, dynamic>? _pendingRealtimeState;
+  final List<Map<String, dynamic>> _pendingRealtimePlaybackEvents = [];
   Future<void>? _realtimeSyncJob;
   bool _realtimeSyncPending = false;
   bool _realtimeSyncForcePending = false;
+  bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
 
   // Keep a rolling recommendation buffer instead of letting playback reach the
@@ -72,6 +76,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   // just_audio exposes volume control, so we can make both manual and automatic
   // track transitions feel intentional without replacing the existing player.
   bool _manualTransitionInProgress = false;
+  bool _replacingQueue = false;
+  int _playSelectionGeneration = 0;
+  Future<void> _queueMutationJob = Future<void>.value();
+  Future<void> _remoteCommandJob = Future<void>.value();
   Future<void>? _seekJob;
   Duration? _pendingSeekPosition;
 
@@ -90,6 +98,18 @@ class GlobalAudioService with WidgetsBindingObserver {
       onState: _handleRealtimeState,
       onLyrics: _handleRealtimeLyrics,
       onQueue: _handleRealtimeQueue,
+      onPlaybackEvent: _handleRealtimePlaybackEvent,
+      onCommandResult: _handleRealtimeCommandResult,
+      onOwnershipChanged: (isOwner) {
+        if (isOwner) unawaited(_syncRealtime(force: true));
+      },
+      onConnected: () {
+        // The backend keeps revisions in process memory; a server restart can
+        // legitimately reset the counter, so begin a fresh revision window.
+        _lastRealtimeRevision = 0;
+        _pendingRealtimeState = null;
+        _pendingRealtimePlaybackEvents.clear();
+      },
     ));
   }
 
@@ -123,9 +143,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
+      if (_replacingQueue) return;
       _currentIndexController.add(index);
 
-final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
+      final song = index != null && index >= 0 && index < _queue.length ? _queue[index] : null;
       if (song != null) {
         _syncWebMediaSession(song: song);
         // Only the authoritative device owns recommendation generation and
@@ -147,8 +168,17 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
     });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
+      if (_replacingQueue) {
+        _lastObservedPlaying = state.playing;
+        return;
+      }
       _syncWebMediaSession();
-      unawaited(_syncRealtime());
+      if (_realtime.isPlaybackOwner && _lastObservedPlaying != state.playing) {
+        _lastObservedPlaying = state.playing;
+        final index = _currentIndex;
+        final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
+        unawaited(_realtime.publishPlaybackEvent(state.playing ? 'play' : 'pause', trackId: trackId));
+      }
       if (state.processingState == ProcessingState.completed) {
         unawaited(_handlePlaybackCompleted());
         unawaited(OriginIslandService.clear());
@@ -157,8 +187,10 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       }
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
+      if (_replacingQueue) return;
       _syncWebMediaSession();
-      unawaited(_syncRealtime());
+      // Position ticks are local UI/lyrics updates. Explicit events and periodic
+      // snapshots keep remote clients synchronized without flooding the socket.
       unawaited(_syncOriginIsland());
       _updateWidgetLyricsLine();
       final index = _currentIndex;
@@ -177,6 +209,9 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
 
       // Keep output volume constant during automatic transitions.
     });
+    // If the WebSocket ownership handshake completed before the player was
+    // initialized, publish the now-ready local state once initialization ends.
+    unawaited(_syncRealtime(force: true));
   }
 
   void _syncWebMediaSession({Song? song}) {
@@ -260,6 +295,9 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
         unawaited(seek(_pendingSeekPosition!));
       }
     }
+    final activeIndex = _currentIndex;
+    final activeSong = activeIndex != null && activeIndex >= 0 && activeIndex < _queue.length ? _queue[activeIndex] : null;
+    unawaited(_realtime.publishPlaybackEvent('seek', positionMs: p.position.inMilliseconds, trackId: activeSong?.id));
     unawaited(_syncRealtime(force: true));
   }
 
@@ -276,6 +314,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> playAtIndex(int index) async {
+    _playSelectionGeneration++;
     if (!_realtime.isPlaybackOwner) {
       if (index >= 0 && index < _queue.length) {
         final song = _queue[index];
@@ -285,51 +324,111 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     }
     final p = await player;
     if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
-        index >= (p.sequence?.length ?? 0) ||
-        index == (p.currentIndex ?? _currentIndex)) return;
+        index >= (p.sequence?.length ?? 0)) return;
+    if (index == (p.currentIndex ?? _currentIndex)) {
+      if (!p.playing) unawaited(p.play().catchError((Object error, StackTrace stack) {
+        _audioLog.error('AUDIO resume failed: $error');
+      }));
+      return;
+    }
     await _transitionToIndex(p, index);
     await _syncRealtime(force: true);
   }
 
   Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;
-    final player = await this.player;
+    final activePlayer = await player;
+    final previousMutation = _queueMutationJob;
+    final mutationDone = Completer<void>();
+    _queueMutationJob = mutationDone.future;
+    try {
+      await previousMutation;
+      _queueGeneration++;
+      _manualTransitionInProgress = false;
 
-    _manualTransitionInProgress = false;
+      final sources = songs.map((song) => AudioSource.uri(
+        Uri.parse(song.mediaUrl),
+        tag: MediaItem(
+          id: song.id,
+          album: song.album ?? 'Loopin',
+          title: song.title,
+          artist: song.artist,
+          artUri: Uri.tryParse(song.imageUrl),
+        ),
+      )).toList();
+      final safeIndex = initialIndex.clamp(0, sources.length - 1);
+      final nextPlaylist = ConcatenatingAudioSource(children: sources);
 
-    _queue = List.of(songs);
-    _queueController.add(List.unmodifiable(_queue));
-    final sources = songs.map((song) => AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
-      id: song.id, album: song.album ?? 'Loopin', title: song.title, artist: song.artist, artUri: Uri.tryParse(song.imageUrl),
-    ))).toList();
-    final safeIndex = initialIndex.clamp(0, sources.length - 1);
-    _playlist = ConcatenatingAudioSource(children: sources);
-    await player.setAudioSource(_playlist!, initialIndex: safeIndex, initialPosition: Duration.zero).timeout(const Duration(seconds: 15));
-    _currentIndex = safeIndex;
-    _currentIndexController.add(_currentIndex);
-    _syncWebMediaSession(song: _queue[safeIndex]);
-    await _syncOriginIsland(force: true);
+      // Keep the old queue metadata intact until just_audio confirms that the
+      // replacement source has loaded successfully.
+      _replacingQueue = true;
+      try {
+        await activePlayer.setAudioSource(
+          nextPlaylist,
+          initialIndex: safeIndex,
+          initialPosition: Duration.zero,
+        ).timeout(const Duration(seconds: 15));
+        _queue = List.of(songs);
+        _playlist = nextPlaylist;
+        _currentIndex = safeIndex;
+      } catch (_) {
+        _currentIndex = activePlayer.currentIndex;
+        _currentIndexController.add(_currentIndex);
+        rethrow;
+      } finally {
+        _replacingQueue = false;
+      }
+
+      _queueController.add(List.unmodifiable(_queue));
+      _currentIndexController.add(_currentIndex);
+      final selectedSong = _queue[safeIndex];
+      _syncWebMediaSession(song: selectedSong);
+      if (_realtime.isPlaybackOwner) {
+        _recommendations.recordPlay(selectedSong);
+        unawaited(StatsService().recordSongPlayed(selectedSong));
+      }
+      unawaited(_fetchLyricsForWidget(selectedSong));
+    } finally {
+      _replacingQueue = false;
+      mutationDone.complete();
+    }
+    unawaited(_syncOriginIsland(force: true));
+    // Queue replacement is a track-selection event; publish the new track
+    // and ordered queue immediately instead of waiting for the 20s snapshot.
+    unawaited(_syncRealtime(force: true));
   }
-
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (!_realtime.isPlaybackOwner) {
-      await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'tempo': song.tempo, 'duration_seconds': song.durationSeconds});
+      await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'duration_seconds': song.durationSeconds});
       return;
     }
-    if (!await ServiceConfigService().enabled('streaming')) {
+    final selectionGeneration = ++_playSelectionGeneration;
+    final queuedIndex = _queue.indexWhere((queued) => queued.id == song.id);
+    if (queuedIndex >= 0 && queuedIndex < (_player?.sequence?.length ?? 0)) {
+      await playAtIndex(queuedIndex);
+      return;
+    }
+    final services = ServiceConfigService();
+    final streamingEnabled = await services.enabled('streaming');
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
+    if (!streamingEnabled) {
       throw StateError('Music streaming is temporarily unavailable.');
     }
-    if (!await ServiceConfigService().enabled('high_quality_audio') && _audioSettings.quality == '320') {
+    final highQualityEnabled = await services.enabled('high_quality_audio');
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
+    if (!highQualityEnabled && _audioSettings.quality == '320') {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
-    final quality = await ServiceConfigService().enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
+    final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
 
     // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
     // authenticated CORS-enabled stream proxy on web; keep direct provider
     // playback first on native platforms where it is more resilient.
     final accessToken = await AuthService().accessToken();
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
     if (accessToken != null && accessToken.isNotEmpty) {
       final proxyUri = Uri.parse(
@@ -367,9 +466,11 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       }
     }
 
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     try {
       await setQueue([playableSong]);
     } catch (error) {
+      if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
       _audioLog.warning('Direct audio source failed: $error');
       if (proxyMediaUrl == null) rethrow;
       final proxySong = Song(
@@ -388,6 +489,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       );
       await setQueue([proxySong]);
     }
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     final player = await this.player;
 
     // just_audio's play() future completes when playback stops or finishes,
@@ -472,12 +574,23 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> _ensureRecommendations({bool force = false}) {
-    if (_recommendationJob != null) return _recommendationJob!;
+    final activeJob = _recommendationJob;
+    if (activeJob != null) {
+      if (_recommendationJobGeneration == _queueGeneration) return activeJob;
+      // If this request belongs to the previous queue, wait for it and then
+      // await a refill for the current queue. This keeps Next from checking
+      // the queue before the new recommendation request has finished.
+      return activeJob.catchError((Object _) {}).then((_) => _ensureRecommendations(force: force));
+    }
     final retryAt = _nextRecommendationRetryAt;
     if (!force && retryAt != null && DateTime.now().isBefore(retryAt)) {
       return Future<void>.value();
     }
-    _recommendationJob = _populateRecommendations().whenComplete(() => _recommendationJob = null);
+    _recommendationJobGeneration = _queueGeneration;
+    _recommendationJob = _populateRecommendations().whenComplete(() {
+      _recommendationJob = null;
+      _recommendationJobGeneration = null;
+    });
     return _recommendationJob!;
   }
 
@@ -546,6 +659,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
 
     final playlist = _playlist;
     if (playlist == null) return;
+    final queueGeneration = _queueGeneration;
 
     // This is a rolling queue, not a one-shot playlist. Whenever the listener
     // gets close to the end, ask Django for another page and keep doing that
@@ -568,6 +682,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
           currentQueue: _queue,
           candidates: _pendingRecommendationCandidates,
         );
+        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
         _pendingRecommendationCandidates = [];
       } catch (error) {
         _scheduleRecommendationRetry();
@@ -615,10 +730,11 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
             return null;
           }
         }));
+        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
 
         final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
-          if (!_realtime.isPlaybackOwner) return;
+          if (!_realtime.isPlaybackOwner || queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.
@@ -637,6 +753,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
               ),
             ),
           );
+          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
           _queue = [..._queue, playable];
           newlyAdded.add(playable);
           added++;
@@ -674,6 +791,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> next() async {
+    _playSelectionGeneration++;
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendCommand('next');
       return;
@@ -705,7 +823,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     // its end, give the in-flight refill a short bounded window.
     if (targetIndex >= _queue.length) {
       try {
-        await _ensureRecommendations().timeout(const Duration(seconds: 4));
+        await _ensureRecommendations().timeout(const Duration(seconds: 8));
       } catch (_) {
         // Keep the current track responsive if discovery is unavailable.
       }
@@ -729,6 +847,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> previous() async {
+    _playSelectionGeneration++;
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendCommand('previous');
       return;
@@ -736,7 +855,9 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     if (_manualTransitionInProgress) return;
     final player = await this.player;
     if (player.position > const Duration(seconds: 3)) {
-      await player.seek(Duration.zero);
+      // Route this through the shared seek path so the explicit seek event is
+      // broadcast to the web player and IDE extension as well.
+      await seek(Duration.zero);
       return;
     }
     if (player.hasPrevious) {
@@ -801,6 +922,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     _queueController.add(List.unmodifiable(_queue));
     _currentIndex = player.currentIndex;
     _currentIndexController.add(_currentIndex);
+    unawaited(_syncRealtime(force: true));
     await _syncOriginIsland(force: true);
   }
 
@@ -878,10 +1000,21 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   Future<void> _handleRealtimeState(Map<String, dynamic> state) async {
-    if (_applyingRemoteState || _applyingRemoteCommand) return;
+    if (_applyingRemoteCommand) return;
+    if (_applyingRemoteState) {
+      final incomingRevision = int.tryParse('${state['revision'] ?? 0}') ?? 0;
+      final pendingRevision = int.tryParse('${_pendingRealtimeState?['revision'] ?? 0}') ?? 0;
+      if (_pendingRealtimeState == null || incomingRevision >= pendingRevision) {
+        _pendingRealtimeState = Map<String, dynamic>.from(state);
+      }
+      return;
+    }
     final revision = int.tryParse('${state['revision'] ?? 0}') ?? 0;
     if (revision > 0 && revision <= _lastRealtimeRevision) return;
     if (revision > 0) _lastRealtimeRevision = revision;
+    // The owner is authoritative. Reconnect snapshots must never seek or
+    // replace the source that this device is currently playing.
+    if (_realtime.isPlaybackOwner) return;
     final remoteTrack = _songFromRealtime(state['track']);
     final remotePlaying = state['playing'] == true;
     final remotePosition = Duration(milliseconds: int.tryParse('${state['position_ms'] ?? 0}') ?? 0);
@@ -910,38 +1043,55 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
           final isAppend = remoteQueue.length >= _queue.length &&
               List.generate(_queue.length, (i) => _queue[i].id == remoteQueue[i].id).every((same) => same);
           if (isAppend && _playlist != null && _queue.isNotEmpty) {
+            final activePlaylist = _playlist!;
+            final queueGeneration = _queueGeneration;
             final additions = await _resolveRemoteQueue(remoteQueue.skip(_queue.length).toList());
+            if (_realtime.isPlaybackOwner ||
+                queueGeneration != _queueGeneration ||
+                !identical(_playlist, activePlaylist)) return;
             for (final song in additions) {
+              if (_realtime.isPlaybackOwner ||
+                  queueGeneration != _queueGeneration ||
+                  !identical(_playlist, activePlaylist)) return;
               if (song.mediaUrl.isEmpty) continue;
-              await _playlist!.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
+              await activePlaylist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
                 id: song.id, album: song.album ?? 'Loopin',
                 title: song.title, artist: song.artist,
                 artUri: Uri.tryParse(song.imageUrl),
               )));
+              if (_realtime.isPlaybackOwner ||
+                  queueGeneration != _queueGeneration ||
+                  !identical(_playlist, activePlaylist)) return;
               _queue = [..._queue, song];
             }
             _queueController.add(List.unmodifiable(_queue));
             // The current source remains loaded and playback continues.
-            if (trackChanged && remoteTrack != null) {
+            if (trackChanged) {
               final target = _queue.indexWhere((song) => song.id == remoteTrack.id);
               if (target >= 0) await player.seek(remotePosition, index: target);
             }
-          } else {
-            final selectedId = remoteTrack?.id;
-            final targetIndex = selectedId == null
-                ? 0
-                : remoteQueue.indexWhere((song) => song.id == selectedId);
+          } else if (trackChanged) {
+            // A different ordered queue is not a reason to reload the active
+            // source. Rebuild only when the owner has actually changed tracks.
             final playableQueue = await _resolveRemoteQueue(remoteQueue);
-            final wasPlaying = player.playing;
-            await setQueue(playableQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
-            await player.seek(remotePosition);
-            if (wasPlaying) {
-              unawaited(player.play().catchError((Object error, StackTrace stack) {
-                _audioLog.error('AUDIO remote queue resume failed: $error');
-              }));
+            final targetIndex = playableQueue.indexWhere((song) => song.id == remoteTrack.id);
+            if (targetIndex >= 0) {
+              final wasPlaying = player.playing;
+              await setQueue(playableQueue, initialIndex: targetIndex);
+              await player.seek(remotePosition);
+              if (wasPlaying || remotePlaying) {
+                unawaited(player.play().catchError((Object error, StackTrace stack) {
+                  _audioLog.error('AUDIO remote track resume failed: $error');
+                }));
+              }
             }
+          } else {
+            // Queue reorder/removal while the current track is unchanged is
+            // deferred. Replacing the ConcatenatingAudioSource here interrupts
+            // playback; the next authoritative track change reconciles it.
+            _audioLog.info('Realtime queue changed while the current track stayed the same; deferring source reconciliation.');
           }
-        } else if (trackChanged && remoteTrack != null) {
+        } else if (trackChanged) {
           final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
           if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
             await player.seek(remotePosition, index: targetIndex);
@@ -968,7 +1118,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
         return;
       }
 
-      if (trackChanged && remoteTrack != null) {
+      if (trackChanged) {
         final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
         if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {
           await player.seek(remotePosition, index: targetIndex);
@@ -989,6 +1139,89 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       // Owner state is authoritative; never apply a stale incoming snapshot.
     } finally {
       _applyingRemoteState = false;
+      _drainPendingRealtimeUpdates();
+    }
+  }
+
+  Future<void> _waitForPlaybackStart(AudioPlayer player) async {
+    if (player.playing) return;
+    await player.playingStream.firstWhere((playing) => playing).timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => throw TimeoutException('Playback did not start within 10 seconds.'),
+    );
+  }
+
+  void _handleRealtimeCommandResult(Map<String, dynamic> result) {
+    if (result['success'] == true) return;
+    _audioLog.warning("Realtime command failed (request ${result['request_id'] ?? 'unknown'}): ${result['error'] ?? 'Unknown error'}");
+  }
+
+  Future<void> _handleRealtimePlaybackEvent(Map<String, dynamic> event) async {
+    if (_realtime.isPlaybackOwner || _applyingRemoteCommand) return;
+    if (_applyingRemoteState) {
+      final queued = Map<String, dynamic>.from(event);
+      if (queued['event'] == 'seek') {
+        _pendingRealtimePlaybackEvents.removeWhere((item) =>
+            item['event'] == 'seek' && item['track_id'] == queued['track_id']);
+      }
+      _pendingRealtimePlaybackEvents.add(queued);
+      return;
+    }
+    final eventType = event['event']?.toString();
+    final eventTrackId = event['track_id']?.toString();
+    final index = _currentIndex;
+    final localTrackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
+    // A track transition snapshot may still be in transit. Do not consume the
+    // event revision until its matching track has been applied locally.
+    if (eventTrackId != null && eventTrackId != localTrackId) {
+      if (event['_defer_once'] != true) {
+        final deferred = Map<String, dynamic>.from(event)..['_defer_once'] = true;
+        _pendingRealtimePlaybackEvents.add(deferred);
+      }
+      return;
+    }
+    final revision = int.tryParse('${event['revision'] ?? 0}') ?? 0;
+    if (revision > 0 && revision <= _lastRealtimeRevision) return;
+    if (revision > 0) _lastRealtimeRevision = revision;
+
+    final activePlayer = await player;
+    _applyingRemoteState = true;
+    try {
+      switch (eventType) {
+        case 'play':
+          if (!activePlayer.playing) {
+            unawaited(activePlayer.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO synchronized play failed: $error');
+            }));
+          }
+          break;
+        case 'pause':
+          if (activePlayer.playing) await activePlayer.pause();
+          break;
+        case 'seek':
+          final requested = int.tryParse('${event['position_ms'] ?? 0}') ?? 0;
+          final duration = activePlayer.duration?.inMilliseconds;
+          final target = requested.clamp(0, duration ?? requested).toInt();
+          await activePlayer.seek(Duration(milliseconds: target));
+          break;
+      }
+    } finally {
+      _applyingRemoteState = false;
+      _drainPendingRealtimeUpdates();
+    }
+  }
+
+  void _drainPendingRealtimeUpdates() {
+    if (_applyingRemoteState || _applyingRemoteCommand || _realtime.isPlaybackOwner) return;
+    final pendingState = _pendingRealtimeState;
+    if (pendingState != null) {
+      _pendingRealtimeState = null;
+      unawaited(_handleRealtimeState(pendingState));
+      return;
+    }
+    if (_pendingRealtimePlaybackEvents.isNotEmpty) {
+      final nextEvent = _pendingRealtimePlaybackEvents.removeAt(0);
+      unawaited(_handleRealtimePlaybackEvent(nextEvent));
     }
   }
 
@@ -1013,56 +1246,71 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       // setAudioSource, which would interrupt the currently playing song.
       final additions = remoteSongs.skip(localIds.length).toList();
       if (additions.isEmpty) return;
-      final resolvedAdditions = await _resolveRemoteQueue(additions);
       final playlist = _playlist;
-      if (playlist == null || _realtime.isPlaybackOwner) return;
+      if (playlist == null) return;
+      final queueGeneration = _queueGeneration;
+      final resolvedAdditions = await _resolveRemoteQueue(additions);
+      if (_realtime.isPlaybackOwner ||
+          queueGeneration != _queueGeneration ||
+          !identical(_playlist, playlist)) return;
       for (final song in resolvedAdditions) {
+        if (_realtime.isPlaybackOwner ||
+            queueGeneration != _queueGeneration ||
+            !identical(_playlist, playlist)) return;
         if (song.mediaUrl.isEmpty) continue;
         await playlist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
           id: song.id, album: song.album ?? 'Loopin',
           title: song.title, artist: song.artist,
           artUri: Uri.tryParse(song.imageUrl),
         )));
+        if (_realtime.isPlaybackOwner ||
+            queueGeneration != _queueGeneration ||
+            !identical(_playlist, playlist)) return;
         _queue = [..._queue, song];
       }
       _queueController.add(List.unmodifiable(_queue));
       return;
     }
-    final resolved = await _resolveRemoteQueue(remoteSongs);
-    final remoteIds = resolved.map((song) => song.id).toList();
-    if (localIds.length == remoteIds.length && List.generate(localIds.length, (i) => localIds[i] == remoteIds[i]).every((v) => v)) return;
-
-    final currentId = _currentIndex != null && _currentIndex! >= 0 && _currentIndex! < _queue.length ? _queue[_currentIndex!].id : null;
-    final nextIndex = currentId == null ? 0 : resolved.indexWhere((song) => song.id == currentId);
-    if (nextIndex < 0) return;
-
-    _lastRemoteSync = DateTime.now();
-    _applyingRemoteState = true;
-    try {
-      final player = await this.player;
-      final wasPlaying = player.playing;
-      final previousPosition = player.position;
-      await setQueue(resolved, initialIndex: nextIndex);
-      await player.seek(previousPosition);
-      if (wasPlaying) {
-        unawaited(player.play().catchError((Object error, StackTrace stack) {
-          _audioLog.error('AUDIO queue reconciliation failed: $error');
-        }));
-      }
-    } finally {
-      _applyingRemoteState = false;
-    }
+    // Full queue replacement can interrupt a playing source. This handler
+    // therefore applies append-only updates; a new current track is reconciled
+    // by the authoritative player_state handler.
+    return;
   }
 
   Future<void> _handleRealtimeCommand(String command, Map<String, dynamic> payload) async {
+    if (!_realtime.isPlaybackOwner) {
+      throw StateError('This device is no longer the active playback owner.');
+    }
+    final previousCommand = _remoteCommandJob;
+    final commandDone = Completer<void>();
+    _remoteCommandJob = commandDone.future;
+    try {
+      await previousCommand;
+      if (!_realtime.isPlaybackOwner) {
+        throw StateError('Playback ownership changed before the command could run.');
+      }
+      await _applyRealtimeCommand(command, payload);
+    } finally {
+      commandDone.complete();
+    }
+  }
+
+  Future<void> _applyRealtimeCommand(String command, Map<String, dynamic> payload) async {
+    if (!_realtime.isPlaybackOwner) {
+      throw StateError('This device is no longer the active playback owner.');
+    }
     _applyingRemoteCommand = true;
     try {
       final player = await this.player;
       switch (command) {
         case 'play':
-          unawaited(player.play().catchError((Object error, StackTrace stack) {
+          if (!player.playing) {
+            final started = _waitForPlaybackStart(player);
+            unawaited(player.play().catchError((Object error, StackTrace stack) {
               _audioLog.error('AUDIO play failed: $error');
             }));
+            await started;
+          }
           break;
         case 'pause':
           await player.pause();
@@ -1071,15 +1319,29 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
           if (player.playing) {
             await player.pause();
           } else {
-            unawaited(player.play());
+            final started = _waitForPlaybackStart(player);
+            unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO toggle play failed: $error');
+            }));
+            await started;
           }
           break;
-        case 'next':
+        case 'next': {
+          final previousIndex = player.currentIndex;
           await next();
+          if (player.currentIndex != previousIndex && !player.playing) {
+            await _waitForPlaybackStart(player);
+          }
           break;
-        case 'previous':
+        }
+        case 'previous': {
+          final previousIndex = player.currentIndex;
           await previous();
+          if (player.currentIndex != previousIndex && !player.playing) {
+            await _waitForPlaybackStart(player);
+          }
           break;
+        }
         case 'seek':
           final duration = player.duration;
           final requested = int.tryParse('${payload['position_ms'] ?? 0}') ?? 0;
@@ -1100,6 +1362,7 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
           final existingIndex = _queue.indexWhere((song) => song.id == id);
           if (existingIndex >= 0) {
             await playAtIndex(existingIndex);
+            await _waitForPlaybackStart(player);
             break;
           }
           await playSong(Song(
@@ -1114,10 +1377,16 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
             durationSeconds: int.tryParse('${track['duration'] ?? track['duration_seconds'] ?? ''}'),
             tempo: double.tryParse('${track['tempo'] ?? ''}'),
           ));
+          await _waitForPlaybackStart(player);
           break;
       }
     } finally {
       _applyingRemoteCommand = false;
+    }
+    if (command == 'seek') {
+      final index = _currentIndex;
+      final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
+      unawaited(_realtime.publishPlaybackEvent('seek', positionMs: _player?.position.inMilliseconds ?? 0, trackId: trackId));
     }
     if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track') {
       // Remote commands are state transitions. Publish the resulting player
@@ -1243,6 +1512,8 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   }
 
   void dispose() {
+    _backgroundSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_realtime.dispose());
     _indexSubscription?.cancel();
     _playerStateSubscription?.cancel();

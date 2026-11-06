@@ -90,6 +90,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         action = content.get("action")
         if action == "subscribe":
             await self._send_owner_status()
+            self.state = PLAYER_STATES.get(self.user.pk, self.state)
             await self.send_json(self.state)
         elif action == "state":
             if self._is_owner():
@@ -100,6 +101,9 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         elif action == "queue":
             if self._is_owner():
                 await self._broadcast_queue(content.get("queue") or [])
+        elif action == "playback_event":
+            if self._is_owner():
+                await self._broadcast_playback_event(content)
         elif action in {"next", "previous", "play", "pause", "toggle", "seek"}:
             await self._send_command_to_owner(action, content)
         elif action == "play_track":
@@ -165,7 +169,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         target = payload.get("target_client_id")
         if target and target != self.client_id:
             return
-        if payload.get("type") == "player_state":
+        if payload.get("type") in {"player_state", "playback_event", "queue", "lyrics"}:
             self.state = self._merge_state(payload)
             PLAYER_STATES[self.user.pk] = self.state
         await self.send_json(payload)
@@ -189,18 +193,71 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         )
 
     async def _broadcast_lyrics(self, content):
-        payload = {"type": "lyrics", "track_id": content.get("track_id"), "lyrics": content.get("lyrics")}
-        state = dict(self.state)
-        state["lyrics"] = payload["lyrics"]
-        await self._broadcast_state(state)
+        current = PLAYER_STATES.get(self.user.pk, self.state)
+        payload = {
+            "type": "lyrics",
+            "track_id": content.get("track_id"),
+            "lyrics": content.get("lyrics"),
+            "revision": int(current.get("revision", 0)) + 1,
+        }
+        updated = dict(current)
+        updated["lyrics"] = payload["lyrics"]
+        updated["revision"] = payload["revision"]
+        self.state = updated
+        PLAYER_STATES[self.user.pk] = updated
         await self.channel_layer.group_send(
             self.group_name, {"type": "player.event", "payload": payload}
         )
 
     async def _broadcast_queue(self, queue):
+        current = PLAYER_STATES.get(self.user.pk, self.state)
+        payload = {
+            "type": "queue",
+            "queue": queue,
+            "revision": int(current.get("revision", 0)) + 1,
+        }
+        updated = dict(current)
+        updated["queue"] = queue
+        updated["revision"] = payload["revision"]
+        self.state = updated
+        PLAYER_STATES[self.user.pk] = updated
         await self.channel_layer.group_send(
             self.group_name,
-            {"type": "player.event", "payload": {"type": "queue", "queue": queue}},
+            {"type": "player.event", "payload": payload},
+        )
+
+    async def _broadcast_playback_event(self, content):
+        event = content.get("event")
+        if event not in {"play", "pause", "seek"}:
+            await self.send_json({"type": "error", "message": "Unsupported playback event."})
+            return
+
+        current = PLAYER_STATES.get(self.user.pk, self.state)
+        revision = int(current.get("revision", 0)) + 1
+        payload = {"type": "playback_event", "event": event, "revision": revision}
+        if event == "seek":
+            try:
+                payload["position_ms"] = max(0, int(content.get("position_ms", 0)))
+            except (TypeError, ValueError):
+                await self.send_json({"type": "error", "message": "A valid seek position is required."})
+                return
+        else:
+            payload["playing"] = event == "play"
+
+        if content.get("track_id") is not None:
+            payload["track_id"] = str(content.get("track_id"))
+
+        updated = dict(current)
+        updated["revision"] = revision
+        if event == "seek":
+            updated["position_ms"] = payload["position_ms"]
+        else:
+            updated["playing"] = payload["playing"]
+        self.state = updated
+        PLAYER_STATES[self.user.pk] = updated
+        await self.channel_layer.group_send(
+            self.group_name,
+            {"type": "player.event", "payload": payload},
         )
 
     def _merge_state(self, payload):
@@ -213,8 +270,19 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             })
         elif payload.get("type") == "queue":
             merged["queue"] = payload.get("queue", [])
+            if "revision" in payload:
+                merged["revision"] = payload["revision"]
         elif payload.get("type") == "lyrics":
             merged["lyrics"] = payload.get("lyrics")
+            if "revision" in payload:
+                merged["revision"] = payload["revision"]
+        elif payload.get("type") == "playback_event":
+            if payload.get("event") == "seek" and "position_ms" in payload:
+                merged["position_ms"] = payload["position_ms"]
+            elif payload.get("event") in {"play", "pause"}:
+                merged["playing"] = payload.get("event") == "play"
+            if "revision" in payload:
+                merged["revision"] = payload["revision"]
         return merged
 
     async def _authenticate(self):

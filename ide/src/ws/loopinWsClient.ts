@@ -184,6 +184,19 @@ export class LoopinWsClient implements vscode.Disposable {
         break;
       }
 
+      case 'playback_event': {
+        const revision = Number(msg.revision || 0);
+        if (revision > 0 && revision <= this._lastRevision) break;
+        if (revision > 0) this._lastRevision = revision;
+        const event = msg.event;
+        if (event === 'play' || event === 'pause') {
+          this.stateManager.handleCommand(event);
+        } else if (event === 'seek' && typeof msg.position_ms === 'number') {
+          this.stateManager.handleCommand('seek', Math.max(0, msg.position_ms));
+        }
+        break;
+      }
+
       case 'lyrics': {
         const trackId = msg.track_id || (msg.track && msg.track.id);
         const lyrics = msg.lyrics;
@@ -215,8 +228,11 @@ export class LoopinWsClient implements vscode.Disposable {
       case 'error': {
         const errMsg = msg.message || msg.error || 'Unknown Loopin error';
         log.error('[WS Server Error]', errMsg);
-        this._serverErrorHandler?.(errMsg);
-        if (msg.request_id) this._commandResultHandler?.({ request_id: msg.request_id, success: false, error: errMsg });
+        if (msg.request_id) {
+          this._commandResultHandler?.({ request_id: msg.request_id, success: false, error: errMsg });
+        } else {
+          this._serverErrorHandler?.(errMsg);
+        }
         break;
       }
 
@@ -227,9 +243,13 @@ export class LoopinWsClient implements vscode.Disposable {
   }
 
   public send(msg: OutboundWsMessage): boolean {
+    const outgoing = { ...msg } as OutboundWsMessage;
+    if (outgoing.action !== 'subscribe' && !('request_id' in outgoing && outgoing.request_id)) {
+      (outgoing as { request_id?: string }).request_id = `ide-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
     if (this._ws && this._ws.readyState === WebSocket.OPEN) {
-      log.log('[WS Outgoing]', msg);
-      this._ws.send(JSON.stringify(msg));
+      log.log('[WS Outgoing]', outgoing);
+      this._ws.send(JSON.stringify(outgoing));
       return true;
     } else {
       log.log('[WS Cannot send - socket not OPEN]', msg);

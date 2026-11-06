@@ -16,12 +16,18 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
     private readonly wsClient: LoopinWsClient
   ) {
     this.wsClient.setCommandResultHandler((result) => {
-      if (result.request_id) {
-        const timer = this._playTrackTimeouts.get(result.request_id);
-        if (timer) clearTimeout(timer);
-        this._playTrackTimeouts.delete(result.request_id);
+      const requestId = result.request_id;
+      const timer = requestId ? this._playTrackTimeouts.get(requestId) : undefined;
+      if (timer && requestId) {
+        clearTimeout(timer);
+        this._playTrackTimeouts.delete(requestId);
+        this.postMessage({ type: 'playTrackResult', ...result });
+      } else if (!result.success) {
+        this.postMessage({
+          type: 'commandError',
+          message: result.error || 'The playback command could not be completed.'
+        });
       }
-      this.postMessage({ type: 'playTrackResult', ...result });
     });
 
     this.wsClient.setServerErrorHandler((message) => {

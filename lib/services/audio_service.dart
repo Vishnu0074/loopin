@@ -1125,7 +1125,13 @@ class GlobalAudioService with WidgetsBindingObserver {
     final localTrackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
     // A track transition snapshot may still be in transit. Do not consume the
     // event revision until its matching track has been applied locally.
-    if (eventTrackId != null && eventTrackId != localTrackId) return;
+    if (eventTrackId != null && eventTrackId != localTrackId) {
+      if (event['_defer_once'] != true) {
+        final deferred = Map<String, dynamic>.from(event)..['_defer_once'] = true;
+        _pendingRealtimePlaybackEvents.add(deferred);
+      }
+      return;
+    }
     final revision = int.tryParse('${event['revision'] ?? 0}') ?? 0;
     if (revision > 0 && revision <= _lastRealtimeRevision) return;
     if (revision > 0) _lastRealtimeRevision = revision;

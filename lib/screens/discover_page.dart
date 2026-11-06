@@ -127,7 +127,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
         page: _nextPage,
         limit: 20,
       );
-      if (!mounted || generation != _searchGeneration || query != _controller.text.trim()) return;
+      if (!mounted || generation != _searchGeneration) return;
+      if (query != _controller.text.trim()) {
+        setState(() => _loadingMore = false);
+        return;
+      }
       final existing = _songs.map((song) => song.id).toSet();
       final fresh = page.where((song) => existing.add(song.id)).toList();
       setState(() {

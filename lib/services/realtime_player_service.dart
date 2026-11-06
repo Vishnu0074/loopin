@@ -27,6 +27,7 @@ class RealtimePlayerService {
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
   Future<void>? _connecting;
+  Future<void> _incomingMessageJob = Future<void>.value();
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
   bool _disposed = false;
@@ -103,8 +104,13 @@ class RealtimePlayerService {
       _socketReady = true;
       _subscription = channel.stream.listen(
         (raw) async {
-          if (!identical(_channel, channel)) return;
+          final previousMessage = _incomingMessageJob;
+          final messageDone = Completer<void>();
+          _incomingMessageJob = messageDone.future;
           try {
+            await previousMessage;
+            if (!identical(_channel, channel)) return;
+            try {
             final decoded = raw is String ? jsonDecode(raw) : raw;
             if (decoded is! Map) return;
             final data = Map<String, dynamic>.from(decoded);
@@ -179,7 +185,10 @@ class RealtimePlayerService {
                 }
                 break;
             }
-          } catch (_) {}
+            } catch (_) {}
+          } finally {
+            messageDone.complete();
+          }
         },
         onDone: () {
           if (identical(_channel, channel)) _reset();

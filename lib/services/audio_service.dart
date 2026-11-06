@@ -97,6 +97,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       onLyrics: _handleRealtimeLyrics,
       onQueue: _handleRealtimeQueue,
       onPlaybackEvent: _handleRealtimePlaybackEvent,
+      onCommandResult: _handleRealtimeCommandResult,
     ));
   }
 
@@ -1082,6 +1083,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     } finally {
       _applyingRemoteState = false;
     }
+  }
+
+  void _handleRealtimeCommandResult(Map<String, dynamic> result) {
+    if (result['success'] == true) return;
+    _audioLog.warning('Realtime command failed (request ${result['request_id'] ?? 'unknown'}): ${result['error'] ?? 'Unknown error'}');
   }
 
   Future<void> _handleRealtimePlaybackEvent(Map<String, dynamic> event) async {

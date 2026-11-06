@@ -100,6 +100,9 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         elif action == "queue":
             if self._is_owner():
                 await self._broadcast_queue(content.get("queue") or [])
+        elif action == "playback_event":
+            if self._is_owner():
+                await self._broadcast_playback_event(content)
         elif action in {"next", "previous", "play", "pause", "toggle", "seek"}:
             await self._send_command_to_owner(action, content)
         elif action == "play_track":
@@ -203,6 +206,39 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             {"type": "player.event", "payload": {"type": "queue", "queue": queue}},
         )
 
+    async def _broadcast_playback_event(self, content):
+        event = content.get("event")
+        if event not in {"play", "pause", "seek"}:
+            await self.send_json({"type": "error", "message": "Unsupported playback event."})
+            return
+
+        current = PLAYER_STATES.get(self.user.pk, self.state)
+        revision = int(current.get("revision", 0)) + 1
+        payload = {"type": "playback_event", "event": event, "revision": revision}
+        if event == "seek":
+            try:
+                payload["position_ms"] = max(0, int(content.get("position_ms", 0)))
+            except (TypeError, ValueError):
+                await self.send_json({"type": "error", "message": "A valid seek position is required."})
+                return
+        else:
+            payload["playing"] = event == "play"
+
+        if content.get("track_id") is not None:
+            payload["track_id"] = str(content.get("track_id"))
+
+        updated = dict(current)
+        updated["revision"] = revision
+        if event == "seek":
+            updated["position_ms"] = payload["position_ms"]
+        else:
+            updated["playing"] = payload["playing"]
+        self.state = updated
+        PLAYER_STATES[self.user.pk] = updated
+        await self.channel_layer.group_send(
+            self.group_name,
+            {"type": "player.event", "payload": payload},
+        )
     def _merge_state(self, payload):
         merged = dict(self.state)
         if payload.get("type") == "player_state":

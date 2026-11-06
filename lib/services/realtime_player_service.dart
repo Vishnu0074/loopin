@@ -35,8 +35,8 @@ class RealtimePlayerService {
   bool _socketReady = false;
   bool get connected => _socketReady;
   bool _hasOwnerStatus = false;
-  bool _isPlaybackOwner = true;
-  bool get isPlaybackOwner => !_hasOwnerStatus || _isPlaybackOwner;
+  bool _isPlaybackOwner = false;
+  bool get isPlaybackOwner => _hasOwnerStatus && _isPlaybackOwner;
 
   Future<void> connect({
     RealtimeCommandHandler? onCommand,
@@ -230,6 +230,12 @@ class RealtimePlayerService {
             'album': currentSong.album,
             'image_url': currentSong.imageUrl,
             'media_url': currentSong.mediaUrl,
+            'isrc': currentSong.isrc,
+            'language': currentSong.language,
+            'genre': currentSong.genre,
+            'duration_seconds': currentSong.durationSeconds,
+            'tempo': currentSong.tempo,
+            'lyrics_id': currentSong.lyricsId,
           },
           'position_ms': position.inMilliseconds,
           'duration_ms': (duration ?? Duration.zero).inMilliseconds,
@@ -238,8 +244,15 @@ class RealtimePlayerService {
             'id': song.id,
             'title': song.title,
             'artist': song.artist,
+            'album': song.album,
             'image_url': song.imageUrl,
             'media_url': song.mediaUrl,
+            'isrc': song.isrc,
+            'language': song.language,
+            'genre': song.genre,
+            'duration_seconds': song.durationSeconds,
+            'tempo': song.tempo,
+            'lyrics_id': song.lyricsId,
           }).toList(),
           'lyrics': lyrics,
         },
@@ -271,8 +284,15 @@ class RealtimePlayerService {
           'id': song.id,
           'title': song.title,
           'artist': song.artist,
+          'album': song.album,
           'image_url': song.imageUrl,
           'media_url': song.mediaUrl,
+          'isrc': song.isrc,
+          'language': song.language,
+          'genre': song.genre,
+          'duration_seconds': song.durationSeconds,
+          'tempo': song.tempo,
+          'lyrics_id': song.lyricsId,
         }).toList(),
       }));
     } catch (_) {

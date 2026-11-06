@@ -107,28 +107,28 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
         }
 
         case 'togglePlay':
-          this.wsClient.togglePlay();
+          this.sendControl(() => this.wsClient.togglePlay(), 'Play/Pause');
           break;
 
         case 'play':
-          this.wsClient.play();
+          this.sendControl(() => this.wsClient.play(), 'Play');
           break;
 
         case 'pause':
-          this.wsClient.pause();
+          this.sendControl(() => this.wsClient.pause(), 'Pause');
           break;
 
         case 'next':
-          this.wsClient.next();
+          this.sendControl(() => this.wsClient.next(), 'Next track');
           break;
 
         case 'previous':
-          this.wsClient.previous();
+          this.sendControl(() => this.wsClient.previous(), 'Previous track');
           break;
 
         case 'seek':
           if (typeof data.position_ms === 'number') {
-            this.wsClient.seek(data.position_ms);
+            this.sendControl(() => this.wsClient.seek(data.position_ms), 'Seek');
           }
           break;
 
@@ -196,6 +196,12 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
         }
       }
     });
+  }
+
+  private sendControl(send: () => boolean, label: string): void {
+    if (send()) return;
+    const message = `${label} could not be sent because Loopin is disconnected. Reconnect and try again.`;
+    this.postMessage({ type: 'commandError', message });
   }
 
   public async sendInitialState() {

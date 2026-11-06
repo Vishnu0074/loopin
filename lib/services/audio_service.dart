@@ -167,6 +167,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_syncOriginIsland(force: true));
     });
     _playbackEventSubscription = _player!.playbackEventStream.listen((_) {}, onError: (Object error, StackTrace stack) {
+      final activePlayer = _player;
+      if (activePlayer != null) {
+        unawaited(_restoreTransitionVolume(activePlayer));
+      }
       _audioLog.error('AUDIO playback error: $error');
       _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
     });
@@ -548,6 +552,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> _advanceAfterCompletion() async {
     if (!_realtime.isPlaybackOwner) return;
     final player = await this.player;
+    // A failed or exhausted next source can leave the outgoing track faded
+    // to silence. Restore the user's volume before attempting queue recovery.
+    await _restoreTransitionVolume(player);
     final completedIndex = player.currentIndex ?? _currentIndex;
     if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
       _recommendations.recordCompletion(_queue[completedIndex]);
@@ -841,9 +848,20 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     } finally {
       _manualTransitionInProgress = false;
-      if (player.volume <= 0.001) {
+      // Restore even when seek/play throws halfway through the fade.
+      if ((player.volume - restoreVolume).abs() > 0.001) {
         await player.setVolume(restoreVolume);
       }
+    }
+  }
+
+  Future<void> _restoreTransitionVolume(AudioPlayer player) async {
+    if (_fadedTrackIndex == null) return;
+    final restoreVolume = _fadeRestoreVolume.clamp(0.0, 1.0).toDouble();
+    ++_fadeGeneration;
+    _fadedTrackIndex = null;
+    if ((player.volume - restoreVolume).abs() > 0.001) {
+      await player.setVolume(restoreVolume);
     }
   }
 

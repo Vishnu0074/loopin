@@ -59,6 +59,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void>? _realtimeSyncJob;
   bool _realtimeSyncPending = false;
   bool _realtimeSyncForcePending = false;
+  bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
 
   // Keep a rolling recommendation buffer instead of letting playback reach the
@@ -90,6 +91,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       onState: _handleRealtimeState,
       onLyrics: _handleRealtimeLyrics,
       onQueue: _handleRealtimeQueue,
+      onPlaybackEvent: _handleRealtimePlaybackEvent,
     ));
   }
 
@@ -148,7 +150,12 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     });
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
       _syncWebMediaSession();
-      unawaited(_syncRealtime());
+      if (_realtime.isPlaybackOwner && _lastObservedPlaying != state.playing) {
+        _lastObservedPlaying = state.playing;
+        final index = _currentIndex;
+        final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
+        unawaited(_realtime.publishPlaybackEvent(state.playing ? 'play' : 'pause', trackId: trackId));
+      }
       if (state.processingState == ProcessingState.completed) {
         unawaited(_handlePlaybackCompleted());
         unawaited(OriginIslandService.clear());
@@ -158,7 +165,8 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
       _syncWebMediaSession();
-      unawaited(_syncRealtime());
+      // Position ticks are local UI/lyrics updates. Explicit events and periodic
+      // snapshots keep remote clients synchronized without flooding the socket.
       unawaited(_syncOriginIsland());
       _updateWidgetLyricsLine();
       final index = _currentIndex;
@@ -260,6 +268,9 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
         unawaited(seek(_pendingSeekPosition!));
       }
     }
+    final activeIndex = _currentIndex;
+    final activeSong = activeIndex != null && activeIndex >= 0 && activeIndex < _queue.length ? _queue[activeIndex] : null;
+    unawaited(_realtime.publishPlaybackEvent('seek', positionMs: p.position.inMilliseconds, trackId: activeSong?.id));
     unawaited(_syncRealtime(force: true));
   }
 
@@ -314,6 +325,11 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'tempo': song.tempo, 'duration_seconds': song.durationSeconds});
+      return;
+    }
+    final queuedIndex = _queue.indexWhere((queued) => queued.id == song.id);
+    if (queuedIndex >= 0 && queuedIndex < (_player?.sequence?.length ?? 0)) {
+      await playAtIndex(queuedIndex);
       return;
     }
     if (!await ServiceConfigService().enabled('streaming')) {
@@ -882,6 +898,9 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
     final revision = int.tryParse('${state['revision'] ?? 0}') ?? 0;
     if (revision > 0 && revision <= _lastRealtimeRevision) return;
     if (revision > 0) _lastRealtimeRevision = revision;
+    // The owner is authoritative. Reconnect snapshots must never seek or
+    // replace the source that this device is currently playing.
+    if (_realtime.isPlaybackOwner) return;
     final remoteTrack = _songFromRealtime(state['track']);
     final remotePlaying = state['playing'] == true;
     final remotePosition = Duration(milliseconds: int.tryParse('${state['position_ms'] ?? 0}') ?? 0);
@@ -987,6 +1006,40 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
       }
 
       // Owner state is authoritative; never apply a stale incoming snapshot.
+    } finally {
+      _applyingRemoteState = false;
+    }
+  }
+
+  Future<void> _handleRealtimePlaybackEvent(Map<String, dynamic> event) async {
+    if (_realtime.isPlaybackOwner || _applyingRemoteCommand || _applyingRemoteState) return;
+    final eventType = event['event']?.toString();
+    final eventTrackId = event['track_id']?.toString();
+    final index = _currentIndex;
+    final localTrackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
+    if (eventTrackId != null && localTrackId != null && eventTrackId != localTrackId) return;
+
+    final activePlayer = await player;
+    _applyingRemoteState = true;
+    try {
+      switch (eventType) {
+        case 'play':
+          if (!activePlayer.playing) {
+            unawaited(activePlayer.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO synchronized play failed: $error');
+            }));
+          }
+          break;
+        case 'pause':
+          if (activePlayer.playing) await activePlayer.pause();
+          break;
+        case 'seek':
+          final requested = int.tryParse('${event['position_ms'] ?? 0}') ?? 0;
+          final duration = activePlayer.duration?.inMilliseconds;
+          final target = requested.clamp(0, duration ?? requested).toInt();
+          await activePlayer.seek(Duration(milliseconds: target));
+          break;
+      }
     } finally {
       _applyingRemoteState = false;
     }

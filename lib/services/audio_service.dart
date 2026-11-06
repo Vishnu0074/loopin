@@ -408,13 +408,18 @@ class GlobalAudioService with WidgetsBindingObserver {
       await playAtIndex(queuedIndex);
       return;
     }
-    if (!await ServiceConfigService().enabled('streaming')) {
+    final services = ServiceConfigService();
+    final streamingEnabled = await services.enabled('streaming');
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
+    if (!streamingEnabled) {
       throw StateError('Music streaming is temporarily unavailable.');
     }
-    if (!await ServiceConfigService().enabled('high_quality_audio') && _audioSettings.quality == '320') {
+    final highQualityEnabled = await services.enabled('high_quality_audio');
+    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
+    if (!highQualityEnabled && _audioSettings.quality == '320') {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
-    final quality = await ServiceConfigService().enabled('high_quality_audio') ? _audioSettings.quality : 'auto';
+    final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');

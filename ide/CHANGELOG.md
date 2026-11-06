@@ -1,5 +1,12 @@
 # Loopin IDE Extension
 
+## 0.1.11
+
+- Make Refresh restart the WebSocket connection instead of only resubscribing.
+- Add a working account menu with the signed-in account and sign-out action.
+- Improve Search and Queue tab click handling.
+- Surface webview JavaScript errors in extension logs.
+
 ## 0.1.10
 
 - Improved playback ownership synchronization when a player connects or reconnects.

@@ -907,13 +907,40 @@ final song = index != null && index >= 0 && index < _queue.length ? _queue[index
                 List.generate(remoteIds.length, (i) => i >= localIds.length || remoteIds[i] != localIds[i]).any((v) => v));
 
         if (queueChanged) {
-          final selectedId = remoteTrack?.id;
-          final targetIndex = selectedId == null
-              ? 0
-              : remoteQueue.indexWhere((song) => song.id == selectedId);
-          final playableQueue = await _resolveRemoteQueue(remoteQueue);
-          await setQueue(playableQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
-          await player.seek(remotePosition);
+          final isAppend = remoteQueue.length >= _queue.length &&
+              List.generate(_queue.length, (i) => _queue[i].id == remoteQueue[i].id).every((same) => same);
+          if (isAppend && _playlist != null && _queue.isNotEmpty) {
+            final additions = await _resolveRemoteQueue(remoteQueue.skip(_queue.length).toList());
+            for (final song in additions) {
+              if (song.mediaUrl.isEmpty) continue;
+              await _playlist!.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
+                id: song.id, album: song.album ?? 'Loopin',
+                title: song.title, artist: song.artist,
+                artUri: Uri.tryParse(song.imageUrl),
+              )));
+              _queue = [..._queue, song];
+            }
+            _queueController.add(List.unmodifiable(_queue));
+            // The current source remains loaded and playback continues.
+            if (trackChanged && remoteTrack != null) {
+              final target = _queue.indexWhere((song) => song.id == remoteTrack.id);
+              if (target >= 0) await player.seek(remotePosition, index: target);
+            }
+          } else {
+            final selectedId = remoteTrack?.id;
+            final targetIndex = selectedId == null
+                ? 0
+                : remoteQueue.indexWhere((song) => song.id == selectedId);
+            final playableQueue = await _resolveRemoteQueue(remoteQueue);
+            final wasPlaying = player.playing;
+            await setQueue(playableQueue, initialIndex: targetIndex >= 0 ? targetIndex : 0);
+            await player.seek(remotePosition);
+            if (wasPlaying) {
+              unawaited(player.play().catchError((Object error, StackTrace stack) {
+                _audioLog.error('AUDIO remote queue resume failed: $error');
+              }));
+            }
+          }
         } else if (trackChanged && remoteTrack != null) {
           final targetIndex = _queue.indexWhere((song) => song.id == remoteTrack.id);
           if (targetIndex >= 0 && targetIndex < (player.sequence?.length ?? 0)) {

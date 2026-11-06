@@ -818,7 +818,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // its end, give the in-flight refill a short bounded window.
     if (targetIndex >= _queue.length) {
       try {
-        await _ensureRecommendations().timeout(const Duration(seconds: 4));
+        await _ensureRecommendations().timeout(const Duration(seconds: 8));
       } catch (_) {
         // Keep the current track responsive if discovery is unavailable.
       }

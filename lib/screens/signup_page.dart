@@ -117,7 +117,7 @@ class _SignupPageState extends State<SignupPage>
                             Text(
                               'Create your account.',
                               style: AppFonts.mono(
-                                fontSize: 34,
+                                fontSize: 48,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),

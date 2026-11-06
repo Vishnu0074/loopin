@@ -91,9 +91,9 @@ class _Splash extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: AppFonts.mono(
                             color: Colors.white.withOpacity(.88),
-                            fontSize: wide ? 17 : 13,
+                            fontSize: wide ? 32 : 24,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: wide ? 4 : 2.2,
+                            letterSpacing: wide ? 3 : 1.5,
                           ),
                         ),
                         const SizedBox(height: 10),

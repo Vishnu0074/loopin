@@ -109,10 +109,10 @@ class _LoginPageState extends State<LoginPage>
                   Text(
                     'One play is.\nnever enough.',
                     style: AppFonts.mono(
-                      fontSize: compact ? 30 : 48,
-                      height: 1.08,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.5,
+                      fontSize: compact ? 48 : 72,
+                      height: 1.0,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -165,9 +165,9 @@ class _LoginPageState extends State<LoginPage>
         Text(
           'Welcome back',
           style: AppFonts.mono(
-            fontSize: 34,
+            fontSize: 48,
             fontWeight: FontWeight.w700,
-            letterSpacing: -1,
+            letterSpacing: 0,
           ),
         ),
         const SizedBox(height: 8),

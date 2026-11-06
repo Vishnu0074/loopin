@@ -82,7 +82,7 @@ class AppTheme {
         titleTextStyle: TextStyle(
           fontFamily: AppFonts.displayFamily,
           fontFamilyFallback: AppFonts.displayFallback,
-          fontSize: 26,
+          fontSize: 34,
           fontWeight: FontWeight.w700,
           color: AppColors.text,
         ),

@@ -42,3 +42,11 @@ flutter:
   assets:
     - assets/
     - assets/images/
+    - assets/fonts/
+  fonts:
+    - family: Tangerine
+      fonts:
+        - asset: assets/fonts/Tangerine-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tangerine-Bold.ttf
+          weight: 700

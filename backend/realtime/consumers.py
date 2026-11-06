@@ -44,11 +44,11 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
                 PLAYER_OWNERS[self.user.pk] = self.client_id
 
         await self.accept()
-        await self.send_json(self.state)
-        # Notify every already-connected controller when a player registers.
-        # Sending owner status only to the newly connected socket leaves the IDE
-        # stuck on "No Player" until it reconnects or manually subscribes.
+        # Ownership must arrive before the initial snapshot. Otherwise a newly
+        # opened app briefly assumes it owns playback and starts its own queue
+        # before learning that the web player is already authoritative.
         await self._broadcast_owner_status()
+        await self.send_json(self.state)
 
     async def disconnect(self, close_code):
         if not hasattr(self, "group_name"):
@@ -87,8 +87,8 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         action = content.get("action")
         if action == "subscribe":
-            await self.send_json(self.state)
             await self._send_owner_status()
+            await self.send_json(self.state)
         elif action == "state":
             if self._is_owner():
                 await self._broadcast_state(content.get("state") or {})

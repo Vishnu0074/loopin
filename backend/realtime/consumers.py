@@ -37,7 +37,10 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
         if self.is_player:
             clients = PLAYER_CLIENTS.setdefault(self.user.pk, {})
             clients[self.client_id] = self.channel_name
-            if self.user.pk not in PLAYER_OWNERS:
+            current_owner = PLAYER_OWNERS.get(self.user.pk)
+            # Recover cleanly if the previous owner disappeared without a
+            # graceful WebSocket disconnect (for example, a process restart).
+            if current_owner not in clients:
                 PLAYER_OWNERS[self.user.pk] = self.client_id
 
         await self.accept()

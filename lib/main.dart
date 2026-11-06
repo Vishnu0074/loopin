@@ -85,7 +85,7 @@ class _Splash extends StatelessWidget {
                           height: wide ? 112 : 86,
                           fit: BoxFit.contain,
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 12),
                         Text(
                           'Because one play is never enough.',
                           textAlign: TextAlign.center,

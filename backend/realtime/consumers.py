@@ -240,6 +240,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             self.group_name,
             {"type": "player.event", "payload": payload},
         )
+
     def _merge_state(self, payload):
         merged = dict(self.state)
         if payload.get("type") == "player_state":

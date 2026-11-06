@@ -1,5 +1,12 @@
 # Loopin IDE Extension
 
+## 0.1.10
+
+- Improved playback ownership synchronization when a player connects or reconnects.
+- Notify connected controllers when the active playback device changes.
+- Recover stale playback ownership and surface failed playback-control sends.
+- Improve realtime connection diagnostics for Play, Pause, Next, Previous, and Seek.
+
 ## 0.1.9
 
 - Made the reconnect button request a fresh authoritative player snapshot even when the socket is already connected.

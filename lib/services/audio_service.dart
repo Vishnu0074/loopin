@@ -1129,6 +1129,14 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _waitForPlaybackStart(AudioPlayer player) async {
+    if (player.playing) return;
+    await player.playingStream.firstWhere((playing) => playing).timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => throw TimeoutException('Playback did not start within 10 seconds.'),
+    );
+  }
+
   void _handleRealtimeCommandResult(Map<String, dynamic> result) {
     if (result['success'] == true) return;
     _audioLog.warning("Realtime command failed (request ${result['request_id'] ?? 'unknown'}): ${result['error'] ?? 'Unknown error'}");
@@ -1272,9 +1280,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       final player = await this.player;
       switch (command) {
         case 'play':
-          unawaited(player.play().catchError((Object error, StackTrace stack) {
+          if (!player.playing) {
+            final started = _waitForPlaybackStart(player);
+            unawaited(player.play().catchError((Object error, StackTrace stack) {
               _audioLog.error('AUDIO play failed: $error');
             }));
+            await started;
+          }
           break;
         case 'pause':
           await player.pause();
@@ -1283,15 +1295,29 @@ class GlobalAudioService with WidgetsBindingObserver {
           if (player.playing) {
             await player.pause();
           } else {
-            unawaited(player.play());
+            final started = _waitForPlaybackStart(player);
+            unawaited(player.play().catchError((Object error, StackTrace stack) {
+              _audioLog.error('AUDIO toggle play failed: $error');
+            }));
+            await started;
           }
           break;
-        case 'next':
+        case 'next': {
+          final previousIndex = player.currentIndex;
           await next();
+          if (player.currentIndex != previousIndex && !player.playing) {
+            await _waitForPlaybackStart(player);
+          }
           break;
-        case 'previous':
+        }
+        case 'previous': {
+          final previousIndex = player.currentIndex;
           await previous();
+          if (player.currentIndex != previousIndex && !player.playing) {
+            await _waitForPlaybackStart(player);
+          }
           break;
+        }
         case 'seek':
           final duration = player.duration;
           final requested = int.tryParse('${payload['position_ms'] ?? 0}') ?? 0;
@@ -1326,6 +1352,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             durationSeconds: int.tryParse('${track['duration'] ?? track['duration_seconds'] ?? ''}'),
             tempo: double.tryParse('${track['tempo'] ?? ''}'),
           ));
+          await _waitForPlaybackStart(player);
           break;
       }
     } finally {

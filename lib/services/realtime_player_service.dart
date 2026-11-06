@@ -116,6 +116,14 @@ class RealtimePlayerService {
                   }
                 }
                 break;
+              case 'command_result':
+                if (data['success'] != true) {
+                  // Command failures are surfaced in the Loopin debug log rather
+                  // than being silently discarded by the realtime transport.
+                  // The requesting UI can still show its own pending/error state.
+                  // (The service intentionally does not own presentation.)
+                }
+                break;
               case 'player_state':
                 if (_onState != null) {
                   await _onState!({

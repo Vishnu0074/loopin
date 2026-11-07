@@ -41,10 +41,13 @@ class MainActivity : AudioServiceActivity() {
                 "openSystemPicker" -> {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            startActivity(android.content.Intent(android.provider.Settings.Panel.ACTION_MEDIA_OUTPUT))
+                            // ACTION_MEDIA_OUTPUT is not part of the public Android SDK.
+                            // Open the supported Bluetooth settings screen instead; the
+                            // system remains responsible for choosing the active route.
+                            startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
                             result.success(true)
                         } else {
-                            result.error("UNSUPPORTED", "System media output picker requires Android 10 or later.", null)
+                            result.error("UNSUPPORTED", "Bluetooth settings require Android.", null)
                         }
                     } catch (error: Exception) {
                         result.error("OUTPUT_PICKER", error.message, null)

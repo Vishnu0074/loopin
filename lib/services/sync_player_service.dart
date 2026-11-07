@@ -60,6 +60,7 @@ class SyncPlayerService {
 
   // Client state
   WebSocket? _clientSocket;
+  Completer<void>? _joinCompleter;
   Timer? _clientClockSyncTimer;
   Timer? _scheduledStartTimer;
   int _clockOffsetMs = 0; // host_time - local_time
@@ -73,6 +74,7 @@ class SyncPlayerService {
 
   // Dedicated sync audio player (for synchronized local playback)
   AudioPlayer? _syncPlayer;
+  String? _loadedTrackId;
 
   int get clockOffsetMs => _clockOffsetMs;
   int get latencyMs => _latencyMs;
@@ -261,6 +263,10 @@ class SyncPlayerService {
     _groupController.add(_group);
     _localDeviceController.add(_localDevice);
 
+    // Sync uses its own player. Pause the regular Loopin player so the host
+    // does not produce a second, unsynchronized audio stream.
+    await (await globalAudio.player).pause();
+
     // Listen for incoming WebSocket connections
     _hostServer!.listen((HttpRequest request) async {
       if (WebSocketTransformer.isUpgradeRequest(request)) {
@@ -374,8 +380,29 @@ class SyncPlayerService {
 
           switch (type) {
             case 'join':
+              final requestedCode = decoded['code']?.toString().toUpperCase();
+              if (_group == null || requestedCode != _group!.code) {
+                socket.add(jsonEncode({
+                  'type': 'join_rejected',
+                  'reason': 'Invalid or expired Sync code.',
+                }));
+                unawaited(socket.close().then<void>((_) {}));
+                return;
+              }
               clientId = decoded['device_id']?.toString();
-              if (clientId == null) return;
+              if (clientId == null || clientId!.isEmpty) {
+                unawaited(socket.close().then<void>((_) {}));
+                return;
+              }
+              if (_clientSockets.containsKey(clientId!)) {
+                socket.add(jsonEncode({
+                  'type': 'join_rejected',
+                  'reason': 'This device is already connected to the Sync group.',
+                }));
+                unawaited(socket.close().then<void>((_) {}));
+                clientId = null;
+                return;
+              }
               final clientName =
                   decoded['device_name']?.toString() ?? 'Follower';
               final platform =
@@ -411,6 +438,7 @@ class SyncPlayerService {
               break;
 
             case 'clock_sync_ping':
+              if (clientId == null || !_clientSockets.containsKey(clientId)) return;
               final t1 = (decoded['t1'] as num?)?.toInt() ?? 0;
               final t2 = DateTime.now().millisecondsSinceEpoch;
               socket.add(jsonEncode({
@@ -422,6 +450,7 @@ class SyncPlayerService {
               break;
 
             case 'device_telemetry':
+              if (clientId == null || !_clientSockets.containsKey(clientId)) return;
               final devId = decoded['device_id']?.toString();
               if (devId != null && _memberDevices.containsKey(devId)) {
                 final dev = _memberDevices[devId]!;
@@ -443,6 +472,7 @@ class SyncPlayerService {
               break;
 
             case 'leave':
+              if (clientId == null || !_clientSockets.containsKey(clientId)) return;
               if (clientId != null) {
                 _removeClient(clientId!);
               }
@@ -462,8 +492,10 @@ class SyncPlayerService {
   }
 
   void _removeClient(String clientId) {
-    _clientSockets.remove(clientId)?.close();
-    _memberDevices.remove(clientId);
+    final socket = _clientSockets.remove(clientId);
+    final removed = _memberDevices.remove(clientId);
+    if (socket == null && removed == null) return;
+    if (socket != null) unawaited(socket.close().then<void>((_) {}));
     if (_group != null) {
       _group = _group!.copyWith(members: _memberDevices.values.toList());
       _groupController.add(_group);
@@ -521,6 +553,13 @@ class SyncPlayerService {
     }
     _clientSockets.clear();
     _memberDevices.clear();
+
+    _scheduledStartTimer?.cancel();
+    _scheduledStartTimer = null;
+    if (_syncPlayer != null) {
+      try { await _syncPlayer!.stop(); } catch (_) {}
+    }
+    _loadedTrackId = null;
 
     _hostBeaconTimer?.cancel();
     _hostHeartbeatTimer?.cancel();
@@ -599,17 +638,31 @@ class SyncPlayerService {
     _localDeviceController.add(_localDevice);
 
     try {
+      String? discoveredCode = _discoveredGroups[trimmed]?.code;
+      if (discoveredCode == null) {
+        for (final discovered in _discoveredGroups.values) {
+          if (discovered.hostIp == targetIp && discovered.port == targetPort) {
+            discoveredCode = discovered.code;
+            break;
+          }
+        }
+      }
+      if (discoveredCode == null) {
+        throw ArgumentError('Join this Sync group using its discovered join code.');
+      }
       final wsUri = Uri.parse('ws://$targetIp:$targetPort/sync');
       final socket = await WebSocket.connect(wsUri.toString()).timeout(
         const Duration(seconds: 6),
       );
       _clientSocket = socket;
       _role = SyncRole.client;
+      _joinCompleter = Completer<void>();
       _roleController.add(_role);
 
       // Send handshake
       socket.add(jsonEncode({
         'type': 'join',
+        'code': discoveredCode,
         'device_id': _localDevice.id,
         'device_name': _localDevice.name,
         'platform': _localDevice.platform,
@@ -623,6 +676,13 @@ class SyncPlayerService {
         cancelOnError: false,
       );
 
+      // Wait until the host accepts the code and sends the initial group state.
+      await _joinCompleter!.future.timeout(const Duration(seconds: 6));
+      _joinCompleter = null;
+
+      // Do not let the normal Loopin player overlap this device's Sync stream.
+      await (await GlobalAudioService().player).pause();
+
       // Perform NTP Clock Synchronization Burst
       await _runClockSyncBurst();
 
@@ -632,6 +692,17 @@ class SyncPlayerService {
         (_) => _sendClockSyncPing(),
       );
     } catch (e) {
+      _joinCompleter = null;
+      _clientClockSyncTimer?.cancel();
+      _clientClockSyncTimer = null;
+      _pendingPings.clear();
+      final failedSocket = _clientSocket;
+      _clientSocket = null;
+      if (failedSocket != null) {
+        try { await failedSocket.close(); } catch (_) {}
+      }
+      _group = null;
+      _groupController.add(null);
       _connectionStatus = SyncConnectionStatus.disconnected;
       _role = SyncRole.idle;
       _roleController.add(_role);
@@ -648,12 +719,27 @@ class SyncPlayerService {
       final type = decoded['type']?.toString();
 
       switch (type) {
+        case 'join_rejected':
+          final reason = decoded['reason']?.toString() ?? 'Sync group rejected the connection.';
+          final completer = _joinCompleter;
+          if (completer != null && !completer.isCompleted) {
+            completer.completeError(StateError(reason));
+          } else {
+            unawaited(leaveGroup());
+          }
+          debugPrint('Sync join rejected: $reason');
+          break;
+
         case 'welcome':
           if (decoded['group'] != null) {
             _group = SyncGroup.fromJson(
               Map<String, dynamic>.from(decoded['group'] as Map),
             );
             _groupController.add(_group);
+            final completer = _joinCompleter;
+            if (completer != null && !completer.isCompleted) {
+              completer.complete();
+            }
           }
           break;
 
@@ -718,6 +804,7 @@ class SyncPlayerService {
     _clientClockSyncTimer?.cancel();
     _scheduledStartTimer?.cancel();
     _clientClockSyncTimer = null;
+    _pendingPings.clear();
     _scheduledStartTimer = null;
 
     if (_role == SyncRole.host) {
@@ -742,6 +829,7 @@ class SyncPlayerService {
         await _syncPlayer!.stop();
       } catch (_) {}
     }
+    _loadedTrackId = null;
 
     _role = SyncRole.idle;
     _group = null;
@@ -851,6 +939,10 @@ class SyncPlayerService {
 
     if (trackData is Map) {
       final song = Song.fromJson(Map<String, dynamic>.from(trackData));
+      final player = await _ensurePlayer();
+
+      // Load successfully before publishing the new active track.
+      await _prepareTrackOnPlayer(player, song);
       _group = _group?.copyWith(
         currentTrack: song,
         isPlaying: true,
@@ -858,11 +950,6 @@ class SyncPlayerService {
         currentIndex: queueIndex,
       );
       _groupController.add(_group);
-
-      final player = await _ensurePlayer();
-
-      // Resolve audio stream if needed
-      await _prepareTrackOnPlayer(player, song);
 
       // Seek to target position while paused (pre-buffer)
       if (positionMs > 0) {
@@ -924,7 +1011,7 @@ class SyncPlayerService {
     if (posMs != null) {
       await player.seek(Duration(milliseconds: posMs));
     }
-    _group = _group?.copyWith(isPlaying: false);
+    _group = _group?.copyWith(isPlaying: false, positionMs: posMs ?? _group!.positionMs);
     _groupController.add(_group);
   }
 
@@ -940,22 +1027,21 @@ class SyncPlayerService {
   }
 
   Future<void> _prepareTrackOnPlayer(AudioPlayer player, Song song) async {
-    String playableUrl = song.mediaUrl;
+    // Reusing the loaded source is essential when resuming: calling setUrl()
+    // again resets the playhead and makes a pause/resume behave like a restart.
+    if (_loadedTrackId == song.id && player.audioSource != null) return;
+
+    var playableUrl = song.mediaUrl.trim();
     if (playableUrl.isEmpty) {
-      // Resolve stream locally
       final resolved = await MonochromeApi().resolveStream(song);
-      if (resolved != null && resolved.isNotEmpty) {
-        playableUrl = resolved;
-      }
+      playableUrl = resolved?.trim() ?? '';
+    }
+    if (playableUrl.isEmpty) {
+      throw StateError('Could not resolve an audio stream for ${song.title}.');
     }
 
-    if (playableUrl.isNotEmpty) {
-      try {
-        await player.setUrl(playableUrl);
-      } catch (e) {
-        debugPrint('Sync setUrl error: $e');
-      }
-    }
+    await player.setUrl(playableUrl);
+    _loadedTrackId = song.id;
   }
 
   // ==========================================
@@ -1189,6 +1275,8 @@ class SyncPlayerService {
     _clientClockSyncTimer?.cancel();
     _scheduledStartTimer?.cancel();
     _syncPlayer?.dispose();
+    _syncPlayer = null;
+    _loadedTrackId = null;
     _roleController.close();
     _groupController.close();
     _discoveredGroupsController.close();

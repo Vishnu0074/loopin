@@ -335,7 +335,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncRealtime(force: true);
   }
 
-  Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
+  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, int? selectionGeneration}) async {
     if (songs.isEmpty) return;
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
@@ -343,6 +343,12 @@ class GlobalAudioService with WidgetsBindingObserver {
     _queueMutationJob = mutationDone.future;
     try {
       await previousMutation;
+      // A newer Home/Search selection may have arrived while this request was
+      // waiting for a previous source mutation. Never let an older tap win.
+      if (selectionGeneration != null &&
+          selectionGeneration != _playSelectionGeneration) {
+        return;
+      }
       _queueGeneration++;
       _manualTransitionInProgress = false;
 
@@ -466,7 +472,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     try {
-      await setQueue([playableSong]);
+      await setQueue([playableSong], selectionGeneration: selectionGeneration);
     } catch (error) {
       if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
       _audioLog.warning('Direct audio source failed: $error');
@@ -485,7 +491,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         genre: playableSong.genre,
         lyricsId: playableSong.lyricsId,
       );
-      await setQueue([proxySong]);
+      await setQueue([proxySong], selectionGeneration: selectionGeneration);
     }
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     final player = await this.player;

@@ -554,6 +554,13 @@ class SyncPlayerService {
     _clientSockets.clear();
     _memberDevices.clear();
 
+    _scheduledStartTimer?.cancel();
+    _scheduledStartTimer = null;
+    if (_syncPlayer != null) {
+      try { await _syncPlayer!.stop(); } catch (_) {}
+    }
+    _loadedTrackId = null;
+
     _hostBeaconTimer?.cancel();
     _hostHeartbeatTimer?.cancel();
     _hostUdpSocket?.close();
@@ -932,6 +939,10 @@ class SyncPlayerService {
 
     if (trackData is Map) {
       final song = Song.fromJson(Map<String, dynamic>.from(trackData));
+      final player = await _ensurePlayer();
+
+      // Load successfully before publishing the new active track.
+      await _prepareTrackOnPlayer(player, song);
       _group = _group?.copyWith(
         currentTrack: song,
         isPlaying: true,
@@ -939,11 +950,6 @@ class SyncPlayerService {
         currentIndex: queueIndex,
       );
       _groupController.add(_group);
-
-      final player = await _ensurePlayer();
-
-      // Resolve audio stream if needed
-      await _prepareTrackOnPlayer(player, song);
 
       // Seek to target position while paused (pre-buffer)
       if (positionMs > 0) {
@@ -1005,7 +1011,7 @@ class SyncPlayerService {
     if (posMs != null) {
       await player.seek(Duration(milliseconds: posMs));
     }
-    _group = _group?.copyWith(isPlaying: false);
+    _group = _group?.copyWith(isPlaying: false, positionMs: posMs ?? _group!.positionMs);
     _groupController.add(_group);
   }
 

@@ -37,6 +37,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     _player = player;
     _likedIds = ids;
     _preloadLyrics();
+    // Opening Now Playing should refresh the upcoming list from the song
+    // that is currently playing, even when an older queue is already full.
+    if (player.playing) {
+      unawaited(_audio.refreshRecommendationsForCurrentTrack(force: true));
+    }
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
       _preloadLyrics();

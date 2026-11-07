@@ -12,7 +12,6 @@ import '../widgets/loopin_snackbar.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
- final _api=PlaylistService();
  Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
  Future<void> _create() async {
    final ctl = TextEditingController();

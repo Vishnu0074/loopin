@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   late final AnimationController _expandController;
   late final Animation<double> _expandAnimation;
   late final AnimationController _spinController;
+  Timer? _autoCollapseTimer;
 
   @override
   void initState() {
@@ -40,16 +42,33 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _autoCollapseTimer?.cancel();
     _expandController.dispose();
     _spinController.dispose();
     super.dispose();
   }
 
+  void _startAutoCollapse() {
+    _autoCollapseTimer?.cancel();
+    _autoCollapseTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && _expandController.value > 0.05) {
+        _collapse();
+      }
+    });
+  }
+
+  void _cancelAutoCollapse() {
+    _autoCollapseTimer?.cancel();
+    _autoCollapseTimer = null;
+  }
+
   void _expand() {
     _expandController.forward();
+    _startAutoCollapse();
   }
 
   void _collapse() {
+    _cancelAutoCollapse();
     _expandController.reverse();
   }
 
@@ -497,9 +516,21 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
+                      onPanDown: (_) {
+                        if (_expandController.value > 0.5) {
+                          _cancelAutoCollapse();
+                        }
+                      },
+                      onPanCancel: () {
+                        if (_expandController.value > 0.5) {
+                          _startAutoCollapse();
+                        }
+                      },
                       onTap: () {
                         if (_expandController.value < 0.5) {
                           _expand();
+                        } else {
+                          _startAutoCollapse();
                         }
                       },
                       onHorizontalDragEnd: (details) {
@@ -507,6 +538,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             details.primaryVelocity != null &&
                             details.primaryVelocity! > 150) {
                           _collapse();
+                        } else if (_expandController.value > 0.5) {
+                          _startAutoCollapse();
                         }
                       },
                       onVerticalDragEnd: (details) {
@@ -514,6 +547,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             details.primaryVelocity != null &&
                             details.primaryVelocity! > 150) {
                           _collapse();
+                        } else if (_expandController.value > 0.5) {
+                          _startAutoCollapse();
                         }
                       },
                       child: Container(
@@ -749,12 +784,15 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const MusicPlayerPage(),
-                      ),
-                    ),
+                    onTap: () {
+                      _collapse();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const MusicPlayerPage(),
+                        ),
+                      );
+                    },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(
@@ -805,6 +843,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
                     onPressed: () async {
+                      _startAutoCollapse();
                       await audio.togglePlayback();
                     },
                     icon: Icon(
@@ -818,7 +857,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                   tooltip: 'Next',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: audio.next,
+                  onPressed: () {
+                    _startAutoCollapse();
+                    audio.next();
+                  },
                   icon: const Icon(Icons.skip_next_rounded, size: 22),
                 ),
                 IconButton(

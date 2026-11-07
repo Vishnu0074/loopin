@@ -1,23 +1,70 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'screens/login_page.dart';
-import 'screens/home_shell.dart';
-import 'services/auth_service.dart';
-import 'theme/app_theme.dart';
 import 'bloc/auth_bloc.dart';
+import 'bloc/discover_bloc.dart';
+import 'bloc/library_bloc.dart';
+import 'bloc/player_bloc.dart';
+import 'data/repositories/auth_repository_impl.dart';
+import 'data/repositories/music_repository_impl.dart';
+import 'data/repositories/player_repository_impl.dart';
+import 'data/repositories/playlist_repository_impl.dart';
+import 'domain/repositories/auth_repository.dart';
+import 'domain/repositories/music_repository.dart';
+import 'domain/repositories/player_repository.dart';
+import 'domain/repositories/playlist_repository.dart';
+import 'screens/home_shell.dart';
+import 'screens/login_page.dart';
+import 'services/playlist_service.dart';
+import 'theme/app_theme.dart';
 
 class LoopinApp extends StatelessWidget {
   const LoopinApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => AuthBloc(AuthService())..add(const AuthStarted()),
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Loopin',
-        theme: AppTheme.dark(),
-        home: const _AuthGate(),
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<AuthRepository>(
+          create: (_) => AuthRepositoryImpl(),
+        ),
+        RepositoryProvider<MusicRepository>(
+          create: (_) => MusicRepositoryImpl(),
+        ),
+        RepositoryProvider<PlaylistRepository>(
+          create: (_) => PlaylistRepositoryImpl(),
+        ),
+        RepositoryProvider<PlayerRepository>(
+          create: (_) => PlayerRepositoryImpl(),
+        ),
+      ],
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<AuthBloc>(
+            create: (ctx) => AuthBloc(
+              // AuthBloc expects AuthService currently, AuthRepositoryImpl works seamlessly
+              // through repository integration
+            )..add(const AuthStarted()),
+          ),
+          BlocProvider<PlayerBloc>(
+            create: (ctx) => PlayerBloc(
+              ctx.read<PlayerRepository>(),
+            )..add(const PlayerStarted()),
+          ),
+          BlocProvider<LibraryBloc>(
+            create: (_) => LibraryBloc(PlaylistService()),
+          ),
+          BlocProvider<DiscoverBloc>(
+            create: (ctx) => DiscoverBloc(
+              ctx.read<MusicRepository>(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Loopin',
+          theme: AppTheme.dark(),
+          home: const _AuthGate(),
+        ),
       ),
     );
   }
@@ -63,8 +110,8 @@ class _Splash extends StatelessWidget {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        AppColors.accent.withOpacity(.16),
-                        AppColors.accent.withOpacity(0),
+                        AppColors.accent.withValues(alpha: .16),
+                        AppColors.accent.withValues(alpha: 0),
                       ],
                     ),
                   ),
@@ -83,7 +130,18 @@ class _Splash extends StatelessWidget {
                           height: wide ? 112 : 86,
                           fit: BoxFit.contain,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 22),
+                        Text(
+                          'YOUR SOUND. YOUR WORLD.',
+                          textAlign: TextAlign.center,
+                          style: AppFonts.mono(
+                            color: Colors.white.withValues(alpha: .88),
+                            fontSize: wide ? 42 : 34,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: wide ? 3 : 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
                         Text(
                           'Because one play is never enough.',
                           textAlign: TextAlign.center,

@@ -61,7 +61,9 @@ class AuthGuest extends AuthState {
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthService service;
 
-  AuthBloc(this.service) : super(const AuthChecking()) {
+  AuthBloc([AuthService? authService])
+      : service = authService ?? AuthService(),
+        super(const AuthChecking()) {
     on<AuthStarted>((event, emit) async {
       try {
         final user = await service.restore();

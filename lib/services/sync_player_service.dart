@@ -386,12 +386,12 @@ class SyncPlayerService {
                   'type': 'join_rejected',
                   'reason': 'Invalid or expired Sync code.',
                 }));
-                unawaited(socket.close());
+                unawaited(socket.close().then<void>((_) {}));
                 return;
               }
               clientId = decoded['device_id']?.toString();
               if (clientId == null || clientId!.isEmpty) {
-                unawaited(socket.close());
+                unawaited(socket.close().then<void>((_) {}));
                 return;
               }
               if (_clientSockets.containsKey(clientId!)) {
@@ -399,7 +399,7 @@ class SyncPlayerService {
                   'type': 'join_rejected',
                   'reason': 'This device is already connected to the Sync group.',
                 }));
-                unawaited(socket.close());
+                unawaited(socket.close().then<void>((_) {}));
                 clientId = null;
                 return;
               }
@@ -495,7 +495,7 @@ class SyncPlayerService {
     final socket = _clientSockets.remove(clientId);
     final removed = _memberDevices.remove(clientId);
     if (socket == null && removed == null) return;
-    if (socket != null) unawaited(socket.close());
+    if (socket != null) unawaited(socket.close().then<void>((_) {}));
     if (_group != null) {
       _group = _group!.copyWith(members: _memberDevices.values.toList());
       _groupController.add(_group);

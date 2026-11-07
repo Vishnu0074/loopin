@@ -335,7 +335,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncRealtime(force: true);
   }
 
-  Future<void> setQueue(List<Song> songs, {int initialIndex = 0}) async {
+  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, int? selectionGeneration}) async {
     if (songs.isEmpty) return;
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
@@ -343,6 +343,12 @@ class GlobalAudioService with WidgetsBindingObserver {
     _queueMutationJob = mutationDone.future;
     try {
       await previousMutation;
+      // A newer Home/Search selection may have arrived while this request was
+      // waiting for a previous source mutation. Never let an older tap win.
+      if (selectionGeneration != null &&
+          selectionGeneration != _playSelectionGeneration) {
+        return;
+      }
       _queueGeneration++;
       _manualTransitionInProgress = false;
 
@@ -402,12 +408,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'duration_seconds': song.durationSeconds});
       return;
     }
+    // Explicit selections must resolve a fresh stream instead of reusing a
+    // possibly stale queue entry with an expired media URL.
     final selectionGeneration = ++_playSelectionGeneration;
-    final queuedIndex = _queue.indexWhere((queued) => queued.id == song.id);
-    if (queuedIndex >= 0 && queuedIndex < (_player?.sequence?.length ?? 0)) {
-      await playAtIndex(queuedIndex);
-      return;
-    }
     final services = ServiceConfigService();
     final streamingEnabled = await services.enabled('streaming');
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
@@ -469,7 +472,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     try {
-      await setQueue([playableSong]);
+      await setQueue([playableSong], selectionGeneration: selectionGeneration);
     } catch (error) {
       if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
       _audioLog.warning('Direct audio source failed: $error');
@@ -488,7 +491,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         genre: playableSong.genre,
         lyricsId: playableSong.lyricsId,
       );
-      await setQueue([proxySong]);
+      await setQueue([proxySong], selectionGeneration: selectionGeneration);
     }
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     final player = await this.player;
@@ -577,18 +580,16 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> _ensureRecommendations({bool force = false}) {
     final activeJob = _recommendationJob;
     if (activeJob != null) {
-      if (_recommendationJobGeneration == _queueGeneration) return activeJob;
-      // If this request belongs to the previous queue, wait for it and then
-      // await a refill for the current queue. This keeps Next from checking
-      // the queue before the new recommendation request has finished.
+      if (_recommendationJobGeneration == _queueGeneration && !force) return activeJob;
       return activeJob.catchError((Object _) {}).then((_) => _ensureRecommendations(force: force));
     }
     final retryAt = _nextRecommendationRetryAt;
     if (!force && retryAt != null && DateTime.now().isBefore(retryAt)) {
       return Future<void>.value();
     }
+    if (force) _nextRecommendationRetryAt = null;
     _recommendationJobGeneration = _queueGeneration;
-    _recommendationJob = _populateRecommendations().whenComplete(() {
+    _recommendationJob = _populateRecommendations(force: force).whenComplete(() {
       _recommendationJob = null;
       _recommendationJobGeneration = null;
     });
@@ -653,10 +654,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _ensureRecommendations();
   }
 
-  Future<void> _populateRecommendations() async {
+  Future<void> _populateRecommendations({bool force = false}) async {
     if (!_realtime.isPlaybackOwner) return;
     if (_currentIndex == null || _currentIndex! < 0 || _currentIndex! >= _queue.length) return;
-    if (_remainingAhead >= _recommendationRefillThreshold) return;
+    if (!force && _remainingAhead >= _recommendationRefillThreshold) return;
 
     final playlist = _playlist;
     if (playlist == null) return;
@@ -820,16 +821,16 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
 
-    // If recommendations are still resolving and the current queue is at
-    // its end, give the in-flight refill a short bounded window.
+    // Recover an empty queue with a forced request that bypasses retry backoff.
+    // Never fall back to index 0, which can replay the current/previous song.
     if (targetIndex >= _queue.length) {
       try {
-        await _ensureRecommendations().timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // Keep the current track responsive if discovery is unavailable.
+        await _ensureRecommendations(force: true).timeout(const Duration(seconds: 12));
+      } catch (error) {
+        _audioLog.warning('Next-track recommendation recovery failed: $error');
       }
       index = player.currentIndex ?? _currentIndex;
-      targetIndex = index == null ? 0 : index + 1;
+      targetIndex = index == null ? -1 : index + 1;
     }
     if (targetIndex >= 0 && targetIndex < _queue.length &&
         targetIndex < (player.sequence?.length ?? 0)) {
@@ -949,7 +950,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _sendRealtimeSnapshot({bool force = false}) async {
-    if (_applyingRemoteState || _applyingRemoteCommand || !_realtime.isPlaybackOwner) return;
+    if (_realtime.standaloneMode || _applyingRemoteState || _applyingRemoteCommand || !_realtime.isPlaybackOwner) return;
     if (!force && _lastRemoteSync != null && DateTime.now().difference(_lastRemoteSync!) < const Duration(milliseconds: 350)) return;
     final index = _currentIndex;
     final player = _player;

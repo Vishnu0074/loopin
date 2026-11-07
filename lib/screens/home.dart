@@ -1735,12 +1735,19 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _play(Song song, List<Song> contextSongs) async {
-    _audio.playSong(song, context: contextSongs).catchError((_) {});
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: song)),
-    );
+    try {
+      await _audio.playSong(song, context: contextSongs);
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: song)),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not play "${song.title}": $error')),
+      );
+    }
   }
 }
 

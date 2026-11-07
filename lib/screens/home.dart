@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
+import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
@@ -939,8 +940,8 @@ class _HomePageState extends State<HomePage> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.black.withOpacity(.08),
-                    Colors.black.withOpacity(.82),
+                    Colors.black.withValues(alpha: 0.08),
+                    Colors.black.withValues(alpha: 0.82),
                   ],
                 ),
               ),
@@ -1067,7 +1068,7 @@ class _HomePageState extends State<HomePage> {
           title: title,
           query: query,
           subtitle: subtitle,
-          bannerImageUrl: bannerImageUrl,
+          bannerImageUrl: bannerImageUrl ?? _CategoryThumbnail.thumbnailFor(query),
         ),
       ),
     );
@@ -1239,17 +1240,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _categoryImage(String query) {
-    // Home category artwork is intentionally local: building the homepage must
-    // not fan out into one search request per card.
-    return Container(
-      color: AppColors.surfaceElevated,
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.graphic_eq_rounded,
-        size: 34,
-        color: AppColors.muted.withValues(alpha: 0.45),
-      ),
-    );
+    return _CategoryThumbnail(query: query);
   }
 
   Widget _imageOverlay() {
@@ -1259,8 +1250,8 @@ class _HomePageState extends State<HomePage> {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withOpacity(.02),
-            Colors.black.withOpacity(.78),
+            Colors.black.withValues(alpha: 0.02),
+            Colors.black.withValues(alpha: 0.78),
           ],
         ),
       ),
@@ -1273,6 +1264,112 @@ class _HomePageState extends State<HomePage> {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: song)),
+    );
+  }
+}
+
+class _CategoryThumbnail extends StatefulWidget {
+  final String query;
+  const _CategoryThumbnail({required this.query});
+
+  static final Map<String, String> _cache = {
+    // Featured / Made for you
+    'Malayalam hits': 'https://c.saavncdn.com/475/KALYANI-Remix-Malayalam-2026-20260622131127-500x500.jpg',
+    'night drive music': 'https://c.saavncdn.com/236/Night-Drive-Chill-Hindi-2026-20260911200550-500x500.jpg',
+    'lofi music': 'https://c.saavncdn.com/570/Kishor-Avastha-Lofi-Haryanvi-2026-20260930203926-500x500.jpg',
+
+    // Languages
+    'Malayalam music': 'https://c.saavncdn.com/475/KALYANI-Remix-Malayalam-2026-20260622131127-500x500.jpg',
+    'Hindi music': 'https://c.saavncdn.com/320/Tu-Mil-Jaaye-From-KING-Hindi-2026-20261031131042-500x500.jpg',
+    'Tamil music': 'https://c.saavncdn.com/696/Veezha-Veera-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Tamil-Tamil-2026-20261019161818-500x500.jpg',
+    'Telugu music': 'https://c.saavncdn.com/993/Veera-Veera-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Telugu-Telugu-2026-20261019161819-500x500.jpg',
+    'English music': 'https://c.saavncdn.com/950/8-Parche-English-2020-20260401031217-500x500.jpg',
+
+    // Moods
+    'chill music': 'https://c.saavncdn.com/114/Chill-Unknown-2026-20260529123318-500x500.jpg',
+    'romantic songs': 'https://c.saavncdn.com/424/Romantic-Mashup-Hindi-2018-20230608012356-500x500.jpg',
+    'workout music': 'https://c.saavncdn.com/014/Workout-Punjabi-2015-500x500.jpg',
+    'trending music': 'https://c.saavncdn.com/400/Trending-Punjabi-2024-20241114144017-500x500.jpg',
+
+    // Featured artists
+    'A. R. Rahman': 'https://c.saavncdn.com/316/Mangal-Rang-From-Ramayana-Hindi-2026-20261024141033-500x500.jpg',
+    'Anirudh Ravichander': 'https://c.saavncdn.com/557/Ala-Bolelo-From-Jailer-2-Tamil-2026-20260821084843-500x500.jpg',
+    'Sushin Shyam': 'https://c.saavncdn.com/015/Aeroplane-From-Scene-Tamil-2026-20261019143000-500x500.jpg',
+    'Vineeth Sreenivasan': 'https://c.saavncdn.com/205/Velipadinte-Pusthakam-Malayalam-2024-20250425150549-500x500.jpg',
+    'Shaan Rahman': 'https://c.saavncdn.com/625/Onam-Special-Hits-Malayalam-2026-20260814183123-500x500.jpg',
+  };
+
+  static final Set<String> _pending = {};
+
+  static String? thumbnailFor(String query) => _cache[query.trim()];
+
+  @override
+  State<_CategoryThumbnail> createState() => _CategoryThumbnailState();
+}
+
+class _CategoryThumbnailState extends State<_CategoryThumbnail> {
+  @override
+  void initState() {
+    super.initState();
+    _resolveThumbnail();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CategoryThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query) {
+      _resolveThumbnail();
+    }
+  }
+
+  void _resolveThumbnail() {
+    final query = widget.query.trim();
+    if (query.isEmpty || _CategoryThumbnail._cache.containsKey(query) || _CategoryThumbnail._pending.contains(query)) {
+      return;
+    }
+    _CategoryThumbnail._pending.add(query);
+    MonochromeApi().searchPage(query, limit: 1).then((songs) {
+      _CategoryThumbnail._pending.remove(query);
+      if (mounted && songs.isNotEmpty && songs.first.imageUrl.isNotEmpty) {
+        setState(() {
+          _CategoryThumbnail._cache[query] = songs.first.imageUrl;
+        });
+      }
+    }).catchError((_) {
+      _CategoryThumbnail._pending.remove(query);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _CategoryThumbnail._cache[widget.query.trim()];
+
+    if (url != null && url.isNotEmpty) {
+      return Image.network(
+        url,
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        filterQuality: FilterQuality.medium,
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return _placeholder();
+        },
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    }
+
+    return _placeholder();
+  }
+
+  Widget _placeholder() {
+    return Container(
+      color: AppColors.surfaceElevated,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.graphic_eq_rounded,
+        size: 30,
+        color: AppColors.muted.withValues(alpha: 0.45),
+      ),
     );
   }
 }

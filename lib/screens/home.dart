@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -30,6 +31,14 @@ class _HomePageState extends State<HomePage> {
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
 
+  bool _isSearchOpen = false;
+  final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  Timer? _searchDebounce;
+  List<Song> _suggestions = const [];
+  bool _suggestionsLoading = false;
+  int _searchRequestId = 0;
+
   @override
   void initState() {
     super.initState();
@@ -38,7 +47,70 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  void _openSearch() {
+    setState(() {
+      _isSearchOpen = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocusNode.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    _searchDebounce?.cancel();
+    _searchFocusNode.unfocus();
+    setState(() {
+      _isSearchOpen = false;
+      _suggestionsLoading = false;
+      _suggestions = const [];
+      _searchController.clear();
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    final query = value.trim();
+    if (query.isEmpty) {
+      setState(() {
+        _suggestions = const [];
+        _suggestionsLoading = false;
+      });
+      return;
+    }
+    setState(() {
+      _suggestionsLoading = true;
+    });
+    final requestId = ++_searchRequestId;
+    _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
+      try {
+        final songs = await MonochromeApi().searchPage(query, limit: 6);
+        if (!mounted || requestId != _searchRequestId) return;
+        setState(() {
+          _suggestions = songs;
+          _suggestionsLoading = false;
+        });
+      } catch (_) {
+        if (!mounted || requestId != _searchRequestId) return;
+        setState(() {
+          _suggestions = const [];
+          _suggestionsLoading = false;
+        });
+      }
+    });
+  }
+
+  void _submitSearch(String query) {
+    final clean = query.trim();
+    _closeSearch();
+    if (clean.isNotEmpty) {
+      _openDiscover(clean);
+    }
   }
 
   Future<void> _loadStats({bool force = false}) async {
@@ -108,78 +180,125 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: () => _loadStats(force: true),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(child: _header(context)),
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              SliverToBoxAdapter(
-                child: _sectionTitle(
-                  'Made for you',
-                  'See all',
-                  () => _openCategory(
-                    'Made for you',
-                    'Malayalam hits',
-                    subtitle: 'Personalized Mix',
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+    final showSuggestions = _isSearchOpen &&
+        (_searchController.text.trim().isNotEmpty ||
+            _suggestionsLoading ||
+            _suggestions.isNotEmpty);
+
+    return PopScope(
+      canPop: !_isSearchOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_isSearchOpen) {
+          _closeSearch();
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Stack(
+            children: [
+              NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification is ScrollStartNotification && _isSearchOpen) {
+                    _searchFocusNode.unfocus();
+                  }
+                  return false;
+                },
+                child: GestureDetector(
+                  behavior: _isSearchOpen
+                      ? HitTestBehavior.opaque
+                      : HitTestBehavior.deferToChild,
+                  onTap: _isSearchOpen ? _closeSearch : null,
+                  child: RefreshIndicator(
+                    onRefresh: () => _loadStats(force: true),
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(child: _header(context)),
+                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                        SliverToBoxAdapter(
+                          child: _sectionTitle(
+                            'Made for you',
+                            'See all',
+                            () => _openCategory(
+                              'Made for you',
+                              'Malayalam hits',
+                              subtitle: 'Personalized Mix',
+                            ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(child: _featured()),
+                        SliverToBoxAdapter(child: _topSongs()),
+                        SliverToBoxAdapter(
+                          child: _sectionTitle(
+                            'Browse by language',
+                            'See all',
+                            () => _openCategory(
+                              'Browse by language',
+                              'Indian music hits',
+                              subtitle: 'Regional Hits',
+                            ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(child: _languageRow()),
+                        SliverToBoxAdapter(
+                          child: _sectionTitle(
+                            'Play by mood',
+                            'See all',
+                            () => _openCategory(
+                              'Play by mood',
+                              'trending mood music',
+                              subtitle: 'Curated Moods',
+                            ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(child: _moodRow()),
+                        SliverToBoxAdapter(
+                          child: _sectionTitle(
+                            'Popular artists',
+                            'See all',
+                            () => _openCategory(
+                              'Popular artists',
+                              'top artists songs',
+                              subtitle: 'Trending Artists',
+                            ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(child: _artistsRow()),
+                        SliverToBoxAdapter(
+                          child: _sectionTitle(
+                            'Recently played',
+                            'View all',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ListeningHistoryPage(),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: RecentListeningSection()),
+                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                        SliverToBoxAdapter(child: _usageStats()),
+                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                        SliverToBoxAdapter(child: _listeningStreakHeatmapSection()),
+                        const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              SliverToBoxAdapter(child: _featured()),
-              SliverToBoxAdapter(child: _topSongs()),
-              SliverToBoxAdapter(
-                child: _sectionTitle(
-                  'Browse by language',
-                  'See all',
-                  () => _openCategory(
-                    'Browse by language',
-                    'Indian music hits',
-                    subtitle: 'Regional Hits',
-                  ),
+              if (showSuggestions)
+                Positioned(
+                  top: isDesktop ? 76 : 72,
+                  left: hPad,
+                  right: hPad,
+                  child: _buildSuggestionsOverlay(context, isDesktop),
                 ),
-              ),
-              SliverToBoxAdapter(child: _languageRow()),
-              SliverToBoxAdapter(
-                child: _sectionTitle(
-                  'Play by mood',
-                  'See all',
-                  () => _openCategory(
-                    'Play by mood',
-                    'trending mood music',
-                    subtitle: 'Curated Moods',
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(child: _moodRow()),
-              SliverToBoxAdapter(
-                child: _sectionTitle(
-                  'Popular artists',
-                  'See all',
-                  () => _openCategory(
-                    'Popular artists',
-                    'top artists songs',
-                    subtitle: 'Trending Artists',
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(child: _artistsRow()),
-              SliverToBoxAdapter(
-                child: _sectionTitle(
-                  'Recently played',
-                  'View all',
-                  () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ListeningHistoryPage())),
-                ),
-              ),
-              const SliverToBoxAdapter(child: RecentListeningSection()),
-              const SliverToBoxAdapter(child: SizedBox(height: 20)),
-              SliverToBoxAdapter(child: _usageStats()),
-              const SliverToBoxAdapter(child: SizedBox(height: 20)),
-              SliverToBoxAdapter(child: _listeningStreakHeatmapSection()),
-              const SliverToBoxAdapter(child: SizedBox(height: 120)),
             ],
           ),
         ),
@@ -190,33 +309,390 @@ class _HomePageState extends State<HomePage> {
   Widget _header(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
     return Padding(
-      padding: EdgeInsets.fromLTRB(isDesktop ? 32 : 20, 18, isDesktop ? 32 : 20, 16),
-      child: Row(
-        children: [
-          Image.asset('assets/images/Lloopin.png', height: isDesktop ? 38 : 34),
-          if (isDesktop) ...[
-            const SizedBox(width: 14),
-            const Text(
-              'Good music, endlessly looped.',
-              style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
+      padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 12),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: SizeTransition(
+              sizeFactor: animation,
+              axis: Axis.horizontal,
+              child: child,
             ),
-          ],
-          const Spacer(),
-          IconButton(
-            tooltip: 'Search',
-            onPressed: () => _openDiscover(''),
-            icon: const Icon(Icons.search_rounded),
-          ),
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsPage()),
+          );
+        },
+        child: _isSearchOpen
+            ? _buildSearchHeader(context, isDesktop)
+            : _buildStandardHeader(context, isDesktop),
+      ),
+    );
+  }
+
+  Widget _buildStandardHeader(BuildContext context, bool isDesktop) {
+    return Row(
+      key: const ValueKey('standard_header'),
+      children: [
+        Image.asset('assets/images/Lloopin.png', height: isDesktop ? 38 : 34),
+        if (isDesktop) ...[
+          const SizedBox(width: 14),
+          const Text(
+            'Good music, endlessly looped.',
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
             ),
-            icon: const Icon(Icons.settings_outlined),
           ),
         ],
+        const Spacer(),
+        IconButton(
+          tooltip: 'Search',
+          onPressed: _openSearch,
+          icon: const Icon(Icons.search_rounded),
+        ),
+        IconButton(
+          tooltip: 'Settings',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const SettingsPage()),
+          ),
+          icon: const Icon(Icons.settings_outlined),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearchHeader(BuildContext context, bool isDesktop) {
+    return Row(
+      key: const ValueKey('search_header'),
+      children: [
+        Expanded(
+          child: Container(
+            height: 46,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(23),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Close search',
+                  splashRadius: 20,
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    size: 20,
+                    color: Colors.white70,
+                  ),
+                  onPressed: _closeSearch,
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    cursorColor: AppColors.accent,
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      hintText: 'Search songs, albums, artists...',
+                      hintStyle: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 13.5,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onChanged: _onSearchChanged,
+                    onSubmitted: _submitSearch,
+                  ),
+                ),
+                if (_suggestionsLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  )
+                else if (_searchController.text.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear',
+                    splashRadius: 18,
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: AppColors.muted,
+                    ),
+                    onPressed: () {
+                      _searchController.clear();
+                      _onSearchChanged('');
+                    },
+                  ),
+                IconButton(
+                  tooltip: 'Search everywhere',
+                  splashRadius: 20,
+                  icon: const Icon(
+                    Icons.search_rounded,
+                    size: 20,
+                    color: AppColors.accent,
+                  ),
+                  onPressed: () => _submitSearch(_searchController.text),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSuggestionsOverlay(BuildContext context, bool isDesktop) {
+    final query = _searchController.text.trim();
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xF218181B),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.12),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.6),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.48,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_suggestionsLoading && _suggestions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          query.isNotEmpty
+                              ? 'Searching for "$query"...'
+                              : 'Searching...',
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (_suggestions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'No instant matches for "$query"',
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: () => _submitSearch(query),
+                          icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                          label: const Text('Search everywhere on Loopin'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      itemCount: _suggestions.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        color: Colors.white.withValues(alpha: 0.06),
+                      ),
+                      itemBuilder: (context, index) {
+                        final song = _suggestions[index];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 2,
+                          ),
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: song.imageUrl.isNotEmpty
+                                ? Image.network(
+                                    song.imageUrl,
+                                    width: 42,
+                                    height: 42,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => _coverPlaceholder(),
+                                  )
+                                : _coverPlaceholder(),
+                          ),
+                          title: Text(
+                            song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          trailing: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.accent.withValues(alpha: 0.15),
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                          onTap: () {
+                            _closeSearch();
+                            unawaited(GlobalAudioService().playSong(song));
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MusicPlayerPage(initialSong: song),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                if (query.isNotEmpty)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      border: Border(
+                        top: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    child: InkWell(
+                      onTap: () => _submitSearch(query),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                              color: AppColors.accent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'See all results for "$query"',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 16,
+                              color: AppColors.muted,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _coverPlaceholder() {
+    return Container(
+      width: 42,
+      height: 42,
+      color: AppColors.surfaceElevated,
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.music_note_rounded,
+        color: AppColors.muted,
+        size: 20,
       ),
     );
   }

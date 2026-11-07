@@ -248,12 +248,13 @@ class _HomePageState extends State<HomePage> {
                   item['imageUrl']?.toString() ??
                   '';
               final plays = (item['plays'] as num?)?.toInt() ?? 0;
+              final rawMedia = item['media_url']?.toString() ?? '';
               final song = Song(
                 id: id.isNotEmpty ? id : 'top_${title.hashCode}',
                 title: title,
                 artist: artist,
                 imageUrl: imageUrl,
-                mediaUrl: item['media_url']?.toString() ?? '',
+                mediaUrl: rawMedia.contains('/catalog/music/stream/') ? '' : rawMedia,
               );
 
               return SizedBox(
@@ -447,12 +448,13 @@ class _HomePageState extends State<HomePage> {
       final plays = item['plays']?.toString() ?? '0';
       final id = item['song_id']?.toString() ?? item['id']?.toString() ?? '';
       final imageUrl = item['image_url']?.toString() ?? item['imageUrl']?.toString() ?? '';
+      final rawMedia = item['media_url']?.toString() ?? '';
       final song = Song(
         id: id.isNotEmpty ? id : 'top_${title.hashCode}',
         title: title,
         artist: artist,
         imageUrl: imageUrl,
-        mediaUrl: item['media_url']?.toString() ?? '',
+        mediaUrl: rawMedia.contains('/catalog/music/stream/') ? '' : rawMedia,
       );
 
       return Container(

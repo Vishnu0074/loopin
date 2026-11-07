@@ -337,7 +337,11 @@ class MonochromeApi {
 
   String? _firstHttpUrl(Iterable<String> values) {
     for (final value in values) {
-      if (_isHttpUrl(value)) return value;
+      if (_isHttpUrl(value)) {
+        return value.startsWith('http://')
+            ? value.replaceFirst('http://', 'https://')
+            : value;
+      }
     }
     return null;
   }

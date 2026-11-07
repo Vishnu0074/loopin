@@ -426,11 +426,12 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
     // authenticated CORS-enabled stream proxy on web; keep direct provider
-    // playback first on native platforms where it is more resilient.
+    // playback first on native platforms where it is more resilient and avoids
+    // ephemeral JWT token expirations.
     final accessToken = await AuthService().accessToken();
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
-    if (accessToken != null && accessToken.isNotEmpty) {
+    if (kIsWeb && accessToken != null && accessToken.isNotEmpty) {
       final proxyUri = Uri.parse(
         '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
       ).replace(queryParameters: {'proxy': '1', 'token': accessToken});

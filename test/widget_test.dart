@@ -4,11 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:loopin/bloc/auth_bloc.dart';
 import 'package:loopin/main.dart';
-import 'package:loopin/models/song.dart';
 import 'package:loopin/screens/login_page.dart';
-import 'package:loopin/screens/mini_player.dart';
 import 'package:loopin/screens/splash.dart';
-import 'package:loopin/services/audio_service.dart';
 import 'package:loopin/services/auth_service.dart';
 
 void main() {

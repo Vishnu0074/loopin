@@ -426,7 +426,7 @@ class _GreetingBanner extends StatelessWidget {
                 children: [
                   Text(
                     firstName != null
-                        ? '${_greeting()}, $firstName 👋'
+                        ? '${_greeting()}, $firstName'
                         : _greeting(),
                     style: AppFonts.display(
                       fontSize: isDesktop ? 48 : 38,
@@ -437,7 +437,7 @@ class _GreetingBanner extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     state.streakDays > 0
-                        ? '🔥 ${state.streakDays}-day streak · ${state.dailyMinutes} min today'
+                        ? '${state.streakDays}-day streak · ${state.dailyMinutes} min today'
                         : 'Start your listening streak today.',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.55),
@@ -832,7 +832,7 @@ class _LanguageRow extends StatelessWidget {
   final void Function(String name, String query) onTap;
   const _LanguageRow({required this.languages, required this.onTap});
 
-  static const _flags = ['🇮🇳', '🇮🇳', '🇮🇳', '🇮🇳', '🇬🇧'];
+  static const _languageCodes = ['ML', 'HI', 'TA', 'TE', 'EN'];
 
   @override
   Widget build(BuildContext context) {
@@ -855,7 +855,25 @@ class _LanguageRow extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_flags[i], style: const TextStyle(fontSize: 22)),
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.divider),
+                ),
+                child: Text(
+                  i < _languageCodes.length ? _languageCodes[i] : '',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.accent,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
               const SizedBox(height: 6),
               Text(
                 name,

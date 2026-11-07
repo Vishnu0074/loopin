@@ -98,7 +98,7 @@ class _FilteredSongScreenState extends State<FilteredSongScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Loopin Filter 🎵')),
+      appBar: AppBar(title: const Text('Loopin Filter')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

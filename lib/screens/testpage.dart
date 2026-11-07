@@ -90,7 +90,7 @@ class _SongSearchScreenState extends State<SongSearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Loopin Music 🎧')),
+      appBar: AppBar(title: const Text('Loopin Music')),
       body: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(

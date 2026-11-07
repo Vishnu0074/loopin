@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/audio_output_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/playlist_service.dart';
@@ -19,6 +20,7 @@ class MusicPlayerPage extends StatefulWidget {
 }
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
   final _audio = GlobalAudioService();
+  final _audioOutput = AudioOutputService();
   final _recommendations = RecommendationService();
   AudioPlayer? _player;
   StreamSubscription<int?>? _indexSub;
@@ -424,7 +426,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     const SizedBox(width: 10),
     _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
     const SizedBox(width: 10),
-    _actionTile(Icons.timer_outlined, 'Timer'),
+    _actionTile(Icons.speaker_group_rounded, 'Audio', _showAudioOutputPicker),
     const SizedBox(width: 10),
     _actionTile(Icons.lyrics_outlined, 'Lyrics', () {
       final song = _current;
@@ -432,6 +434,137 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       Navigator.push(context, MaterialPageRoute(builder: (_) => LyricsPage(song: song)));
     }),
   ]);
+
+  Future<void> _showAudioOutputPicker() async {
+    final outputs = await _audioOutput.availableOutputs();
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: false,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Row(
+                children: [
+                  Icon(Icons.speaker_group_rounded, color: AppColors.accent),
+                  SizedBox(width: 10),
+                  Text(
+                    'Audio output',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Choose where Loopin plays through your device’s system media controls.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              if (_audioOutput.isAndroid && outputs.isNotEmpty) ...[
+                const Text(
+                  'AVAILABLE OUTPUTS',
+                  style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...outputs.map((device) {
+                  final bluetooth = device['isBluetooth'] == true;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      bluetooth ? Icons.bluetooth_rounded : Icons.speaker_rounded,
+                      color: bluetooth ? AppColors.accent : Colors.white70,
+                    ),
+                    title: Text(device['name']?.toString() ?? 'Audio device'),
+                    subtitle: Text(
+                      device['type']?.toString() ?? 'System output',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      final opened = await _audioOutput.openSystemPicker();
+                      if (!opened && mounted) {
+                        LoopinSnackBar.show(context, 'Could not open system audio output controls.');
+                      }
+                    },
+                  );
+                }),
+                const SizedBox(height: 8),
+              ] else
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.info_outline_rounded, color: AppColors.muted, size: 19),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _audioOutput.isAndroid
+                              ? 'No external audio devices are currently detected. Connect a Bluetooth or wired device to see it here.'
+                              : 'Output selection is managed by your operating system or browser on this platform.',
+                          style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _audioOutput.isAndroid
+                      ? () async {
+                          Navigator.pop(sheetContext);
+                          final opened = await _audioOutput.openSystemPicker();
+                          if (!opened && mounted) {
+                            LoopinSnackBar.show(context, 'System audio output controls are unavailable on this device.');
+                          }
+                        }
+                      : null,
+                  icon: const Icon(Icons.devices_rounded),
+                  label: const Text('Open system output picker'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
+              if (!_audioOutput.isAndroid)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Loopin currently uses the system default output on this platform.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) => Expanded(child: Material(
     color: Colors.white.withOpacity(.08), borderRadius: BorderRadius.circular(16),

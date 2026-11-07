@@ -228,7 +228,7 @@ class _FloatingPillNavigationBar extends StatelessWidget {
                 filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 0,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(

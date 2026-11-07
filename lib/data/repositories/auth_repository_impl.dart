@@ -6,7 +6,7 @@ class AuthRepositoryImpl implements AuthRepository {
   final AuthService _authService;
 
   AuthRepositoryImpl([AuthService? authService])
-      : _authService = authService ?? AuthService();
+    : _authService = authService ?? AuthService();
 
   @override
   Future<AuthUser?> restore() => _authService.restore();
@@ -40,4 +40,3 @@ class AuthRepositoryImpl implements AuthRepository {
     return token != null && token.isNotEmpty;
   }
 }
-

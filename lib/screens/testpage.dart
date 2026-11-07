@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import '../widgets/loopin_snackbar.dart';
+
 class Song {
   final String title;
   final String artist;

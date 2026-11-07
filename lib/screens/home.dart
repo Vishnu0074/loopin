@@ -45,11 +45,41 @@ class _HomeView extends StatelessWidget {
   ];
 
   static const _moods = [
-    (Icons.nightlight_round, 'Chill', 'Late-night & laid-back', 'chill music', Color(0xFF1A2340)),
-    (Icons.favorite_rounded, 'Romantic', 'For the feelings', 'romantic songs', Color(0xFF2A1020)),
-    (Icons.fitness_center_rounded, 'Workout', 'Energy on repeat', 'workout music', Color(0xFF1A2A10)),
-    (Icons.headphones_rounded, 'Lofi', 'Slow down', 'lofi music', Color(0xFF1A1A2A)),
-    (Icons.trending_up_rounded, 'Trending', "What's playing now", 'trending music', Color(0xFF2A1A10)),
+    (
+      Icons.nightlight_round,
+      'Chill',
+      'Late-night & laid-back',
+      'chill music',
+      Color(0xFF1A2340),
+    ),
+    (
+      Icons.favorite_rounded,
+      'Romantic',
+      'For the feelings',
+      'romantic songs',
+      Color(0xFF2A1020),
+    ),
+    (
+      Icons.fitness_center_rounded,
+      'Workout',
+      'Energy on repeat',
+      'workout music',
+      Color(0xFF1A2A10),
+    ),
+    (
+      Icons.headphones_rounded,
+      'Lofi',
+      'Slow down',
+      'lofi music',
+      Color(0xFF1A1A2A),
+    ),
+    (
+      Icons.trending_up_rounded,
+      'Trending',
+      "What's playing now",
+      'trending music',
+      Color(0xFF2A1A10),
+    ),
   ];
 
   static const _artists = [
@@ -70,11 +100,8 @@ class _HomeView extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CategoryGridPage(
-          title: title,
-          query: query,
-          subtitle: subtitle,
-        ),
+        builder: (_) =>
+            CategoryGridPage(title: title, query: query, subtitle: subtitle),
       ),
     );
   }
@@ -87,7 +114,10 @@ class _HomeView extends StatelessWidget {
   }
 
   void _openLibrary(BuildContext context) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const DiscoverPage()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const DiscoverPage()),
+    );
   }
 
   void _play(BuildContext context, Song song, [List<Song> ctx = const []]) {
@@ -115,7 +145,11 @@ class _HomeView extends StatelessWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   // ── Header ─────────────────────────────────────────────
-                  SliverToBoxAdapter(child: _HomeHeader(onSearch: () => _openDiscover(context, ''))),
+                  SliverToBoxAdapter(
+                    child: _HomeHeader(
+                      onSearch: () => _openDiscover(context, ''),
+                    ),
+                  ),
                   const SliverToBoxAdapter(child: SizedBox(height: 4)),
 
                   // ── Greeting banner ────────────────────────────────────
@@ -127,10 +161,17 @@ class _HomeView extends StatelessWidget {
                     child: _SectionTitle(
                       title: 'Made for you',
                       action: 'See all',
-                      onAction: () => _openCategory(context, 'Made for you', 'Malayalam hits', subtitle: 'Personalized Mix'),
+                      onAction: () => _openCategory(
+                        context,
+                        'Made for you',
+                        'Malayalam hits',
+                        subtitle: 'Personalized Mix',
+                      ),
                     ),
                   ),
-                  SliverToBoxAdapter(child: _FeaturedRow(onPlay: (s) => _play(context, s))),
+                  SliverToBoxAdapter(
+                    child: _FeaturedRow(onPlay: (s) => _play(context, s)),
+                  ),
 
                   // ── Top on repeat (from stats) ─────────────────────────
                   if (state.topSongs.isNotEmpty) ...[
@@ -154,13 +195,19 @@ class _HomeView extends StatelessWidget {
                     child: _SectionTitle(
                       title: 'Browse by language',
                       action: 'See all',
-                      onAction: () => _openCategory(context, 'Browse by language', 'Indian music hits', subtitle: 'Regional Hits'),
+                      onAction: () => _openCategory(
+                        context,
+                        'Browse by language',
+                        'Indian music hits',
+                        subtitle: 'Regional Hits',
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
                     child: _LanguageRow(
                       languages: _languages,
-                      onTap: (name, query) => _openCategory(context, name, query),
+                      onTap: (name, query) =>
+                          _openCategory(context, name, query),
                     ),
                   ),
 
@@ -169,13 +216,19 @@ class _HomeView extends StatelessWidget {
                     child: _SectionTitle(
                       title: 'Play by mood',
                       action: 'See all',
-                      onAction: () => _openCategory(context, 'Play by mood', 'trending mood music', subtitle: 'Curated Moods'),
+                      onAction: () => _openCategory(
+                        context,
+                        'Play by mood',
+                        'trending mood music',
+                        subtitle: 'Curated Moods',
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
                     child: _MoodRow(
                       moods: _moods,
-                      onTap: (name, query) => _openCategory(context, name, query),
+                      onTap: (name, query) =>
+                          _openCategory(context, name, query),
                     ),
                   ),
 
@@ -184,13 +237,23 @@ class _HomeView extends StatelessWidget {
                     child: _SectionTitle(
                       title: 'Popular artists',
                       action: 'See all',
-                      onAction: () => _openCategory(context, 'Popular artists', 'top artists songs', subtitle: 'Trending Artists'),
+                      onAction: () => _openCategory(
+                        context,
+                        'Popular artists',
+                        'top artists songs',
+                        subtitle: 'Trending Artists',
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
                     child: _ArtistsRow(
                       artists: _artists,
-                      onTap: (name, query) => _openCategory(context, name, query, subtitle: 'Top Tracks by $name'),
+                      onTap: (name, query) => _openCategory(
+                        context,
+                        name,
+                        query,
+                        subtitle: 'Top Tracks by $name',
+                      ),
                     ),
                   ),
 
@@ -199,14 +262,24 @@ class _HomeView extends StatelessWidget {
                     child: _SectionTitle(
                       title: 'Recently played',
                       action: 'View all',
-                      onAction: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ListeningHistoryPage())),
+                      onAction: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ListeningHistoryPage(),
+                        ),
+                      ),
                     ),
                   ),
                   const SliverToBoxAdapter(child: RecentListeningSection()),
                   const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
                   // ── Listening activity stats ───────────────────────────
-                  SliverToBoxAdapter(child: _StatsCard(state: state, onPlay: (s) => _play(context, s))),
+                  SliverToBoxAdapter(
+                    child: _StatsCard(
+                      state: state,
+                      onPlay: (s) => _play(context, s),
+                    ),
+                  ),
                   const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
                   // ── Heatmap ────────────────────────────────────────────
@@ -326,8 +399,8 @@ class _GreetingBanner extends StatelessWidget {
     final authState = context.watch<AuthBloc>().state;
     final String? firstName = authState is AuthAuthenticated
         ? authState.user.firstName.isNotEmpty
-            ? authState.user.firstName
-            : authState.user.username
+              ? authState.user.firstName
+              : authState.user.username
         : null;
 
     return Padding(
@@ -352,7 +425,9 @@ class _GreetingBanner extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    firstName != null ? '${_greeting()}, $firstName 👋' : _greeting(),
+                    firstName != null
+                        ? '${_greeting()}, $firstName 👋'
+                        : _greeting(),
                     style: AppFonts.display(
                       fontSize: isDesktop ? 48 : 38,
                       fontWeight: FontWeight.w700,
@@ -379,20 +454,32 @@ class _GreetingBanner extends StatelessWidget {
               const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.accent,
+                ),
               )
             else if (state.streakDays > 0)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.accent.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: AppColors.accent.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.local_fire_department_rounded, color: AppColors.accent, size: 20),
+                    const Icon(
+                      Icons.local_fire_department_rounded,
+                      color: AppColors.accent,
+                      size: 20,
+                    ),
                     Text(
                       '${state.streakDays}d',
                       style: const TextStyle(
@@ -469,9 +556,27 @@ class _FeaturedRow extends StatelessWidget {
   const _FeaturedRow({required this.onPlay});
 
   static const _items = [
-    (Icons.music_note_rounded, 'Malayalam Hits', 'Regional favourites', 'Malayalam hits', Color(0xFF1A0A14)),
-    (Icons.trending_up_rounded, 'Trending Now', 'Top charts today', 'trending music India', Color(0xFF0A1420)),
-    (Icons.auto_awesome_rounded, 'Fresh Picks', 'New releases', 'new songs 2024', Color(0xFF0A1A0A)),
+    (
+      Icons.music_note_rounded,
+      'Malayalam Hits',
+      'Regional favourites',
+      'Malayalam hits',
+      Color(0xFF1A0A14),
+    ),
+    (
+      Icons.trending_up_rounded,
+      'Trending Now',
+      'Top charts today',
+      'trending music India',
+      Color(0xFF0A1420),
+    ),
+    (
+      Icons.auto_awesome_rounded,
+      'Fresh Picks',
+      'New releases',
+      'new songs 2024',
+      Color(0xFF0A1A0A),
+    ),
   ];
 
   @override
@@ -481,11 +586,20 @@ class _FeaturedRow extends StatelessWidget {
     final hPad = isDesktop ? 32.0 : 20.0;
     final cardH = isDesktop ? 160.0 : 130.0;
 
-    Widget card(IconData icon, String title, String sub, String query, Color bg) {
+    Widget card(
+      IconData icon,
+      String title,
+      String sub,
+      String query,
+      Color bg,
+    ) {
       return GestureDetector(
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => CategoryGridPage(title: title, query: query, subtitle: sub)),
+          MaterialPageRoute(
+            builder: (_) =>
+                CategoryGridPage(title: title, query: query, subtitle: sub),
+          ),
         ),
         child: Container(
           height: cardH,
@@ -499,7 +613,11 @@ class _FeaturedRow extends StatelessWidget {
               Positioned(
                 right: -16,
                 bottom: -16,
-                child: Icon(icon, size: 90, color: Colors.white.withValues(alpha: 0.07)),
+                child: Icon(
+                  icon,
+                  size: 90,
+                  color: Colors.white.withValues(alpha: 0.07),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -547,7 +665,15 @@ class _FeaturedRow extends StatelessWidget {
           children: [
             for (var i = 0; i < _items.length; i++) ...[
               if (i > 0) const SizedBox(width: 12),
-              Expanded(child: card(_items[i].$1, _items[i].$2, _items[i].$3, _items[i].$4, _items[i].$5)),
+              Expanded(
+                child: card(
+                  _items[i].$1,
+                  _items[i].$2,
+                  _items[i].$3,
+                  _items[i].$4,
+                  _items[i].$5,
+                ),
+              ),
             ],
           ],
         ),
@@ -563,7 +689,13 @@ class _FeaturedRow extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, i) => SizedBox(
           width: 190,
-          child: card(_items[i].$1, _items[i].$2, _items[i].$3, _items[i].$4, _items[i].$5),
+          child: card(
+            _items[i].$1,
+            _items[i].$2,
+            _items[i].$3,
+            _items[i].$4,
+            _items[i].$5,
+          ),
         ),
       ),
     );
@@ -615,22 +747,32 @@ class _TopSongsRow extends StatelessWidget {
                           width: 148,
                           height: 140,
                           child: imageUrl.isNotEmpty
-                              ? Image.network(imageUrl, fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => _placeholder())
+                              ? Image.network(
+                                  imageUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => _placeholder(),
+                                )
                               : _placeholder(),
                         ),
                         Positioned(
                           right: 8,
                           bottom: 8,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.72),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               '$plays plays',
-                              style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -642,7 +784,11 @@ class _TopSongsRow extends StatelessWidget {
                         song.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.text),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text,
+                        ),
                       ),
                     ),
                     Padding(
@@ -651,7 +797,10 @@ class _TopSongsRow extends StatelessWidget {
                         song.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, color: AppColors.muted),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
                   ],
@@ -665,10 +814,14 @@ class _TopSongsRow extends StatelessWidget {
   }
 
   Widget _placeholder() => Container(
-        color: AppColors.surfaceElevated,
-        alignment: Alignment.center,
-        child: const Icon(Icons.music_note_rounded, size: 34, color: AppColors.muted),
-      );
+    color: AppColors.surfaceElevated,
+    alignment: Alignment.center,
+    child: const Icon(
+      Icons.music_note_rounded,
+      size: 34,
+      color: AppColors.muted,
+    ),
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -706,7 +859,11 @@ class _LanguageRow extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 name,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.text),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.text,
+                ),
               ),
             ],
           ),
@@ -755,7 +912,14 @@ class _MoodRow extends StatelessWidget {
     final isDesktop = w >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
 
-    Widget card(IconData icon, String name, String sub, String query, Color bg, {double? width}) {
+    Widget card(
+      IconData icon,
+      String name,
+      String sub,
+      String query,
+      Color bg, {
+      double? width,
+    }) {
       return GestureDetector(
         onTap: () => onTap(name, query),
         child: Container(
@@ -768,7 +932,15 @@ class _MoodRow extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              Positioned(right: -10, top: -10, child: Icon(icon, size: 70, color: Colors.white.withValues(alpha: 0.06))),
+              Positioned(
+                right: -10,
+                top: -10,
+                child: Icon(
+                  icon,
+                  size: 70,
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -777,9 +949,22 @@ class _MoodRow extends StatelessWidget {
                   children: [
                     Icon(icon, size: 20, color: AppColors.accent),
                     const SizedBox(height: 6),
-                    Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                    Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 10)),
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      sub,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        fontSize: 10,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -796,7 +981,15 @@ class _MoodRow extends StatelessWidget {
           children: [
             for (var i = 0; i < moods.length; i++) ...[
               if (i > 0) const SizedBox(width: 10),
-              Expanded(child: card(moods[i].$1, moods[i].$2, moods[i].$3, moods[i].$4, moods[i].$5)),
+              Expanded(
+                child: card(
+                  moods[i].$1,
+                  moods[i].$2,
+                  moods[i].$3,
+                  moods[i].$4,
+                  moods[i].$5,
+                ),
+              ),
             ],
           ],
         ),
@@ -810,7 +1003,14 @@ class _MoodRow extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         itemCount: moods.length,
         separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (_, i) => card(moods[i].$1, moods[i].$2, moods[i].$3, moods[i].$4, moods[i].$5, width: 155),
+        itemBuilder: (_, i) => card(
+          moods[i].$1,
+          moods[i].$2,
+          moods[i].$3,
+          moods[i].$4,
+          moods[i].$5,
+          width: 155,
+        ),
       ),
     );
   }
@@ -847,7 +1047,11 @@ class _ArtistsRow extends StatelessWidget {
                   color: AppColors.surfaceElevated,
                   border: Border.all(color: AppColors.divider, width: 1.5),
                 ),
-                child: const Icon(Icons.person_rounded, size: 32, color: AppColors.muted),
+                child: const Icon(
+                  Icons.person_rounded,
+                  size: 32,
+                  color: AppColors.muted,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -855,7 +1059,10 @@ class _ArtistsRow extends StatelessWidget {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: isDesktop ? 12 : 11, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: isDesktop ? 12 : 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -909,11 +1116,29 @@ class _StatsCard extends StatelessWidget {
 
     final metricRow = Row(
       children: [
-        Expanded(child: _StatTile(icon: Icons.headphones_rounded, label: 'Total Played', value: '${state.totalPlayedHours}h')),
+        Expanded(
+          child: _StatTile(
+            icon: Icons.headphones_rounded,
+            label: 'Total Played',
+            value: '${state.totalPlayedHours}h',
+          ),
+        ),
         const SizedBox(width: 8),
-        Expanded(child: _StatTile(icon: Icons.graphic_eq_rounded, label: 'Today', value: '${state.dailyMinutes}m')),
+        Expanded(
+          child: _StatTile(
+            icon: Icons.graphic_eq_rounded,
+            label: 'Today',
+            value: '${state.dailyMinutes}m',
+          ),
+        ),
         const SizedBox(width: 8),
-        Expanded(child: _StatTile(icon: Icons.bolt_rounded, label: 'Streak', value: '${state.streakDays}d')),
+        Expanded(
+          child: _StatTile(
+            icon: Icons.bolt_rounded,
+            label: 'Streak',
+            value: '${state.streakDays}d',
+          ),
+        ),
       ],
     );
 
@@ -938,22 +1163,42 @@ class _StatsCard extends StatelessWidget {
                     color: AppColors.accent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.insights_rounded, size: 16, color: AppColors.accent),
+                  child: const Icon(
+                    Icons.insights_rounded,
+                    size: 16,
+                    color: AppColors.accent,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('LISTENING ACTIVITY',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: AppColors.accent)),
-                    Text('Your music pulse',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.muted)),
+                    Text(
+                      'LISTENING ACTIVITY',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                    Text(
+                      'Your music pulse',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.muted,
+                      ),
+                    ),
                   ],
                 ),
                 const Spacer(),
                 if (state.streakDays > 0)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(14),
@@ -962,10 +1207,20 @@ class _StatsCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.local_fire_department_rounded, size: 15, color: AppColors.accent),
+                        const Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 15,
+                          color: AppColors.accent,
+                        ),
                         const SizedBox(width: 4),
-                        Text('${state.streakDays}d streak',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.text)),
+                        Text(
+                          '${state.streakDays}d streak',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.text,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -983,7 +1238,10 @@ class _StatsCard extends StatelessWidget {
                     const SizedBox(width: 24),
                     Expanded(
                       flex: 6,
-                      child: _TopRepeatedTracks(songs: state.topSongs, onPlay: onPlay),
+                      child: _TopRepeatedTracks(
+                        songs: state.topSongs,
+                        onPlay: onPlay,
+                      ),
                     ),
                   ],
                 ],
@@ -1006,7 +1264,11 @@ class _StatTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-  const _StatTile({required this.icon, required this.label, required this.value});
+  const _StatTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1029,11 +1291,24 @@ class _StatTile extends StatelessWidget {
             child: Icon(icon, color: AppColors.accent, size: 16),
           ),
           const SizedBox(height: 8),
-          Text(value,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.text, letterSpacing: -0.2)),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.text,
+              letterSpacing: -0.2,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(label,
-              style: const TextStyle(color: AppColors.muted, fontSize: 11, fontWeight: FontWeight.w500)),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );
@@ -1054,8 +1329,15 @@ class _TopRepeatedTracks extends StatelessWidget {
           children: [
             Icon(Icons.repeat_rounded, size: 14, color: AppColors.muted),
             SizedBox(width: 6),
-            Text('Top on Repeat',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: AppColors.text)),
+            Text(
+              'Top on Repeat',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+                color: AppColors.text,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -1070,7 +1352,11 @@ class _TopTrackRow extends StatelessWidget {
   final int rank;
   final Map<String, dynamic> item;
   final void Function(Song) onPlay;
-  const _TopTrackRow({required this.rank, required this.item, required this.onPlay});
+  const _TopTrackRow({
+    required this.rank,
+    required this.item,
+    required this.onPlay,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1098,34 +1384,58 @@ class _TopTrackRow extends StatelessWidget {
                   height: 28,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: rank == 1 ? AppColors.accent.withValues(alpha: 0.15) : AppColors.surfaceElevated,
+                    color: rank == 1
+                        ? AppColors.accent.withValues(alpha: 0.15)
+                        : AppColors.surfaceElevated,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: rank == 1 ? AppColors.accent.withValues(alpha: 0.35) : AppColors.divider,
+                      color: rank == 1
+                          ? AppColors.accent.withValues(alpha: 0.35)
+                          : AppColors.divider,
                     ),
                   ),
-                  child: Text('#$rank',
-                      style: TextStyle(
-                        color: rank == 1 ? AppColors.accent : AppColors.muted,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
-                      )),
+                  child: Text(
+                    '#$rank',
+                    style: TextStyle(
+                      color: rank == 1 ? AppColors.accent : AppColors.muted,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.text)),
+                      Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: AppColors.text,
+                        ),
+                      ),
                       if (song.artist.isNotEmpty)
-                        Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11,
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceElevated,
                     borderRadius: BorderRadius.circular(8),
@@ -1133,10 +1443,20 @@ class _TopTrackRow extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.play_arrow_rounded, size: 13, color: AppColors.accent),
+                      const Icon(
+                        Icons.play_arrow_rounded,
+                        size: 13,
+                        color: AppColors.accent,
+                      ),
                       const SizedBox(width: 2),
-                      Text('$plays plays',
-                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.muted)),
+                      Text(
+                        '$plays plays',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.muted,
+                        ),
+                      ),
                     ],
                   ),
                 ),

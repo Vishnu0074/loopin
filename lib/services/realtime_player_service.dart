@@ -5,12 +5,18 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'auth_service.dart';
 import '../models/song.dart';
 
-typedef RealtimeCommandHandler = Future<void> Function(String command, Map<String, dynamic> payload);
-typedef RealtimeStateHandler = Future<void> Function(Map<String, dynamic> state);
-typedef RealtimeLyricsHandler = Future<void> Function(String? trackId, String? lyrics);
-typedef RealtimeQueueHandler = Future<void> Function(List<Map<String, dynamic>> queue);
-typedef RealtimePlaybackEventHandler = Future<void> Function(Map<String, dynamic> event);
-typedef RealtimeCommandResultHandler = void Function(Map<String, dynamic> result);
+typedef RealtimeCommandHandler =
+    Future<void> Function(String command, Map<String, dynamic> payload);
+typedef RealtimeStateHandler =
+    Future<void> Function(Map<String, dynamic> state);
+typedef RealtimeLyricsHandler =
+    Future<void> Function(String? trackId, String? lyrics);
+typedef RealtimeQueueHandler =
+    Future<void> Function(List<Map<String, dynamic>> queue);
+typedef RealtimePlaybackEventHandler =
+    Future<void> Function(Map<String, dynamic> event);
+typedef RealtimeCommandResultHandler =
+    void Function(Map<String, dynamic> result);
 typedef RealtimeOwnershipHandler = void Function(bool isOwner);
 typedef RealtimeConnectionHandler = void Function();
 
@@ -31,7 +37,8 @@ class RealtimePlayerService {
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
   bool _disposed = false;
-  final String _clientId = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random().nextInt(1 << 31).toRadixString(36)}';
+  final String _clientId =
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random().nextInt(1 << 31).toRadixString(36)}';
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
   RealtimeLyricsHandler? _onLyrics;
@@ -91,7 +98,13 @@ class RealtimePlayerService {
       await auth.refreshAccessToken();
       final token = await auth.accessToken();
       if (token == null || token.isEmpty) return;
-      final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token, 'client_id': _clientId, 'role': 'player'});
+      final uri = Uri.parse(_socketBase).replace(
+        queryParameters: {
+          'token': token,
+          'client_id': _clientId,
+          'role': 'player',
+        },
+      );
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
       await channel.ready;
@@ -109,80 +122,98 @@ class RealtimePlayerService {
             await previousMessage;
             if (!identical(_channel, channel)) return;
             try {
-            final decoded = raw is String ? jsonDecode(raw) : raw;
-            if (decoded is! Map) return;
-            final data = Map<String, dynamic>.from(decoded);
-            switch (data['type']) {
-              case 'playback_owner': {
-                final wasOwner = _isPlaybackOwner;
-                _hasOwnerStatus = true;
-                _isPlaybackOwner = data['owner_id'] == _clientId || data['is_owner'] == true;
-                if (wasOwner != _isPlaybackOwner) {
-                  _onOwnershipChanged?.call(_isPlaybackOwner);
-                }
-                break;
-              }
-              case 'player_command':
-                final command = data['command']?.toString();
-                final requestId = data['request_id']?.toString();
-                if (command != null && _onCommand != null) {
-                  try {
-                    await _onCommand!(command, data);
-                    if (requestId != null) {
-                      _sendCommandResult(requestId, true, replyChannel: data['reply_channel']?.toString());
+              final decoded = raw is String ? jsonDecode(raw) : raw;
+              if (decoded is! Map) return;
+              final data = Map<String, dynamic>.from(decoded);
+              switch (data['type']) {
+                case 'playback_owner':
+                  {
+                    final wasOwner = _isPlaybackOwner;
+                    _hasOwnerStatus = true;
+                    _isPlaybackOwner =
+                        data['owner_id'] == _clientId ||
+                        data['is_owner'] == true;
+                    if (wasOwner != _isPlaybackOwner) {
+                      _onOwnershipChanged?.call(_isPlaybackOwner);
                     }
-                  } catch (error) {
-                    if (requestId != null) {
-                      _sendCommandResult(requestId, false, error: error.toString(), replyChannel: data['reply_channel']?.toString());
+                    break;
+                  }
+                case 'player_command':
+                  final command = data['command']?.toString();
+                  final requestId = data['request_id']?.toString();
+                  if (command != null && _onCommand != null) {
+                    try {
+                      await _onCommand!(command, data);
+                      if (requestId != null) {
+                        _sendCommandResult(
+                          requestId,
+                          true,
+                          replyChannel: data['reply_channel']?.toString(),
+                        );
+                      }
+                    } catch (error) {
+                      if (requestId != null) {
+                        _sendCommandResult(
+                          requestId,
+                          false,
+                          error: error.toString(),
+                          replyChannel: data['reply_channel']?.toString(),
+                        );
+                      }
                     }
                   }
-                }
-                break;
-              case 'command_result':
-                _onCommandResult?.call(data);
-                break;
-              case 'error':
-                _onCommandResult?.call({
-                  'success': false,
-                  'request_id': data['request_id'],
-                  'error': data['message'] ?? data['error'] ?? 'Realtime command failed.',
-                });
-                break;
-              case 'player_state':
-                if (_onState != null) {
-                  await _onState!({
-                    'track': data['track'],
-                    'position_ms': _asInt(data['position_ms']),
-                    'duration_ms': _asInt(data['duration_ms']),
-                    'playing': data['playing'] == true,
-                    'queue': data['queue'] is List ? data['queue'] : const [],
-                    'lyrics': data['lyrics'],
-                    'revision': _asInt(data['revision']),
+                  break;
+                case 'command_result':
+                  _onCommandResult?.call(data);
+                  break;
+                case 'error':
+                  _onCommandResult?.call({
+                    'success': false,
+                    'request_id': data['request_id'],
+                    'error':
+                        data['message'] ??
+                        data['error'] ??
+                        'Realtime command failed.',
                   });
-                }
-                break;
-              case 'playback_event':
-                if (_onPlaybackEvent != null) {
-                  await _onPlaybackEvent!(data);
-                }
-                break;
-              case 'lyrics':
-                if (_onLyrics != null) {
-                  await _onLyrics!(data['track_id']?.toString(), data['lyrics']?.toString());
-                }
-                break;
-              case 'queue':
-                if (_onQueue != null) {
-                  final queue = data['queue'] is List
-                      ? (data['queue'] as List)
-                          .whereType<Map>()
-                          .map((item) => Map<String, dynamic>.from(item))
-                          .toList()
-                      : <Map<String, dynamic>>[];
-                  await _onQueue!(queue);
-                }
-                break;
-            }
+                  break;
+                case 'player_state':
+                  if (_onState != null) {
+                    await _onState!({
+                      'track': data['track'],
+                      'position_ms': _asInt(data['position_ms']),
+                      'duration_ms': _asInt(data['duration_ms']),
+                      'playing': data['playing'] == true,
+                      'queue': data['queue'] is List ? data['queue'] : const [],
+                      'lyrics': data['lyrics'],
+                      'revision': _asInt(data['revision']),
+                    });
+                  }
+                  break;
+                case 'playback_event':
+                  if (_onPlaybackEvent != null) {
+                    await _onPlaybackEvent!(data);
+                  }
+                  break;
+                case 'lyrics':
+                  if (_onLyrics != null) {
+                    await _onLyrics!(
+                      data['track_id']?.toString(),
+                      data['lyrics']?.toString(),
+                    );
+                  }
+                  break;
+                case 'queue':
+                  if (_onQueue != null) {
+                    final queue = data['queue'] is List
+                        ? (data['queue'] as List)
+                              .whereType<Map>()
+                              .map((item) => Map<String, dynamic>.from(item))
+                              .toList()
+                        : <Map<String, dynamic>>[];
+                    await _onQueue!(queue);
+                  }
+                  break;
+              }
             } catch (_) {}
           } finally {
             messageDone.complete();
@@ -271,59 +302,73 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      channel.sink.add(jsonEncode({
-        'action': 'state',
-        'state': {
-          'track': currentSong == null ? null : {
-            'id': currentSong.id,
-            'title': currentSong.title,
-            'artist': currentSong.artist,
-            'album': currentSong.album,
-            'image_url': currentSong.imageUrl,
-            'media_url': currentSong.mediaUrl,
-            'isrc': currentSong.isrc,
-            'language': currentSong.language,
-            'genre': currentSong.genre,
-            'duration_seconds': currentSong.durationSeconds,
-            'tempo': currentSong.tempo,
-            'lyrics_id': currentSong.lyricsId,
+      channel.sink.add(
+        jsonEncode({
+          'action': 'state',
+          'state': {
+            'track': currentSong == null
+                ? null
+                : {
+                    'id': currentSong.id,
+                    'title': currentSong.title,
+                    'artist': currentSong.artist,
+                    'album': currentSong.album,
+                    'image_url': currentSong.imageUrl,
+                    'media_url': currentSong.mediaUrl,
+                    'isrc': currentSong.isrc,
+                    'language': currentSong.language,
+                    'genre': currentSong.genre,
+                    'duration_seconds': currentSong.durationSeconds,
+                    'tempo': currentSong.tempo,
+                    'lyrics_id': currentSong.lyricsId,
+                  },
+            'position_ms': position.inMilliseconds,
+            'duration_ms': (duration ?? Duration.zero).inMilliseconds,
+            'playing': playing,
+            'queue': queue
+                .map(
+                  (song) => {
+                    'id': song.id,
+                    'title': song.title,
+                    'artist': song.artist,
+                    'album': song.album,
+                    'image_url': song.imageUrl,
+                    'media_url': song.mediaUrl,
+                    'isrc': song.isrc,
+                    'language': song.language,
+                    'genre': song.genre,
+                    'duration_seconds': song.durationSeconds,
+                    'tempo': song.tempo,
+                    'lyrics_id': song.lyricsId,
+                  },
+                )
+                .toList(),
+            'lyrics': lyrics,
           },
-          'position_ms': position.inMilliseconds,
-          'duration_ms': (duration ?? Duration.zero).inMilliseconds,
-          'playing': playing,
-          'queue': queue.map((song) => {
-            'id': song.id,
-            'title': song.title,
-            'artist': song.artist,
-            'album': song.album,
-            'image_url': song.imageUrl,
-            'media_url': song.mediaUrl,
-            'isrc': song.isrc,
-            'language': song.language,
-            'genre': song.genre,
-            'duration_seconds': song.durationSeconds,
-            'tempo': song.tempo,
-            'lyrics_id': song.lyricsId,
-          }).toList(),
-          'lyrics': lyrics,
-        },
-      }));
+        }),
+      );
     } catch (_) {
       _reset();
     }
   }
 
-  Future<void> publishPlaybackEvent(String event, {int? positionMs, String? trackId}) async {
+  Future<void> publishPlaybackEvent(
+    String event, {
+    int? positionMs,
+    String? trackId,
+  }) async {
     await connect();
     final channel = _channel;
     if (channel == null || !_isPlaybackOwner) return;
     try {
-      channel.sink.add(jsonEncode({
-        'action': 'playback_event',
-        'event': event,
-        if (positionMs != null) 'position_ms': positionMs,
-        if (trackId != null) 'track_id': trackId,
-      }));
+      channel.sink.add(
+        jsonEncode({
+          'action': 'playback_event',
+          'event': event,
+          if (positionMs != null) 'position_ms': positionMs,
+          if (trackId != null) 'track_id': trackId,
+        }),
+      );
     } catch (_) {
       _reset();
     }
@@ -334,7 +379,9 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      channel.sink.add(jsonEncode({'action': 'lyrics', 'track_id': trackId, 'lyrics': lyrics}));
+      channel.sink.add(
+        jsonEncode({'action': 'lyrics', 'track_id': trackId, 'lyrics': lyrics}),
+      );
     } catch (_) {
       _reset();
     }
@@ -345,23 +392,29 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      channel.sink.add(jsonEncode({
-        'action': 'queue',
-        'queue': queue.map((song) => {
-          'id': song.id,
-          'title': song.title,
-          'artist': song.artist,
-          'album': song.album,
-          'image_url': song.imageUrl,
-          'media_url': song.mediaUrl,
-          'isrc': song.isrc,
-          'language': song.language,
-          'genre': song.genre,
-          'duration_seconds': song.durationSeconds,
-          'tempo': song.tempo,
-          'lyrics_id': song.lyricsId,
-        }).toList(),
-      }));
+      channel.sink.add(
+        jsonEncode({
+          'action': 'queue',
+          'queue': queue
+              .map(
+                (song) => {
+                  'id': song.id,
+                  'title': song.title,
+                  'artist': song.artist,
+                  'album': song.album,
+                  'image_url': song.imageUrl,
+                  'media_url': song.mediaUrl,
+                  'isrc': song.isrc,
+                  'language': song.language,
+                  'genre': song.genre,
+                  'duration_seconds': song.durationSeconds,
+                  'tempo': song.tempo,
+                  'lyrics_id': song.lyricsId,
+                },
+              )
+              .toList(),
+        }),
+      );
     } catch (_) {
       _reset();
     }
@@ -372,27 +425,36 @@ class RealtimePlayerService {
     final channel = _channel;
     if (channel == null) return;
     try {
-      channel.sink.add(jsonEncode({
-        'action': 'play_track',
-        'track': track,
-        'request_id': '${DateTime.now().microsecondsSinceEpoch}-play_track',
-      }));
+      channel.sink.add(
+        jsonEncode({
+          'action': 'play_track',
+          'track': track,
+          'request_id': '${DateTime.now().microsecondsSinceEpoch}-play_track',
+        }),
+      );
     } catch (_) {
       _reset();
     }
   }
 
-  void _sendCommandResult(String requestId, bool success, {String? error, String? replyChannel}) {
+  void _sendCommandResult(
+    String requestId,
+    bool success, {
+    String? error,
+    String? replyChannel,
+  }) {
     final channel = _channel;
     if (channel == null || !_socketReady) return;
     try {
-      channel.sink.add(jsonEncode({
-        'action': 'command_result',
-        'request_id': requestId,
-        'success': success,
-        if (error != null) 'error': error,
-        if (replyChannel != null) 'reply_channel': replyChannel,
-      }));
+      channel.sink.add(
+        jsonEncode({
+          'action': 'command_result',
+          'request_id': requestId,
+          'success': success,
+          if (error != null) 'error': error,
+          if (replyChannel != null) 'reply_channel': replyChannel,
+        }),
+      );
     } catch (_) {
       _reset();
     }

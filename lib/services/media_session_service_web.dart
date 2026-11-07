@@ -42,12 +42,7 @@ class MediaSessionService {
 
       final artworkList = <web.MediaImage>[];
       if (artworkUrl.trim().isNotEmpty) {
-        artworkList.add(
-          web.MediaImage(
-            src: artworkUrl,
-            sizes: '512x512',
-          ),
-        );
+        artworkList.add(web.MediaImage(src: artworkUrl, sizes: '512x512'));
       }
 
       session.metadata = web.MediaMetadata(
@@ -105,13 +100,20 @@ class MediaSessionService {
             final actionCallback = callback();
             if (actionCallback != null) {
               unawaited(actionCallback().catchError((Object _) {}));
-            } else if (action == 'seekto' && details != null && _onSeek != null) {
+            } else if (action == 'seekto' &&
+                details != null &&
+                _onSeek != null) {
               if (details.hasProperty('seekTime'.toJS).toDart) {
-                final seekTime = details.getProperty<JSNumber?>('seekTime'.toJS);
+                final seekTime = details.getProperty<JSNumber?>(
+                  'seekTime'.toJS,
+                );
                 if (seekTime != null) {
                   final seconds = seekTime.toDartDouble;
-                  unawaited(_onSeek!(Duration(milliseconds: (seconds * 1000).round()))
-                      .catchError((Object _) {}));
+                  unawaited(
+                    _onSeek!(
+                      Duration(milliseconds: (seconds * 1000).round()),
+                    ).catchError((Object _) {}),
+                  );
                 }
               }
             }

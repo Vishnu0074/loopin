@@ -29,13 +29,17 @@ class ServiceConfigService {
 
   Future<ServiceConfig?> get(String key, {bool forceRefresh = false}) async {
     try {
-      if (forceRefresh || _cache == null || _at == null ||
+      if (forceRefresh ||
+          _cache == null ||
+          _at == null ||
           DateTime.now().difference(_at!) > const Duration(seconds: 30)) {
         final d = await _api.get('/catalog/config/', authenticated: false);
         final raw = Map<String, dynamic>.from(d['services'] ?? {});
         _cache = {
           for (final entry in raw.entries)
-            entry.key: ServiceConfig.fromJson(Map<String, dynamic>.from(entry.value as Map)),
+            entry.key: ServiceConfig.fromJson(
+              Map<String, dynamic>.from(entry.value as Map),
+            ),
         };
         _at = DateTime.now();
       }

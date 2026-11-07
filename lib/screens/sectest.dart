@@ -32,7 +32,14 @@ class _FilteredSongScreenState extends State<FilteredSongScreen> {
   bool _isLoading = false;
   List<Song> _songs = [];
   String _selectedFilter = '';
-  final List<String> _filters = ['Romantic', 'Pop', 'Sad', 'Retro', 'Lofi', 'Trending'];
+  final List<String> _filters = [
+    'Romantic',
+    'Pop',
+    'Sad',
+    'Retro',
+    'Lofi',
+    'Trending',
+  ];
 
   Future<void> _fetchSongs(String category) async {
     setState(() {
@@ -51,7 +58,8 @@ class _FilteredSongScreenState extends State<FilteredSongScreen> {
 
       final List<Song> songs = [];
 
-      for (var song in results.take(10)) { // Limit to 10 for speed
+      for (var song in results.take(10)) {
+        // Limit to 10 for speed
         final id = song['id'];
         final detailsResp = await http.get(
           Uri.parse('https://saavn.dev/api/songs/$id'),

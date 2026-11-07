@@ -18,4 +18,3 @@ class MusicRepositoryImpl implements MusicRepository {
   @override
   Future<String?> resolveStream(Song song) => _api.resolveStream(song);
 }
-

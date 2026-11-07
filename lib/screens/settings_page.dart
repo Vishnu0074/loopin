@@ -7,76 +7,152 @@ import 'profile_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
-  @override State<SettingsPage> createState() => _SettingsPageState();
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
 }
+
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
-  @override void initState() {
+  @override
+  void initState() {
     super.initState();
-    AuthService().restore().then((u) { if (mounted) setState(() => staff = u?.isStaff == true); });
+    AuthService().restore().then((u) {
+      if (mounted) setState(() => staff = u?.isStaff == true);
+    });
   }
-  @override Widget build(BuildContext context) {
+
+  @override
+  Widget build(BuildContext context) {
     final children = <Widget>[
-      const Text('Account', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      _card(children: [
-        ListTile(
-          leading: const Icon(Icons.person_outline_rounded), title: const Text('Profile'),
-          subtitle: const Text('Account details from Loopin'), trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilePage())),
+      const Text(
+        'Account',
+        style: TextStyle(
+          fontSize: 14,
+          color: AppColors.muted,
+          fontWeight: FontWeight.w700,
         ),
-      ]),
+      ),
+      const SizedBox(height: 8),
+      _card(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.person_outline_rounded),
+            title: const Text('Profile'),
+            subtitle: const Text('Account details from Loopin'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ProfilePage()),
+            ),
+          ),
+        ],
+      ),
       const SizedBox(height: 24),
-      const Text('Playback', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+      const Text(
+        'Playback',
+        style: TextStyle(
+          fontSize: 14,
+          color: AppColors.muted,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       const SizedBox(height: 8),
-      _card(children: [
-        ListTile(
-          leading: const Icon(Icons.graphic_eq_rounded), title: const Text('Audio quality & effects'),
-          subtitle: const Text('Quality, balance, mono and equalizer'), trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AudioSettingsPage())),
-        ),
-        const Divider(height: 1, color: AppColors.divider),
-        const ListTile(
-          leading: Icon(Icons.notifications_none_rounded), title: Text('Notifications'),
-          subtitle: Text('Playback controls and updates'), trailing: Icon(Icons.chevron_right_rounded),
-        ),
-      ]),
+      _card(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.graphic_eq_rounded),
+            title: const Text('Audio quality & effects'),
+            subtitle: const Text('Quality, balance, mono and equalizer'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AudioSettingsPage()),
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.divider),
+          const ListTile(
+            leading: Icon(Icons.notifications_none_rounded),
+            title: Text('Notifications'),
+            subtitle: Text('Playback controls and updates'),
+            trailing: Icon(Icons.chevron_right_rounded),
+          ),
+        ],
+      ),
     ];
     if (staff) {
       children.addAll([
         const SizedBox(height: 24),
-        const Text('Administration', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        _card(children: [
-          ListTile(
-            leading: const Icon(Icons.admin_panel_settings_outlined), title: const Text('Loopin Admin'),
-            subtitle: const Text('Switch services and inspect liked songs'), trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())),
+        const Text(
+          'Administration',
+          style: TextStyle(
+            fontSize: 14,
+            color: AppColors.muted,
+            fontWeight: FontWeight.w700,
           ),
-        ]),
+        ),
+        const SizedBox(height: 8),
+        _card(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('Loopin Admin'),
+              subtitle: const Text('Switch services and inspect liked songs'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AdminPage()),
+              ),
+            ),
+          ],
+        ),
       ]);
     }
     children.addAll([
       const SizedBox(height: 24),
-      const Text('About', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+      const Text(
+        'About',
+        style: TextStyle(
+          fontSize: 14,
+          color: AppColors.muted,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       const SizedBox(height: 8),
-      _card(children: const [
-        ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('About Loopin'), subtitle: Text('A simple place for music you want to repeat.')),
-        ListTile(leading: Icon(Icons.shield_outlined), title: Text('Privacy'), subtitle: Text('Your account data and listening settings are stored securely.')),
-      ]),
+      _card(
+        children: const [
+          ListTile(
+            leading: Icon(Icons.info_outline_rounded),
+            title: Text('About Loopin'),
+            subtitle: Text('A simple place for music you want to repeat.'),
+          ),
+          ListTile(
+            leading: Icon(Icons.shield_outlined),
+            title: Text('Privacy'),
+            subtitle: Text(
+              'Your account data and listening settings are stored securely.',
+            ),
+          ),
+        ],
+      ),
     ]);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: children),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: children,
+          ),
         ),
       ),
     );
   }
+
   Widget _card({required List<Widget> children}) => Material(
-    color: AppColors.surface, borderRadius: BorderRadius.circular(20), clipBehavior: Clip.antiAlias,
+    color: AppColors.surface,
+    borderRadius: BorderRadius.circular(20),
+    clipBehavior: Clip.antiAlias,
     child: Column(children: children),
   );
 }

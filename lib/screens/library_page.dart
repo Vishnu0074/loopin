@@ -10,88 +10,101 @@ import '../widgets/loopin_snackbar.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
-  @override State<LibraryPage> createState() => _LibraryPageState();
+  @override
+  State<LibraryPage> createState() => _LibraryPageState();
 }
+
 class _LibraryPageState extends State<LibraryPage> {
   List<Song> get _liked => context.watch<LibraryBloc>().state.likedSongs;
   bool get _loadingLikes => context.watch<LibraryBloc>().state.loading;
-  Future<void> _loadLikes() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
+  Future<void> _loadLikes() async {
+    context.read<LibraryBloc>().add(const LibraryRefreshed());
+  }
+
   Future<void> _play(Song song) async {
     try {
       await GlobalAudioService().playSong(song);
       if (!mounted) return;
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const MusicPlayerPage()));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+      );
     } catch (error) {
       if (mounted) LoopinSnackBar.show(context, error.toString());
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final audio = GlobalAudioService();
     return BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, libraryState) => Scaffold(
-      appBar: AppBar(title: const Text('Your library')),
-      body: RefreshIndicator(
-        onRefresh: _loadLikes,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 900;
+        appBar: AppBar(title: const Text('Your library')),
+        body: RefreshIndicator(
+          onRefresh: _loadLikes,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isDesktop = constraints.maxWidth >= 900;
 
-            if (isDesktop) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: ListView(
-                        padding: const EdgeInsets.only(right: 12),
-                        children: [
-                          _playlistsSection(),
-                          const SizedBox(height: 24),
-                          _likedSongsHeader(),
-                          const SizedBox(height: 10),
-                          _likedSongsContent(),
-                        ],
+              if (isDesktop) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: ListView(
+                          padding: const EdgeInsets.only(right: 12),
+                          children: [
+                            _playlistsSection(),
+                            const SizedBox(height: 24),
+                            _likedSongsHeader(),
+                            const SizedBox(height: 10),
+                            _likedSongsContent(),
+                          ],
+                        ),
                       ),
-                    ),
-                    const VerticalDivider(width: 24, thickness: 1, color: AppColors.divider),
-                    Expanded(
-                      flex: 5,
-                      child: ListView(
-                        padding: const EdgeInsets.only(left: 12),
-                        children: [
-                          _queueHeader(audio),
-                          const SizedBox(height: 10),
-                          _queueContent(audio),
-                        ],
+                      const VerticalDivider(
+                        width: 24,
+                        thickness: 1,
+                        color: AppColors.divider,
                       ),
-                    ),
-                  ],
-                ),
+                      Expanded(
+                        flex: 5,
+                        child: ListView(
+                          padding: const EdgeInsets.only(left: 12),
+                          children: [
+                            _queueHeader(audio),
+                            const SizedBox(height: 10),
+                            _queueContent(audio),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                children: [
+                  _playlistsSection(),
+                  const SizedBox(height: 24),
+                  _likedSongsHeader(),
+                  const SizedBox(height: 10),
+                  _likedSongsContent(),
+                  const SizedBox(height: 28),
+                  _queueHeader(audio),
+                  const SizedBox(height: 10),
+                  _queueContent(audio),
+                ],
               );
-            }
-
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                _playlistsSection(),
-                const SizedBox(height: 24),
-                _likedSongsHeader(),
-                const SizedBox(height: 10),
-                _likedSongsContent(),
-                const SizedBox(height: 28),
-                _queueHeader(audio),
-                const SizedBox(height: 10),
-                _queueContent(audio),
-              ],
-            );
-          },
+            },
+          ),
         ),
       ),
-    ),
     );
   }
 
@@ -127,10 +140,18 @@ class _LibraryPageState extends State<LibraryPage> {
                 color: AppColors.surfaceElevated,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.queue_music_rounded, color: AppColors.accent),
+              child: const Icon(
+                Icons.queue_music_rounded,
+                color: AppColors.accent,
+              ),
             ),
-            title: const Text('Your playlists', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Create, reorder and build playlists from search, likes and recent plays.'),
+            title: const Text(
+              'Your playlists',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: const Text(
+              'Create, reorder and build playlists from search, likes and recent plays.',
+            ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(
               context,
@@ -189,36 +210,53 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     return Column(
-      children: _liked.map((song) => Card(
-        color: AppColors.surface,
-        child: ListTile(
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: Image.network(
-              song.imageUrl,
-              width: 52,
-              height: 52,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox(
-                width: 52,
-                height: 52,
-                child: ColoredBox(
-                  color: AppColors.surfaceElevated,
-                  child: Icon(Icons.music_note_rounded),
+      children: _liked
+          .map(
+            (song) => Card(
+              color: AppColors.surface,
+              child: ListTile(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.network(
+                    song.imageUrl,
+                    width: 52,
+                    height: 52,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(
+                      width: 52,
+                      height: 52,
+                      child: ColoredBox(
+                        color: AppColors.surfaceElevated,
+                        child: Icon(Icons.music_note_rounded),
+                      ),
+                    ),
+                  ),
                 ),
+                title: Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  tooltip: 'Remove from liked songs',
+                  icon: const Icon(
+                    Icons.favorite_rounded,
+                    color: AppColors.accent,
+                  ),
+                  onPressed: () =>
+                      context.read<LibraryBloc>().add(LikeToggled(song)),
+                ),
+                onTap: () => _play(song),
               ),
             ),
-          ),
-          title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: IconButton(
-            tooltip: 'Remove from liked songs',
-            icon: const Icon(Icons.favorite_rounded, color: AppColors.accent),
-            onPressed: () => context.read<LibraryBloc>().add(LikeToggled(song)),
-          ),
-          onTap: () => _play(song),
-        ),
-      )).toList(),
+          )
+          .toList(),
     );
   }
 
@@ -238,7 +276,10 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
             if (count > 0)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceElevated,
                   borderRadius: BorderRadius.circular(12),
@@ -313,9 +354,15 @@ class _LibraryPageState extends State<LibraryPage> {
                         color: active ? AppColors.accent : Colors.white,
                       ),
                     ),
-                    subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     trailing: Icon(
-                      active ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
+                      active
+                          ? Icons.graphic_eq_rounded
+                          : Icons.play_arrow_rounded,
                       color: active ? AppColors.accent : AppColors.muted,
                     ),
                     onTap: () async {

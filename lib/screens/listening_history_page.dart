@@ -12,13 +12,16 @@ import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 
 Song _historySong(Map row) {
-  final metadata = row['metadata'] is Map ? Map<String, dynamic>.from(row['metadata']) : <String, dynamic>{};
+  final metadata = row['metadata'] is Map
+      ? Map<String, dynamic>.from(row['metadata'])
+      : <String, dynamic>{};
   return Song(
     id: row['song_id']?.toString() ?? '',
     title: row['title']?.toString() ?? 'Unknown track',
     artist: row['artist']?.toString() ?? 'Unknown artist',
     album: row['album']?.toString(),
-    imageUrl: row['image_url']?.toString() ?? metadata['image_url']?.toString() ?? '',
+    imageUrl:
+        row['image_url']?.toString() ?? metadata['image_url']?.toString() ?? '',
     mediaUrl: metadata['media_url']?.toString() ?? '',
   );
 }
@@ -42,21 +45,44 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
       if (mounted) _load();
     });
   }
+
   Future<void> _load() async {
     try {
       final data = await _api.historyPage(page: 1, pageSize: 12);
-      final rows = (data['items'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final rows = (data['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       if (mounted) setState(() => _items = rows);
-    } catch (_) {} finally { if (mounted) setState(() => _loading = false); }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
+
   @override
-  void dispose() { _trackSubscription?.cancel(); super.dispose(); }
+  void dispose() {
+    _trackSubscription?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final pad = width >= 900 ? 32.0 : 20.0;
-    if (_loading) return const SizedBox(height: 112, child: Center(child: CircularProgressIndicator()));
-    if (_items.isEmpty) return Padding(padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12), child: const Text('Songs you play will show up here.', style: TextStyle(color: AppColors.muted)));
+    if (_loading)
+      return const SizedBox(
+        height: 112,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    if (_items.isEmpty)
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
+        child: const Text(
+          'Songs you play will show up here.',
+          style: TextStyle(color: AppColors.muted),
+        ),
+      );
     return SizedBox(
       height: 150,
       child: ListView.separated(
@@ -66,7 +92,10 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final song = _historySong(_items[index]);
-          return SizedBox(width: 230, child: _HistorySongCard(song: song, compact: true));
+          return SizedBox(
+            width: 230,
+            child: _HistorySongCard(song: song, compact: true),
+          );
         },
       ),
     );
@@ -88,35 +117,75 @@ class _ListeningHistoryPageState extends State<ListeningHistoryPage> {
   bool _loading = false;
   String? _error;
   @override
-  void initState() { super.initState(); _scroll.addListener(_onScroll); _loadNext(); }
-  void _onScroll() { if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 420) _loadNext(); }
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    _loadNext();
+  }
+
+  void _onScroll() {
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 420)
+      _loadNext();
+  }
+
   Future<void> _loadNext({bool reset = false}) async {
     if (_loading || (!_hasNext && !reset)) return;
-    if (reset) { _page = 1; _hasNext = true; _items.clear(); }
-    setState(() { _loading = true; _error = null; });
+    if (reset) {
+      _page = 1;
+      _hasNext = true;
+      _items.clear();
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final data = await _api.historyPage(page: _page, pageSize: 25);
-      final rows = (data['items'] as List? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final rows = (data['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       if (!mounted) return;
-      setState(() { _items.addAll(rows); _hasNext = data['has_next'] == true; _page++; });
-    } catch (e) { if (mounted) setState(() => _error = e.toString()); }
-    finally { if (mounted) setState(() => _loading = false); }
+      setState(() {
+        _items.addAll(rows);
+        _hasNext = data['has_next'] == true;
+        _page++;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
+
   @override
-  void dispose() { _scroll.removeListener(_onScroll); _scroll.dispose(); super.dispose(); }
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Listening history')),
     body: RefreshIndicator(
       onRefresh: () => _loadNext(reset: true),
       child: ListView.builder(
-        controller: _scroll, physics: const AlwaysScrollableScrollPhysics(),
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         itemCount: _items.length + (_loading || _error != null ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == _items.length) {
-            if (_error != null) return TextButton(onPressed: _loadNext, child: Text('Could not load more. Retry'));
-            return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
+            if (_error != null)
+              return TextButton(
+                onPressed: _loadNext,
+                child: Text('Could not load more. Retry'),
+              );
+            return const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(child: CircularProgressIndicator()),
+            );
           }
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -202,7 +271,10 @@ class _HistorySongCardState extends State<_HistorySongCard> {
               children: [
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('Add to playlist', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  child: Text(
+                    'Add to playlist',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
                 ),
                 Expanded(
                   child: ListView(
@@ -224,7 +296,9 @@ class _HistorySongCardState extends State<_HistorySongCard> {
         ),
       );
       if (!mounted || selected == null) return;
-      context.read<LibraryBloc>().add(PlaylistSongAdded(selected as int, widget.song));
+      context.read<LibraryBloc>().add(
+        PlaylistSongAdded(selected as int, widget.song),
+      );
       if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
@@ -237,7 +311,9 @@ class _HistorySongCardState extends State<_HistorySongCard> {
     if (!mounted) return;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: widget.song)),
+      MaterialPageRoute(
+        builder: (_) => MusicPlayerPage(initialSong: widget.song),
+      ),
     );
   }
 
@@ -251,7 +327,9 @@ class _HistorySongCardState extends State<_HistorySongCard> {
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
-    final isLiked = context.watch<LibraryBloc>().state.likedSongs.any((s) => s.id == song.id);
+    final isLiked = context.watch<LibraryBloc>().state.likedSongs.any(
+      (s) => s.id == song.id,
+    );
 
     return GestureDetector(
       onLongPressStart: (_) => _startPreview(),
@@ -282,7 +360,9 @@ class _HistorySongCardState extends State<_HistorySongCard> {
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: _play,
-            child: widget.compact ? _buildCompactCard(song, isLiked) : _buildListTile(song, isLiked),
+            child: widget.compact
+                ? _buildCompactCard(song, isLiked)
+                : _buildListTile(song, isLiked),
           ),
         ),
       ),
@@ -305,7 +385,10 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                 if (_previewing)
                   Container(
                     margin: const EdgeInsets.only(bottom: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.accent.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(6),
@@ -313,7 +396,11 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.graphic_eq_rounded, size: 10, color: AppColors.accent),
+                        Icon(
+                          Icons.graphic_eq_rounded,
+                          size: 10,
+                          color: AppColors.accent,
+                        ),
                         SizedBox(width: 3),
                         Text(
                           'PREVIEW',
@@ -331,7 +418,10 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                   song.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -349,7 +439,9 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                       child: Padding(
                         padding: const EdgeInsets.all(4),
                         child: Icon(
-                          isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          isLiked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
                           size: 17,
                           color: isLiked ? AppColors.accent : Colors.white60,
                         ),
@@ -394,7 +486,10 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                   song.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -492,7 +587,10 @@ class _HistorySongCardState extends State<_HistorySongCard> {
               child: SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               ),
             ),
           )
@@ -504,10 +602,13 @@ class _HistorySongCardState extends State<_HistorySongCard> {
               color: AppColors.accent.withValues(alpha: 0.35),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 24),
+            child: const Icon(
+              Icons.graphic_eq_rounded,
+              color: Colors.white,
+              size: 24,
+            ),
           ),
       ],
     );
   }
 }
-

@@ -62,7 +62,8 @@ class StatsService {
 
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
-      final todayStr = '${now.year.toString().padLeft(4, '0')}-'
+      final todayStr =
+          '${now.year.toString().padLeft(4, '0')}-'
           '${now.month.toString().padLeft(2, '0')}-'
           '${now.day.toString().padLeft(2, '0')}';
       final lastActiveDate = map['last_active_date']?.toString() ?? '';
@@ -72,7 +73,11 @@ class StatsService {
       if (lastActiveDate != todayStr) {
         final lastDate = DateTime.tryParse(lastActiveDate);
         if (lastDate != null) {
-          final previousDay = DateTime(lastDate.year, lastDate.month, lastDate.day);
+          final previousDay = DateTime(
+            lastDate.year,
+            lastDate.month,
+            lastDate.day,
+          );
           final difference = today.difference(previousDay).inDays;
           dayStreak = difference == 1 ? dayStreak + 1 : 1;
         } else {
@@ -83,14 +88,14 @@ class StatsService {
 
       final currentHour = DateTime(now.year, now.month, now.day, now.hour);
       final currentHourEpoch = currentHour.millisecondsSinceEpoch;
-      final lastHourEpoch =
-          (map['last_active_hour_epoch'] as num?)?.toInt();
+      final lastHourEpoch = (map['last_active_hour_epoch'] as num?)?.toInt();
       var hourStreak = (map['streak_hours'] as num?)?.toInt() ?? 0;
       if (lastHourEpoch != currentHourEpoch) {
         final hourDifference = lastHourEpoch == null
             ? 0
-            : ((currentHourEpoch - lastHourEpoch) / Duration.millisecondsPerHour)
-                .round();
+            : ((currentHourEpoch - lastHourEpoch) /
+                      Duration.millisecondsPerHour)
+                  .round();
         hourStreak = lastHourEpoch == null || hourDifference != 1
             ? 1
             : hourStreak + 1;
@@ -134,10 +139,7 @@ class StatsService {
         'song_plays': songPlays,
         'daily_plays': dailyPlays,
       };
-      await _storage.write(
-        key: _localTrackingKey,
-        value: jsonEncode(updated),
-      );
+      await _storage.write(key: _localTrackingKey, value: jsonEncode(updated));
     } catch (_) {}
   }
 
@@ -162,7 +164,8 @@ class StatsService {
     var local = <String, dynamic>{};
     try {
       final raw = await _storage.read(key: _localTrackingKey);
-      if (raw != null) local = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      if (raw != null)
+        local = Map<String, dynamic>.from(jsonDecode(raw) as Map);
     } catch (_) {}
 
     final localTotalSeconds = (local['total_seconds'] as num?)?.toInt() ?? 0;
@@ -179,9 +182,13 @@ class StatsService {
     final topSongs = (remote['top_songs'] as List? ?? const []).toList();
     if (topSongs.isEmpty && local['song_plays'] is Map) {
       final songMap = Map<String, dynamic>.from(local['song_plays'] as Map);
-      topSongs.addAll(songMap.values.whereType<Map>().toList()
-        ..sort((a, b) => ((b['plays'] as num?)?.toInt() ?? 0)
-            .compareTo((a['plays'] as num?)?.toInt() ?? 0)));
+      topSongs.addAll(
+        songMap.values.whereType<Map>().toList()..sort(
+          (a, b) => ((b['plays'] as num?)?.toInt() ?? 0).compareTo(
+            (a['plays'] as num?)?.toInt() ?? 0,
+          ),
+        ),
+      );
       if (topSongs.length > 10) topSongs.removeRange(10, topSongs.length);
     }
 
@@ -197,16 +204,20 @@ class StatsService {
         ),
       );
       remoteDaily.forEach((k, v) {
-        localDailyPlays[k] = (localDailyPlays[k] ?? 0) > v ? localDailyPlays[k]! : v;
+        localDailyPlays[k] = (localDailyPlays[k] ?? 0) > v
+            ? localDailyPlays[k]!
+            : v;
       });
     }
 
-    final finalStreak = (remote['listening_streak_days'] as num?)?.toInt() ?? localDayStreak;
+    final finalStreak =
+        (remote['listening_streak_days'] as num?)?.toInt() ?? localDayStreak;
     if (finalStreak > 0) {
       final now = DateTime.now();
       for (int i = 0; i < finalStreak && i < 365; i++) {
         final d = now.subtract(Duration(days: i));
-        final dateKey = '${d.year.toString().padLeft(4, '0')}-'
+        final dateKey =
+            '${d.year.toString().padLeft(4, '0')}-'
             '${d.month.toString().padLeft(2, '0')}-'
             '${d.day.toString().padLeft(2, '0')}';
         if ((localDailyPlays[dateKey] ?? 0) == 0) {
@@ -222,7 +233,8 @@ class StatsService {
           : localDailyMins,
       'listening_streak_days': finalStreak,
       'listening_streak_hours':
-          (remote['listening_streak_hours'] as num?)?.toInt() ?? localHourStreak,
+          (remote['listening_streak_hours'] as num?)?.toInt() ??
+          localHourStreak,
       'total_plays': remote['total_plays'] ?? topSongs.length,
       'total_likes': remote['total_likes'] ?? 0,
       'top_genre': remote['top_genre'] ?? 'Discovering',

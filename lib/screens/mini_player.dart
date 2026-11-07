@@ -20,13 +20,15 @@ class MiniPlayer extends StatelessWidget {
         final song = state.currentSong;
         if (song == null) return const SizedBox.shrink();
 
-        return LayoutBuilder(builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth >= 800;
-          if (isDesktop) {
-            return _buildDesktopPlayerBar(context, state, song);
-          }
-          return _buildMobileMiniPlayer(context, state, song);
-        });
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop = constraints.maxWidth >= 800;
+            if (isDesktop) {
+              return _buildDesktopPlayerBar(context, state, song);
+            }
+            return _buildMobileMiniPlayer(context, state, song);
+          },
+        );
       },
     );
   }
@@ -40,7 +42,9 @@ class MiniPlayer extends StatelessWidget {
     final maxMs = state.duration.inMilliseconds > 0
         ? state.duration.inMilliseconds.toDouble()
         : 1.0;
-    final valMs = state.position.inMilliseconds.clamp(0, maxMs.toInt()).toDouble();
+    final valMs = state.position.inMilliseconds
+        .clamp(0, maxMs.toInt())
+        .toDouble();
 
     return Container(
       height: 78,
@@ -74,7 +78,10 @@ class MiniPlayer extends StatelessWidget {
                         width: 50,
                         height: 50,
                         color: AppColors.surface,
-                        child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                        child: const Icon(
+                          Icons.music_note_rounded,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
                   ),
@@ -89,7 +96,10 @@ class MiniPlayer extends StatelessWidget {
                           song.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -126,7 +136,8 @@ class MiniPlayer extends StatelessWidget {
                         IconButton(
                           iconSize: 22,
                           tooltip: 'Previous',
-                          onPressed: () => playerBloc.add(const PlayerPreviousRequested()),
+                          onPressed: () =>
+                              playerBloc.add(const PlayerPreviousRequested()),
                           icon: const Icon(Icons.skip_previous_rounded),
                         ),
                         const SizedBox(width: 6),
@@ -140,9 +151,12 @@ class MiniPlayer extends StatelessWidget {
                           child: IconButton(
                             padding: EdgeInsets.zero,
                             tooltip: state.isPlaying ? 'Pause' : 'Play',
-                            onPressed: () => playerBloc.add(const PlayerToggleRequested()),
+                            onPressed: () =>
+                                playerBloc.add(const PlayerToggleRequested()),
                             icon: Icon(
-                              state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                              state.isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
                               color: Colors.white,
                               size: 22,
                             ),
@@ -152,7 +166,8 @@ class MiniPlayer extends StatelessWidget {
                         IconButton(
                           iconSize: 22,
                           tooltip: 'Next',
-                          onPressed: () => playerBloc.add(const PlayerNextRequested()),
+                          onPressed: () =>
+                              playerBloc.add(const PlayerNextRequested()),
                           icon: const Icon(Icons.skip_next_rounded),
                         ),
                       ],
@@ -161,13 +176,23 @@ class MiniPlayer extends StatelessWidget {
                     // Progress Slider Row
                     Row(
                       children: [
-                        Text(_fmt(state.position), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                        Text(
+                          _fmt(state.position),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.muted,
+                          ),
+                        ),
                         Expanded(
                           child: SliderTheme(
                             data: SliderTheme.of(context).copyWith(
                               trackHeight: 2.5,
-                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 4.5,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 10,
+                              ),
                             ),
                             child: Slider(
                               min: 0,
@@ -175,11 +200,21 @@ class MiniPlayer extends StatelessWidget {
                               value: valMs,
                               activeColor: AppColors.accent,
                               inactiveColor: Colors.white12,
-                              onChanged: (v) => playerBloc.add(PlayerSeekRequested(Duration(milliseconds: v.toInt()))),
+                              onChanged: (v) => playerBloc.add(
+                                PlayerSeekRequested(
+                                  Duration(milliseconds: v.toInt()),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        Text(_fmt(state.duration), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                        Text(
+                          _fmt(state.duration),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.muted,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -210,7 +245,10 @@ class MiniPlayer extends StatelessWidget {
                   context,
                   MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
                 ),
-                icon: const Icon(Icons.queue_music_rounded, color: Colors.white70),
+                icon: const Icon(
+                  Icons.queue_music_rounded,
+                  color: Colors.white70,
+                ),
               ),
               const SizedBox(width: 4),
               Row(
@@ -219,11 +257,15 @@ class MiniPlayer extends StatelessWidget {
                   IconButton(
                     iconSize: 18,
                     tooltip: state.volume > 0 ? 'Mute' : 'Unmute',
-                    onPressed: () => playerBloc.add(PlayerVolumeSetRequested(state.volume > 0 ? 0.0 : 1.0)),
+                    onPressed: () => playerBloc.add(
+                      PlayerVolumeSetRequested(state.volume > 0 ? 0.0 : 1.0),
+                    ),
                     icon: Icon(
                       state.volume == 0
                           ? Icons.volume_off_rounded
-                          : (state.volume < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
+                          : (state.volume < 0.5
+                                ? Icons.volume_down_rounded
+                                : Icons.volume_up_rounded),
                       color: Colors.white70,
                     ),
                   ),
@@ -232,8 +274,12 @@ class MiniPlayer extends StatelessWidget {
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         trackHeight: 2.5,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 4,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 8,
+                        ),
                       ),
                       child: Slider(
                         min: 0,
@@ -241,7 +287,8 @@ class MiniPlayer extends StatelessWidget {
                         value: state.volume.clamp(0.0, 1.0),
                         activeColor: Colors.white70,
                         inactiveColor: Colors.white12,
-                        onChanged: (v) => playerBloc.add(PlayerVolumeSetRequested(v)),
+                        onChanged: (v) =>
+                            playerBloc.add(PlayerVolumeSetRequested(v)),
                       ),
                     ),
                   ),
@@ -285,7 +332,10 @@ class MiniPlayer extends StatelessWidget {
                       width: 48,
                       height: 48,
                       color: AppColors.surface,
-                      child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                      child: const Icon(
+                        Icons.music_note_rounded,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ),
                 ),
@@ -315,9 +365,12 @@ class MiniPlayer extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: state.isPlaying ? 'Pause' : 'Play',
-                  onPressed: () => playerBloc.add(const PlayerToggleRequested()),
+                  onPressed: () =>
+                      playerBloc.add(const PlayerToggleRequested()),
                   icon: Icon(
-                    state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    state.isPlaying
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
                     color: AppColors.accent,
                   ),
                 ),

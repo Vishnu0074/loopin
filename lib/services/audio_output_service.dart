@@ -4,18 +4,19 @@ import 'package:flutter/services.dart';
 /// Lists meaningful Android output choices and requests a preferred device
 /// for Loopin's own just_audio/ExoPlayer playback track.
 class AudioOutputService {
-  static const MethodChannel _channel =
-      MethodChannel('com.example.loopin/audio_output');
-  static const MethodChannel _playerChannel =
-      MethodChannel('com.ryanheise.just_audio.methods');
+  static const MethodChannel _channel = MethodChannel(
+    'com.example.loopin/audio_output',
+  );
+  static const MethodChannel _playerChannel = MethodChannel(
+    'com.ryanheise.just_audio.methods',
+  );
 
   Future<List<Map<String, dynamic>>> availableOutputs() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const [];
     }
     try {
-      final result =
-          await _channel.invokeListMethod<Map<dynamic, dynamic>>(
+      final result = await _channel.invokeListMethod<Map<dynamic, dynamic>>(
         'getAvailableOutputs',
       );
       return (result ?? const [])

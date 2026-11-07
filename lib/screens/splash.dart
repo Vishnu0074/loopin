@@ -45,7 +45,12 @@ class _SplashScreenState extends State<SplashScreen> {
             ),
             Text(
               "Because one play is never enough!",
-              style: TextStyle(color: Colors.white, fontFamily: 'Tangerine', fontSize: 36, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: Colors.white,
+                fontFamily: 'Tangerine',
+                fontSize: 36,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),

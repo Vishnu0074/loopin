@@ -93,26 +93,32 @@ class DiscoverBloc extends Bloc<DiscoverEvent, DiscoverState> {
       return;
     }
 
-    emit(state.copyWith(
-      status: DiscoverStatus.loading,
-      query: clean,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        status: DiscoverStatus.loading,
+        query: clean,
+        clearError: true,
+      ),
+    );
 
     try {
       final results = await repository.search(clean, pages: 2);
-      emit(state.copyWith(
-        status: DiscoverStatus.success,
-        songs: results,
-        nextPage: 3,
-        hasMore: results.length >= 20,
-        clearError: true,
-      ));
+      emit(
+        state.copyWith(
+          status: DiscoverStatus.success,
+          songs: results,
+          nextPage: 3,
+          hasMore: results.length >= 20,
+          clearError: true,
+        ),
+      );
     } catch (e) {
-      emit(state.copyWith(
-        status: DiscoverStatus.failure,
-        errorMessage: 'Unable to load music right now. Please try again.',
-      ));
+      emit(
+        state.copyWith(
+          status: DiscoverStatus.failure,
+          errorMessage: 'Unable to load music right now. Please try again.',
+        ),
+      );
     }
   }
 
@@ -134,15 +140,16 @@ class DiscoverBloc extends Bloc<DiscoverEvent, DiscoverState> {
       final existingIds = state.songs.map((s) => s.id).toSet();
       final fresh = nextBatch.where((s) => existingIds.add(s.id)).toList();
 
-      emit(state.copyWith(
-        songs: [...state.songs, ...fresh],
-        nextPage: state.nextPage + 1,
-        hasMore: nextBatch.length >= 20 && fresh.isNotEmpty,
-        isLoadingMore: false,
-      ));
+      emit(
+        state.copyWith(
+          songs: [...state.songs, ...fresh],
+          nextPage: state.nextPage + 1,
+          hasMore: nextBatch.length >= 20 && fresh.isNotEmpty,
+          isLoadingMore: false,
+        ),
+      );
     } catch (_) {
       emit(state.copyWith(isLoadingMore: false));
     }
   }
 }
-

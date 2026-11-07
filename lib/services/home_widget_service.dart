@@ -40,10 +40,7 @@ class HomeWidgetService {
     required String text,
   }) async {
     try {
-      await _channel.invokeMethod('updateLyrics', {
-        'song': song,
-        'text': text,
-      });
+      await _channel.invokeMethod('updateLyrics', {'song': song, 'text': text});
     } catch (_) {}
   }
 }

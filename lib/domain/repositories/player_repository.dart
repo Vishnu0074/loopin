@@ -23,4 +23,3 @@ abstract class PlayerRepository {
   Future<void> seek(Duration position);
   Future<void> setVolume(double volume);
 }
-

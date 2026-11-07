@@ -35,8 +35,10 @@ class _LoginPageState extends State<LoginPage>
       duration: const Duration(milliseconds: 820),
     );
     _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOut);
-    _slide = Tween<Offset>(begin: const Offset(0, .07), end: Offset.zero)
-        .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
+    _slide = Tween<Offset>(
+      begin: const Offset(0, .07),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
     _anim.forward();
   }
 
@@ -60,8 +62,11 @@ class _LoginPageState extends State<LoginPage>
     final email = _emailCtrl.text.trim();
     final password = _passCtrl.text;
     if (email.isEmpty || password.isEmpty) {
-      LoopinSnackBar.show(context, 'Enter your email and password.',
-          type: LoopinSnackBarType.error);
+      LoopinSnackBar.show(
+        context,
+        'Enter your email and password.',
+        type: LoopinSnackBarType.error,
+      );
       return;
     }
     context.read<AuthBloc>().add(LoginSubmitted(email, password));
@@ -133,10 +138,7 @@ class _WideLayout extends StatelessWidget {
     return Row(
       children: [
         // ── LEFT — brand panel ──────────────────────────────────────────────
-        const Expanded(
-          flex: 55,
-          child: _BrandPanel(isWide: true),
-        ),
+        const Expanded(flex: 55, child: _BrandPanel(isWide: true)),
 
         // ── RIGHT — form panel ──────────────────────────────────────────────
         Expanded(
@@ -145,8 +147,10 @@ class _WideLayout extends StatelessWidget {
             color: AppColors.background,
             child: Center(
               child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 48,
+                  vertical: 32,
+                ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: _WebLoginForm(
@@ -218,9 +222,21 @@ class _NarrowLayout extends StatelessWidget {
         ),
 
         // ── Faint floating notes ──────────────────────────────────────────
-        const Positioned(top: 72,  right: 36, child: _FloatingNote('♪', 22, .15)),
-        const Positioned(top: 130, left: 28,  child: _FloatingNote('♫', 16, .10)),
-        const Positioned(top: 200, right: 60, child: _FloatingNote('♩', 18, .08)),
+        const Positioned(
+          top: 72,
+          right: 36,
+          child: _FloatingNote('♪', 22, .15),
+        ),
+        const Positioned(
+          top: 130,
+          left: 28,
+          child: _FloatingNote('♫', 16, .10),
+        ),
+        const Positioned(
+          top: 200,
+          right: 60,
+          child: _FloatingNote('♩', 18, .08),
+        ),
 
         // ── Top hero: logo + tagline ──────────────────────────────────────
         SafeArea(
@@ -305,7 +321,8 @@ class _PhoneFormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPad = MediaQuery.of(context).viewInsets.bottom +
+    final bottomPad =
+        MediaQuery.of(context).viewInsets.bottom +
         MediaQuery.of(context).padding.bottom;
     final hp = compact ? 20.0 : 24.0;
 
@@ -379,7 +396,9 @@ class _PhoneFormCard extends StatelessWidget {
                 ),
                 prefixIcon: const Icon(Icons.mail_outline_rounded, size: 20),
                 contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 16),
+                  horizontal: 16,
+                  vertical: 16,
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -399,10 +418,11 @@ class _PhoneFormCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   color: Colors.white54,
                 ),
-                prefixIcon:
-                    const Icon(Icons.lock_outline_rounded, size: 20),
+                prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
                 contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 16),
+                  horizontal: 16,
+                  vertical: 16,
+                ),
                 suffixIcon: IconButton(
                   onPressed: onToggleObscure,
                   icon: Icon(
@@ -437,7 +457,8 @@ class _PhoneFormCard extends StatelessWidget {
                           backgroundColor: AppColors.accent,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           elevation: 0,
                         ),
                         child: loading
@@ -445,7 +466,9 @@ class _PhoneFormCard extends StatelessWidget {
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
                               )
                             : const Text(
                                 'Sign in',
@@ -466,18 +489,22 @@ class _PhoneFormCard extends StatelessWidget {
                       child: OutlinedButton.icon(
                         onPressed: loading
                             ? null
-                            : () => context
-                                .read<AuthBloc>()
-                                .add(const GuestRequested()),
+                            : () => context.read<AuthBloc>().add(
+                                const GuestRequested(),
+                              ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white60,
                           side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.12)),
+                            color: Colors.white.withValues(alpha: 0.12),
+                          ),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                         ),
-                        icon: const Icon(Icons.person_outline_rounded,
-                            size: 17),
+                        icon: const Icon(
+                          Icons.person_outline_rounded,
+                          size: 17,
+                        ),
                         label: const Text(
                           'Continue as guest',
                           style: TextStyle(
@@ -517,7 +544,9 @@ class _PhoneFormCard extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         decoration: TextDecoration.underline,
-                        decorationColor: AppColors.accent.withValues(alpha: 0.5),
+                        decorationColor: AppColors.accent.withValues(
+                          alpha: 0.5,
+                        ),
                       ),
                     ),
                   ),
@@ -545,25 +574,45 @@ class _BrandPanel extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF1A0A14),
-            Color(0xFF160D18),
-            Color(0xFF0D0D0D),
-          ],
+          colors: [Color(0xFF1A0A14), Color(0xFF160D18), Color(0xFF0D0D0D)],
           stops: [0.0, 0.5, 1.0],
         ),
       ),
       child: Stack(
         children: [
           // Decorative orbs
-          Positioned(top: -80, right: -60, child: _Orb(size: 340, opacity: 0.14)),
-          Positioned(bottom: -60, left: -40, child: _Orb(size: 220, opacity: 0.08)),
+          Positioned(
+            top: -80,
+            right: -60,
+            child: _Orb(size: 340, opacity: 0.14),
+          ),
+          Positioned(
+            bottom: -60,
+            left: -40,
+            child: _Orb(size: 220, opacity: 0.08),
+          ),
 
           // Floating notes
-          const Positioned(top: 60,  right: 56, child: _FloatingNote('♪', 28, .18)),
-          const Positioned(top: 160, left: 32,  child: _FloatingNote('♫', 20, .12)),
-          const Positioned(bottom: 180, right: 80, child: _FloatingNote('♬', 32, .10)),
-          const Positioned(bottom: 90,  left: 56,  child: _FloatingNote('♩', 22, .14)),
+          const Positioned(
+            top: 60,
+            right: 56,
+            child: _FloatingNote('♪', 28, .18),
+          ),
+          const Positioned(
+            top: 160,
+            left: 32,
+            child: _FloatingNote('♫', 20, .12),
+          ),
+          const Positioned(
+            bottom: 180,
+            right: 80,
+            child: _FloatingNote('♬', 32, .10),
+          ),
+          const Positioned(
+            bottom: 90,
+            left: 56,
+            child: _FloatingNote('♩', 22, .14),
+          ),
 
           // Content
           Padding(
@@ -605,9 +654,15 @@ class _BrandPanel extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: const [
-                    _Chip(icon: Icons.headphones_rounded, label: 'Made for listening'),
-                    _Chip(icon: Icons.favorite_rounded,   label: 'Personal library'),
-                    _Chip(icon: Icons.loop_rounded,       label: 'Endless loops'),
+                    _Chip(
+                      icon: Icons.headphones_rounded,
+                      label: 'Made for listening',
+                    ),
+                    _Chip(
+                      icon: Icons.favorite_rounded,
+                      label: 'Personal library',
+                    ),
+                    _Chip(icon: Icons.loop_rounded, label: 'Endless loops'),
                   ],
                 ),
 
@@ -619,10 +674,12 @@ class _BrandPanel extends StatelessWidget {
                       width: 28,
                       height: 2,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(colors: [
-                          AppColors.accent,
-                          AppColors.accent.withValues(alpha: 0),
-                        ]),
+                        gradient: LinearGradient(
+                          colors: [
+                            AppColors.accent,
+                            AppColors.accent.withValues(alpha: 0),
+                          ],
+                        ),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -704,10 +761,14 @@ class _WebLoginForm extends StatelessWidget {
             ),
             hintText: 'you@example.com',
             hintStyle: TextStyle(
-                color: Colors.white.withValues(alpha: 0.25), fontSize: 14),
+              color: Colors.white.withValues(alpha: 0.25),
+              fontSize: 14,
+            ),
             prefixIcon: const Icon(Icons.mail_outline_rounded, size: 20),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 18,
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -728,10 +789,14 @@ class _WebLoginForm extends StatelessWidget {
             ),
             hintText: '••••••••',
             hintStyle: TextStyle(
-                color: Colors.white.withValues(alpha: 0.25), fontSize: 14),
+              color: Colors.white.withValues(alpha: 0.25),
+              fontSize: 14,
+            ),
             prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 18,
+            ),
             suffixIcon: IconButton(
               onPressed: onToggleObscure,
               icon: Icon(
@@ -764,7 +829,8 @@ class _WebLoginForm extends StatelessWidget {
                       backgroundColor: AppColors.accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       elevation: 0,
                     ),
                     child: loading
@@ -772,7 +838,9 @@ class _WebLoginForm extends StatelessWidget {
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white),
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                           )
                         : const Text(
                             'Sign in',
@@ -792,15 +860,17 @@ class _WebLoginForm extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: loading
                         ? null
-                        : () => context
-                            .read<AuthBloc>()
-                            .add(const GuestRequested()),
+                        : () => context.read<AuthBloc>().add(
+                            const GuestRequested(),
+                          ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white70,
                       side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.14)),
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                     icon: const Icon(Icons.person_outline_rounded, size: 18),
                     label: const Text(
@@ -824,17 +894,21 @@ class _WebLoginForm extends StatelessWidget {
         Row(
           children: [
             Expanded(
-                child: Divider(color: Colors.white.withValues(alpha: 0.1))),
+              child: Divider(color: Colors.white.withValues(alpha: 0.1)),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Text(
                 'New to Loopin?',
                 style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.38), fontSize: 12),
+                  color: Colors.white.withValues(alpha: 0.38),
+                  fontSize: 12,
+                ),
               ),
             ),
             Expanded(
-                child: Divider(color: Colors.white.withValues(alpha: 0.1))),
+              child: Divider(color: Colors.white.withValues(alpha: 0.1)),
+            ),
           ],
         ),
         const SizedBox(height: 14),
@@ -846,9 +920,12 @@ class _WebLoginForm extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.accent,
               side: BorderSide(
-                  color: AppColors.accent.withValues(alpha: 0.5), width: 1.2),
+                color: AppColors.accent.withValues(alpha: 0.5),
+                width: 1.2,
+              ),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16)),
+                borderRadius: BorderRadius.circular(16),
+              ),
               backgroundColor: AppColors.accent.withValues(alpha: 0.04),
             ),
             child: const Text(
@@ -933,7 +1010,10 @@ class _Chip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: AppColors.accent),
           const SizedBox(width: 7),
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
         ],
       ),
     );

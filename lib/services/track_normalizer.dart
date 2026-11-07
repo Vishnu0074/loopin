@@ -11,7 +11,11 @@ class TrackNormalizer {
 
     // 1. Fix double-encoded UTF-8 / Mojibake (e.g. Malayalam / Tamil UTF-8 decoded as Latin-1)
     try {
-      if (text.contains(RegExp(r'[\u00C0-\u00DF][\u0080-\u00BF]|[\u00E0-\u00EF][\u0080-\u00BF]{2}'))) {
+      if (text.contains(
+        RegExp(
+          r'[\u00C0-\u00DF][\u0080-\u00BF]|[\u00E0-\u00EF][\u0080-\u00BF]{2}',
+        ),
+      )) {
         final bytes = latin1.encode(text);
         final decoded = utf8.decode(bytes, allowMalformed: true);
         if (decoded.isNotEmpty && !decoded.contains('\uFFFD')) {
@@ -75,13 +79,32 @@ class TrackNormalizer {
 
     // Remove tags inside parentheses or brackets:
     // e.g. (From "Movie"), [From Movie], (Original Soundtrack), (Remix), (Lyrical), (Official Video)
-    const tagKeywords = r'(?:from|ost|soundtrack|feat\.?|featuring|with|remix|remaster(?:ed)?|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped\s*up|lo[- ]?fi|club|extended|radio|lyrical|video|audio|full\s*song|theme|title\s*track|original|film)';
+    const tagKeywords =
+        r'(?:from|ost|soundtrack|feat\.?|featuring|with|remix|remaster(?:ed)?|version|edit|mix|reprise|acoustic|unplugged|live|instrumental|cover|slowed|sped\s*up|lo[- ]?fi|club|extended|radio|lyrical|video|audio|full\s*song|theme|title\s*track|original|film)';
 
     title = title
-        .replaceAll(RegExp('\\([^)0-9a-zA-Z]*$tagKeywords.*?\\)', caseSensitive: false), ' ')
-        .replaceAll(RegExp('\\[[^\\]0-9a-zA-Z]*$tagKeywords.*?\\]', caseSensitive: false), ' ')
-        .replaceAll(RegExp('\\((?:[^)]*\\b$tagKeywords\\b[^)]*)\\)', caseSensitive: false), ' ')
-        .replaceAll(RegExp('\\[(?:[^\\]]*\\b$tagKeywords\\b[^\\]]*)\\]', caseSensitive: false), ' ');
+        .replaceAll(
+          RegExp('\\([^)0-9a-zA-Z]*$tagKeywords.*?\\)', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp('\\[[^\\]0-9a-zA-Z]*$tagKeywords.*?\\]', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            '\\((?:[^)]*\\b$tagKeywords\\b[^)]*)\\)',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            '\\[(?:[^\\]]*\\b$tagKeywords\\b[^\\]]*)\\]',
+            caseSensitive: false,
+          ),
+          ' ',
+        );
 
     // Strip trailing parenthetical expressions if the leading core title is already substantial
     final strippedTrailing = title
@@ -94,28 +117,45 @@ class TrackNormalizer {
 
     // Strip trailing subtitles like " - From Sarvam Maya", " - Soundtrack", " - Lyrical"
     title = title.replaceAll(
-      RegExp(r'\s*[-–—|:]\s*(?:from|ost|soundtrack|remix|remaster|version|edit|mix|acoustic|live|instrumental|lyrical|official|video|audio).*$', caseSensitive: false),
+      RegExp(
+        r'\s*[-–—|:]\s*(?:from|ost|soundtrack|remix|remaster|version|edit|mix|acoustic|live|instrumental|lyrical|official|video|audio).*$',
+        caseSensitive: false,
+      ),
       ' ',
     );
 
     // Remove standalone noise words
     title = title.replaceAll(
-      RegExp(r'\b(?:official\s+)?(?:video|audio|lyrical|remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\s*up|lo[- ]?fi|club\s+mix|extended|radio\s+edit|live\s+version|edit)\b', caseSensitive: false),
+      RegExp(
+        r'\b(?:official\s+)?(?:video|audio|lyrical|remix|remastered|remaster|reprise|acoustic|unplugged|instrumental|slowed|sped\s*up|lo[- ]?fi|club\s+mix|extended|radio\s+edit|live\s+version|edit)\b',
+        caseSensitive: false,
+      ),
       ' ',
     );
 
     // Remove all punctuation and symbols, normalize whitespace
-    title = title.replaceAll(RegExp(r'[^a-z0-9\s]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    title = title
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
     return title;
   }
 
   /// Extracts individual normalized artist tokens from a raw artist string.
   static List<String> extractArtistTokens(String rawArtist) {
     final cleaned = unescapeHtml(rawArtist).toLowerCase();
-    final parts = cleaned.split(RegExp(r'[,&|/+]|\bfeat\.?\b|\bfeaturing\b|\bwith\b|\band\b', caseSensitive: false));
+    final parts = cleaned.split(
+      RegExp(
+        r'[,&|/+]|\bfeat\.?\b|\bfeaturing\b|\bwith\b|\band\b',
+        caseSensitive: false,
+      ),
+    );
     final tokens = <String>[];
     for (var part in parts) {
-      part = part.replaceAll(RegExp(r'[^a-z0-9\s]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      part = part
+          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       if (part.isNotEmpty && part != 'unknown artist' && part != 'unknown') {
         tokens.add(part);
       }
@@ -133,7 +173,9 @@ class TrackNormalizer {
   static String trackFamilyKey(Song song) {
     final normTitle = normalizeTitle(song.title);
     final artists = extractArtistTokens(song.artist)..sort();
-    final artistKey = artists.isNotEmpty ? artists.join(',') : normalizeTitle(song.artist);
+    final artistKey = artists.isNotEmpty
+        ? artists.join(',')
+        : normalizeTitle(song.artist);
     return '$normTitle|$artistKey';
   }
 

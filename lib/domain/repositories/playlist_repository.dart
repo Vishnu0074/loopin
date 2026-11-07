@@ -14,4 +14,3 @@ abstract class PlaylistRepository {
   Future<Map<String, dynamic>> historyPage({int page = 1, int pageSize = 20});
   Future<Map<String, dynamic>> stats();
 }
-

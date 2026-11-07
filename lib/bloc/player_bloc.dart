@@ -129,12 +129,24 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   PlayerBloc(this.repository) : super(const PlayerState()) {
     on<PlayerStarted>(_onStarted);
-    on<PlayerSongUpdated>((e, emit) => emit(state.copyWith(currentSong: e.song, clearCurrentSong: e.song == null)));
+    on<PlayerSongUpdated>(
+      (e, emit) => emit(
+        state.copyWith(currentSong: e.song, clearCurrentSong: e.song == null),
+      ),
+    );
     on<PlayerQueueUpdated>((e, emit) => emit(state.copyWith(queue: e.queue)));
-    on<PlayerPlayingUpdated>((e, emit) => emit(state.copyWith(isPlaying: e.isPlaying)));
-    on<PlayerPositionUpdated>((e, emit) => emit(state.copyWith(position: e.position)));
-    on<PlayerDurationUpdated>((e, emit) => emit(state.copyWith(duration: e.duration)));
-    on<PlayerVolumeUpdated>((e, emit) => emit(state.copyWith(volume: e.volume)));
+    on<PlayerPlayingUpdated>(
+      (e, emit) => emit(state.copyWith(isPlaying: e.isPlaying)),
+    );
+    on<PlayerPositionUpdated>(
+      (e, emit) => emit(state.copyWith(position: e.position)),
+    );
+    on<PlayerDurationUpdated>(
+      (e, emit) => emit(state.copyWith(duration: e.duration)),
+    );
+    on<PlayerVolumeUpdated>(
+      (e, emit) => emit(state.copyWith(volume: e.volume)),
+    );
 
     on<PlayerPlayRequested>((e, emit) async {
       await repository.playSong(e.song, context: e.context);
@@ -162,11 +174,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   }
 
   void _onStarted(PlayerStarted event, Emitter<PlayerState> emit) {
-    emit(state.copyWith(
-      currentSong: repository.currentSong,
-      queue: repository.queue,
-      position: repository.position,
-    ));
+    emit(
+      state.copyWith(
+        currentSong: repository.currentSong,
+        queue: repository.queue,
+        position: repository.position,
+      ),
+    );
 
     _songSub?.cancel();
     _songSub = repository.currentSongStream.listen((song) {
@@ -210,4 +224,3 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     return super.close();
   }
 }
-

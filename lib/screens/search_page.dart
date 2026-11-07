@@ -57,10 +57,19 @@ class _SearchPageState extends State<SearchPage> {
     setState(() => _loading = true);
     try {
       final songs = await _api.search(clean, pages: 2);
-      if (mounted) setState(() { _songs = songs; _nextPage = 3; _hasMore = songs.isNotEmpty; });
+      if (mounted)
+        setState(() {
+          _songs = songs;
+          _nextPage = 3;
+          _hasMore = songs.isNotEmpty;
+        });
     } catch (_) {
       if (!mounted) return;
-      LoopinSnackBar.show(context, 'Unable to load music right now.', type: LoopinSnackBarType.error);
+      LoopinSnackBar.show(
+        context,
+        'Unable to load music right now.',
+        type: LoopinSnackBarType.error,
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -70,7 +79,11 @@ class _SearchPageState extends State<SearchPage> {
     if (_loadingMore || !_hasMore || _search.text.trim().isEmpty) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await _api.searchPage(_search.text.trim(), page: _nextPage, limit: 20);
+      final page = await _api.searchPage(
+        _search.text.trim(),
+        page: _nextPage,
+        limit: 20,
+      );
       if (!mounted) return;
       final existing = _songs.map((song) => song.id).toSet();
       final fresh = page.where((song) => existing.add(song.id)).toList();
@@ -99,7 +112,11 @@ class _SearchPageState extends State<SearchPage> {
       );
     } catch (_) {
       if (!mounted) return;
-      LoopinSnackBar.show(context, 'Unable to play this song right now.', type: LoopinSnackBarType.error);
+      LoopinSnackBar.show(
+        context,
+        'Unable to play this song right now.',
+        type: LoopinSnackBarType.error,
+      );
     } finally {
       if (mounted) setState(() => _playingId = null);
     }
@@ -120,7 +137,12 @@ class _SearchPageState extends State<SearchPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(horizontalPadding, 6, horizontalPadding, 12),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  6,
+                  horizontalPadding,
+                  12,
+                ),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(
@@ -148,62 +170,88 @@ class _SearchPageState extends State<SearchPage> {
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _songs.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'Search for a song, artist or album',
-                              style: TextStyle(color: AppColors.muted),
+                    ? const Center(
+                        child: Text(
+                          'Search for a song, artist or album',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                      )
+                    : CustomScrollView(
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              4,
+                              horizontalPadding,
+                              12,
                             ),
-                          )
-                        : CustomScrollView(
-                            slivers: [
-                              SliverPadding(
-                                padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 12),
-                                sliver: columns > 1
-                                    ? SliverGrid(
-                                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            sliver: columns > 1
+                                ? SliverGrid(
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
                                           crossAxisCount: columns,
                                           mainAxisExtent: 82,
                                           crossAxisSpacing: 14,
                                           mainAxisSpacing: 10,
                                         ),
-                                        delegate: SliverChildBuilderDelegate(
-                                          (context, index) => _songItem(_songs[index]),
-                                          childCount: _songs.length,
-                                        ),
-                                      )
-                                    : SliverList.separated(
-                                        itemCount: _songs.length,
-                                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                                        itemBuilder: (_, index) => _songItem(_songs[index]),
+                                    delegate: SliverChildBuilderDelegate(
+                                      (context, index) =>
+                                          _songItem(_songs[index]),
+                                      childCount: _songs.length,
+                                    ),
+                                  )
+                                : SliverList.separated(
+                                    itemCount: _songs.length,
+                                    separatorBuilder: (_, __) =>
+                                        const SizedBox(height: 8),
+                                    itemBuilder: (_, index) =>
+                                        _songItem(_songs[index]),
+                                  ),
+                          ),
+                          if (_hasMore)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  horizontalPadding,
+                                  8,
+                                  horizontalPadding,
+                                  32,
+                                ),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 400,
+                                    ),
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(48),
                                       ),
-                              ),
-                              if (_hasMore)
-                                SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 32),
-                                    child: Center(
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(maxWidth: 400),
-                                        child: OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            minimumSize: const Size.fromHeight(48),
-                                          ),
-                                          onPressed: _loadingMore ? null : _loadMore,
-                                          icon: _loadingMore
-                                              ? const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                                )
-                                              : const Icon(Icons.expand_more_rounded),
-                                          label: Text(_loadingMore ? 'Loading more…' : 'Load more songs'),
-                                        ),
+                                      onPressed: _loadingMore
+                                          ? null
+                                          : _loadMore,
+                                      icon: _loadingMore
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.expand_more_rounded,
+                                            ),
+                                      label: Text(
+                                        _loadingMore
+                                            ? 'Loading more…'
+                                            : 'Load more songs',
                                       ),
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
+                              ),
+                            ),
+                        ],
+                      ),
               ),
             ],
           );
@@ -279,9 +327,7 @@ class _SearchPageState extends State<SearchPage> {
                       ? const SizedBox(
                           width: 22,
                           height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Icon(
                           Icons.play_circle_fill,

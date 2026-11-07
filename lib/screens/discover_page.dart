@@ -35,7 +35,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
     super.initState();
     _controller.text = widget.initialQuery ?? '';
     if (_controller.text.trim().isNotEmpty) {
-      context.read<DiscoverBloc>().add(DiscoverSearchRequested(_controller.text));
+      context.read<DiscoverBloc>().add(
+        DiscoverSearchRequested(_controller.text),
+      );
     }
   }
 
@@ -52,13 +54,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Future<void> _play(Song song, List<Song> contextList) async {
     setState(() => _openingId = song.id);
-    context.read<PlayerBloc>().add(PlayerPlayRequested(song, context: contextList));
+    context.read<PlayerBloc>().add(
+      PlayerPlayRequested(song, context: contextList),
+    );
 
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => MusicPlayerPage(initialSong: song),
-      ),
+      MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: song)),
     );
 
     if (mounted) setState(() => _openingId = null);
@@ -94,7 +96,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
             builder: (context, constraints) {
               final isDesktop = constraints.maxWidth >= 900;
               final isWide = constraints.maxWidth >= 1350;
-              final columns = isWide ? 3 : (constraints.maxWidth >= 720 ? 2 : 1);
+              final columns = isWide
+                  ? 3
+                  : (constraints.maxWidth >= 720 ? 2 : 1);
               final horizontalPadding = isDesktop ? 32.0 : 20.0;
 
               return RefreshIndicator(
@@ -107,9 +111,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverToBoxAdapter(child: _hero(horizontalPadding)),
-                    SliverToBoxAdapter(child: _searchBox(horizontalPadding, isDesktop)),
+                    SliverToBoxAdapter(
+                      child: _searchBox(horizontalPadding, isDesktop),
+                    ),
                     if (_controller.text.trim().isEmpty && !state.isLoading)
-                      SliverToBoxAdapter(child: _quickSearchSection(horizontalPadding)),
+                      SliverToBoxAdapter(
+                        child: _quickSearchSection(horizontalPadding),
+                      ),
                     if (state.isLoading)
                       const SliverFillRemaining(
                         hasScrollBody: false,
@@ -125,7 +133,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           action: 'View diagnostics',
                           onAction: () => Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const DebugConsolePage()),
+                            MaterialPageRoute(
+                              builder: (_) => const DebugConsolePage(),
+                            ),
                           ),
                         ),
                       )
@@ -141,33 +151,52 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       )
                     else if (columns > 1)
                       SliverPadding(
-                        padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          8,
+                          horizontalPadding,
+                          20,
+                        ),
                         sliver: SliverGrid(
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: columns,
-                            mainAxisExtent: 84,
-                            crossAxisSpacing: 14,
-                            mainAxisSpacing: 12,
-                          ),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                mainAxisExtent: 84,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 12,
+                              ),
                           delegate: SliverChildBuilderDelegate(
-                            (context, index) => _songTile(state.songs[index], state.songs),
+                            (context, index) =>
+                                _songTile(state.songs[index], state.songs),
                             childCount: state.songs.length,
                           ),
                         ),
                       )
                     else
                       SliverPadding(
-                        padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          8,
+                          horizontalPadding,
+                          20,
+                        ),
                         sliver: SliverList.separated(
                           itemCount: state.songs.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (_, index) => _songTile(state.songs[index], state.songs),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (_, index) =>
+                              _songTile(state.songs[index], state.songs),
                         ),
                       ),
                     if (state.hasMore)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 120),
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalPadding,
+                            12,
+                            horizontalPadding,
+                            120,
+                          ),
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 400),
@@ -177,18 +206,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
                                 ),
                                 onPressed: state.isLoadingMore
                                     ? null
-                                    : () => context
-                                        .read<DiscoverBloc>()
-                                        .add(const DiscoverLoadMoreRequested()),
+                                    : () => context.read<DiscoverBloc>().add(
+                                        const DiscoverLoadMoreRequested(),
+                                      ),
                                 icon: state.isLoadingMore
                                     ? const SizedBox(
                                         width: 18,
                                         height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       )
                                     : const Icon(Icons.expand_more_rounded),
                                 label: Text(
-                                  state.isLoadingMore ? 'Loading more…' : 'Load more songs',
+                                  state.isLoadingMore
+                                      ? 'Loading more…'
+                                      : 'Load more songs',
                                 ),
                               ),
                             ),
@@ -251,7 +284,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       tooltip: 'Clear',
                       onPressed: () {
                         _controller.clear();
-                        context.read<DiscoverBloc>().add(const DiscoverCleared());
+                        context.read<DiscoverBloc>().add(
+                          const DiscoverCleared(),
+                        );
                         setState(() {});
                       },
                       icon: const Icon(Icons.close_rounded),
@@ -328,7 +363,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     borderRadius: BorderRadius.circular(14),
                     onTap: () => _onSearch(query),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(

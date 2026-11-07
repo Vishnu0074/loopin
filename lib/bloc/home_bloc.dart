@@ -112,7 +112,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     await _fetch(emit);
   }
 
-  Future<void> _onRefreshed(HomeRefreshed event, Emitter<HomeState> emit) async {
+  Future<void> _onRefreshed(
+    HomeRefreshed event,
+    Emitter<HomeState> emit,
+  ) async {
     await _fetch(emit);
   }
 
@@ -135,18 +138,20 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       final totalLikes = (data['total_likes'] as num?)?.toInt() ?? 0;
 
       if (!isClosed) {
-        emit(state.copyWith(
-          status: HomeStatus.success,
-          stats: data,
-          clearError: true,
-          totalPlayedHours: hours,
-          dailyMinutes: mins,
-          streakDays: streak,
-          topSongs: topSongs,
-          dailyPlays: dailyPlays,
-          totalPlays: totalPlays,
-          totalLikes: totalLikes,
-        ));
+        emit(
+          state.copyWith(
+            status: HomeStatus.success,
+            stats: data,
+            clearError: true,
+            totalPlayedHours: hours,
+            dailyMinutes: mins,
+            streakDays: streak,
+            topSongs: topSongs,
+            dailyPlays: dailyPlays,
+            totalPlays: totalPlays,
+            totalLikes: totalLikes,
+          ),
+        );
       }
 
       // Update the native home-screen widget (best-effort).
@@ -166,10 +171,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       );
     } catch (e) {
       if (!isClosed) {
-        emit(state.copyWith(
-          status: state.hasData ? HomeStatus.success : HomeStatus.failure,
-          errorMessage: e.toString(),
-        ));
+        emit(
+          state.copyWith(
+            status: state.hasData ? HomeStatus.success : HomeStatus.failure,
+            errorMessage: e.toString(),
+          ),
+        );
       }
     }
   }
@@ -177,18 +184,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   /// Build a [Song] object from a raw stats map row.
   static Song songFromMap(Map<String, dynamic> item) {
     final title = item['title']?.toString() ?? 'Unknown track';
-    final id = item['song_id']?.toString() ??
-        item['id']?.toString() ??
-        '';
+    final id = item['song_id']?.toString() ?? item['id']?.toString() ?? '';
     return Song(
       id: id.isNotEmpty ? id : 'top_${title.hashCode}',
       title: title,
       artist: item['artist']?.toString() ?? 'Unknown artist',
-      imageUrl: item['image_url']?.toString() ??
-          item['imageUrl']?.toString() ??
-          '',
+      imageUrl:
+          item['image_url']?.toString() ?? item['imageUrl']?.toString() ?? '',
       mediaUrl: item['media_url']?.toString() ?? '',
     );
   }
 }
-

@@ -164,16 +164,25 @@ class _LyricsPageState extends State<LyricsPage> {
         });
       }
 
-      if (_activeLineIndex != null && _activeLineIndex! >= 0 && _activeLineIndex! < data.lines.length) {
+      if (_activeLineIndex != null &&
+          _activeLineIndex! >= 0 &&
+          _activeLineIndex! < data.lines.length) {
         final currentLine = data.lines[_activeLineIndex!].text.trim();
-        final nextLine = (_activeLineIndex! + 1 < data.lines.length) ? data.lines[_activeLineIndex! + 1].text.trim() : '';
-        final textToShow = nextLine.isNotEmpty ? '$currentLine\n$nextLine' : currentLine;
+        final nextLine = (_activeLineIndex! + 1 < data.lines.length)
+            ? data.lines[_activeLineIndex! + 1].text.trim()
+            : '';
+        final textToShow = nextLine.isNotEmpty
+            ? '$currentLine\n$nextLine'
+            : currentLine;
         await HomeWidgetService.updateLyrics(
           song: '${song.title} · ${song.artist}',
           text: textToShow.isNotEmpty ? textToShow : data.text,
         );
       } else {
-        final lines = data.text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+        final lines = data.text
+            .split('\n')
+            .where((l) => l.trim().isNotEmpty)
+            .toList();
         final preview = lines.take(4).join('\n');
         await HomeWidgetService.updateLyrics(
           song: '${song.title} · ${song.artist}',
@@ -193,8 +202,17 @@ class _LyricsPageState extends State<LyricsPage> {
 
   void _copyLyrics() {
     if (_data == null) return;
-    Clipboard.setData(ClipboardData(text: '${_currentSong.title} - ${_currentSong.artist}\n\n${_data!.text}'));
-    LoopinSnackBar.show(context, 'Lyrics copied to clipboard', type: LoopinSnackBarType.success);
+    Clipboard.setData(
+      ClipboardData(
+        text:
+            '${_currentSong.title} - ${_currentSong.artist}\n\n${_data!.text}',
+      ),
+    );
+    LoopinSnackBar.show(
+      context,
+      'Lyrics copied to clipboard',
+      type: LoopinSnackBarType.success,
+    );
   }
 
   Future<void> _onLineTap(LyricLine line, int index) async {
@@ -216,7 +234,10 @@ class _LyricsPageState extends State<LyricsPage> {
       appBar: AppBar(
         backgroundColor: AppColors.background,
         elevation: 0,
-        title: const Text('Lyrics', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        title: const Text(
+          'Lyrics',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+        ),
         centerTitle: true,
         actions: [
           if (_data != null && _data!.isSynced)
@@ -250,75 +271,102 @@ class _LyricsPageState extends State<LyricsPage> {
                 children: [
                   CircularProgressIndicator(color: AppColors.accent),
                   SizedBox(height: 16),
-                  Text('Fetching synchronized lyrics...', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                  Text(
+                    'Fetching synchronized lyrics...',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
                 ],
               ),
             )
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lyrics_outlined, size: 54, color: Colors.white24),
-                        const SizedBox(height: 16),
-                        Text(
-                          _error.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', ''),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.muted, fontSize: 14),
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.surfaceElevated,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => _loadSong(_currentSong),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Try again'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.lyrics_outlined,
+                      size: 54,
+                      color: Colors.white24,
                     ),
-                  ),
-                )
-              : Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification is UserScrollNotification) {
-                          // If user scrolls manually, keep tracking but allow scrolling
-                        }
-                        return false;
-                      },
-                      child: ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 90),
-                        itemCount: _data!.lines.length + 2, // Header, Lines..., Footer
-                        itemBuilder: (context, index) {
-                          if (index == 0) {
-                            return _buildHeader();
-                          }
-                          if (index == _data!.lines.length + 1) {
-                            return _buildFooter();
-                          }
-
-                          final lineIndex = index - 1;
-                          final line = _data!.lines[lineIndex];
-                          final isActive = _data!.isSynced && lineIndex == _activeLineIndex;
-                          final isPast = _data!.isSynced && _activeLineIndex != null && lineIndex < _activeLineIndex!;
-
-                          return KeyedSubtree(
-                            key: _lineKeys[lineIndex],
-                            child: _buildLyricLine(line, lineIndex, isActive: isActive, isPast: isPast),
-                          );
-                        },
+                    const SizedBox(height: 16),
+                    Text(
+                      _error
+                          .toString()
+                          .replaceFirst('Bad state: ', '')
+                          .replaceFirst('Exception: ', ''),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 14,
                       ),
                     ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.surfaceElevated,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => _loadSong(_currentSong),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is UserScrollNotification) {
+                      // If user scrolls manually, keep tracking but allow scrolling
+                    }
+                    return false;
+                  },
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 90),
+                    itemCount:
+                        _data!.lines.length + 2, // Header, Lines..., Footer
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return _buildHeader();
+                      }
+                      if (index == _data!.lines.length + 1) {
+                        return _buildFooter();
+                      }
+
+                      final lineIndex = index - 1;
+                      final line = _data!.lines[lineIndex];
+                      final isActive =
+                          _data!.isSynced && lineIndex == _activeLineIndex;
+                      final isPast =
+                          _data!.isSynced &&
+                          _activeLineIndex != null &&
+                          lineIndex < _activeLineIndex!;
+
+                      return KeyedSubtree(
+                        key: _lineKeys[lineIndex],
+                        child: _buildLyricLine(
+                          line,
+                          lineIndex,
+                          isActive: isActive,
+                          isPast: isPast,
+                        ),
+                      );
+                    },
                   ),
                 ),
-      floatingActionButton: (_data != null && _data!.isSynced && !_autoScroll && _activeLineIndex != null)
+              ),
+            ),
+      floatingActionButton:
+          (_data != null &&
+              _data!.isSynced &&
+              !_autoScroll &&
+              _activeLineIndex != null)
           ? FloatingActionButton.extended(
               backgroundColor: AppColors.accent,
               foregroundColor: Colors.white,
@@ -329,7 +377,10 @@ class _LyricsPageState extends State<LyricsPage> {
                 }
               },
               icon: const Icon(Icons.navigation_rounded, size: 18),
-              label: const Text('Sync with song', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+              label: const Text(
+                'Sync with song',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+              ),
             )
           : null,
     );
@@ -366,23 +417,33 @@ class _LyricsPageState extends State<LyricsPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: _data!.isSynced ? AppColors.accent.withValues(alpha: 0.15) : AppColors.surfaceElevated,
+                color: _data!.isSynced
+                    ? AppColors.accent.withValues(alpha: 0.15)
+                    : AppColors.surfaceElevated,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: _data!.isSynced ? AppColors.accent.withValues(alpha: 0.4) : Colors.white12,
+                  color: _data!.isSynced
+                      ? AppColors.accent.withValues(alpha: 0.4)
+                      : Colors.white12,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_data!.isSynced) ...[
-                    const Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.accent),
+                    const Icon(
+                      Icons.graphic_eq_rounded,
+                      size: 13,
+                      color: AppColors.accent,
+                    ),
                     const SizedBox(width: 5),
                   ],
                   Text(
                     _data!.source!,
                     style: TextStyle(
-                      color: _data!.isSynced ? AppColors.accent : Colors.white60,
+                      color: _data!.isSynced
+                          ? AppColors.accent
+                          : Colors.white60,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -429,15 +490,12 @@ class _LyricsPageState extends State<LyricsPage> {
               color: isActive
                   ? AppColors.accent
                   : isPast
-                      ? Colors.white.withValues(alpha: 0.3)
-                      : Colors.white.withValues(alpha: 0.55),
+                  ? Colors.white.withValues(alpha: 0.3)
+                  : Colors.white.withValues(alpha: 0.55),
               // Keep the active lyric clean: accent-pink text with no glow/shadow.
               shadows: null,
             ),
-            child: Text(
-              line.text,
-              textAlign: TextAlign.center,
-            ),
+            child: Text(line.text, textAlign: TextAlign.center),
           ),
         ),
       ),

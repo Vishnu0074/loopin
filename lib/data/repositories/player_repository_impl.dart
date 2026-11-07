@@ -7,7 +7,7 @@ class PlayerRepositoryImpl implements PlayerRepository {
   final GlobalAudioService _audioService;
 
   PlayerRepositoryImpl([GlobalAudioService? audioService])
-      : _audioService = audioService ?? GlobalAudioService();
+    : _audioService = audioService ?? GlobalAudioService();
 
   @override
   Stream<Song?> get currentSongStream =>
@@ -25,16 +25,19 @@ class PlayerRepositoryImpl implements PlayerRepository {
       _audioService.playerStateStream.map((state) => state.playing);
 
   @override
-  Stream<Duration> get positionStream => Stream.fromFuture(_audioService.player)
-      .asyncExpand((player) => player.positionStream);
+  Stream<Duration> get positionStream => Stream.fromFuture(
+    _audioService.player,
+  ).asyncExpand((player) => player.positionStream);
 
   @override
-  Stream<Duration?> get durationStream => Stream.fromFuture(_audioService.player)
-      .asyncExpand((player) => player.durationStream);
+  Stream<Duration?> get durationStream => Stream.fromFuture(
+    _audioService.player,
+  ).asyncExpand((player) => player.durationStream);
 
   @override
-  Stream<double> get volumeStream => Stream.fromFuture(_audioService.player)
-      .asyncExpand((player) => player.volumeStream);
+  Stream<double> get volumeStream => Stream.fromFuture(
+    _audioService.player,
+  ).asyncExpand((player) => player.volumeStream);
 
   @override
   Song? get currentSong {
@@ -90,4 +93,3 @@ class PlayerRepositoryImpl implements PlayerRepository {
     await p.setVolume(volume);
   }
 }
-

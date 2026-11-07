@@ -2,10 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-enum HeatmapViewMode {
-  weeksInMonth,
-  allMonths,
-}
+enum HeatmapViewMode { weeksInMonth, allMonths }
 
 class ListeningStreakHeatmap extends StatefulWidget {
   final Map<String, dynamic> dailyPlays;
@@ -32,8 +29,19 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
   int? _selectedCount;
 
   static const _monthNames = [
-    '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    '',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   static const double _allMonthsCellSize = 10.0;
@@ -54,10 +62,16 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
 
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_viewMode == HeatmapViewMode.weeksInMonth && _weeksScrollController.hasClients) {
-        _weeksScrollController.jumpTo(_weeksScrollController.position.maxScrollExtent);
-      } else if (_viewMode == HeatmapViewMode.allMonths && _allMonthsScrollController.hasClients) {
-        _allMonthsScrollController.jumpTo(_allMonthsScrollController.position.maxScrollExtent);
+      if (_viewMode == HeatmapViewMode.weeksInMonth &&
+          _weeksScrollController.hasClients) {
+        _weeksScrollController.jumpTo(
+          _weeksScrollController.position.maxScrollExtent,
+        );
+      } else if (_viewMode == HeatmapViewMode.allMonths &&
+          _allMonthsScrollController.hasClients) {
+        _allMonthsScrollController.jumpTo(
+          _allMonthsScrollController.position.maxScrollExtent,
+        );
       }
     });
   }
@@ -98,12 +112,18 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
       return Border.all(color: AppColors.accent, width: 1.4);
     }
     if (count <= 0) {
-      return Border.all(color: Colors.white.withValues(alpha: 0.08), width: 0.8);
+      return Border.all(
+        color: Colors.white.withValues(alpha: 0.08),
+        width: 0.8,
+      );
     }
     if (count >= 10) {
       return Border.all(color: Colors.white.withValues(alpha: 0.7), width: 0.8);
     }
-    return Border.all(color: AppColors.accent.withValues(alpha: 0.4), width: 0.8);
+    return Border.all(
+      color: AppColors.accent.withValues(alpha: 0.4),
+      width: 0.8,
+    );
   }
 
   List<BoxShadow>? _cellShadow(int count) {
@@ -152,7 +172,9 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
         // 1. User streak (at least cover streak span)
         // 2. Display width (fit past months to left)
         const monthCardWidth = 202.0;
-        final fitByWidth = (constraints.maxWidth / monthCardWidth).floor().clamp(1, 12);
+        final fitByWidth = (constraints.maxWidth / monthCardWidth)
+            .floor()
+            .clamp(1, 12);
         final fitByStreak = max(1, (widget.streakDays / 28).ceil() + 1);
         final monthsCount = max(fitByWidth, fitByStreak).clamp(1, 12);
 
@@ -248,7 +270,9 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
         color: AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: count > 0 ? AppColors.accent.withValues(alpha: 0.3) : Colors.white10,
+          color: count > 0
+              ? AppColors.accent.withValues(alpha: 0.3)
+              : Colors.white10,
         ),
       ),
       child: Row(
@@ -328,7 +352,13 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
             child: Align(
               alignment: Alignment.centerRight,
               child: Text(
-                r == 1 ? 'M' : r == 3 ? 'W' : r == 5 ? 'F' : '',
+                r == 1
+                    ? 'M'
+                    : r == 3
+                    ? 'W'
+                    : r == 5
+                    ? 'F'
+                    : '',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.4),
                   fontSize: 8.5,
@@ -377,10 +407,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
       }
     }
 
-    return SizedBox(
-      height: 14,
-      child: Row(children: headers),
-    );
+    return SizedBox(height: 14, child: Row(children: headers));
   }
 
   Widget _buildWeeksGrid(DateTime startSunday, DateTime today) {
@@ -421,7 +448,8 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
 
     final count = _countFor(date);
     final isTodayDate = _isToday(date);
-    final isSelected = _selectedDate != null &&
+    final isSelected =
+        _selectedDate != null &&
         _selectedDate!.year == date.year &&
         _selectedDate!.month == date.month &&
         _selectedDate!.day == date.day;
@@ -433,7 +461,11 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
     return Tooltip(
       message: tooltipText,
       waitDuration: const Duration(milliseconds: 150),
-      textStyle: const TextStyle(fontSize: 10.5, color: Colors.white, fontWeight: FontWeight.w600),
+      textStyle: const TextStyle(
+        fontSize: 10.5,
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF26262B),
         borderRadius: BorderRadius.circular(6),

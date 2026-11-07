@@ -62,23 +62,31 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthService service;
 
   AuthBloc([AuthService? authService])
-      : service = authService ?? AuthService(),
-        super(const AuthChecking()) {
+    : service = authService ?? AuthService(),
+      super(const AuthChecking()) {
     on<AuthStarted>((event, emit) async {
       try {
         final user = await service.restore();
-        emit(user == null ? const AuthUnauthenticated() : AuthAuthenticated(user));
+        emit(
+          user == null ? const AuthUnauthenticated() : AuthAuthenticated(user),
+        );
       } catch (error) {
         // A storage/plugin failure must never leave the web app on a blank
         // splash screen. Authentication can still be completed interactively.
-        emit(AuthUnauthenticated('Unable to restore your session. Please sign in.'));
+        emit(
+          AuthUnauthenticated(
+            'Unable to restore your session. Please sign in.',
+          ),
+        );
       }
     });
 
     on<LoginSubmitted>((event, emit) async {
       emit(const AuthLoading());
       try {
-        emit(AuthAuthenticated(await service.login(event.email, event.password)));
+        emit(
+          AuthAuthenticated(await service.login(event.email, event.password)),
+        );
       } catch (error) {
         emit(AuthUnauthenticated(error.toString()));
       }
@@ -93,9 +101,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           password: event.password,
           passwordConfirm: event.confirm,
         );
-        emit(const AuthUnauthenticated(
-          'Account created successfully. Please sign in.',
-        ));
+        emit(
+          const AuthUnauthenticated(
+            'Account created successfully. Please sign in.',
+          ),
+        );
       } catch (error) {
         emit(AuthUnauthenticated(error.toString()));
       }

@@ -7,7 +7,7 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
   final PlaylistService _service;
 
   PlaylistRepositoryImpl([PlaylistService? service])
-      : _service = service ?? PlaylistService();
+    : _service = service ?? PlaylistService();
 
   @override
   Future<List<Playlist>> list() => _service.list();
@@ -46,4 +46,3 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
   @override
   Future<Map<String, dynamic>> stats() => _service.stats();
 }
-

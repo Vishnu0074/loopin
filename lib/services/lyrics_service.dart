@@ -13,10 +13,7 @@ class LyricLine {
   final Duration? time;
   final String text;
 
-  const LyricLine({
-    this.time,
-    required this.text,
-  });
+  const LyricLine({this.time, required this.text});
 
   bool get hasTime => time != null;
 }
@@ -92,12 +89,15 @@ class LyricsService {
 
   Future<LyricsData> _fetchInternal(Song song) async {
     if (kIsWeb) {
-      final query = Uri(queryParameters: {
-        'title': song.title,
-        'artist': song.artist,
-        if ((song.album ?? '').isNotEmpty) 'album': song.album!,
-        if (song.durationSeconds != null) 'duration': song.durationSeconds.toString(),
-      }).query;
+      final query = Uri(
+        queryParameters: {
+          'title': song.title,
+          'artist': song.artist,
+          if ((song.album ?? '').isNotEmpty) 'album': song.album!,
+          if (song.durationSeconds != null)
+            'duration': song.durationSeconds.toString(),
+        },
+      ).query;
       final response = await AuthService().get('/listening/lyrics/?$query');
       final synced = response['syncedLyrics']?.toString() ?? '';
       final plain = response['plainLyrics']?.toString() ?? '';
@@ -121,7 +121,9 @@ class LyricsService {
     try {
       final jioData = await _fetchJioSaavn(song, cleanTitle, cleanArtist);
       if (jioData != null && jioData.lines.isNotEmpty) {
-        _lyricsLog.success('Lyrics fetched from JioSaavn for: ${song.title} (${jioData.language ?? "native"})');
+        _lyricsLog.success(
+          'Lyrics fetched from JioSaavn for: ${song.title} (${jioData.language ?? "native"})',
+        );
         return jioData;
       }
     } catch (e) {
@@ -130,9 +132,15 @@ class LyricsService {
 
     // 2. Try LRCLIB API with exact track metadata (Open Database with Synced timestamps)
     try {
-      final lrclibData = await _fetchLrclib(cleanTitle, cleanArtist, song.durationSeconds);
+      final lrclibData = await _fetchLrclib(
+        cleanTitle,
+        cleanArtist,
+        song.durationSeconds,
+      );
       if (lrclibData != null && lrclibData.lines.isNotEmpty) {
-        _lyricsLog.success('Lyrics fetched from LRCLIB (synced=${lrclibData.isSynced}) for: ${song.title}');
+        _lyricsLog.success(
+          'Lyrics fetched from LRCLIB (synced=${lrclibData.isSynced}) for: ${song.title}',
+        );
         return lrclibData;
       }
     } catch (e) {
@@ -148,7 +156,9 @@ class LyricsService {
       try {
         final searchData = await _searchLrclib(q);
         if (searchData != null && searchData.lines.isNotEmpty) {
-          _lyricsLog.success('Lyrics fetched from LRCLIB Search ("$q") for: ${song.title}');
+          _lyricsLog.success(
+            'Lyrics fetched from LRCLIB Search ("$q") for: ${song.title}',
+          );
           return searchData;
         }
       } catch (e) {
@@ -181,7 +191,11 @@ class LyricsService {
     throw StateError('Lyrics are not available for "${song.title}".');
   }
 
-  Future<LyricsData?> _fetchJioSaavn(Song song, String cleanTitle, String cleanArtist) async {
+  Future<LyricsData?> _fetchJioSaavn(
+    Song song,
+    String cleanTitle,
+    String cleanArtist,
+  ) async {
     var lyricsId = song.lyricsId;
     if (lyricsId == null || lyricsId.trim().isEmpty) {
       lyricsId = await _api.fetchLyricsId(song.id);
@@ -192,21 +206,30 @@ class LyricsService {
       lyricsId = await _searchJioSaavnLyricsId('$cleanTitle $cleanArtist');
     }
 
-    final targetId = (lyricsId != null && lyricsId.trim().isNotEmpty) ? lyricsId : song.id;
+    final targetId = (lyricsId != null && lyricsId.trim().isNotEmpty)
+        ? lyricsId
+        : song.id;
     if (targetId.trim().isEmpty) return null;
 
-    final uri = Uri.parse(_jioSaavnBaseUrl).replace(queryParameters: {
-      '__call': 'lyrics.getLyrics',
-      'lyrics_id': targetId,
-      'ctx': 'web6dot0',
-      'api_version': '4',
-      '_format': 'json',
-      '_marker': '0',
-      'cc': 'in',
-    });
+    final uri = Uri.parse(_jioSaavnBaseUrl).replace(
+      queryParameters: {
+        '__call': 'lyrics.getLyrics',
+        'lyrics_id': targetId,
+        'ctx': 'web6dot0',
+        'api_version': '4',
+        '_format': 'json',
+        '_marker': '0',
+        'cc': 'in',
+      },
+    );
 
     final response = await http
-        .get(uri, headers: const {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
+        .get(
+          uri,
+          headers: const {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+          },
+        )
         .timeout(const Duration(seconds: 8));
 
     if (response.statusCode != 200) return null;
@@ -225,7 +248,12 @@ class LyricsService {
     } else if (rawLyrics is Map) {
       final lyricsMap = Map<String, dynamic>.from(rawLyrics);
       text = _firstText(lyricsMap, [
-        'lyrics', 'text', 'lyrics_text', 'lyrics_html', 'lyrics_body', 'snippet',
+        'lyrics',
+        'text',
+        'lyrics_text',
+        'lyrics_html',
+        'lyrics_body',
+        'snippet',
       ]);
       copyright = lyricsMap['copyright']?.toString();
       language = lyricsMap['language']?.toString();
@@ -233,7 +261,11 @@ class LyricsService {
 
     if (text.trim().isEmpty) {
       text = _firstText(root, [
-        'lyrics_text', 'lyrics_html', 'lyrics_body', 'text', 'lyrics_snippet',
+        'lyrics_text',
+        'lyrics_html',
+        'lyrics_body',
+        'text',
+        'lyrics_snippet',
       ]);
       copyright ??= root['copyright']?.toString();
       language ??= root['language']?.toString();
@@ -242,7 +274,10 @@ class LyricsService {
     if (text.trim().isEmpty && root['data'] is Map) {
       final dataMap = Map<String, dynamic>.from(root['data'] as Map);
       text = _firstText(dataMap, [
-        'lyrics', 'lyrics_text', 'lyrics_html', 'text',
+        'lyrics',
+        'lyrics_text',
+        'lyrics_html',
+        'text',
       ]);
       copyright ??= dataMap['copyright']?.toString();
       language ??= dataMap['language']?.toString();
@@ -258,7 +293,9 @@ class LyricsService {
       text: text,
       lines: lines,
       isSynced: false,
-      copyright: copyright != null && copyright.trim().isNotEmpty ? _clean(copyright) : null,
+      copyright: copyright != null && copyright.trim().isNotEmpty
+          ? _clean(copyright)
+          : null,
       source: 'JioSaavn',
       language: language,
     );
@@ -266,26 +303,36 @@ class LyricsService {
 
   Future<String?> _searchJioSaavnLyricsId(String query) async {
     try {
-      final uri = Uri.parse(_jioSaavnBaseUrl).replace(queryParameters: {
-        '__call': 'autocomplete.get',
-        'query': query,
-        '_format': 'json',
-        '_marker': '0',
-        'ctx': 'web6dot0',
-        'api_version': '4',
-      });
-      final res = await http.get(uri, headers: const {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 5));
+      final uri = Uri.parse(_jioSaavnBaseUrl).replace(
+        queryParameters: {
+          '__call': 'autocomplete.get',
+          'query': query,
+          '_format': 'json',
+          '_marker': '0',
+          'ctx': 'web6dot0',
+          'api_version': '4',
+        },
+      );
+      final res = await http
+          .get(uri, headers: const {'User-Agent': 'Mozilla/5.0'})
+          .timeout(const Duration(seconds: 5));
       if (res.statusCode != 200) return null;
       final decoded = jsonDecode(res.body);
       if (decoded is! Map) return null;
-      final songs = decoded['songs'] is Map ? (decoded['songs']['data'] as List?) : null;
+      final songs = decoded['songs'] is Map
+          ? (decoded['songs']['data'] as List?)
+          : null;
       if (songs == null || songs.isEmpty) return null;
       for (final item in songs) {
         if (item is Map) {
-          final more = item['more_info'] is Map ? Map<String, dynamic>.from(item['more_info'] as Map) : null;
-          final lid = item['lyrics_id']?.toString() ?? more?['lyrics_id']?.toString();
+          final more = item['more_info'] is Map
+              ? Map<String, dynamic>.from(item['more_info'] as Map)
+              : null;
+          final lid =
+              item['lyrics_id']?.toString() ?? more?['lyrics_id']?.toString();
           if (lid != null && lid.isNotEmpty && lid != 'null') return lid;
-          final hasLyrics = item['has_lyrics']?.toString() ?? more?['has_lyrics']?.toString();
+          final hasLyrics =
+              item['has_lyrics']?.toString() ?? more?['has_lyrics']?.toString();
           if (hasLyrics == 'true') {
             final id = item['id']?.toString();
             if (id != null && id.isNotEmpty) return id;
@@ -296,7 +343,11 @@ class LyricsService {
     return null;
   }
 
-  Future<LyricsData?> _fetchSaavnDev(Song song, String cleanTitle, String cleanArtist) async {
+  Future<LyricsData?> _fetchSaavnDev(
+    Song song,
+    String cleanTitle,
+    String cleanArtist,
+  ) async {
     try {
       final uri = Uri.parse('https://saavn.dev/api/songs/${song.id}/lyrics');
       final res = await http.get(uri).timeout(const Duration(seconds: 5));
@@ -321,18 +372,26 @@ class LyricsService {
     return null;
   }
 
-  Future<LyricsData?> _fetchLrclib(String title, String artist, int? durationSeconds) async {
+  Future<LyricsData?> _fetchLrclib(
+    String title,
+    String artist,
+    int? durationSeconds,
+  ) async {
     if (title.isEmpty) return null;
 
     final queryParams = {
       'track_name': title,
       if (artist.isNotEmpty) 'artist_name': artist,
-      if (durationSeconds != null && durationSeconds > 0) 'duration': durationSeconds.toString(),
+      if (durationSeconds != null && durationSeconds > 0)
+        'duration': durationSeconds.toString(),
     };
 
     final uri = Uri.https('lrclib.net', '/api/get', queryParams);
     final response = await http
-        .get(uri, headers: const {'User-Agent': 'Loopin/1.0.0 (https://loopin.app)'})
+        .get(
+          uri,
+          headers: const {'User-Agent': 'Loopin/1.0.0 (https://loopin.app)'},
+        )
         .timeout(const Duration(seconds: 8));
 
     if (response.statusCode != 200) return null;
@@ -376,7 +435,10 @@ class LyricsService {
 
     final uri = Uri.https('lrclib.net', '/api/search', {'q': clean});
     final response = await http
-        .get(uri, headers: const {'User-Agent': 'Loopin/1.0.0 (https://loopin.app)'})
+        .get(
+          uri,
+          headers: const {'User-Agent': 'Loopin/1.0.0 (https://loopin.app)'},
+        )
         .timeout(const Duration(seconds: 8));
 
     if (response.statusCode != 200) return null;
@@ -490,7 +552,10 @@ class LyricsService {
         }
       } else {
         final cleaned = TrackNormalizer.unescapeHtml(line);
-        if (cleaned.isNotEmpty && !cleaned.startsWith('[al:') && !cleaned.startsWith('[ar:') && !cleaned.startsWith('[ti:')) {
+        if (cleaned.isNotEmpty &&
+            !cleaned.startsWith('[al:') &&
+            !cleaned.startsWith('[ar:') &&
+            !cleaned.startsWith('[ti:')) {
           lines.add(LyricLine(time: null, text: cleaned));
         }
       }

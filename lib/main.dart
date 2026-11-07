@@ -24,9 +24,7 @@ class LoopinApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
-        RepositoryProvider<AuthRepository>(
-          create: (_) => AuthRepositoryImpl(),
-        ),
+        RepositoryProvider<AuthRepository>(create: (_) => AuthRepositoryImpl()),
         RepositoryProvider<MusicRepository>(
           create: (_) => MusicRepositoryImpl(),
         ),
@@ -46,17 +44,15 @@ class LoopinApp extends StatelessWidget {
             )..add(const AuthStarted()),
           ),
           BlocProvider<PlayerBloc>(
-            create: (ctx) => PlayerBloc(
-              ctx.read<PlayerRepository>(),
-            )..add(const PlayerStarted()),
+            create: (ctx) =>
+                PlayerBloc(ctx.read<PlayerRepository>())
+                  ..add(const PlayerStarted()),
           ),
           BlocProvider<LibraryBloc>(
             create: (_) => LibraryBloc(PlaylistService()),
           ),
           BlocProvider<DiscoverBloc>(
-            create: (ctx) => DiscoverBloc(
-              ctx.read<MusicRepository>(),
-            ),
+            create: (ctx) => DiscoverBloc(ctx.read<MusicRepository>()),
           ),
         ],
         child: MaterialApp(

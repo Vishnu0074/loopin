@@ -96,6 +96,9 @@ class MonochromeApi {
           title: title,
           artist: artist.isEmpty ? 'Unknown Artist' : artist,
           album: album.isEmpty ? null : album,
+          isrc: _firstString(item, ['isrc', 'isrc_code']).isNotEmpty
+              ? _firstString(item, ['isrc', 'isrc_code'])
+              : _firstString(more, ['isrc', 'isrc_code']),
           imageUrl: _highResArtwork(_firstString(item, ['image'])),
           mediaUrl: mediaUrl,
           language: _firstString(item, ['language']).isNotEmpty
@@ -136,6 +139,8 @@ class MonochromeApi {
         title: _string(item, 'title'),
         artist: _string(item, 'artist').isEmpty ? 'Unknown Artist' : _string(item, 'artist'),
         album: _string(item, 'album').isEmpty ? null : _string(item, 'album'),
+        isrc: _firstString(item, ['isrc', 'isrc_code']),
+        lyricsId: _string(item, 'lyrics_id'),
         imageUrl: _highResArtwork(_string(item, 'image_url').isNotEmpty ? _string(item, 'image_url') : _string(item, 'imageUrl')),
         mediaUrl: _string(item, 'media_url'),
         durationSeconds: int.tryParse(_string(item, 'duration')),

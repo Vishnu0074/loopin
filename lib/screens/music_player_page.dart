@@ -21,6 +21,7 @@ class MusicPlayerPage extends StatefulWidget {
 class _MusicPlayerPageState extends State<MusicPlayerPage> {
   final _audio = GlobalAudioService();
   final _audioOutput = AudioOutputService();
+  int? _selectedOutputId;
   final _recommendations = RecommendationService();
   AudioPlayer? _player;
   StreamSubscription<int?>? _indexSub;
@@ -451,113 +452,74 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             children: [
               Center(
                 child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                  width: 38, height: 4,
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8)),
                 ),
               ),
               const SizedBox(height: 20),
-              const Row(
-                children: [
-                  Icon(Icons.speaker_group_rounded, color: AppColors.accent),
-                  SizedBox(width: 10),
-                  Text(
-                    'Audio output',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
+              const Row(children: [
+                Icon(Icons.speaker_group_rounded, color: AppColors.accent),
+                SizedBox(width: 10),
+                Text('Audio output', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ]),
               const SizedBox(height: 6),
               const Text(
-                'Manage Bluetooth connections and audio routing in Android settings.',
+                'Choose where Loopin plays. This preference applies to Loopin playback, not your phone’s global audio output.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 16),
-              if (_audioOutput.isAndroid && outputs.isNotEmpty) ...[
-                const Text(
-                  'AVAILABLE OUTPUTS',
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.3,
-                  ),
-                ),
+              if (_audioOutput.isAndroid) ...[
+                const Text('LOOPIN OUTPUT', style: TextStyle(color: AppColors.muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
                 const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.settings_input_component_rounded, color: Colors.white70),
+                  title: const Text('System default'),
+                  subtitle: const Text('Follow Android’s normal media route', style: TextStyle(color: AppColors.muted, fontSize: 11)),
+                  trailing: _selectedOutputId == null ? const Icon(Icons.check_circle_rounded, color: AppColors.accent) : const Icon(Icons.circle_outlined, color: Colors.white38),
+                  onTap: () async {
+                    final applied = await _audioOutput.selectOutput(null);
+                    if (!mounted) return;
+                    if (applied) {
+                      setState(() => _selectedOutputId = null);
+                      Navigator.pop(sheetContext);
+                    } else {
+                      LoopinSnackBar.show(context, 'Could not reset Loopin audio routing.');
+                    }
+                  },
+                ),
                 ...outputs.map((device) {
+                  final id = (device['id'] as num).toInt();
                   final bluetooth = device['isBluetooth'] == true;
+                  final selected = _selectedOutputId == id;
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      bluetooth ? Icons.bluetooth_rounded : Icons.speaker_rounded,
-                      color: bluetooth ? AppColors.accent : Colors.white70,
-                    ),
-                    title: Text(device['name']?.toString() ?? 'Audio device'),
-                    subtitle: Text(
-                      device['type']?.toString() ?? 'System output',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 11),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+                    leading: Icon(bluetooth ? Icons.bluetooth_rounded : Icons.speaker_rounded, color: bluetooth ? AppColors.accent : Colors.white70),
+                    title: Text(device['name']?.toString() ?? (bluetooth ? 'Bluetooth device' : 'Phone speaker')),
+                    subtitle: Text(device['type']?.toString() ?? 'Audio output', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                    trailing: selected ? const Icon(Icons.check_circle_rounded, color: AppColors.accent) : const Icon(Icons.circle_outlined, color: Colors.white38),
                     onTap: () async {
-                      Navigator.pop(sheetContext);
-                      final opened = await _audioOutput.openSystemPicker();
-                      if (!opened && mounted) {
-                        LoopinSnackBar.show(context, 'Could not open Bluetooth settings.');
+                      final applied = await _audioOutput.selectOutput(id);
+                      if (!mounted) return;
+                      if (applied) {
+                        setState(() => _selectedOutputId = id);
+                        Navigator.pop(sheetContext);
+                        LoopinSnackBar.show(context, 'Loopin output preference updated. Android may override unsupported routes.');
+                      } else {
+                        LoopinSnackBar.show(context, 'Could not apply this audio output. Make sure the device is connected.');
                       }
                     },
                   );
                 }),
-                const SizedBox(height: 8),
+                if (outputs.where((d) => d['isBluetooth'] == true).isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8, bottom: 4),
+                    child: Text('Connect a Bluetooth audio device to route Loopin separately.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                  ),
               ] else
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.info_outline_rounded, color: AppColors.muted, size: 19),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _audioOutput.isAndroid
-                              ? 'No external audio devices are currently detected. Connect a Bluetooth or wired device to see it here.'
-                              : 'Output selection is managed by your operating system or browser on this platform.',
-                          style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.4),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _audioOutput.isAndroid
-                      ? () async {
-                          Navigator.pop(sheetContext);
-                          final opened = await _audioOutput.openSystemPicker();
-                          if (!opened && mounted) {
-                            LoopinSnackBar.show(context, 'Bluetooth settings are unavailable on this device.');
-                          }
-                        }
-                      : null,
-                  icon: const Icon(Icons.devices_rounded),
-                  label: const Text('Open Bluetooth settings'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accent,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ),
-              if (!_audioOutput.isAndroid)
                 const Padding(
-                  padding: EdgeInsets.only(top: 10),
-                  child: Text(
-                    'Loopin currently uses the system default output on this platform.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.muted, fontSize: 11),
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('Per-app audio output selection is currently available on Android only.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
                 ),
             ],
           ),

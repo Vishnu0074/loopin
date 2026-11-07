@@ -41,16 +41,10 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 900),
     );
 
-    _fade = CurvedAnimation(
-      parent: _enterController,
-      curve: Curves.easeOut,
-    );
+    _fade = CurvedAnimation(parent: _enterController, curve: Curves.easeOut);
 
     _scale = Tween<double>(begin: 0.92, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _enterController,
-        curve: Curves.easeOutCubic,
-      ),
+      CurvedAnimation(parent: _enterController, curve: Curves.easeOutCubic),
     );
 
     _enterController.forward();
@@ -158,7 +152,10 @@ class _SplashScreenState extends State<SplashScreen>
                             alpha: (glowOpacity + touchBoost).clamp(0.0, 1.0),
                           ),
                           Colors.purple.withValues(
-                            alpha: ((glowOpacity + touchBoost) * 0.35).clamp(0.0, 1.0),
+                            alpha: ((glowOpacity + touchBoost) * 0.35).clamp(
+                              0.0,
+                              1.0,
+                            ),
                           ),
                           Colors.transparent,
                         ],
@@ -205,7 +202,7 @@ class _SplashScreenState extends State<SplashScreen>
                             'Because one play is never enough.',
                             textAlign: TextAlign.center,
                             style: AppFonts.display(
-                              fontSize: 27,
+                              fontSize: 20,
                               fontWeight: FontWeight.bold,
                               color: Colors.white.withValues(alpha: 0.92),
                               letterSpacing: 0.8,
@@ -244,9 +241,7 @@ class _SplashScreenState extends State<SplashScreen>
           height: height,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(2),
-            color: (i == 1 || i == 2)
-                ? AppColors.accent.withValues(alpha: 0.85)
-                : Colors.white.withValues(alpha: 0.45),
+            color: AppColors.accent.withValues(alpha: 0.85),
           ),
         );
       }),

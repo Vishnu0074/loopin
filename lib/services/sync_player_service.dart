@@ -75,6 +75,24 @@ class SyncPlayerService {
   // Dedicated sync audio player (for synchronized local playback)
   AudioPlayer? _syncPlayer;
   String? _loadedTrackId;
+  bool _standaloneMode = false;
+
+  Future<void> setStandaloneMode(bool enabled) async {
+    if (_standaloneMode == enabled) return;
+    _standaloneMode = enabled;
+    if (enabled) {
+      // Standalone mode also exits any LAN Sync session and closes its sockets.
+      await leaveGroup();
+      _discoveryPruneTimer?.cancel();
+      _discoveryPruneTimer = null;
+      _discoverySocket?.close();
+      _discoverySocket = null;
+      _discoveredGroups.clear();
+      _discoveredGroupsController.add(const []);
+    } else {
+      await _startDiscoveryListener();
+    }
+  }
 
   int get clockOffsetMs => _clockOffsetMs;
   int get latencyMs => _latencyMs;
@@ -115,7 +133,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<void> _startDiscoveryListener() async {
-    if (kIsWeb) return;
+    if (kIsWeb || _standaloneMode || _discoverySocket != null) return;
     try {
       _discoverySocket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
@@ -184,6 +202,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<SyncGroup> createGroup({String? customGroupName}) async {
+    if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
     }
@@ -583,6 +602,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<void> joinGroup(String codeOrAddress) async {
+    if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
     }

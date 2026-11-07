@@ -168,18 +168,6 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
           monthsList.add(DateTime(now.year, now.month - i, 1));
         }
 
-        // Total plays across displayed months
-        int displayedMonthsPlays = 0;
-        for (final m in monthsList) {
-          final days = DateTime(m.year, m.month + 1, 0).day;
-          for (int day = 1; day <= days; day++) {
-            final d = DateTime(m.year, m.month, day);
-            if (!d.isAfter(today)) {
-              displayedMonthsPlays += _countFor(d);
-            }
-          }
-        }
-
         return Container(
           decoration: BoxDecoration(
             color: AppColors.surface,
@@ -256,72 +244,6 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
     );
   }
 
-  Widget _buildCompactSwitcher() {
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141418),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildPillButton(
-            label: 'Weeks',
-            isSelected: _viewMode == HeatmapViewMode.weeksInMonth,
-            onTap: () {
-              if (_viewMode != HeatmapViewMode.weeksInMonth) {
-                setState(() => _viewMode = HeatmapViewMode.weeksInMonth);
-                _scrollToEnd();
-              }
-            },
-          ),
-          _buildPillButton(
-            label: 'All',
-            isSelected: _viewMode == HeatmapViewMode.allMonths,
-            onTap: () {
-              if (_viewMode != HeatmapViewMode.allMonths) {
-                setState(() => _viewMode = HeatmapViewMode.allMonths);
-                _scrollToEnd();
-              }
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPillButton({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.accent.withValues(alpha: 0.2) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppColors.accent.withValues(alpha: 0.4) : Colors.transparent,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? Colors.white : AppColors.muted,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildSelectedDayBanner() {
     final count = _selectedCount ?? 0;
     final friendly = _formatFriendlyDate(_selectedDate!);
@@ -369,33 +291,6 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
   }
 
   // ========================================================
-  // MULTI-MONTH WEEKS VIEW: Past months to left, current to right
-  // ========================================================
-
-  Widget _buildMultiMonthWeeksView(
-    List<DateTime> monthsList,
-    DateTime today,
-    double availableWidth,
-  ) {
-    return SingleChildScrollView(
-      controller: _weeksScrollController,
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (int i = 0; i < monthsList.length; i++) ...[
-              _buildSingleMonthCard(monthsList[i], today),
-              if (i < monthsList.length - 1) const SizedBox(width: 14),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildSingleMonthCard(DateTime monthDate, DateTime today) {
     final year = monthDate.year;
     final month = monthDate.month;

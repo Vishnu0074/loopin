@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Reads the output endpoints visible to Android and opens Android's
-/// media-output panel. The OS owns the actual route switch for media playback.
+/// Lists meaningful Android output choices and requests a preferred device
+/// for Loopin's own just_audio/ExoPlayer playback track.
 class AudioOutputService {
   static const MethodChannel _channel =
       MethodChannel('com.example.loopin/audio_output');
+  static const MethodChannel _playerChannel =
+      MethodChannel('com.ryanheise.just_audio.methods');
 
   Future<List<Map<String, dynamic>>> availableOutputs() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
@@ -24,13 +26,19 @@ class AudioOutputService {
     }
   }
 
-  Future<bool> openSystemPicker() async {
+  Future<bool> selectOutput(int? deviceId) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
     try {
-      return await _channel.invokeMethod<bool>('openSystemPicker') ?? false;
+      final playerCount = await _playerChannel.invokeMethod<int>(
+        'setPreferredAudioDevice',
+        <String, dynamic>{'deviceId': deviceId},
+      );
+      return (playerCount ?? 0) > 0;
     } on PlatformException {
+      return false;
+    } on MissingPluginException {
       return false;
     }
   }

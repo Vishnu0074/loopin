@@ -1,9 +1,12 @@
 import * as vscode from 'vscode';
 import { AuthManager } from './auth/authManager';
 import { PlayerStateManager } from './services/playerStateManager';
+import { ThemeIlluminator } from './services/themeIlluminator';
 import { LoopinViewProvider } from './views/loopinViewProvider';
 import { LoopinWsClient } from './ws/loopinWsClient';
 import { log } from './utils/logger';
+
+let activeThemeIlluminator: ThemeIlluminator | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
   log.init();
@@ -11,8 +14,11 @@ export async function activate(context: vscode.ExtensionContext) {
 
   const authManager = new AuthManager(context);
   const stateManager = new PlayerStateManager();
+  const themeIlluminator = new ThemeIlluminator(stateManager);
+  activeThemeIlluminator = themeIlluminator;
+
   const wsClient = new LoopinWsClient(authManager, stateManager);
-  const viewProvider = new LoopinViewProvider(context, authManager, stateManager, wsClient);
+  const viewProvider = new LoopinViewProvider(context, authManager, stateManager, wsClient, themeIlluminator);
 
   // Register Webview View
   context.subscriptions.push(
@@ -33,9 +39,6 @@ export async function activate(context: vscode.ExtensionContext) {
   statusBarPlay.tooltip = 'Loopin: Play/Pause';
 
   const statusBarNext = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 97);
-  const statusBarAmbient = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 96);
-  statusBarAmbient.command = 'loopin.toggleThemeIllumination';
-  statusBarAmbient.tooltip = 'Toggle Loopin album-art background';
   statusBarNext.command = 'loopin.next';
   statusBarNext.text = '$(chevron-right)';
   statusBarNext.tooltip = 'Loopin: Next Track';
@@ -46,16 +49,13 @@ export async function activate(context: vscode.ExtensionContext) {
     statusBarNext,
     stateManager,
     wsClient,
-    viewProvider
+    themeIlluminator
   );
 
   function updateStatusBar() {
     const config = vscode.workspace.getConfiguration('loopin');
     const showControls = config.get<boolean>('statusBar.showControls', true);
     const state = stateManager.getState();
-    const ambientEnabled = config.get<boolean>('illuminateIdeTheme', false);
-    statusBarAmbient.text = ambientEnabled ? '$(paintcan) Ambient On' : '$(paintcan) Ambient Off';
-    statusBarAmbient.show();
 
     if (showControls && state.track) {
       statusBarPlay.text = state.playing ? '$(debug-pause)' : '$(play)';
@@ -68,13 +68,6 @@ export async function activate(context: vscode.ExtensionContext) {
       statusBarNext.hide();
     }
   }
-
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
-    if (event.affectsConfiguration('loopin.illuminateIdeTheme')) {
-      updateStatusBar();
-      viewProvider.refreshAmbientMode();
-    }
-  }));
 
   stateManager.onDidChangeState(() => updateStatusBar());
   stateManager.onDidChangeStatus(() => updateStatusBar());
@@ -132,8 +125,8 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
 
     vscode.commands.registerCommand('loopin.reconnect', async () => {
-      vscode.window.showInformationMessage('Loopin: Restarting WebSocket connection...');
-      await wsClient.restart();
+      vscode.window.showInformationMessage('Loopin: Reconnecting WebSocket...');
+      await wsClient.connect();
     }),
 
     vscode.commands.registerCommand('loopin.togglePlay', () => {
@@ -184,12 +177,10 @@ export async function activate(context: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand('loopin.toggleThemeIllumination', async () => {
       const config = vscode.workspace.getConfiguration('loopin');
-      const current = config.get<boolean>('illuminateIdeTheme', false);
+      const current = config.get<boolean>('illuminateIdeTheme', true);
       const nextVal = !current;
       await config.update('illuminateIdeTheme', nextVal, vscode.ConfigurationTarget.Global);
-      updateStatusBar();
-      viewProvider.refreshAmbientMode();
-      vscode.window.showInformationMessage(`Loopin: Ambient Background ${nextVal ? 'Enabled' : 'Disabled'}.`);
+      vscode.window.showInformationMessage(`Loopin: IDE Theme Illumination ${nextVal ? 'Enabled' : 'Disabled'}.`);
     }),
 
     vscode.commands.registerCommand('loopin.showSidebar', () => {
@@ -223,5 +214,7 @@ export async function activate(context: vscode.ExtensionContext) {
 }
 
 export function deactivate() {
-  // Ambient Mode is confined to the Loopin webview; IDE theme colors are untouched.
+  if (activeThemeIlluminator) {
+    activeThemeIlluminator.restoreOriginals();
+  }
 }

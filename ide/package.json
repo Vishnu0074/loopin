@@ -2,7 +2,7 @@
   "name": "loopin-vscode",
   "displayName": "Loopin - Real-time Music & Synced Lyrics",
   "description": "Stream live music player state, queue, synced LRC lyrics, and playback controls directly in VS Code & Antigravity IDE connected to Loopin.",
-  "version": "0.1.13",
+  "version": "0.1.5",
   "publisher": "Loopin",
   "icon": "media/Lloopin.png",
   "repository": {
@@ -91,7 +91,7 @@
       },
       {
         "command": "loopin.toggleThemeIllumination",
-        "title": "Loopin: Toggle Ambient Background",
+        "title": "Loopin: Toggle IDE Theme Illumination",
         "category": "Loopin",
         "icon": "$(color-mode)"
       }
@@ -139,8 +139,23 @@
         },
         "loopin.illuminateIdeTheme": {
           "type": "boolean",
+          "default": true,
+          "description": "Dynamically illuminate IDE theme colors (status bar, activity bar, and accents) to match the playing song"
+        },
+        "loopin.illuminateEditorBackground": {
+          "type": "boolean",
           "default": false,
-          "description": "Use current song artwork colors only in the Loopin player view background; never changes IDE theme colors"
+          "description": "Subtly tint the editor background to match the playing song (may conflict with some custom themes)"
+        },
+        "loopin.illuminateMode": {
+          "type": "string",
+          "enum": [
+            "full",
+            "subtle",
+            "off"
+          ],
+          "default": "full",
+          "description": "Scope of song theme illumination: full (editor, sidebar, tabs, terminal, title bar) or subtle (status bar and active indicators)"
         }
       }
     }

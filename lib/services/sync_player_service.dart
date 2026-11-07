@@ -393,11 +393,14 @@ class SyncPlayerService {
                 unawaited(socket.close());
                 return;
               }
-              final existingSocket = _clientSockets[clientId!];
-              if (existingSocket != null && !identical(existingSocket, socket)) {
-                _clientSockets.remove(clientId!);
-                _memberDevices.remove(clientId!);
-                unawaited(existingSocket.close());
+              if (_clientSockets.containsKey(clientId!)) {
+                socket.add(jsonEncode({
+                  'type': 'join_rejected',
+                  'reason': 'This device is already connected to the Sync group.',
+                }));
+                unawaited(socket.close());
+                clientId = null;
+                return;
               }
               final clientName =
                   decoded['device_name']?.toString() ?? 'Follower';
@@ -627,11 +630,15 @@ class SyncPlayerService {
     _localDeviceController.add(_localDevice);
 
     try {
-      final discoveredCode = _discoveredGroups[trimmed]?.code ??
-          _discoveredGroups.values
-              .where((group) => group.hostIp == targetIp && group.port == targetPort)
-              .map((group) => group.code)
-              .firstOrNull;
+      String? discoveredCode = _discoveredGroups[trimmed]?.code;
+      if (discoveredCode == null) {
+        for (final discovered in _discoveredGroups.values) {
+          if (discovered.hostIp == targetIp && discovered.port == targetPort) {
+            discoveredCode = discovered.code;
+            break;
+          }
+        }
+      }
       if (discoveredCode == null) {
         throw ArgumentError('Join this Sync group using its discovered join code.');
       }

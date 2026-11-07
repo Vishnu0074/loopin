@@ -75,7 +75,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
               children: [
                 _playlistsSection(),
                 const SizedBox(height: 24),

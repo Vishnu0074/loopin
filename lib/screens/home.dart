@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
@@ -108,6 +109,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: () => _loadStats(force: true),
           child: CustomScrollView(
@@ -342,6 +344,64 @@ class _HomePageState extends State<HomePage> {
         child: const Icon(Icons.music_note_rounded, size: 34, color: AppColors.muted),
       );
 
+  Widget _buildTrackProgressBar(Song song) {
+    return StreamBuilder<int?>(
+      stream: _audio.currentIndexStream,
+      initialData: _audio.currentIndex,
+      builder: (context, indexSnap) {
+        final curIdx = indexSnap.data;
+        final queue = _audio.queue;
+        final isPlayingSong = curIdx != null &&
+            curIdx >= 0 &&
+            curIdx < queue.length &&
+            (queue[curIdx].id == song.id ||
+                (queue[curIdx].title.toLowerCase() == song.title.toLowerCase() &&
+                    queue[curIdx].artist.toLowerCase() == song.artist.toLowerCase()));
+
+        if (!isPlayingSong) return const SizedBox.shrink();
+
+        return FutureBuilder<AudioPlayer>(
+          future: _audio.player,
+          builder: (context, playerSnap) {
+            final player = playerSnap.data;
+            if (player == null) return const SizedBox.shrink();
+
+            return StreamBuilder<Duration>(
+              stream: _audio.positionStream,
+              initialData: Duration.zero,
+              builder: (context, posSnap) {
+                return StreamBuilder<Duration?>(
+                  stream: player.durationStream,
+                  initialData: player.duration,
+                  builder: (context, durSnap) {
+                    final pos = posSnap.data ?? Duration.zero;
+                    final dur = durSnap.data ?? Duration.zero;
+                    final progress = dur.inMilliseconds > 0
+                        ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                        : 0.0;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 2.5,
+                          backgroundColor: Colors.white12,
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accent),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _usageStats() {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 960;
@@ -460,6 +520,7 @@ class _HomePageState extends State<HomePage> {
                               fontSize: 11,
                             ),
                           ),
+                        _buildTrackProgressBar(song),
                       ],
                     ),
                   ),

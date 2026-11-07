@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -35,13 +36,15 @@ class MiniPlayer extends StatelessWidget {
           builder: (context, playerSnapshot) {
             final player = playerSnapshot.data;
 
-            return LayoutBuilder(builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 800;
-              if (isDesktop) {
-                return _buildDesktopPlayerBar(context, audio, player, song);
-              }
-              return _buildMobileMiniPlayer(context, audio, player, song);
-            });
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final isDesktop = constraints.maxWidth >= 800;
+                if (isDesktop) {
+                  return _buildDesktopPlayerBar(context, audio, player, song);
+                }
+                return _buildMobileMiniPlayer(context, audio, player, song);
+              },
+            );
           },
         );
       },
@@ -86,7 +89,10 @@ class MiniPlayer extends StatelessWidget {
                         width: 50,
                         height: 50,
                         color: AppColors.surface,
-                        child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+                        child: const Icon(
+                          Icons.music_note_rounded,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
                   ),
@@ -101,7 +107,10 @@ class MiniPlayer extends StatelessWidget {
                           song.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -143,10 +152,14 @@ class MiniPlayer extends StatelessWidget {
                             return IconButton(
                               iconSize: 18,
                               tooltip: 'Shuffle',
-                              onPressed: player == null ? null : audio.toggleShuffle,
+                              onPressed: player == null
+                                  ? null
+                                  : audio.toggleShuffle,
                               icon: Icon(
                                 Icons.shuffle_rounded,
-                                color: shuffle ? AppColors.accent : Colors.white60,
+                                color: shuffle
+                                    ? AppColors.accent
+                                    : Colors.white60,
                               ),
                             );
                           },
@@ -163,8 +176,11 @@ class MiniPlayer extends StatelessWidget {
                           initialData: player?.playerState,
                           builder: (context, state) {
                             final playing = state.data?.playing ?? false;
-                            final buffering = state.data?.processingState == ProcessingState.buffering ||
-                                state.data?.processingState == ProcessingState.loading;
+                            final buffering =
+                                state.data?.processingState ==
+                                    ProcessingState.buffering ||
+                                state.data?.processingState ==
+                                    ProcessingState.loading;
                             return Container(
                               width: 36,
                               height: 36,
@@ -194,7 +210,9 @@ class MiniPlayer extends StatelessWidget {
                                         ),
                                       )
                                     : Icon(
-                                        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                        playing
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
                                         color: Colors.white,
                                         size: 22,
                                       ),
@@ -217,10 +235,14 @@ class MiniPlayer extends StatelessWidget {
                             return IconButton(
                               iconSize: 18,
                               tooltip: 'Repeat',
-                              onPressed: player == null ? null : audio.toggleRepeat,
+                              onPressed: player == null
+                                  ? null
+                                  : audio.toggleRepeat,
                               icon: Icon(
                                 Icons.repeat_rounded,
-                                color: repeatOne ? AppColors.accent : Colors.white60,
+                                color: repeatOne
+                                    ? AppColors.accent
+                                    : Colors.white60,
                               ),
                             );
                           },
@@ -238,18 +260,33 @@ class MiniPlayer extends StatelessWidget {
                           builder: (context, durSnap) {
                             final pos = posSnap.data ?? Duration.zero;
                             final dur = durSnap.data ?? Duration.zero;
-                            final max = dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
-                            final val = pos.inMilliseconds.clamp(0, max.toInt()).toDouble();
+                            final max = dur.inMilliseconds > 0
+                                ? dur.inMilliseconds.toDouble()
+                                : 1.0;
+                            final val = pos.inMilliseconds
+                                .clamp(0, max.toInt())
+                                .toDouble();
 
                             return Row(
                               children: [
-                                Text(_fmt(pos), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                                Text(
+                                  _fmt(pos),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
                                 Expanded(
                                   child: SliderTheme(
                                     data: SliderTheme.of(context).copyWith(
                                       trackHeight: 2.5,
-                                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-                                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                                      thumbShape: const RoundSliderThumbShape(
+                                        enabledThumbRadius: 4.5,
+                                      ),
+                                      overlayShape:
+                                          const RoundSliderOverlayShape(
+                                            overlayRadius: 10,
+                                          ),
                                     ),
                                     child: Slider(
                                       min: 0,
@@ -259,11 +296,19 @@ class MiniPlayer extends StatelessWidget {
                                       inactiveColor: Colors.white12,
                                       onChanged: player == null
                                           ? null
-                                          : (v) => audio.seek(Duration(milliseconds: v.toInt())),
+                                          : (v) => audio.seek(
+                                              Duration(milliseconds: v.toInt()),
+                                            ),
                                     ),
                                   ),
                                 ),
-                                Text(_fmt(dur), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                                Text(
+                                  _fmt(dur),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
                               ],
                             );
                           },
@@ -298,7 +343,10 @@ class MiniPlayer extends StatelessWidget {
                   context,
                   MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
                 ),
-                icon: const Icon(Icons.queue_music_rounded, color: Colors.white70),
+                icon: const Icon(
+                  Icons.queue_music_rounded,
+                  color: Colors.white70,
+                ),
               ),
               const SizedBox(width: 4),
               StreamBuilder<double>(
@@ -318,7 +366,9 @@ class MiniPlayer extends StatelessWidget {
                         icon: Icon(
                           vol == 0
                               ? Icons.volume_off_rounded
-                              : (vol < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
+                              : (vol < 0.5
+                                    ? Icons.volume_down_rounded
+                                    : Icons.volume_up_rounded),
                           color: Colors.white70,
                         ),
                       ),
@@ -327,8 +377,12 @@ class MiniPlayer extends StatelessWidget {
                         child: SliderTheme(
                           data: SliderTheme.of(context).copyWith(
                             trackHeight: 2.5,
-                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                            overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 4,
+                            ),
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 8,
+                            ),
                           ),
                           child: Slider(
                             min: 0,
@@ -336,7 +390,9 @@ class MiniPlayer extends StatelessWidget {
                             value: vol.clamp(0.0, 1.0),
                             activeColor: Colors.white70,
                             inactiveColor: Colors.white12,
-                            onChanged: player == null ? null : (v) => player.setVolume(v),
+                            onChanged: player == null
+                                ? null
+                                : (v) => player.setVolume(v),
                           ),
                         ),
                       ),
@@ -357,97 +413,200 @@ class MiniPlayer extends StatelessWidget {
     AudioPlayer? player,
     Song song,
   ) {
-    return Material(
-      color: AppColors.surfaceElevated,
-      child: InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
-        ),
-        child: SizedBox(
-          height: 68,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.network(
-                    song.imageUrl,
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 48,
-                      height: 48,
-                      color: AppColors.surface,
-                      child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 20,
+                  spreadRadius: 0,
+                  offset: const Offset(0, 6),
+                ),
+                BoxShadow(
+                  color: AppColors.accent.withValues(alpha: 0.08),
+                  blurRadius: 18,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(32),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(32),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        const Color(0xFF222228).withValues(alpha: 0.45),
+                        const Color(0xFF141418).withValues(alpha: 0.30),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      width: 1.2,
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Stack(
                     children: [
-                      Text(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(32),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const MusicPlayerPage(),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Image.network(
+                                    song.imageUrl,
+                                    width: 44,
+                                    height: 44,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 44,
+                                      height: 44,
+                                      color: AppColors.surface,
+                                      child: const Icon(
+                                        Icons.music_note_rounded,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        song.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        song.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AppColors.muted,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (player == null)
+                                  const SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: Center(
+                                      child: SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  StreamBuilder<PlayerState>(
+                                    stream: player.playerStateStream,
+                                    initialData: player.playerState,
+                                    builder: (context, state) {
+                                      final playing =
+                                          state.data?.playing ?? false;
+                                      return IconButton(
+                                        tooltip: playing ? 'Pause' : 'Play',
+                                        onPressed: () async {
+                                          await audio.togglePlayback();
+                                        },
+                                        icon: Icon(
+                                          playing
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          color: AppColors.accent,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                IconButton(
+                                  onPressed: audio.next,
+                                  icon: const Icon(Icons.skip_next_rounded),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                      Text(
-                        song.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 12,
+                      Positioned(
+                        left: 20,
+                        right: 20,
+                        bottom: 0,
+                        child: StreamBuilder<Duration>(
+                          stream: audio.positionStream,
+                          initialData: Duration.zero,
+                          builder: (context, posSnap) {
+                            return StreamBuilder<Duration?>(
+                              stream: player?.durationStream,
+                              initialData: player?.duration,
+                              builder: (context, durSnap) {
+                                final pos = posSnap.data ?? Duration.zero;
+                                final dur = durSnap.data ?? Duration.zero;
+                                final progress = dur.inMilliseconds > 0
+                                    ? (pos.inMilliseconds / dur.inMilliseconds)
+                                          .clamp(0.0, 1.0)
+                                    : 0.0;
+
+                                return ClipRRect(
+                                  borderRadius: const BorderRadius.vertical(
+                                    bottom: Radius.circular(2),
+                                  ),
+                                  child: LinearProgressIndicator(
+                                    value: progress,
+                                    minHeight: 1.5,
+                                    backgroundColor: Colors.white10,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                          AppColors.accent,
+                                        ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (player == null)
-                  const SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  )
-                else
-                  StreamBuilder<PlayerState>(
-                    stream: player.playerStateStream,
-                    initialData: player.playerState,
-                    builder: (context, state) {
-                      final playing = state.data?.playing ?? false;
-                      return IconButton(
-                        tooltip: playing ? 'Pause' : 'Play',
-                        onPressed: () async {
-                          if (playing) {
-                            await audio.togglePlayback();
-                          } else {
-                            await audio.togglePlayback();
-                          }
-                        },
-                        icon: Icon(
-                          playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          color: AppColors.accent,
-                        ),
-                      );
-                    },
-                  ),
-                IconButton(
-                  onPressed: audio.next,
-                  icon: const Icon(Icons.skip_next_rounded),
-                ),
-              ],
+              ),
             ),
           ),
         ),

@@ -78,13 +78,16 @@ class SyncPlayerService {
   String? _loadedTrackId;
   bool _standaloneMode = false;
   Future<void>? _modeLoadJob;
+  bool _modeInitialized = false;
   final AppStorage _storage = AppStorage();
   static const String _standaloneStorageKey = 'loopin_standalone_mode';
 
   Future<void> initializeMode() async {
+    if (_modeInitialized) return;
     if (_modeLoadJob != null) return _modeLoadJob;
     _modeLoadJob = () async {
       _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) == 'true';
+      _modeInitialized = true;
       if (!_standaloneMode) await _startDiscoveryListener();
     }();
     try {

@@ -146,7 +146,7 @@ class _Splash extends StatelessWidget {
                           'Because one play is never enough.',
                           textAlign: TextAlign.center,
                           style: AppFonts.mono(
-                            color: Colors.white.withOpacity(.88),
+                            color: Colors.white.withValues(alpha: .88),
                             fontSize: wide ? 42 : 34,
                             fontWeight: FontWeight.w700,
                             letterSpacing: wide ? 3 : 1.5,

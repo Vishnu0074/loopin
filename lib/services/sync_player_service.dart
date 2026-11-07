@@ -60,6 +60,7 @@ class SyncPlayerService {
 
   // Client state
   WebSocket? _clientSocket;
+  Completer<void>? _joinCompleter;
   Timer? _clientClockSyncTimer;
   Timer? _scheduledStartTimer;
   int _clockOffsetMs = 0; // host_time - local_time
@@ -648,6 +649,7 @@ class SyncPlayerService {
       );
       _clientSocket = socket;
       _role = SyncRole.client;
+      _joinCompleter = Completer<void>();
       _roleController.add(_role);
 
       // Send handshake
@@ -667,6 +669,10 @@ class SyncPlayerService {
         cancelOnError: false,
       );
 
+      // Wait until the host accepts the code and sends the initial group state.
+      await _joinCompleter!.future.timeout(const Duration(seconds: 6));
+      _joinCompleter = null;
+
       // Do not let the normal Loopin player overlap this device's Sync stream.
       await (await GlobalAudioService().player).pause();
 
@@ -679,6 +685,17 @@ class SyncPlayerService {
         (_) => _sendClockSyncPing(),
       );
     } catch (e) {
+      _joinCompleter = null;
+      _clientClockSyncTimer?.cancel();
+      _clientClockSyncTimer = null;
+      _pendingPings.clear();
+      final failedSocket = _clientSocket;
+      _clientSocket = null;
+      if (failedSocket != null) {
+        try { await failedSocket.close(); } catch (_) {}
+      }
+      _group = null;
+      _groupController.add(null);
       _connectionStatus = SyncConnectionStatus.disconnected;
       _role = SyncRole.idle;
       _roleController.add(_role);
@@ -697,7 +714,12 @@ class SyncPlayerService {
       switch (type) {
         case 'join_rejected':
           final reason = decoded['reason']?.toString() ?? 'Sync group rejected the connection.';
-          unawaited(leaveGroup());
+          final completer = _joinCompleter;
+          if (completer != null && !completer.isCompleted) {
+            completer.completeError(StateError(reason));
+          } else {
+            unawaited(leaveGroup());
+          }
           debugPrint('Sync join rejected: $reason');
           break;
 
@@ -707,6 +729,10 @@ class SyncPlayerService {
               Map<String, dynamic>.from(decoded['group'] as Map),
             );
             _groupController.add(_group);
+            final completer = _joinCompleter;
+            if (completer != null && !completer.isCompleted) {
+              completer.complete();
+            }
           }
           break;
 

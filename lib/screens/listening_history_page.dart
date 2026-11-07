@@ -137,7 +137,6 @@ class _HistorySongCard extends StatefulWidget {
 }
 
 class _HistorySongCardState extends State<_HistorySongCard> {
-  final _api = PlaylistService();
   final _resolver = MonochromeApi();
   AudioPlayer? _preview;
   bool _previewing = false;
@@ -145,7 +144,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
 
   Future<void> _startPreview() async {
     if (_previewing || _busy) return;
-    setState(() { _busy = true; });
+    setState(() => _busy = true);
     try {
       final player = AudioPlayer();
       _preview = player;
@@ -165,76 +164,350 @@ class _HistorySongCardState extends State<_HistorySongCard> {
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
       await _stopPreview();
-    } finally { if (mounted) setState(() => _busy = false); }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
+
   Future<void> _stopPreview() async {
     final player = _preview;
     _preview = null;
     if (mounted) setState(() => _previewing = false);
-    if (player != null) { await player.stop(); await player.dispose(); }
+    if (player != null) {
+      await player.stop();
+      await player.dispose();
+    }
   }
+
   Future<void> _like() async {
     try {
       context.read<LibraryBloc>().add(LikeToggled(widget.song));
       if (mounted) LoopinSnackBar.show(context, 'Liked songs updated');
-    } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+    }
   }
+
   Future<void> _addToPlaylist() async {
     try {
       final playlists = context.read<LibraryBloc>().state.playlists;
       if (!mounted) return;
       final selected = await showModalBottomSheet<dynamic>(
-        context: context, backgroundColor: AppColors.surface,
-        builder: (ctx) => SafeArea(child: SizedBox(
-          height: 360,
-          child: Column(children: [
-            const Padding(padding: EdgeInsets.all(16), child: Text('Add to playlist', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-            Expanded(child: ListView(children: playlists.where((p) => p.owner == null || !p.isPublic).map((p) => ListTile(
-              leading: const Icon(Icons.queue_music_rounded), title: Text(p.name),
-              onTap: () => Navigator.pop(ctx, p.id),
-            )).toList())),
-          ]),
-        )),
+        context: context,
+        backgroundColor: AppColors.surface,
+        builder: (ctx) => SafeArea(
+          child: SizedBox(
+            height: 360,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Add to playlist', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: playlists
+                        .where((p) => p.owner == null || !p.isPublic)
+                        .map(
+                          (p) => ListTile(
+                            leading: const Icon(Icons.queue_music_rounded),
+                            title: Text(p.name),
+                            onTap: () => Navigator.pop(ctx, p.id),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
       if (selected == null) return;
       context.read<LibraryBloc>().add(PlaylistSongAdded(selected as int, widget.song));
       if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
-    } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+    }
   }
+
   Future<void> _play() async {
     await _stopPreview();
     await GlobalAudioService().playSong(widget.song);
     if (!mounted) return;
-    Navigator.push(context, MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: widget.song)));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: widget.song)),
+    );
   }
+
   @override
-  void dispose() { final p = _preview; if (p != null) unawaited(p.dispose()); super.dispose(); }
+  void dispose() {
+    final p = _preview;
+    if (p != null) unawaited(p.dispose());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
+    final isLiked = context.watch<LibraryBloc>().state.likedSongs.any((s) => s.id == song.id);
+
     return GestureDetector(
       onLongPressStart: (_) => _startPreview(),
       onLongPressEnd: (_) => _stopPreview(),
-      child: Container(
-        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.divider)),
-        child: Row(children: [
-          ClipRRect(borderRadius: BorderRadius.circular(12), child: song.imageUrl.isEmpty
-            ? Container(width: 54, height: 54, color: AppColors.surfaceElevated, child: const Icon(Icons.music_note))
-            : Image.network(song.imageUrl, width: 54, height: 54, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 54, height: 54, color: AppColors.surfaceElevated, child: const Icon(Icons.music_note)))),
-          const SizedBox(width: 12),
-          Expanded(child: GestureDetector(onTap: _play, child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-            if (_previewing) const Text('PREVIEWING · release to stop', style: TextStyle(color: Colors.pinkAccent, fontSize: 9, fontWeight: FontWeight.w700)),
-          ]))),
-          IconButton(tooltip: 'Like', onPressed: _like, icon: const Icon(Icons.favorite_border_rounded, size: 20)),
-          IconButton(tooltip: 'Add to playlist', onPressed: _addToPlaylist, icon: const Icon(Icons.playlist_add_rounded, size: 22)),
-        ],).paddingAll(widget.compact ? 9 : 12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        decoration: BoxDecoration(
+          color: _previewing ? const Color(0xFF24101A) : AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: _previewing
+                ? AppColors.accent
+                : Colors.white.withValues(alpha: 0.08),
+            width: _previewing ? 1.5 : 1,
+          ),
+          boxShadow: _previewing
+              ? [
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: 0.25),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: _play,
+            child: widget.compact ? _buildCompactCard(song, isLiked) : _buildListTile(song, isLiked),
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _buildCompactCard(Song song, bool isLiked) {
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _artwork(song, size: 68),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_previewing)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.graphic_eq_rounded, size: 10, color: AppColors.accent),
+                        SizedBox(width: 3),
+                        Text(
+                          'PREVIEW',
+                          style: TextStyle(
+                            color: AppColors.accent,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    InkWell(
+                      onTap: _like,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          size: 17,
+                          color: isLiked ? AppColors.accent : Colors.white60,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: _addToPlaylist,
+                      borderRadius: BorderRadius.circular(8),
+                      child: const Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.playlist_add_rounded,
+                          size: 19,
+                          color: Colors.white60,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListTile(Song song, bool isLiked) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          _artwork(song, size: 54),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+                if (_previewing) ...[
+                  const SizedBox(height: 3),
+                  const Text(
+                    '♫ Previewing · Release to stop',
+                    style: TextStyle(
+                      color: AppColors.accent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: isLiked ? 'Liked' : 'Like',
+            onPressed: _like,
+            icon: Icon(
+              isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: isLiked ? AppColors.accent : Colors.white60,
+              size: 21,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Add to playlist',
+            onPressed: _addToPlaylist,
+            icon: const Icon(
+              Icons.playlist_add_rounded,
+              color: Colors.white60,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 2),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: _previewing ? AppColors.accent : AppColors.surfaceElevated,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              _previewing ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
+              color: _previewing ? Colors.white : AppColors.accent,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _artwork(Song song, {required double size}) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: song.imageUrl.isEmpty
+              ? Container(
+                  width: size,
+                  height: size,
+                  color: AppColors.surfaceElevated,
+                  child: const Icon(Icons.music_note, color: AppColors.muted),
+                )
+              : Image.network(
+                  song.imageUrl,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: size,
+                    height: size,
+                    color: AppColors.surfaceElevated,
+                    child: const Icon(Icons.music_note, color: AppColors.muted),
+                  ),
+                ),
+        ),
+        if (_busy)
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              ),
+            ),
+          )
+        else if (_previewing)
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 24),
+          ),
+      ],
     );
   }
 }
 
-extension on Widget {
-  Widget paddingAll(double value) => Padding(padding: EdgeInsets.all(value), child: this);
-}

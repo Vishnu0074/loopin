@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../bloc/player_bloc.dart';
 import '../models/song.dart';
-import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 import 'music_player_page.dart';
@@ -15,45 +15,33 @@ class MiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final audio = GlobalAudioService();
+    return BlocBuilder<PlayerBloc, PlayerState>(
+      builder: (context, state) {
+        final song = state.currentSong;
+        if (song == null) return const SizedBox.shrink();
 
-    return StreamBuilder<int?>(
-      stream: audio.currentIndexStream,
-      initialData: audio.currentIndex,
-      builder: (context, indexSnapshot) {
-        final index = indexSnapshot.data;
-        final queue = audio.queue;
-
-        if (index == null || index < 0 || index >= queue.length) {
-          return const SizedBox.shrink();
-        }
-
-        final song = queue[index];
-
-        return FutureBuilder<AudioPlayer>(
-          future: audio.player,
-          builder: (context, playerSnapshot) {
-            final player = playerSnapshot.data;
-
-            return LayoutBuilder(builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 800;
-              if (isDesktop) {
-                return _buildDesktopPlayerBar(context, audio, player, song);
-              }
-              return _buildMobileMiniPlayer(context, audio, player, song);
-            });
-          },
-        );
+        return LayoutBuilder(builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 800;
+          if (isDesktop) {
+            return _buildDesktopPlayerBar(context, state, song);
+          }
+          return _buildMobileMiniPlayer(context, state, song);
+        });
       },
     );
   }
 
   Widget _buildDesktopPlayerBar(
     BuildContext context,
-    GlobalAudioService audio,
-    AudioPlayer? player,
+    PlayerState state,
     Song song,
   ) {
+    final playerBloc = context.read<PlayerBloc>();
+    final maxMs = state.duration.inMilliseconds > 0
+        ? state.duration.inMilliseconds.toDouble()
+        : 1.0;
+    final valMs = state.position.inMilliseconds.clamp(0, maxMs.toInt()).toDouble();
+
     return Container(
       height: 78,
       decoration: const BoxDecoration(
@@ -135,140 +123,64 @@ class MiniPlayer extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        StreamBuilder<bool>(
-                          stream: player?.shuffleModeEnabledStream,
-                          initialData: player?.shuffleModeEnabled ?? false,
-                          builder: (context, snap) {
-                            final shuffle = snap.data ?? false;
-                            return IconButton(
-                              iconSize: 18,
-                              tooltip: 'Shuffle',
-                              onPressed: player == null ? null : audio.toggleShuffle,
-                              icon: Icon(
-                                Icons.shuffle_rounded,
-                                color: shuffle ? AppColors.accent : Colors.white60,
-                              ),
-                            );
-                          },
-                        ),
                         IconButton(
                           iconSize: 22,
                           tooltip: 'Previous',
-                          onPressed: player == null ? null : audio.previous,
+                          onPressed: () => playerBloc.add(const PlayerPreviousRequested()),
                           icon: const Icon(Icons.skip_previous_rounded),
                         ),
                         const SizedBox(width: 6),
-                        StreamBuilder<PlayerState>(
-                          stream: player?.playerStateStream,
-                          initialData: player?.playerState,
-                          builder: (context, state) {
-                            final playing = state.data?.playing ?? false;
-                            final buffering = state.data?.processingState == ProcessingState.buffering ||
-                                state.data?.processingState == ProcessingState.loading;
-                            return Container(
-                              width: 36,
-                              height: 36,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.accent,
-                              ),
-                              child: IconButton(
-                                padding: EdgeInsets.zero,
-                                tooltip: playing ? 'Pause' : 'Play',
-                                onPressed: player == null
-                                    ? null
-                                    : () async {
-                                        if (playing) {
-                                          await audio.togglePlayback();
-                                        } else {
-                                          await audio.togglePlayback();
-                                        }
-                                      },
-                                icon: buffering
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : Icon(
-                                        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                        color: Colors.white,
-                                        size: 22,
-                                      ),
-                              ),
-                            );
-                          },
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.accent,
+                          ),
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            tooltip: state.isPlaying ? 'Pause' : 'Play',
+                            onPressed: () => playerBloc.add(const PlayerToggleRequested()),
+                            icon: Icon(
+                              state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 6),
                         IconButton(
                           iconSize: 22,
                           tooltip: 'Next',
-                          onPressed: player == null ? null : audio.next,
+                          onPressed: () => playerBloc.add(const PlayerNextRequested()),
                           icon: const Icon(Icons.skip_next_rounded),
-                        ),
-                        StreamBuilder<LoopMode>(
-                          stream: player?.loopModeStream,
-                          initialData: player?.loopMode ?? LoopMode.off,
-                          builder: (context, snap) {
-                            final repeatOne = snap.data == LoopMode.one;
-                            return IconButton(
-                              iconSize: 18,
-                              tooltip: 'Repeat',
-                              onPressed: player == null ? null : audio.toggleRepeat,
-                              icon: Icon(
-                                Icons.repeat_rounded,
-                                color: repeatOne ? AppColors.accent : Colors.white60,
-                              ),
-                            );
-                          },
                         ),
                       ],
                     ),
 
                     // Progress Slider Row
-                    StreamBuilder<Duration>(
-                      stream: player?.positionStream,
-                      initialData: Duration.zero,
-                      builder: (context, posSnap) {
-                        return StreamBuilder<Duration?>(
-                          stream: player?.durationStream,
-                          builder: (context, durSnap) {
-                            final pos = posSnap.data ?? Duration.zero;
-                            final dur = durSnap.data ?? Duration.zero;
-                            final max = dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
-                            final val = pos.inMilliseconds.clamp(0, max.toInt()).toDouble();
-
-                            return Row(
-                              children: [
-                                Text(_fmt(pos), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
-                                Expanded(
-                                  child: SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      trackHeight: 2.5,
-                                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-                                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-                                    ),
-                                    child: Slider(
-                                      min: 0,
-                                      max: max,
-                                      value: val,
-                                      activeColor: AppColors.accent,
-                                      inactiveColor: Colors.white12,
-                                      onChanged: player == null
-                                          ? null
-                                          : (v) => audio.seek(Duration(milliseconds: v.toInt())),
-                                    ),
-                                  ),
-                                ),
-                                Text(_fmt(dur), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
-                              ],
-                            );
-                          },
-                        );
-                      },
+                    Row(
+                      children: [
+                        Text(_fmt(state.position), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 2.5,
+                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
+                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                            ),
+                            child: Slider(
+                              min: 0,
+                              max: maxMs,
+                              value: valMs,
+                              activeColor: AppColors.accent,
+                              inactiveColor: Colors.white12,
+                              onChanged: (v) => playerBloc.add(PlayerSeekRequested(Duration(milliseconds: v.toInt()))),
+                            ),
+                          ),
+                        ),
+                        Text(_fmt(state.duration), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                      ],
                     ),
                   ],
                 ),
@@ -301,48 +213,39 @@ class MiniPlayer extends StatelessWidget {
                 icon: const Icon(Icons.queue_music_rounded, color: Colors.white70),
               ),
               const SizedBox(width: 4),
-              StreamBuilder<double>(
-                stream: player?.volumeStream,
-                initialData: player?.volume ?? 1.0,
-                builder: (context, snap) {
-                  final vol = snap.data ?? 1.0;
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        iconSize: 18,
-                        tooltip: vol > 0 ? 'Mute' : 'Unmute',
-                        onPressed: player == null
-                            ? null
-                            : () => player.setVolume(vol > 0 ? 0.0 : 1.0),
-                        icon: Icon(
-                          vol == 0
-                              ? Icons.volume_off_rounded
-                              : (vol < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
-                          color: Colors.white70,
-                        ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    iconSize: 18,
+                    tooltip: state.volume > 0 ? 'Mute' : 'Unmute',
+                    onPressed: () => playerBloc.add(PlayerVolumeSetRequested(state.volume > 0 ? 0.0 : 1.0)),
+                    icon: Icon(
+                      state.volume == 0
+                          ? Icons.volume_off_rounded
+                          : (state.volume < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
+                      color: Colors.white70,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 80,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2.5,
+                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
+                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
                       ),
-                      SizedBox(
-                        width: 80,
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            trackHeight: 2.5,
-                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                            overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
-                          ),
-                          child: Slider(
-                            min: 0,
-                            max: 1,
-                            value: vol.clamp(0.0, 1.0),
-                            activeColor: Colors.white70,
-                            inactiveColor: Colors.white12,
-                            onChanged: player == null ? null : (v) => player.setVolume(v),
-                          ),
-                        ),
+                      child: Slider(
+                        min: 0,
+                        max: 1,
+                        value: state.volume.clamp(0.0, 1.0),
+                        activeColor: Colors.white70,
+                        inactiveColor: Colors.white12,
+                        onChanged: (v) => playerBloc.add(PlayerVolumeSetRequested(v)),
                       ),
-                    ],
-                  );
-                },
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -353,10 +256,11 @@ class MiniPlayer extends StatelessWidget {
 
   Widget _buildMobileMiniPlayer(
     BuildContext context,
-    GlobalAudioService audio,
-    AudioPlayer? player,
+    PlayerState state,
     Song song,
   ) {
+    final playerBloc = context.read<PlayerBloc>();
+
     return Material(
       color: AppColors.surfaceElevated,
       child: InkWell(
@@ -409,42 +313,16 @@ class MiniPlayer extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (player == null)
-                  const SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  )
-                else
-                  StreamBuilder<PlayerState>(
-                    stream: player.playerStateStream,
-                    initialData: player.playerState,
-                    builder: (context, state) {
-                      final playing = state.data?.playing ?? false;
-                      return IconButton(
-                        tooltip: playing ? 'Pause' : 'Play',
-                        onPressed: () async {
-                          if (playing) {
-                            await audio.togglePlayback();
-                          } else {
-                            await audio.togglePlayback();
-                          }
-                        },
-                        icon: Icon(
-                          playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          color: AppColors.accent,
-                        ),
-                      );
-                    },
-                  ),
                 IconButton(
-                  onPressed: audio.next,
+                  tooltip: state.isPlaying ? 'Pause' : 'Play',
+                  onPressed: () => playerBloc.add(const PlayerToggleRequested()),
+                  icon: Icon(
+                    state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: AppColors.accent,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => playerBloc.add(const PlayerNextRequested()),
                   icon: const Icon(Icons.skip_next_rounded),
                 ),
               ],

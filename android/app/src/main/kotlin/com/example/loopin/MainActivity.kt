@@ -3,6 +3,7 @@ package com.example.loopin
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.media.AudioManager
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,6 +12,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
+    private val audioOutputChannel = "com.example.loopin/audio_output"
     private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val notificationRequestCode = 4102
@@ -20,6 +22,37 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioOutputChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getAvailableOutputs" -> {
+                    val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { device ->
+                        mapOf(
+                            "id" to device.id.toString(),
+                            "name" to (device.productName?.toString()?.takeIf { it.isNotBlank() } ?: outputTypeName(device.type)),
+                            "type" to outputTypeName(device.type),
+                            "isBluetooth" to (device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                                device.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                                device.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER)
+                        )
+                    }
+                    result.success(outputs)
+                }
+                "openSystemPicker" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            startActivity(android.content.Intent(android.provider.Settings.Panel.ACTION_MEDIA_OUTPUT))
+                            result.success(true)
+                        } else {
+                            result.error("UNSUPPORTED", "System media output picker requires Android 10 or later.", null)
+                        }
+                    } catch (error: Exception) {
+                        result.error("OUTPUT_PICKER", error.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioEffectsChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "apply" -> applyAudioEffects(call, result)
@@ -73,6 +106,22 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun outputTypeName(type: Int): String = when (type) {
+        android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
+        android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired headphones"
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth audio"
+        android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth LE audio"
+        android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
+        android.media.AudioDeviceInfo.TYPE_HDMI,
+        android.media.AudioDeviceInfo.TYPE_HDMI_ARC,
+        android.media.AudioDeviceInfo.TYPE_HDMI_EARC -> "HDMI audio"
+        else -> "Audio output"
     }
 
     private fun applyAudioEffects(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {

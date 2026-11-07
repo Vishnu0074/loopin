@@ -19,7 +19,10 @@ class _SettingsPageState extends State<SettingsPage> {
   @override void initState() {
     super.initState();
     AuthService().restore().then((u) { if (mounted) setState(() => staff = u?.isStaff == true); });
-    RealtimePlayerService().initializeMode().then((_) {
+    Future.wait([
+      RealtimePlayerService().initializeMode(),
+      SyncPlayerService().initializeMode(),
+    ]).then((_) {
       if (!mounted) return;
       setState(() {
         _standaloneMode = RealtimePlayerService().standaloneMode;
@@ -70,6 +73,18 @@ class _SettingsPageState extends State<SettingsPage> {
         const ListTile(
           leading: Icon(Icons.notifications_none_rounded), title: Text('Notifications'),
           subtitle: Text('Playback controls and updates'), trailing: Icon(Icons.chevron_right_rounded),
+        ),
+        const Divider(height: 1, color: AppColors.divider),
+        SwitchListTile(
+          secondary: Icon(_standaloneMode ? Icons.cloud_off_rounded : Icons.cloud_sync_rounded),
+          title: const Text('Standalone mode'),
+          subtitle: Text(_modeLoading
+              ? 'Checking connection mode…'
+              : _standaloneMode
+                  ? 'WebSocket connections are disabled. Playback stays on this device.'
+                  : 'Keep Loopin connected for remote playback and Sync features.'),
+          value: _standaloneMode,
+          onChanged: _modeLoading || _modeUpdating ? null : _setStandaloneMode,
         ),
       ]),
     ];

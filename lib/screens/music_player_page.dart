@@ -37,9 +37,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     _player = player;
     _likedIds = ids;
     _preloadLyrics();
+    if (player.playing) {
+      unawaited(_audio.refreshRecommendationsForCurrentTrack(force: true));
+    }
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
       _preloadLyrics();
+      if (_player?.playing == true) {
+        unawaited(_audio.refreshRecommendationsForCurrentTrack(force: true));
+      }
       final song = _current;
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();

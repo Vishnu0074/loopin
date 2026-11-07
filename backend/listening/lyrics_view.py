@@ -51,9 +51,12 @@ class LyricsView(APIView):
                     'artistName': data.get('artistName') or artist,
                 })
 
+            # LRCLIB /api/search accepts a free-text `q` parameter.
+            # The track_name/artist_name fields belong to /api/get and make
+            # the fallback search return no useful matches.
             search = requests.get(
                 'https://lrclib.net/api/search',
-                params={'track_name': title, 'artist_name': artist},
+                params={'q': f'{title} {artist}'},
                 headers=headers,
                 timeout=8,
             )

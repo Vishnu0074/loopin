@@ -321,6 +321,8 @@ class RealtimePlayerService {
     required List<Song> queue,
     String? lyrics,
   }) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
     await connect();
     final channel = _channel;
     if (channel == null) return;
@@ -368,6 +370,8 @@ class RealtimePlayerService {
   }
 
   Future<void> publishPlaybackEvent(String event, {int? positionMs, String? trackId}) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
     await connect();
     final channel = _channel;
     if (channel == null || !_isPlaybackOwner) return;
@@ -384,6 +388,8 @@ class RealtimePlayerService {
   }
 
   Future<void> publishLyrics(String trackId, String lyrics) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
     await connect();
     final channel = _channel;
     if (channel == null) return;
@@ -395,6 +401,8 @@ class RealtimePlayerService {
   }
 
   Future<void> publishQueue(List<Song> queue) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
     await connect();
     final channel = _channel;
     if (channel == null) return;
@@ -422,6 +430,8 @@ class RealtimePlayerService {
   }
 
   Future<void> sendPlayTrack(Map<String, dynamic> track) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
     await connect();
     final channel = _channel;
     if (channel == null) return;
@@ -453,6 +463,8 @@ class RealtimePlayerService {
   }
 
   Future<void> sendCommand(String action, {int? positionMs}) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
     await connect();
     final channel = _channel;
     if (channel == null) return;

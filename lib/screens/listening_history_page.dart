@@ -30,6 +30,7 @@ class RecentListeningSection extends StatefulWidget {
 }
 
 class _RecentListeningSectionState extends State<RecentListeningSection> {
+  final _api = PlaylistService();
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
   StreamSubscription<int?>? _trackSubscription;
@@ -136,7 +137,6 @@ class _HistorySongCard extends StatefulWidget {
 }
 
 class _HistorySongCardState extends State<_HistorySongCard> {
-  final _api = PlaylistService();
   final _resolver = MonochromeApi();
   AudioPlayer? _preview;
   bool _previewing = false;

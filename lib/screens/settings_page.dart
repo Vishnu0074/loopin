@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
+import '../services/realtime_player_service.dart';
+import '../services/sync_player_service.dart';
 import 'audio_settings_page.dart';
 import 'admin_page.dart';
 import 'profile_page.dart';
@@ -11,9 +13,38 @@ class SettingsPage extends StatefulWidget {
 }
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
+  bool _standaloneMode = false;
+  bool _modeLoading = true;
+  bool _modeUpdating = false;
   @override void initState() {
     super.initState();
     AuthService().restore().then((u) { if (mounted) setState(() => staff = u?.isStaff == true); });
+    RealtimePlayerService().initializeMode().then((_) {
+      if (!mounted) return;
+      setState(() {
+        _standaloneMode = RealtimePlayerService().standaloneMode;
+        _modeLoading = false;
+      });
+    });
+  }
+
+  Future<void> _setStandaloneMode(bool enabled) async {
+    if (_modeUpdating) return;
+    setState(() => _modeUpdating = true);
+    try {
+      // Stop both the cloud player socket and any active LAN Sync socket/group.
+      await RealtimePlayerService().setStandaloneMode(enabled);
+      await SyncPlayerService().setStandaloneMode(enabled);
+      if (mounted) setState(() => _standaloneMode = enabled);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not change connection mode: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _modeUpdating = false);
+    }
   }
   @override Widget build(BuildContext context) {
     final children = <Widget>[

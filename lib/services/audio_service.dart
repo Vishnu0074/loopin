@@ -588,7 +588,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       return Future<void>.value();
     }
     _recommendationJobGeneration = _queueGeneration;
-    _recommendationJob = _populateRecommendations().whenComplete(() {
+    _recommendationJob = _populateRecommendations(force: force).whenComplete(() {
       _recommendationJob = null;
       _recommendationJobGeneration = null;
     });
@@ -646,17 +646,39 @@ class GlobalAudioService with WidgetsBindingObserver {
     _nextRecommendationRetryAt = DateTime.now().add(Duration(seconds: seconds));
   }
 
-  Future<void> _refreshRecommendationsForCurrentTrack() async {
+  /// Generate recommendations from the currently playing track. A forced
+  /// refresh removes stale upcoming tracks but keeps the active source intact.
+  Future<void> refreshRecommendationsForCurrentTrack({bool force = false}) async {
     if (!_realtime.isPlaybackOwner) return;
-    // Track changes should preserve the upcoming queue. The refill method
-    // appends unique recommendations only when the remaining queue is short.
-    await _ensureRecommendations();
+    final player = await this.player;
+    final index = player.currentIndex ?? _currentIndex;
+    if (index == null || index < 0 || index >= _queue.length) return;
+
+    if (force) {
+      final playlist = _playlist;
+      if (playlist == null) return;
+      // Invalidate in-flight work for the previous queue before rebuilding it.
+      _queueGeneration++;
+      for (var i = _queue.length - 1; i > index; i--) {
+        await playlist.removeAt(i);
+      }
+      _queue = _queue.take(index + 1).toList();
+      _queueController.add(List.unmodifiable(_queue));
+      _pendingRecommendationCandidates = [];
+    }
+    await _ensureRecommendations(force: force);
   }
 
-  Future<void> _populateRecommendations() async {
+  Future<void> _refreshRecommendationsForCurrentTrack() async {
+    // Every track transition should get recommendations based on that track,
+    // even when the old queue still contains plenty of upcoming songs.
+    await refreshRecommendationsForCurrentTrack(force: true);
+  }
+
+  Future<void> _populateRecommendations({bool force = false}) async {
     if (!_realtime.isPlaybackOwner) return;
     if (_currentIndex == null || _currentIndex! < 0 || _currentIndex! >= _queue.length) return;
-    if (_remainingAhead >= _recommendationRefillThreshold) return;
+    if (!force && _remainingAhead >= _recommendationRefillThreshold) return;
 
     final playlist = _playlist;
     if (playlist == null) return;

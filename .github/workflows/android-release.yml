@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Prevent duplicate release builds from overlapping.
+concurrency:
+  group: loopin-android-release
+  cancel-in-progress: false
+
 jobs:
   android:
     name: Analyze, test and build APK

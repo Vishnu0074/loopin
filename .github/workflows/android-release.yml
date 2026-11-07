@@ -43,6 +43,9 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Enable per-app Android audio routing
+        run: python3 tool/patch_just_audio_output.py
+
       - name: Analyze
         id: analyze
         continue-on-error: true

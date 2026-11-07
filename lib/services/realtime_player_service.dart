@@ -34,6 +34,7 @@ class RealtimePlayerService {
   bool _disposed = false;
   bool _standaloneMode = false;
   Future<void>? _modeLoadJob;
+  bool _modeInitialized = false;
   static const String _standaloneStorageKey = 'loopin_standalone_mode';
   final AppStorage _storage = AppStorage();
   bool get standaloneMode => _standaloneMode;
@@ -56,9 +57,11 @@ class RealtimePlayerService {
   Future<void> initializeMode() => _ensureModeLoaded();
 
   Future<void> _ensureModeLoaded() async {
+    if (_modeInitialized) return;
     if (_modeLoadJob != null) return _modeLoadJob;
     _modeLoadJob = () async {
       _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) == 'true';
+      _modeInitialized = true;
     }();
     try {
       await _modeLoadJob;

@@ -223,7 +223,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
           ),
         ),
       );
-      if (selected == null) return;
+      if (!mounted || selected == null) return;
       context.read<LibraryBloc>().add(PlaylistSongAdded(selected as int, widget.song));
       if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
     } catch (e) {

@@ -30,7 +30,6 @@ class RecentListeningSection extends StatefulWidget {
 }
 
 class _RecentListeningSectionState extends State<RecentListeningSection> {
-  final _api = PlaylistService();
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
   StreamSubscription<int?>? _trackSubscription;
@@ -196,9 +195,9 @@ class _HistorySongCardState extends State<_HistorySongCard> {
           ]),
         )),
       );
-      if (selected == null) return;
+      if (!mounted || selected == null) return;
       context.read<LibraryBloc>().add(PlaylistSongAdded(selected as int, widget.song));
-      if (mounted) LoopinSnackBar.show(context, 'Added to playlist');
+      LoopinSnackBar.show(context, 'Added to playlist');
     } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); }
   }
   Future<void> _play() async {

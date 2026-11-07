@@ -77,7 +77,7 @@ class _SyncPageState extends State<SyncPage>
     if (target.isEmpty) {
       CustomSnackBar.show(
         context,
-        message: 'Please enter a join code or IP address',
+        message: 'Please enter a Sync join code',
         isError: true,
       );
       return;
@@ -432,7 +432,7 @@ class _SyncPageState extends State<SyncPage>
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Enter the 6-character Join Code or Host IP',
+                            'Enter the 6-character Join Code',
                             style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 12,
@@ -463,7 +463,7 @@ class _SyncPageState extends State<SyncPage>
                       letterSpacing: 1.5,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'e.g. LP-7482 or 192.168.1.15',
+                      hintText: 'e.g. LP-7A2B',
                       hintStyle: TextStyle(
                         color: Colors.white.withValues(alpha: 0.3),
                         fontSize: 13,

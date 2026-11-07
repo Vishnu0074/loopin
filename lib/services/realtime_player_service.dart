@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'auth_service.dart';
+import 'app_storage.dart';
 import '../models/song.dart';
 
 typedef RealtimeCommandHandler = Future<void> Function(String command, Map<String, dynamic> payload);
@@ -31,6 +32,12 @@ class RealtimePlayerService {
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
   bool _disposed = false;
+  bool _standaloneMode = false;
+  Future<void>? _modeLoadJob;
+  bool _modeInitialized = false;
+  static const String _standaloneStorageKey = 'loopin_standalone_mode';
+  final AppStorage _storage = AppStorage();
+  bool get standaloneMode => _standaloneMode;
   final String _clientId = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${Random().nextInt(1 << 31).toRadixString(36)}';
   RealtimeCommandHandler? _onCommand;
   RealtimeStateHandler? _onState;
@@ -45,7 +52,52 @@ class RealtimePlayerService {
   bool get connected => _socketReady;
   bool _hasOwnerStatus = false;
   bool _isPlaybackOwner = true;
-  bool get isPlaybackOwner => !_socketReady || !_hasOwnerStatus || _isPlaybackOwner;
+  bool get isPlaybackOwner => _standaloneMode || !_socketReady || !_hasOwnerStatus || _isPlaybackOwner;
+
+  Future<void> initializeMode() => _ensureModeLoaded();
+
+  Future<void> _ensureModeLoaded() async {
+    if (_modeInitialized) return;
+    if (_modeLoadJob != null) return _modeLoadJob;
+    _modeLoadJob = () async {
+      _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) == 'true';
+      _modeInitialized = true;
+    }();
+    try {
+      await _modeLoadJob;
+    } finally {
+      _modeLoadJob = null;
+    }
+  }
+
+  Future<void> setStandaloneMode(bool enabled) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode == enabled) return;
+    _standaloneMode = enabled;
+    await _storage.write(key: _standaloneStorageKey, value: enabled ? 'true' : 'false');
+    if (enabled) {
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
+      _heartbeatTimer?.cancel();
+      _heartbeatTimer = null;
+      final subscription = _subscription;
+      _subscription = null;
+      await subscription?.cancel();
+      final channel = _channel;
+      _channel = null;
+      _socketReady = false;
+      _hasOwnerStatus = false;
+      _isPlaybackOwner = true;
+      try { await channel?.sink.close(); } catch (_) {}
+      _onOwnershipChanged?.call(true);
+    } else {
+      final pendingConnection = _connecting;
+      if (pendingConnection != null) {
+        try { await pendingConnection; } catch (_) {}
+      }
+      await connect();
+    }
+  }
 
   Future<void> connect({
     RealtimeCommandHandler? onCommand,
@@ -65,6 +117,8 @@ class RealtimePlayerService {
     _onCommandResult = onCommandResult ?? _onCommandResult;
     _onOwnershipChanged = onOwnershipChanged ?? _onOwnershipChanged;
     _onConnected = onConnected ?? _onConnected;
+    await _ensureModeLoaded();
+    if (_standaloneMode || _disposed) return;
     if (_socketReady || _connecting != null) {
       return _connecting ?? Future.value();
     }
@@ -77,7 +131,8 @@ class RealtimePlayerService {
   }
 
   Future<void> _connectInternal() async {
-    if (_disposed) return;
+    await _ensureModeLoaded();
+    if (_disposed || _standaloneMode) return;
     try {
       // Refresh before establishing a background/reconnect socket so a long-lived
       // playback session does not reconnect with an expired access token.
@@ -90,12 +145,12 @@ class RealtimePlayerService {
       }
       await auth.refreshAccessToken();
       final token = await auth.accessToken();
-      if (token == null || token.isEmpty) return;
+      if (_disposed || _standaloneMode || token == null || token.isEmpty) return;
       final uri = Uri.parse(_socketBase).replace(queryParameters: {'token': token, 'client_id': _clientId, 'role': 'player'});
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
       await channel.ready;
-      if (_disposed || !identical(_channel, channel)) {
+      if (_disposed || _standaloneMode || !identical(_channel, channel)) {
         await channel.sink.close();
         return;
       }
@@ -215,7 +270,7 @@ class RealtimePlayerService {
   }
 
   void _scheduleReconnect() {
-    if (_disposed || _reconnectTimer != null) return;
+    if (_disposed || _standaloneMode || _reconnectTimer != null) return;
     _reconnectTimer = Timer(const Duration(seconds: 2), () async {
       _reconnectTimer = null;
       if (_disposed || _channel != null) return;
@@ -235,14 +290,15 @@ class RealtimePlayerService {
     _subscription?.cancel();
     _subscription = null;
     _channel = null;
-    _scheduleReconnect();
+    if (!_standaloneMode) _scheduleReconnect();
   }
 
   /// Reconcile the socket after Android resumes the Flutter process.
   /// We deliberately keep the existing connection when possible and ask the
   /// server for its authoritative state instead of trusting stale local state.
   Future<void> resume() async {
-    if (_disposed) return;
+    await _ensureModeLoaded();
+    if (_disposed || _standaloneMode) return;
     final auth = AuthService();
     await auth.refreshAccessToken();
     if (_channel == null) {

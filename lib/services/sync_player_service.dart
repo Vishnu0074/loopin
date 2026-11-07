@@ -9,13 +9,14 @@ import '../models/song.dart';
 import '../models/sync_models.dart';
 import 'audio_service.dart';
 import 'monochrome_api.dart';
+import 'app_storage.dart';
 
 class SyncPlayerService {
   static final SyncPlayerService _instance = SyncPlayerService._internal();
   factory SyncPlayerService() => _instance;
   SyncPlayerService._internal() {
     _initLocalDevice();
-    _startDiscoveryListener();
+    initializeMode();
   }
 
   static const int defaultPort = 4040;
@@ -75,6 +76,44 @@ class SyncPlayerService {
   // Dedicated sync audio player (for synchronized local playback)
   AudioPlayer? _syncPlayer;
   String? _loadedTrackId;
+  bool _standaloneMode = false;
+  Future<void>? _modeLoadJob;
+  bool _modeInitialized = false;
+  final AppStorage _storage = AppStorage();
+  static const String _standaloneStorageKey = 'loopin_standalone_mode';
+
+  Future<void> initializeMode() async {
+    if (_modeInitialized) return;
+    if (_modeLoadJob != null) return _modeLoadJob;
+    _modeLoadJob = () async {
+      _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) == 'true';
+      _modeInitialized = true;
+      if (!_standaloneMode) await _startDiscoveryListener();
+    }();
+    try {
+      await _modeLoadJob;
+    } finally {
+      _modeLoadJob = null;
+    }
+  }
+
+  Future<void> setStandaloneMode(bool enabled) async {
+    await initializeMode();
+    if (_standaloneMode == enabled) return;
+    _standaloneMode = enabled;
+    if (enabled) {
+      // Standalone mode also exits any LAN Sync session and closes its sockets.
+      await leaveGroup();
+      _discoveryPruneTimer?.cancel();
+      _discoveryPruneTimer = null;
+      _discoverySocket?.close();
+      _discoverySocket = null;
+      _discoveredGroups.clear();
+      _discoveredGroupsController.add(const []);
+    } else {
+      await _startDiscoveryListener();
+    }
+  }
 
   int get clockOffsetMs => _clockOffsetMs;
   int get latencyMs => _latencyMs;
@@ -115,7 +154,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<void> _startDiscoveryListener() async {
-    if (kIsWeb) return;
+    if (kIsWeb || _standaloneMode || _discoverySocket != null) return;
     try {
       _discoverySocket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
@@ -184,6 +223,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<SyncGroup> createGroup({String? customGroupName}) async {
+    if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
     }
@@ -583,6 +623,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<void> joinGroup(String codeOrAddress) async {
+    if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
     }

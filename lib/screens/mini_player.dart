@@ -491,9 +491,14 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                     final isCircle = anim < 0.05;
 
                     return GestureDetector(
-                      onTap: isCircle ? _expand : null,
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (_expandController.value < 0.5) {
+                          _expand();
+                        }
+                      },
                       onVerticalDragEnd: (details) {
-                        if (!isCircle &&
+                        if (_expandController.value > 0.5 &&
                             details.primaryVelocity != null &&
                             details.primaryVelocity! > 150) {
                           _collapse();

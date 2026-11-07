@@ -478,23 +478,35 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
           builder: (context, constraints) {
             final maxPillWidth = math.min(380.0, constraints.maxWidth - 40.0);
 
-            return Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-                child: AnimatedBuilder(
-                  animation: _expandAnimation,
-                  builder: (context, child) {
-                    final anim = _expandAnimation.value;
-                    final currentWidth =
-                        (64.0 + (maxPillWidth - 64.0) * anim).clamp(64.0, maxPillWidth);
-                    final isCircle = anim < 0.05;
+            return AnimatedBuilder(
+              animation: _expandAnimation,
+              builder: (context, child) {
+                final anim = _expandAnimation.value;
+                final currentWidth =
+                    (64.0 + (maxPillWidth - 64.0) * anim).clamp(64.0, maxPillWidth);
+                final currentAlignment = Alignment.lerp(
+                  Alignment.bottomRight,
+                  Alignment.bottomCenter,
+                  anim,
+                )!;
+                final isCircle = anim < 0.05;
 
-                    return GestureDetector(
+                return Align(
+                  alignment: currentAlignment,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                    child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
                         if (_expandController.value < 0.5) {
                           _expand();
+                        }
+                      },
+                      onHorizontalDragEnd: (details) {
+                        if (_expandController.value > 0.5 &&
+                            details.primaryVelocity != null &&
+                            details.primaryVelocity! > 150) {
+                          _collapse();
                         }
                       },
                       onVerticalDragEnd: (details) {
@@ -564,7 +576,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                         maxWidth: maxPillWidth,
                                         minHeight: 64,
                                         maxHeight: 64,
-                                        alignment: Alignment.centerLeft,
+                                        alignment: Alignment.center,
                                         child: _buildPillMode(
                                           context,
                                           audio,
@@ -581,10 +593,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
+                    ),
+                  ),
+                );
+              },
             );
           },
         );

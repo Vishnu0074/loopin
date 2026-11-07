@@ -254,7 +254,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                     style: const TextStyle(color: Colors.white24, fontSize: 11),
                   ),
             onTap: () async {
-              final p = await _audio.player;
               await _audio.playAtIndex(index);
             },
           ),
@@ -331,7 +330,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       IconButton(iconSize: 38, onPressed: player == null ? null : () { _audio.previous(); _preloadLyrics(); }, icon: const Icon(Icons.skip_previous_rounded)),
       GestureDetector(
         onTap: player == null ? null : () async {
-          final playing = player.playing;
           await _audio.togglePlayback();
         },
         child: Container(width: 74, height: 74, decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
@@ -574,7 +572,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       onTap: () async {
         final index = _audio.queue.indexOf(song);
         if (index < 0) return;
-        final player = await _audio.player;
         await _audio.playAtIndex(index);
       },
     ),
@@ -717,7 +714,6 @@ class _QueueSheet extends StatelessWidget {
                     subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
                     onTap: () async {
-                      final player = await audio.player;
                       await audio.playAtIndex(index);
                       if (context.mounted) Navigator.pop(context);
                     },

@@ -28,11 +28,11 @@ class _LoginPageState extends State<LoginPage>
     id = TextEditingController(text: widget.initialEmail);
     _intro = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 750),
+      duration: const Duration(milliseconds: 650),
     );
     _fade = CurvedAnimation(parent: _intro, curve: Curves.easeOut);
     _slide = Tween<Offset>(
-      begin: const Offset(0, .06),
+      begin: const Offset(0, 0.05),
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _intro, curve: Curves.easeOutCubic));
     _intro.forward();
@@ -68,312 +68,329 @@ class _LoginPageState extends State<LoginPage>
     context.read<AuthBloc>().add(LoginSubmitted(email, password));
   }
 
-  Widget _brandPanel({required bool compact}) {
-    return Container(
-      padding: EdgeInsets.all(compact ? 26 : 48),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff24121e), Color(0xff120f15), Color(0xff0d0d0d)],
-        ),
-        border: compact
-            ? null
-            : Border.all(color: Colors.white.withOpacity(.07)),
-        borderRadius: BorderRadius.circular(compact ? 28 : 32),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -18,
-            top: -28,
-            child: Icon(
-              Icons.graphic_eq_rounded,
-              size: compact ? 100 : 180,
-              color: AppColors.accent.withOpacity(.10),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Image.asset(
-                'assets/images/Lloopin.png',
-                height: compact ? 52 : 66,
-                fit: BoxFit.contain,
-              ),
-              const SizedBox(height: 36),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'One play is.\nnever enough.',
-                    style: AppFonts.mono(
-                      fontSize: compact ? 48 : 72,
-                      height: 1.0,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Find your rhythm. Keep your favourites close. Let every track take you somewhere.',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(.62),
-                      fontSize: compact ? 13 : 15,
-                      height: 1.7,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Wrap(
-                    spacing: 9,
-                    runSpacing: 9,
-                    children: const [
-                      _FeatureChip(
-                        icon: Icons.headphones_rounded,
-                        label: 'Made for listening',
-                      ),
-                      _FeatureChip(
-                        icon: Icons.favorite_rounded,
-                        label: 'Your personal library',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 34),
-              Text(
-                '♫  Because one play is never enough.',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(.42),
-                  fontSize: 12,
-                  letterSpacing: .3,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _loginForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Welcome back',
-          style: AppFonts.mono(
-            fontSize: 48,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Sign in to pick up right where you left off.',
-          style: TextStyle(color: AppColors.muted, fontSize: 14),
-        ),
-        const SizedBox(height: 34),
-        TextField(
-          controller: id,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Email address',
-            prefixIcon: Icon(Icons.mail_outline_rounded),
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: pass,
-          obscureText: obscure,
-          onSubmitted: (_) => _submit(),
-          decoration: InputDecoration(
-            labelText: 'Password',
-            prefixIcon: const Icon(Icons.lock_outline_rounded),
-            suffixIcon: IconButton(
-              onPressed: () => setState(() => obscure = !obscure),
-              icon: Icon(
-                obscure
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 26),
-        BlocConsumer<AuthBloc, AuthState>(
-          listener: (context, state) {
-            if (state is AuthUnauthenticated && state.message != null) {
-              LoopinSnackBar.show(context, state.message!);
-            }
-          },
-          builder: (context, state) {
-            final loading = state is AuthLoading;
-            return Column(
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: FilledButton(
-                    onPressed: loading ? null : _submit,
-                    child: loading
-                        ? const SizedBox(
-                            width: 21,
-                            height: 21,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Sign in'),
-                  ),
-                ),
-                const SizedBox(height: 13),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: OutlinedButton.icon(
-                    onPressed: loading
-                        ? null
-                        : () => context.read<AuthBloc>().add(
-                            const GuestRequested(),
-                          ),
-                    icon: const Icon(Icons.person_outline_rounded, size: 19),
-                    label: const Text('Continue as guest'),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 24),
-        Center(
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Text(
-                'New to Loopin? ',
-                style: TextStyle(color: AppColors.muted),
-              ),
-              TextButton(
-                onPressed: _openSignup,
-                child: const Text('Create an account'),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
-            final compact = constraints.maxWidth < 560;
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1440),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: wide ? 36 : (compact ? 20 : 48),
-                    vertical: wide ? 28 : 20,
+      backgroundColor: AppColors.background,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Subtle ambient radial glow at the top center
+          Positioned(
+            top: -100,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                width: 360,
+                height: 360,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      AppColors.accent.withValues(alpha: 0.12),
+                      Colors.transparent,
+                    ],
                   ),
+                ),
+              ),
+            ),
+          ),
+
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 390),
                   child: FadeTransition(
                     opacity: _fade,
                     child: SlideTransition(
                       position: _slide,
-                      child: wide
-                          ? Row(
-                              children: [
-                                Expanded(
-                                  flex: 11,
-                                  child: SizedBox(
-                                    height: constraints.maxHeight,
-                                    child: _brandPanel(compact: false),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 1. Compact Minimal Branding
+                          Center(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.accent.withValues(alpha: 0.16),
+                                    blurRadius: 28,
+                                    spreadRadius: 2,
                                   ),
+                                ],
+                              ),
+                              child: Image.asset(
+                                'assets/images/Lloopin.png',
+                                height: 50,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // Display Tagline
+                          Text(
+                            'Because one play is never enough.',
+                            textAlign: TextAlign.center,
+                            style: AppFonts.display(
+                              fontSize: 23,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white.withValues(alpha: 0.90),
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 32),
+
+                          // 2. Minimal Heading
+                          Text(
+                            'Sign In',
+                            style: AppFonts.mono(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Enter your credentials to continue listening.',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 13,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                          const SizedBox(height: 26),
+
+                          // 3. Email Input
+                          TextField(
+                            controller: id,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            style: const TextStyle(fontSize: 14),
+                            decoration: InputDecoration(
+                              labelText: 'Email address',
+                              labelStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
+                              prefixIcon: const Icon(
+                                Icons.mail_outline_rounded,
+                                size: 19,
+                                color: AppColors.muted,
+                              ),
+                              filled: true,
+                              fillColor: AppColors.surface,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 4. Password Input
+                          TextField(
+                            controller: pass,
+                            obscureText: obscure,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _submit(),
+                            style: const TextStyle(fontSize: 14),
+                            decoration: InputDecoration(
+                              labelText: 'Password',
+                              labelStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
+                              prefixIcon: const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 19,
+                                color: AppColors.muted,
+                              ),
+                              suffixIcon: IconButton(
+                                iconSize: 19,
+                                onPressed: () => setState(() => obscure = !obscure),
+                                icon: Icon(
+                                  obscure
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  color: AppColors.muted,
                                 ),
-                                const SizedBox(width: 64),
-                                Expanded(
-                                  flex: 8,
-                                  child: Center(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 430,
+                              ),
+                              filled: true,
+                              fillColor: AppColors.surface,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+
+                          // 5. Action Buttons & Bloc Handling
+                          BlocConsumer<AuthBloc, AuthState>(
+                            listener: (context, state) {
+                              if (state is AuthUnauthenticated && state.message != null) {
+                                LoopinSnackBar.show(context, state.message!);
+                              }
+                            },
+                            builder: (context, state) {
+                              final loading = state is AuthLoading;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Primary Sign In Button
+                                  SizedBox(
+                                    height: 48,
+                                    child: FilledButton(
+                                      onPressed: loading ? null : _submit,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.accent,
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        elevation: 0,
                                       ),
-                                      child: SingleChildScrollView(
-                                        child: _loginForm(),
+                                      child: loading
+                                          ? const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : const Text(
+                                              'Sign In',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                letterSpacing: 0.3,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // Subtle Divider
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Divider(
+                                          color: Colors.white.withValues(alpha: 0.08),
+                                          thickness: 1,
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        child: Text(
+                                          'or',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.35),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Divider(
+                                          color: Colors.white.withValues(alpha: 0.08),
+                                          thickness: 1,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // Secondary Continue as Guest Button
+                                  SizedBox(
+                                    height: 46,
+                                    child: OutlinedButton.icon(
+                                      onPressed: loading
+                                          ? null
+                                          : () => context.read<AuthBloc>().add(
+                                                const GuestRequested(),
+                                              ),
+                                      icon: const Icon(
+                                        Icons.person_outline_rounded,
+                                        size: 18,
+                                        color: Colors.white70,
+                                      ),
+                                      label: const Text(
+                                        'Continue as guest',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Colors.white70,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                          color: Colors.white.withValues(alpha: 0.12),
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        backgroundColor: Colors.white.withValues(alpha: 0.02),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            )
-                          : SingleChildScrollView(
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 460,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      if (compact) ...[
-                                        _brandPanel(compact: true),
-                                        const SizedBox(height: 34),
-                                      ] else ...[
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Image.asset(
-                                            'assets/images/Lloopin.png',
-                                            height: 54,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 46),
-                                      ],
-                                      _loginForm(),
-                                    ],
-                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 24),
+
+                          // 6. Minimal Footer
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text(
+                                "Don't have an account?",
+                                style: TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 13,
                                 ),
                               ),
-                            ),
+                              TextButton(
+                                onPressed: _openSignup,
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                  foregroundColor: AppColors.accent,
+                                  textStyle: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                child: const Text('Create one'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _FeatureChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  const _FeatureChip({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.06),
-        border: Border.all(color: Colors.white.withOpacity(.08)),
-        borderRadius: BorderRadius.circular(30),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: AppColors.accent),
-          const SizedBox(width: 7),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
           ),
         ],
       ),

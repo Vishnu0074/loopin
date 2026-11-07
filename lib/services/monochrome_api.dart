@@ -152,14 +152,17 @@ class MonochromeApi {
   }
 
   Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {
-    // Search and recommendation responses already carry a resolved provider
-    // URL. Reuse it on every platform instead of issuing another song-details
-    // request for every item while building the upcoming queue.
-    if (_isHttpUrl(song.mediaUrl)) {
+    // Search and recommendation responses already carry a resolved direct provider
+    // URL. Reuse it on every platform, unless it is a backend proxy stream URL with
+    // an ephemeral or expired token.
+    if (_isHttpUrl(song.mediaUrl) && !song.mediaUrl.contains('/catalog/music/stream/')) {
+      final safeUrl = song.mediaUrl.startsWith('http://')
+          ? song.mediaUrl.replaceFirst('http://', 'https://')
+          : song.mediaUrl;
       return _selectQuality(
-        song.mediaUrl,
+        safeUrl,
         quality,
-        song.mediaUrl.contains('_320'),
+        safeUrl.contains('_320'),
       );
     }
 
@@ -223,9 +226,12 @@ class MonochromeApi {
           }
         }
       }
-      if (_isHttpUrl(song.mediaUrl)) {
-        final has320 = song.mediaUrl.contains('_320');
-        return _selectQuality(song.mediaUrl, quality, has320);
+      if (_isHttpUrl(song.mediaUrl) && !song.mediaUrl.contains('/catalog/music/stream/')) {
+        final safeUrl = song.mediaUrl.startsWith('http://')
+            ? song.mediaUrl.replaceFirst('http://', 'https://')
+            : song.mediaUrl;
+        final has320 = safeUrl.contains('_320');
+        return _selectQuality(safeUrl, quality, has320);
       }
       return null;
 
@@ -242,18 +248,24 @@ class MonochromeApi {
           '/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
           authenticated: false,
         );
-        final url = _string(response, 'media_url');
+        var url = _string(response, 'media_url');
+        if (url.startsWith('http://')) {
+          url = url.replaceFirst('http://', 'https://');
+        }
         if (_isHttpUrl(url)) return url;
       }
     } catch (error) {
       _debugLog.warning('Backend stream fallback failed: $error');
     }
 
-    if (_isHttpUrl(song.mediaUrl)) {
+    if (_isHttpUrl(song.mediaUrl) && !song.mediaUrl.contains('/catalog/music/stream/')) {
+      final safeUrl = song.mediaUrl.startsWith('http://')
+          ? song.mediaUrl.replaceFirst('http://', 'https://')
+          : song.mediaUrl;
       return _selectQuality(
-        song.mediaUrl,
+        safeUrl,
         quality,
-        song.mediaUrl.contains('_320'),
+        safeUrl.contains('_320'),
       );
     }
     return null;
@@ -286,7 +298,11 @@ class MonochromeApi {
       final encryptedBytes = base64.decode(encryptedUrl);
       final des = DES(key: _jioSaavnDesKey.codeUnits, mode: DESMode.ECB);
       final decryptedBytes = des.decrypt(encryptedBytes);
-      return utf8.decode(decryptedBytes).trim().replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'), '');
+      var url = utf8.decode(decryptedBytes).trim().replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'), '');
+      if (url.startsWith('http://')) {
+        url = url.replaceFirst('http://', 'https://');
+      }
+      return url;
     } catch (_) {
       return '';
     }

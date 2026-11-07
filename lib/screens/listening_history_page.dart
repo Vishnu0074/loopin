@@ -15,6 +15,9 @@ Song _historySong(Map row) {
   final metadata = row['metadata'] is Map
       ? Map<String, dynamic>.from(row['metadata'])
       : <String, dynamic>{};
+  final rawMedia = metadata['media_url']?.toString() ?? '';
+  // Avoid replaying temporary backend proxy URLs whose tokens may have expired
+  final mediaUrl = rawMedia.contains('/catalog/music/stream/') ? '' : rawMedia;
   return Song(
     id: row['song_id']?.toString() ?? '',
     title: row['title']?.toString() ?? 'Unknown track',
@@ -22,7 +25,7 @@ Song _historySong(Map row) {
     album: row['album']?.toString(),
     imageUrl:
         row['image_url']?.toString() ?? metadata['image_url']?.toString() ?? '',
-    mediaUrl: metadata['media_url']?.toString() ?? '',
+    mediaUrl: mediaUrl,
   );
 }
 

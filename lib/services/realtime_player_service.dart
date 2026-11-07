@@ -91,6 +91,10 @@ class RealtimePlayerService {
       try { await channel?.sink.close(); } catch (_) {}
       _onOwnershipChanged?.call(true);
     } else {
+      final pendingConnection = _connecting;
+      if (pendingConnection != null) {
+        try { await pendingConnection; } catch (_) {}
+      }
       await connect();
     }
   }

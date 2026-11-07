@@ -472,7 +472,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Choose where Loopin plays through your device’s system media controls.',
+                'Manage Bluetooth connections and audio routing in Android settings.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 16),
@@ -505,7 +505,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                       Navigator.pop(sheetContext);
                       final opened = await _audioOutput.openSystemPicker();
                       if (!opened && mounted) {
-                        LoopinSnackBar.show(context, 'Could not open system audio output controls.');
+                        LoopinSnackBar.show(context, 'Could not open Bluetooth settings.');
                       }
                     },
                   );
@@ -538,12 +538,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                           Navigator.pop(sheetContext);
                           final opened = await _audioOutput.openSystemPicker();
                           if (!opened && mounted) {
-                            LoopinSnackBar.show(context, 'System audio output controls are unavailable on this device.');
+                            LoopinSnackBar.show(context, 'Bluetooth settings are unavailable on this device.');
                           }
                         }
                       : null,
                   icon: const Icon(Icons.devices_rounded),
-                  label: const Text('Open system output picker'),
+                  label: const Text('Open Bluetooth settings'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.accent,
                     foregroundColor: Colors.white,

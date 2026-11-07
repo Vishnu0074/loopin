@@ -8,6 +8,7 @@ import 'discover_page.dart';
 import 'home.dart';
 import 'library_page.dart';
 import 'mini_player.dart';
+import 'sync_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -32,10 +33,15 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
-  static const _pages = <Widget>[HomePage(), DiscoverPage(), LibraryPage()];
+  static const _pages = <Widget>[
+    HomePage(),
+    SyncPage(),
+    DiscoverPage(),
+    LibraryPage(),
+  ];
 
   void _selectTab(int value) {
-    if (value == 2 && !_libraryLoaded) {
+    if (value == 3 && !_libraryLoaded) {
       _libraryLoaded = true;
       _libraryBloc.add(const LibraryRequested());
     }
@@ -97,6 +103,11 @@ class _HomeShellState extends State<HomeShell> {
                         icon: Icon(Icons.home_outlined),
                         selectedIcon: Icon(Icons.home_rounded),
                         label: Text('Home'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.sensors_rounded),
+                        selectedIcon: Icon(Icons.sensors_rounded),
+                        label: Text('Sync'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.explore_outlined),
@@ -165,6 +176,11 @@ class _FloatingPillNavigationBar extends StatelessWidget {
       selectedIcon: Icons.home_rounded,
     ),
     _NavItem(
+      label: 'Sync',
+      icon: Icons.sensors_outlined,
+      selectedIcon: Icons.sensors_rounded,
+    ),
+    _NavItem(
       label: 'Discover',
       icon: Icons.explore_outlined,
       selectedIcon: Icons.explore_rounded,
@@ -186,7 +202,7 @@ class _FloatingPillNavigationBar extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 6, 20, bottomMargin),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
+          constraints: const BoxConstraints(maxWidth: 420),
           child: Container(
             height: 64,
             decoration: BoxDecoration(
@@ -209,7 +225,7 @@ class _FloatingPillNavigationBar extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(32),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -291,7 +307,7 @@ class _PillTabItem extends StatelessWidget {
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
             padding: EdgeInsets.symmetric(
-              horizontal: isSelected ? 18 : 14,
+              horizontal: isSelected ? 16 : 10,
               vertical: 8,
             ),
             decoration: BoxDecoration(

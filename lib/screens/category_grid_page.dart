@@ -179,26 +179,30 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     return result;
   }
 
-  Future<void> _playSong(Song song, {bool openPlayer = false, List<Song>? customContext}) async {
+  Future<void> _playSong(
+    Song song, {
+    bool openPlayer = false,
+    List<Song>? customContext,
+  }) async {
     setState(() => _openingSongId = song.id);
+    final contextList = customContext ?? _filteredSongs;
+
+    if (openPlayer && mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => MusicPlayerPage(initialSong: song)),
+      );
+    }
+
     try {
-      final contextList = customContext ?? _filteredSongs;
       await _audio.playSong(song, context: contextList);
-      if (mounted) {
-        setState(() {
-          _openingSongId = null;
-        });
-        if (openPlayer) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
-          );
-        }
-      }
     } catch (e) {
       if (mounted) {
-        setState(() => _openingSongId = null);
         LoopinSnackBar.show(context, 'Playback error: ${e.toString()}');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openingSongId = null);
       }
     }
   }
@@ -209,11 +213,19 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     if (shuffle) {
       list.shuffle();
       if (mounted) {
-        LoopinSnackBar.show(context, 'Shuffling \${widget.title} queue (\${list.length} tracks)', duration: const Duration(seconds: 2));
+        LoopinSnackBar.show(
+          context,
+          'Shuffling \${widget.title} queue (\${list.length} tracks)',
+          duration: const Duration(seconds: 2),
+        );
       }
     } else {
       if (mounted) {
-        LoopinSnackBar.show(context, 'Playing \${widget.title} queue (\${list.length} tracks)', duration: const Duration(seconds: 2));
+        LoopinSnackBar.show(
+          context,
+          'Playing \${widget.title} queue (\${list.length} tracks)',
+          duration: const Duration(seconds: 2),
+        );
       }
     }
     await _playSong(list.first, openPlayer: true, customContext: list);
@@ -397,13 +409,18 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         const SizedBox(width: 8),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        titlePadding: EdgeInsets.fromLTRB(isDesktop ? 32 : 20, 0, isDesktop ? 32 : 20, isDesktop ? 22 : 16),
+        titlePadding: EdgeInsets.fromLTRB(
+          isDesktop ? 32 : 20,
+          0,
+          isDesktop ? 32 : 20,
+          isDesktop ? 22 : 16,
+        ),
         title: Text(
           widget.title,
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w800,
-            fontSize: isDesktop ? 25 : 20,
+            fontSize: isDesktop ? 45 : 25,
             shadows: const [Shadow(color: Colors.black, blurRadius: 10)],
           ),
         ),
@@ -642,14 +659,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               repeatPattern: QuiltedGridRepeatPattern.inverted,
               pattern: pattern,
             ),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final song = _filteredSongs[index];
-                final isBig = (index % pattern.length == 0);
-                return _reelsCard(song, index, isBig: isBig);
-              },
-              childCount: _filteredSongs.length,
-            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final song = _filteredSongs[index];
+              final isBig = (index % pattern.length == 0);
+              return _reelsCard(song, index, isBig: isBig);
+            }, childCount: _filteredSongs.length),
           ),
         );
 
@@ -681,13 +695,10 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               crossAxisSpacing: 14,
               childAspectRatio: 0.74,
             ),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final song = _filteredSongs[index];
-                return _reelsCard(song, index);
-              },
-              childCount: _filteredSongs.length,
-            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final song = _filteredSongs[index];
+              return _reelsCard(song, index);
+            }, childCount: _filteredSongs.length),
           ),
         );
     }
@@ -789,7 +800,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                                 color: Colors.black.withValues(alpha: 0.7),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: AppColors.accent.withValues(alpha: 0.4),
+                                  color: AppColors.accent.withValues(
+                                    alpha: 0.4,
+                                  ),
                                 ),
                               ),
                               child: const Row(
@@ -961,10 +974,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     );
 
     if (_layoutMode == CategoryLayoutMode.waterfall) {
-      return AspectRatio(
-        aspectRatio: isTall ? 0.62 : 0.82,
-        child: cardContent,
-      );
+      return AspectRatio(aspectRatio: isTall ? 0.62 : 0.82, child: cardContent);
     }
     return cardContent;
   }

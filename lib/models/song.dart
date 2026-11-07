@@ -26,4 +26,38 @@ class Song {
     this.genre,
     this.lyricsId,
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'image_url': imageUrl,
+    'media_url': mediaUrl,
+    if (album != null) 'album': album,
+    if (isrc != null) 'isrc': isrc,
+    if (language != null) 'language': language,
+    if (durationSeconds != null) 'duration_seconds': durationSeconds,
+    if (tempo != null) 'tempo': tempo,
+    if (genre != null) 'genre': genre,
+    if (lyricsId != null) 'lyrics_id': lyricsId,
+  };
+
+  factory Song.fromJson(Map<String, dynamic> json) => Song(
+    id: json['id']?.toString() ?? '',
+    title: json['title']?.toString() ?? 'Unknown Title',
+    artist: json['artist']?.toString() ?? 'Unknown Artist',
+    imageUrl: json['image_url']?.toString() ?? '',
+    mediaUrl: json['media_url']?.toString() ?? '',
+    album: json['album']?.toString(),
+    isrc: json['isrc']?.toString(),
+    language: json['language']?.toString(),
+    durationSeconds: json['duration_seconds'] is num
+        ? (json['duration_seconds'] as num).toInt()
+        : int.tryParse(json['duration_seconds']?.toString() ?? ''),
+    tempo: json['tempo'] is num
+        ? (json['tempo'] as num).toDouble()
+        : double.tryParse(json['tempo']?.toString() ?? ''),
+    genre: json['genre']?.toString(),
+    lyricsId: json['lyrics_id']?.toString(),
+  );
 }

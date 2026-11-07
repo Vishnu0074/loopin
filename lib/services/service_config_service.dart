@@ -31,7 +31,9 @@ class ServiceConfigService {
     try {
       if (forceRefresh || _cache == null || _at == null ||
           DateTime.now().difference(_at!) > const Duration(seconds: 30)) {
-        final d = await _api.get('/catalog/config/', authenticated: false);
+        final d = await _api.get('/catalog/config/', authenticated: false).timeout(
+          const Duration(seconds: 3),
+        );
         final raw = Map<String, dynamic>.from(d['services'] ?? {});
         _cache = {
           for (final entry in raw.entries)

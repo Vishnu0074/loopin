@@ -44,8 +44,8 @@ class RealtimePlayerService {
   bool _socketReady = false;
   bool get connected => _socketReady;
   bool _hasOwnerStatus = false;
-  bool _isPlaybackOwner = false;
-  bool get isPlaybackOwner => _hasOwnerStatus && _isPlaybackOwner;
+  bool _isPlaybackOwner = true;
+  bool get isPlaybackOwner => !_socketReady || !_hasOwnerStatus || _isPlaybackOwner;
 
   Future<void> connect({
     RealtimeCommandHandler? onCommand,
@@ -229,11 +229,9 @@ class RealtimePlayerService {
   }
 
   void _reset() {
-    final wasOwner = _isPlaybackOwner;
     _socketReady = false;
     _hasOwnerStatus = false;
-    _isPlaybackOwner = false;
-    if (wasOwner) _onOwnershipChanged?.call(false);
+    _isPlaybackOwner = true;
     _subscription?.cancel();
     _subscription = null;
     _channel = null;

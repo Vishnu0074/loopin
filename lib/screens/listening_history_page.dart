@@ -309,12 +309,15 @@ class _HistorySongCardState extends State<_HistorySongCard> {
 
   Future<void> _play() async {
     await _stopPreview();
-    await GlobalAudioService().playSong(widget.song);
+    final song = widget.song;
+    unawaited(GlobalAudioService().playSong(song).catchError((e) {
+      if (mounted) LoopinSnackBar.show(context, 'Playback error: $e');
+    }));
     if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => MusicPlayerPage(initialSong: widget.song),
+        builder: (_) => MusicPlayerPage(initialSong: song),
       ),
     );
   }
@@ -367,6 +370,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
               child: GestureDetector(
                 onTap: _play,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

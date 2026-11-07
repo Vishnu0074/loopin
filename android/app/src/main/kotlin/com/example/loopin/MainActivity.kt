@@ -26,32 +26,34 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "getAvailableOutputs" -> {
                     val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-                    val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { device ->
-                        mapOf(
-                            "id" to device.id.toString(),
-                            "name" to (device.productName?.toString()?.takeIf { it.isNotBlank() } ?: outputTypeName(device.type)),
-                            "type" to outputTypeName(device.type),
-                            "isBluetooth" to (device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    val supportedTypes = setOf(
+                        android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                        android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+                        android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                    )
+                    val outputs = audioManager
+                        .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                        .filter { it.type in supportedTypes }
+                        .mapNotNull { device ->
+                            val bluetooth = device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
                                 device.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
-                                device.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER)
-                        )
-                    }
-                    result.success(outputs)
-                }
-                "openSystemPicker" -> {
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            // ACTION_MEDIA_OUTPUT is not part of the public Android SDK.
-                            // Open the supported Bluetooth settings screen instead; the
-                            // system remains responsible for choosing the active route.
-                            startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-                            result.success(true)
-                        } else {
-                            result.error("UNSUPPORTED", "Bluetooth settings require Android.", null)
+                                device.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER
+                            val deviceName = if (bluetooth) {
+                                device.productName?.toString()?.trim()?.takeIf {
+                                    it.isNotBlank() && !it.equals(Build.MODEL, ignoreCase = true)
+                                } ?: "Bluetooth device"
+                            } else {
+                                "Phone speaker"
+                            }
+                            mapOf(
+                                "id" to device.id,
+                                "name" to deviceName,
+                                "type" to outputTypeName(device.type),
+                                "isBluetooth" to bluetooth
+                            )
                         }
-                    } catch (error: Exception) {
-                        result.error("OUTPUT_PICKER", error.message, null)
-                    }
+                    result.success(outputs)
                 }
                 else -> result.notImplemented()
             }

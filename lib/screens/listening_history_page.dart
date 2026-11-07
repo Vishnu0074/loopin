@@ -73,12 +73,37 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final pad = width >= 900 ? 32.0 : 20.0;
-    if (_loading)
-      return const SizedBox(
-        height: 112,
-        child: Center(child: CircularProgressIndicator()),
+    if (_loading) {
+      return SizedBox(
+        height: 196,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          itemCount: 4,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, __) => Container(
+            width: 140,
+            height: 196,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.accent,
+                ),
+              ),
+            ),
+          ),
+        ),
       );
-    if (_items.isEmpty)
+    }
+    if (_items.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
         child: const Text(
@@ -86,8 +111,9 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
           style: TextStyle(color: AppColors.muted),
         ),
       );
+    }
     return SizedBox(
-      height: 150,
+      height: 196,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: pad),
@@ -95,10 +121,7 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final song = _historySong(_items[index]);
-          return SizedBox(
-            width: 230,
-            child: _HistorySongCard(song: song, compact: true),
-          );
+          return _RecentPlayedCard(song: song);
         },
       ),
     );
@@ -344,85 +367,338 @@ class _HistorySongCardState extends State<_HistorySongCard> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.divider),
         ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: song.imageUrl.isEmpty
-                  ? Container(
-                      width: 54,
-                      height: 54,
-                      color: AppColors.surfaceElevated,
-                      child: const Icon(Icons.music_note),
-                    )
-                  : Image.network(
-                      song.imageUrl,
-                      width: 54,
-                      height: 54,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 54,
-                        height: 54,
-                        color: AppColors.surfaceElevated,
-                        child: const Icon(Icons.music_note),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _play,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: song.imageUrl.isEmpty
+                      ? Container(
+                          width: 52,
+                          height: 52,
+                          color: AppColors.surfaceElevated,
+                          child: const Icon(Icons.music_note, color: AppColors.muted),
+                        )
+                      : Image.network(
+                          song.imageUrl,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 52,
+                            height: 52,
+                            color: AppColors.surfaceElevated,
+                            child: const Icon(Icons.music_note, color: AppColors.muted),
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                      if (_previewing)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Text(
+                            'PREVIEWING · release to stop',
+                            style: TextStyle(
+                              color: AppColors.accent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Like',
+                  onPressed: _like,
+                  icon: const Icon(Icons.favorite_border_rounded, size: 20),
+                ),
+                IconButton(
+                  tooltip: 'Add to playlist',
+                  onPressed: _addToPlaylist,
+                  icon: const Icon(Icons.playlist_add_rounded, size: 22),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentPlayedCard extends StatefulWidget {
+  final Song song;
+  const _RecentPlayedCard({required this.song});
+
+  @override
+  State<_RecentPlayedCard> createState() => _RecentPlayedCardState();
+}
+
+class _RecentPlayedCardState extends State<_RecentPlayedCard> {
+  final _audio = GlobalAudioService();
+  final _resolver = MonochromeApi();
+  AudioPlayer? _preview;
+  bool _previewing = false;
+  bool _busy = false;
+
+  Future<void> _startPreview() async {
+    if (_previewing || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final player = AudioPlayer();
+      _preview = player;
+      final url = await _resolver.resolveStream(widget.song);
+      if (url == null || url.isEmpty) throw Exception('Preview unavailable');
+      if (!mounted || !identical(_preview, player)) {
+        await player.dispose();
+        return;
+      }
+      await player.setUrl(url);
+      if (!mounted || !identical(_preview, player)) {
+        await player.dispose();
+        return;
+      }
+      if (mounted) setState(() => _previewing = true);
+      unawaited(player.play());
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+      await _stopPreview();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stopPreview() async {
+    final player = _preview;
+    _preview = null;
+    if (mounted) setState(() => _previewing = false);
+    if (player != null) {
+      await player.stop();
+      await player.dispose();
+    }
+  }
+
+  Future<void> _play() async {
+    _audio.playSong(widget.song).catchError((e) {
+      if (mounted) LoopinSnackBar.show(context, 'Playback error: $e');
+    });
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MusicPlayerPage(initialSong: widget.song),
+      ),
+    );
+  }
+
+  Future<void> _like() async {
+    try {
+      context.read<LibraryBloc>().add(LikeToggled(widget.song));
+      if (mounted) LoopinSnackBar.show(context, 'Liked songs updated');
+    } catch (e) {
+      if (mounted) LoopinSnackBar.show(context, e.toString());
+    }
+  }
+
+  @override
+  void dispose() {
+    final p = _preview;
+    if (p != null) unawaited(p.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = widget.song;
+
+    return SizedBox(
+      width: 140,
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _play,
+          onLongPress: _startPreview,
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Cover Artwork
+              Stack(
+                children: [
+                  SizedBox(
+                    width: 140,
+                    height: 136,
+                    child: song.imageUrl.isNotEmpty
+                        ? Image.network(
+                            song.imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => _coverPlaceholder(),
+                          )
+                        : _coverPlaceholder(),
+                  ),
+                  // Dark subtle gradient overlay at bottom
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.4),
+                          ],
+                        ),
                       ),
                     ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: GestureDetector(
-                onTap: _play,
+                  ),
+                  // Floating quick like button at top right
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: GestureDetector(
+                      onTap: _like,
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.favorite_border_rounded,
+                          color: Colors.white70,
+                          size: 15,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Floating play button at bottom right
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black.withValues(alpha: 0.7),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          width: 1,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                  // Previewing pulse overlay
+                  if (_previewing)
+                    Positioned.fill(
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.75),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: const [
+                            Icon(
+                              Icons.graphic_eq_rounded,
+                              color: AppColors.accent,
+                              size: 26,
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'PREVIEWING',
+                              style: TextStyle(
+                                color: AppColors.accent,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              // Track Title & Artist Info
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       song.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: Colors.white,
+                      ),
                     ),
+                    const SizedBox(height: 3),
                     Text(
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.muted,
-                        fontSize: 12,
+                        fontSize: 11,
                       ),
                     ),
-                    if (_previewing)
-                      const Text(
-                        'PREVIEWING · release to stop',
-                        style: TextStyle(
-                          color: Colors.pinkAccent,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
                   ],
                 ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Like',
-              onPressed: _like,
-              icon: const Icon(Icons.favorite_border_rounded, size: 20),
-            ),
-            IconButton(
-              tooltip: 'Add to playlist',
-              onPressed: _addToPlaylist,
-              icon: const Icon(Icons.playlist_add_rounded, size: 22),
-            ),
-          ],
-        ).paddingAll(widget.compact ? 9 : 12),
+            ],
+          ),
+        ),
       ),
     );
   }
-}
 
-extension on Widget {
-  Widget paddingAll(double value) =>
-      Padding(padding: EdgeInsets.all(value), child: this);
+  Widget _coverPlaceholder() {
+    return Container(
+      color: AppColors.surfaceElevated,
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.music_note_rounded,
+        color: AppColors.muted,
+        size: 32,
+      ),
+    );
+  }
 }

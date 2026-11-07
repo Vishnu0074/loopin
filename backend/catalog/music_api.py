@@ -54,6 +54,8 @@ def _song(raw):
     duration=_text(raw.get('duration') or more.get('duration'))
     return {'id':sid,'title':title,'artist':artist,'album':album,'image_url':_artwork(raw.get('image')),'media_url':media,'duration':int(duration) if duration.isdigit() else 0,
             'language':_text(raw.get('language') or more.get('language')),
+            'isrc':_text(raw.get('isrc') or raw.get('isrc_code') or more.get('isrc') or more.get('isrc_code')),
+            'lyrics_id':_text(raw.get('lyrics_id') or more.get('lyrics_id')),
             'genre':_text(raw.get('genre') or raw.get('genres') or raw.get('category') or more.get('genre') or more.get('genres') or more.get('category')),
             'tempo':_text(raw.get('tempo') or more.get('tempo') or more.get('bpm'))}
 

@@ -68,7 +68,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (index == null || index < 0 || index >= queue.length) return widget.initialSong;
     return queue[index];
   }
-  String _duration(Duration value) => value.inMinutes.toString().padLeft(2, '0') + ':' + value.inSeconds.remainder(60).toString().padLeft(2, '0');
+  String _duration(Duration value) => '${value.inMinutes.toString().padLeft(2, '0')}:${value.inSeconds.remainder(60).toString().padLeft(2, '0')}';
 
   @override Widget build(BuildContext context) {
     final song = _current;
@@ -126,7 +126,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                                 flex: 5,
                                 child: Container(
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.35),
+                                    color: Colors.black.withValues(alpha: 0.35),
                                     borderRadius: BorderRadius.circular(24),
                                     border: Border.all(color: Colors.white10),
                                   ),
@@ -208,7 +208,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       itemCount: queue.length,
-      onReorder: (oldIndex, newIndex) =>
+      onReorderItem: (oldIndex, newIndex) =>
           unawaited(_audio.reorderQueue(oldIndex, newIndex)),
       itemBuilder: (context, index) {
         final song = queue[index];
@@ -267,10 +267,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   Widget _background(Song song) => Stack(fit: StackFit.expand, children: [
     Image.network(song.imageUrl, fit: BoxFit.cover, filterQuality: FilterQuality.high),
-    BackdropFilter(filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45), child: Container(color: Colors.black.withOpacity(.76))),
+    BackdropFilter(filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45), child: Container(color: Colors.black.withValues(alpha: .76))),
     DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Colors.black.withOpacity(.15), Colors.black.withOpacity(.48), Colors.black.withOpacity(.97)],
+      colors: [Colors.black.withValues(alpha: .15), Colors.black.withValues(alpha: .48), Colors.black.withValues(alpha: .97)],
     ))),
   ]);
 
@@ -286,9 +286,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     ]),
   );
 
-  Widget _artwork(Song song) => Hero(tag: 'player-art-' + song.id, child: Container(
+  Widget _artwork(Song song) => Hero(tag: 'player-art-${song.id}', child: Container(
     constraints: const BoxConstraints(maxWidth: 390),
-    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withOpacity(.5), blurRadius: 42, offset: const Offset(0, 18))]),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .5), blurRadius: 42, offset: const Offset(0, 18))]),
     child: ClipRRect(borderRadius: BorderRadius.circular(28), child: AspectRatio(aspectRatio: 1, child: Image.network(
       song.imageUrl, fit: BoxFit.cover, filterQuality: FilterQuality.high,
       errorBuilder: (_, __, ___) => const ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 80)),
@@ -522,9 +522,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   }
 
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) => Expanded(child: Material(
-    color: Colors.white.withOpacity(.08), borderRadius: BorderRadius.circular(16),
+    color: Colors.white.withValues(alpha: .08), borderRadius: BorderRadius.circular(16),
     child: InkWell(
-      onTap: onTap ?? () => LoopinSnackBar.show(context, label + ' is coming next in Loopin.'),
+      onTap: onTap ?? () => LoopinSnackBar.show(context, '$label is coming next in Loopin.'),
       borderRadius: BorderRadius.circular(16),
       child: Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Column(children: [
         Icon(icon, size: 19, color: Colors.white70), const SizedBox(height: 5),
@@ -539,7 +539,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final next = index >= 0 && index + 1 < queue.length ? queue.skip(index + 1).take(3).toList() : <Song>[];
     return Container(
       width: double.infinity, padding: const EdgeInsets.fromLTRB(16, 15, 10, 8),
-      decoration: BoxDecoration(color: Colors.black.withOpacity(.3), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white.withOpacity(.08))),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .3), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white.withValues(alpha: .08))),
       child: Column(children: [
         Row(children: [
           const Expanded(child: Text('UP NEXT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.8))),
@@ -703,7 +703,7 @@ class _QueueSheet extends StatelessWidget {
                     child: Text('Up next', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   ),
                   Text(
-                    '${(audio.queue.length > 0 ? audio.queue.length - 1 : 0)} tracks',
+                    '${(audio.queue.isNotEmpty ? audio.queue.length - 1 : 0)} tracks',
                     style: const TextStyle(color: AppColors.muted, fontSize: 12),
                   ),
                 ],
@@ -725,7 +725,7 @@ class _QueueSheet extends StatelessWidget {
                     buildDefaultDragHandles: false,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemCount: songs.length,
-                    onReorder: (oldIndex, newIndex) =>
+                    onReorderItem: (oldIndex, newIndex) =>
                         unawaited(audio.reorderQueue(oldIndex, newIndex)),
                     itemBuilder: (context, index) {
                       final song = songs[index];

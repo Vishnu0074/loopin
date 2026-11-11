@@ -270,8 +270,12 @@ class SyncPlayerService {
       status: SyncConnectionStatus.synced,
     );
 
-    // Grab current track and queue from GlobalAudioService if available
+    // Snapshot the regular player before pausing it. Sync owns a dedicated
+    // player on every device, so the host must seed that player explicitly.
     final globalAudio = GlobalAudioService();
+    final globalPlayer = await globalAudio.player;
+    final wasPlaying = globalPlayer.playing;
+    final startPositionMs = globalPlayer.position.inMilliseconds;
     final curIdx = globalAudio.currentIndex;
     final curQueue = globalAudio.queue;
     Song? activeTrack;
@@ -288,8 +292,9 @@ class SyncPlayerService {
       port: port,
       members: [_localDevice],
       currentTrack: activeTrack,
-      isPlaying: false,
-      positionMs: 0,
+      isPlaying: wasPlaying && activeTrack != null,
+      positionMs: startPositionMs,
+      serverTimeMs: DateTime.now().millisecondsSinceEpoch,
       sharedQueue: curQueue,
       currentIndex: curIdx ?? 0,
     );
@@ -305,7 +310,21 @@ class SyncPlayerService {
 
     // Sync uses its own player. Pause the regular Loopin player so the host
     // does not produce a second, unsynchronized audio stream.
-    await (await globalAudio.player).pause();
+    await globalPlayer.pause();
+    if (activeTrack != null) {
+      final syncPlayer = await _ensurePlayer();
+      await _prepareTrackOnPlayer(syncPlayer, activeTrack);
+      if (startPositionMs > 0) {
+        await syncPlayer.seek(Duration(milliseconds: startPositionMs));
+      }
+      if (wasPlaying) {
+        // Start the dedicated host stream and publish a scheduled start to
+        // followers that join after the group has been created.
+        await hostSchedulePlay(song: activeTrack, positionMs: startPositionMs);
+      } else {
+        await syncPlayer.pause();
+      }
+    }
 
     // Listen for incoming WebSocket connections
     _hostServer!.listen((HttpRequest request) async {
@@ -389,23 +408,25 @@ class SyncPlayerService {
       final isPlaying = player.playing;
       final posMs = player.position.inMilliseconds;
 
+      final serverTimeMs = DateTime.now().millisecondsSinceEpoch;
       _group = _group!.copyWith(
         isPlaying: isPlaying,
         positionMs: posMs,
-        serverTimeMs: DateTime.now().millisecondsSinceEpoch,
+        serverTimeMs: serverTimeMs,
       );
       _groupController.add(_group);
 
-      if (isPlaying) {
-        _broadcastToFollowers({
-          'type': 'heartbeat',
-          'server_time_ms': DateTime.now().millisecondsSinceEpoch,
-          'position_ms': posMs,
-          'playing': isPlaying,
-          'track_id': _group!.currentTrack?.id,
-          'queue_index': _group!.currentIndex,
-        });
-      }
+      // Send state while paused too, and include full track metadata. A client
+      // that missed schedule_play can recover from the next heartbeat.
+      _broadcastToFollowers({
+        'type': 'heartbeat',
+        'server_time_ms': serverTimeMs,
+        'position_ms': posMs,
+        'playing': isPlaying,
+        'track_id': _group!.currentTrack?.id,
+        'track': _group!.currentTrack?.toJson(),
+        'queue_index': _group!.currentIndex,
+      });
     });
   }
 
@@ -724,8 +745,10 @@ class SyncPlayerService {
       // Do not let the normal Loopin player overlap this device's Sync stream.
       await (await GlobalAudioService().player).pause();
 
-      // Perform NTP Clock Synchronization Burst
+      // Perform NTP Clock Synchronization Burst before calculating the
+      // recipient's initial playback position.
       await _runClockSyncBurst();
+      await _applyWelcomePlayback();
 
       // Start periodic ongoing clock synchronization (every 3.5s)
       _clientClockSyncTimer = Timer.periodic(
@@ -972,6 +995,32 @@ class SyncPlayerService {
   // SCHEDULED PLAYBACK & PRE-BUFFERING ENGINE
   // ==========================================
 
+  Future<void> _applyWelcomePlayback() async {
+    if (_role != SyncRole.client || _group == null) return;
+    final group = _group!;
+    final song = group.currentTrack;
+    if (song == null) return;
+
+    final player = await _ensurePlayer();
+    await _prepareTrackOnPlayer(player, song);
+    final nowHost = DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
+    final elapsed = group.serverTimeMs > 0
+        ? (nowHost - group.serverTimeMs).clamp(0, 10000)
+        : 0;
+    final expectedPosition = group.positionMs + (group.isPlaying ? elapsed : 0);
+    await player.seek(Duration(milliseconds: expectedPosition));
+    await player.setSpeed(1.0);
+    if (group.isPlaying) {
+      await player.play();
+    } else {
+      await player.pause();
+    }
+    _connectionStatus = SyncConnectionStatus.synced;
+    _localDevice = _localDevice.copyWith(status: _connectionStatus);
+    _localDeviceController.add(_localDevice);
+    debugPrint('Sync welcome applied: ${song.title} • ${song.artist}');
+  }
+
   Future<void> _handleSchedulePlay(Map<dynamic, dynamic> data) async {
     final targetEpochMs = (data['target_epoch_ms'] as num?)?.toInt() ?? 0;
     final positionMs = (data['position_ms'] as num?)?.toInt() ?? 0;
@@ -1097,6 +1146,20 @@ class SyncPlayerService {
     final isHostPlaying = data['playing'] == true;
 
     final player = await _ensurePlayer();
+    final trackData = data['track'];
+    final incomingTrackId = data['track_id']?.toString();
+    if (trackData is Map &&
+        incomingTrackId != null &&
+        incomingTrackId.isNotEmpty &&
+        incomingTrackId != _loadedTrackId) {
+      final song = Song.fromJson(Map<String, dynamic>.from(trackData));
+      await _prepareTrackOnPlayer(player, song);
+      _group = _group?.copyWith(
+        currentTrack: song,
+        currentIndex: (data['queue_index'] as num?)?.toInt() ?? _group?.currentIndex ?? 0,
+      );
+      _groupController.add(_group);
+    }
 
     // 1. Estimate host time right now
     final nowHost = DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;

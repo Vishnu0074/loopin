@@ -323,11 +323,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     final p = await player;
     if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
-        index >= (p.sequence?.length ?? 0)) return;
+        index >= (p.sequence?.length ?? 0)) {
+      return;
+    }
     if (index == (p.currentIndex ?? _currentIndex)) {
-      if (!p.playing) unawaited(p.play().catchError((Object error, StackTrace stack) {
-        _audioLog.error('AUDIO resume failed: $error');
-      }));
+      if (!p.playing) {
+        unawaited(p.play().catchError((Object error, StackTrace stack) {
+          _audioLog.error('AUDIO resume failed: $error');
+        }));
+      }
       return;
     }
     await _transitionToIndex(p, index);
@@ -427,7 +431,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
-    if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
+    if (directMediaUrl == null) {
+      throw StateError('No playable stream was found for "${song.title}".');
+    }
 
     // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
     // authenticated CORS-enabled stream proxy on web; keep direct provider
@@ -662,7 +668,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!force && _remainingAhead >= _recommendationRefillThreshold) return;
 
     final playlist = _playlist;
-    if (playlist == null) return;
+    if (playlist == null) {
+        return;
+      }
     final queueGeneration = _queueGeneration;
 
     // This is a rolling queue, not a one-shot playlist. Whenever the listener
@@ -693,7 +701,9 @@ class GlobalAudioService with WidgetsBindingObserver {
             limit: 50,
             currentQueue: _queue,
           );
-          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
+          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
+        return;
+      }
           if (recommendations.length > _recommendationResolvePerRequest) {
             _pendingRecommendationCandidates = recommendations
                 .skip(_recommendationResolvePerRequest)
@@ -705,7 +715,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
       } catch (error) {
         _scheduleRecommendationRetry();
-        _audioLog.warning('Recommendation page failed; retry scheduled: ' + error.toString());
+        _audioLog.warning('Recommendation page failed; retry scheduled: $error');
         return;
       }
 
@@ -747,16 +757,20 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
           } catch (error) {
             _audioLog.warning(
-              'AUDIO recommendation resolve failed: ' + error.toString(),
+              'AUDIO recommendation resolve failed: $error',
             );
             return null;
           }
         }));
-        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
+        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
+          return;
+        }
 
         final newlyAdded = <Song>[];
         for (final playable in resolved.whereType<Song>()) {
-          if (!_realtime.isPlaybackOwner || queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
+          if (!_realtime.isPlaybackOwner || queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
+          return;
+        }
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.
@@ -775,7 +789,9 @@ class GlobalAudioService with WidgetsBindingObserver {
               ),
             ),
           );
-          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
+          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
+          return;
+        }
           _queue = [..._queue, playable];
           newlyAdded.add(playable);
           added++;
@@ -1099,11 +1115,15 @@ class GlobalAudioService with WidgetsBindingObserver {
             final additions = await _resolveRemoteQueue(remoteQueue.skip(_queue.length).toList());
             if (_realtime.isPlaybackOwner ||
                 queueGeneration != _queueGeneration ||
-                !identical(_playlist, activePlaylist)) return;
+                !identical(_playlist, activePlaylist)) {
+              return;
+            }
             for (final song in additions) {
               if (_realtime.isPlaybackOwner ||
                   queueGeneration != _queueGeneration ||
-                  !identical(_playlist, activePlaylist)) return;
+                  !identical(_playlist, activePlaylist)) {
+                return;
+              }
               if (song.mediaUrl.isEmpty) continue;
               await activePlaylist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
                 id: song.id, album: song.album ?? 'Loopin',
@@ -1112,7 +1132,9 @@ class GlobalAudioService with WidgetsBindingObserver {
               )));
               if (_realtime.isPlaybackOwner ||
                   queueGeneration != _queueGeneration ||
-                  !identical(_playlist, activePlaylist)) return;
+                  !identical(_playlist, activePlaylist)) {
+                return;
+              }
               _queue = [..._queue, song];
             }
             _queueController.add(List.unmodifiable(_queue));
@@ -1296,18 +1318,26 @@ class GlobalAudioService with WidgetsBindingObserver {
       // The owner appended tracks. Extend the playlist without calling
       // setAudioSource, which would interrupt the currently playing song.
       final additions = remoteSongs.skip(localIds.length).toList();
-      if (additions.isEmpty) return;
+      if (additions.isEmpty) {
+        return;
+      }
       final playlist = _playlist;
-      if (playlist == null) return;
+      if (playlist == null) {
+        return;
+      }
       final queueGeneration = _queueGeneration;
       final resolvedAdditions = await _resolveRemoteQueue(additions);
       if (_realtime.isPlaybackOwner ||
           queueGeneration != _queueGeneration ||
-          !identical(_playlist, playlist)) return;
+          !identical(_playlist, playlist)) {
+          return;
+        }
       for (final song in resolvedAdditions) {
         if (_realtime.isPlaybackOwner ||
             queueGeneration != _queueGeneration ||
-            !identical(_playlist, playlist)) return;
+            !identical(_playlist, playlist)) {
+          return;
+        }
         if (song.mediaUrl.isEmpty) continue;
         await playlist.add(AudioSource.uri(Uri.parse(song.mediaUrl), tag: MediaItem(
           id: song.id, album: song.album ?? 'Loopin',
@@ -1316,7 +1346,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         )));
         if (_realtime.isPlaybackOwner ||
             queueGeneration != _queueGeneration ||
-            !identical(_playlist, playlist)) return;
+            !identical(_playlist, playlist)) {
+          return;
+        }
         _queue = [..._queue, song];
       }
       _queueController.add(List.unmodifiable(_queue));

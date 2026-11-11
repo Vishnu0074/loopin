@@ -169,8 +169,9 @@ class _SignupPageState extends State<SignupPage>
                                     state.message != null) {
                                   final message = state.message!;
                                   LoopinSnackBar.show(context, message);
-                                  if (message.startsWith('Account created'))
+                                  if (message.startsWith('Account created')) {
                                     Navigator.pop(context, email.text.trim());
+                                  }
                                 }
                               },
                               builder: (context, state) {

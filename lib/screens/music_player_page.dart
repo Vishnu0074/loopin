@@ -462,7 +462,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               ]),
               const SizedBox(height: 6),
               const Text(
-                'Choose where Loopin plays. This preference applies to Loopin playback, not your phone’s global audio output.',
+                'Choose Loopin’s output independently where Android supports it. Other apps remain controlled by Android or your phone manufacturer’s per-app audio settings.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 16),
@@ -698,25 +698,78 @@ class _QueueSheet extends StatelessWidget {
           builder: (context, snapshot) {
             final songs = snapshot.data ?? const <Song>[];
             if (songs.isEmpty) return const Center(child: Text('Your queue is empty', style: TextStyle(color: AppColors.muted)));
-            return ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 12), itemCount: songs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 2),
-              itemBuilder: (_, index) {
-                final song = songs[index]; final active = index == audio.currentIndex;
+            final currentIndex = audio.currentIndex ?? 0;
+            return ReorderableListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              buildDefaultDragHandles: false,
+              itemCount: songs.length,
+              onReorder: (oldIndex, newIndex) {
+                audio.reorderQueue(oldIndex, newIndex);
+              },
+              itemBuilder: (itemContext, index) {
+                final song = songs[index];
+                final active = index == currentIndex;
+                final canMove = index > currentIndex;
                 return Material(
+                  key: ValueKey('queue-${song.id}'),
                   type: MaterialType.transparency,
-                  child: ListTile(
-                    selected: active, selectedTileColor: AppColors.surfaceElevated,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover, filterQuality: FilterQuality.high,
-                      errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
-                    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-                    subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
-                    onTap: () async {
-                      await audio.playAtIndex(index);
-                      if (context.mounted) Navigator.pop(context);
-                    },
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: ListTile(
+                      selected: active,
+                      selectedTileColor: AppColors.surfaceElevated,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(9),
+                        child: Image.network(
+                          song.imageUrl,
+                          width: 50,
+                          height: 50,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.high,
+                          errorBuilder: (_, __, ___) => const SizedBox(
+                            width: 50,
+                            height: 50,
+                            child: ColoredBox(
+                              color: AppColors.surfaceElevated,
+                              child: Icon(Icons.music_note_rounded),
+                            ),
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: active ? AppColors.accent : Colors.white,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        active ? 'Playing now • ${song.artist}' : song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: active
+                          ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent)
+                          : canMove
+                              ? ReorderableDelayedDragStartListener(
+                                  index: index,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(10),
+                                    child: Icon(Icons.drag_handle_rounded, color: Colors.white54),
+                                  ),
+                                )
+                              : Text(
+                                  (index + 1).toString(),
+                                  style: const TextStyle(color: Colors.white24),
+                                ),
+                      onTap: () async {
+                        await audio.playAtIndex(index);
+                        if (itemContext.mounted) Navigator.pop(itemContext);
+                      },
+                    ),
                   ),
                 );
               },

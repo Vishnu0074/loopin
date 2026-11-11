@@ -626,8 +626,8 @@ class _SyncPageState extends State<SyncPage>
                 )
               else
                 ...groups.map(
-                  (group) => Container(
-                    margin: const EdgeInsets.only(bottom: 10),
+                  (group) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
                     child: _buildGlassCard(
                       child: Row(
                         children: [

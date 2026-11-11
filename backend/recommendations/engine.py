@@ -96,7 +96,7 @@ def _fetch_candidates(query):
 def _taste_queries(user, current):
     history = list(
         ListeningHistory.objects.filter(user=user)
-        .only("artist", "play_count", "metadata", "last_played_at")
+        .only("artist", "play_count", "completion_count", "skip_count", "metadata", "last_played_at")
         .order_by("-last_played_at")[:100]
     )
     likes = list(

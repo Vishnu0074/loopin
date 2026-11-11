@@ -36,6 +36,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (!mounted) return;
     _player = player;
     _likedIds = ids;
+    // Restore the last selected device when it is still connected. Routing
+    // failure must not delay or interrupt player initialization.
+    unawaited(_audioOutput.restorePreferredOutput().then((id) {
+      if (mounted) setState(() => _selectedOutputId = id);
+    }));
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;

@@ -323,7 +323,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     final p = await player;
     if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
-        index >= (p.sequence?.length ?? 0)) return;
+        index >= (p.sequence?.length ?? 0)) {
+      return;
+    }
     if (index == (p.currentIndex ?? _currentIndex)) {
       if (!p.playing) {
         unawaited(p.play().catchError((Object error, StackTrace stack) {

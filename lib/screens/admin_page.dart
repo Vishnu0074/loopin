@@ -26,7 +26,7 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
       final result = await Future.wait([
         _api.get('/catalog/admin/services/'),
         _api.get('/auth/admin/users/?page=1&page_size=25'),
-        _api.get('/listening/admin/listening/?type=' + filter + '&page=1&page_size=25'),
+        _api.get('/listening/admin/listening/?type=$filter&page=1&page_size=25'),
       ]);
       if (!mounted) return;
       setState(() {
@@ -59,7 +59,7 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
   Future<void> _loadListening({bool reset = false}) async {
     if (loadingPage) return; final targetPage = reset ? 1 : page + 1; setState(() => loadingPage = true);
     try {
-      final response = await _api.get('/listening/admin/listening/?type=' + filter + '&page=' + targetPage.toString() + '&page_size=25');
+      final response = await _api.get('/listening/admin/listening/?type=$filter&page=$targetPage&page_size=25');
       if (!mounted) return; final incoming = List<Map<String, dynamic>>.from((response['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)));
       setState(() { listening = reset ? incoming : [...listening, ...incoming]; page = targetPage; totalListening = response['total'] ?? totalListening; hasNext = response['has_next'] == true; loadingPage = false; });
     } catch (e) { if (mounted) { setState(() => loadingPage = false); LoopinSnackBar.show(context, e.toString()); } }
@@ -80,15 +80,15 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
   );
 
   Widget _usersTab() => RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
-    Card(child: ListTile(leading: const Icon(Icons.people_alt_rounded), title: Text(totalUsers.toString() + ' / ' + (maxUsers == 0 ? '∞' : maxUsers.toString()) + ' users'), subtitle: const Text('Registration limit for non-admin accounts.'), trailing: IconButton(icon: const Icon(Icons.edit_rounded), onPressed: _editLimit))),
+    Card(child: ListTile(leading: const Icon(Icons.people_alt_rounded), title: Text('$totalUsers / ${maxUsers == 0 ? '∞' : maxUsers} users'), subtitle: const Text('Registration limit for non-admin accounts.'), trailing: IconButton(icon: const Icon(Icons.edit_rounded), onPressed: _editLimit))),
     const SizedBox(height: 12),
     ...users.map((u) => Card(child: SwitchListTile(value: u['is_active'] == true, onChanged: u['is_staff'] == true ? null : (v) => _setUserActive(u, v), title: Text((u['email']?.toString().isNotEmpty == true) ? u['email'].toString() : u['username'].toString()), subtitle: Text(u['is_staff'] == true ? 'Administrator' : (u['is_active'] == true ? 'Active' : 'Disabled'))))),
   ]));
 
   Widget _listeningTab() => RefreshIndicator(onRefresh: () => _loadListening(reset: true), child: ListView(padding: const EdgeInsets.all(16), children: [
     SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [ChoiceChip(label: const Text('History'), selected: filter == 'history', onSelected: (_) => _setFilter('history')), const SizedBox(width: 8), ChoiceChip(label: const Text('Liked'), selected: filter == 'like', onSelected: (_) => _setFilter('like')), const SizedBox(width: 8), ChoiceChip(label: const Text('Disliked'), selected: filter == 'dislike', onSelected: (_) => _setFilter('dislike')), const SizedBox(width: 8), ChoiceChip(label: const Text('All'), selected: filter == 'all', onSelected: (_) => _setFilter('all'))])),
-    const SizedBox(height: 12), Text(totalListening.toString() + ' records', style: const TextStyle(color: Colors.white54)), const SizedBox(height: 8),
-    ...listening.map((item) => Card(child: ListTile(leading: _cover(item['image_url']?.toString() ?? ''), title: Text(item['title']?.toString() ?? 'Unknown song', maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text((item['artist'] ?? 'Unknown artist').toString() + ' • ' + (item['email'] ?? 'Unknown user').toString() + '\n' + (item['event_type'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis)))),
+    const SizedBox(height: 12), Text('$totalListening records', style: const TextStyle(color: Colors.white54)), const SizedBox(height: 8),
+    ...listening.map((item) => Card(child: ListTile(leading: _cover(item['image_url']?.toString() ?? ''), title: Text(item['title']?.toString() ?? 'Unknown song', maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text('${item['artist'] ?? 'Unknown artist'} • ${item['email'] ?? 'Unknown user'}\n${item['event_type'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis)))),
     if (hasNext) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: OutlinedButton.icon(onPressed: loadingPage ? null : () => _loadListening(), icon: loadingPage ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.expand_more_rounded), label: Text(loadingPage ? 'Loading…' : 'Load more'))),
     const SizedBox(height: 40),
   ]));

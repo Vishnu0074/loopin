@@ -948,6 +948,42 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncOriginIsland(force: true);
   }
 
+  /// Reorders upcoming tracks without moving or interrupting the active song.
+  /// [newIndex] uses ReorderableListView's pre-removal index convention.
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    final player = await this.player;
+    final playlist = _playlist;
+    final currentIndex = player.currentIndex ?? _currentIndex ?? 0;
+    if (playlist == null ||
+        oldIndex <= currentIndex ||
+        oldIndex >= _queue.length ||
+        newIndex < 0 ||
+        newIndex > _queue.length) {
+      return;
+    }
+
+    var targetIndex = newIndex;
+    if (targetIndex > oldIndex) targetIndex--;
+    // Keep the currently playing item pinned; upcoming tracks can only move
+    // within the upcoming portion of the queue.
+    if (targetIndex <= currentIndex ||
+        targetIndex >= _queue.length ||
+        targetIndex == oldIndex) {
+      return;
+    }
+
+    await playlist.move(oldIndex, targetIndex);
+    final reordered = List<Song>.of(_queue);
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(targetIndex, moved);
+    _queue = reordered;
+    _currentIndex = player.currentIndex ?? currentIndex;
+    _queueController.add(List.unmodifiable(_queue));
+    _currentIndexController.add(_currentIndex);
+    unawaited(_syncRealtime(force: true));
+    await _syncOriginIsland(force: true);
+  }
+
   Future<void> _syncRealtime({bool force = false}) async {
     if (_applyingRemoteState || _applyingRemoteCommand) return;
     if (_realtimeSyncJob != null) {

@@ -1120,16 +1120,26 @@ class SyncPlayerService {
     // again resets the playhead and makes a pause/resume behave like a restart.
     if (_loadedTrackId == song.id && player.audioSource != null) return;
 
-    var playableUrl = song.mediaUrl.trim();
-    if (playableUrl.isEmpty) {
-      final resolved = await MonochromeApi().resolveStream(song);
-      playableUrl = resolved?.trim() ?? '';
+    final suppliedUrl = song.mediaUrl.trim();
+    if (suppliedUrl.isNotEmpty) {
+      try {
+        // A URL shared by the host can be short-lived. Try it first, but never
+        // leave the recipient stuck on an expired provider URL.
+        await player.setUrl(suppliedUrl).timeout(const Duration(seconds: 12));
+        _loadedTrackId = song.id;
+        return;
+      } catch (error) {
+        debugPrint('Sync shared stream URL failed; resolving a fresh URL: $error');
+      }
     }
+
+    final resolved = await MonochromeApi().resolveStream(song);
+    final playableUrl = resolved?.trim() ?? '';
     if (playableUrl.isEmpty) {
       throw StateError('Could not resolve an audio stream for ${song.title}.');
     }
 
-    await player.setUrl(playableUrl);
+    await player.setUrl(playableUrl).timeout(const Duration(seconds: 15));
     _loadedTrackId = song.id;
   }
 

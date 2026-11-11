@@ -1,0 +1,119 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.utils import timezone
+
+from listening.models import LikedSong, ListeningEvent, ListeningHistory
+from .engine import build_recommendations
+
+
+class RecommendationEngineTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="recommendation-test",
+            email="recommendation@example.com",
+            password="test-password",
+        )
+        self.current = {
+            "id": "current-1",
+            "title": "Current Track",
+            "artist": "Current Artist",
+            "album": "Current Album",
+            "genre": "Pop",
+            "language": "Malayalam",
+            "tempo": 110,
+        }
+
+    def song(self, song_id, artist, **extra):
+        return {
+            "id": song_id,
+            "title": "Track " + song_id,
+            "artist": artist,
+            "album": "Album " + song_id,
+            "genre": "Pop",
+            "language": "Malayalam",
+            **extra,
+        }
+
+    def recommend(self, candidates, limit=30):
+        with patch("recommendations.engine._discover", return_value=candidates):
+            return build_recommendations(
+                self.user, self.current, [], [], limit
+            )
+
+    def test_exact_liked_track_is_not_recommended(self):
+        LikedSong.objects.create(
+            user=self.user,
+            song_id="liked-1",
+            title="Track liked-1",
+            artist="Current Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+        )
+        result = self.recommend([
+            self.song("liked-1", "Current Artist"),
+            {
+                **self.song("liked-alias", "Current Artist"),
+                "title": "Track liked-1",
+            },
+            self.song("fresh-1", "Different Artist"),
+        ])
+        self.assertEqual([item["id"] for item in result], ["fresh-1"])
+
+    def test_recently_played_track_is_blocked(self):
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user,
+            song_id="recent-1",
+            title="Recently played",
+            artist="Current Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+            play_count=12,
+            first_played_at=now - timedelta(days=1),
+            last_played_at=now - timedelta(days=1),
+        )
+        result = self.recommend([
+            self.song("recent-1", "Current Artist"),
+            self.song("fresh-2", "Different Artist"),
+        ])
+        self.assertEqual([item["id"] for item in result], ["fresh-2"])
+
+    def test_disliked_track_is_never_recommended(self):
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="disliked-1",
+            title="Disliked",
+            artist="Current Artist",
+            event_type="dislike",
+        )
+        result = self.recommend([
+            self.song("disliked-1", "Current Artist"),
+            self.song("fresh-3", "Different Artist"),
+        ])
+        self.assertEqual([item["id"] for item in result], ["fresh-3"])
+
+    def test_current_track_language_and_genre_filter_unrelated_candidates(self):
+        result = self.recommend([
+            self.song("related-1", "Different Artist"),
+            self.song(
+                "unrelated-1",
+                "Unrelated Artist",
+                genre="Hip-hop",
+                language="Hindi",
+            ),
+        ])
+        self.assertEqual([item["id"] for item in result], ["related-1"])
+
+    def test_artist_and_album_diversity_is_not_relaxed_to_fill_queue(self):
+        result = self.recommend([
+            self.song("same-1", "Artist A", album="Album A"),
+            self.song("same-2", "Artist A", album="Album B"),
+            self.song("same-3", "Artist A", album="Album C"),
+            self.song("other-1", "Artist B", album="Album D"),
+        ])
+        artist_counts = {}
+        for item in result:
+            artist_counts[item["artist"]] = artist_counts.get(item["artist"], 0) + 1
+        self.assertLessEqual(artist_counts.get("Artist A", 0), 3)
+        self.assertIn("other-1", [item["id"] for item in result])

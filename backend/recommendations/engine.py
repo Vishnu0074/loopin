@@ -303,6 +303,18 @@ def _rank(user, candidates, current, limit):
         language = _normalize(song.get("language"))
         tempo = _number(song.get("tempo"))
 
+        # When the active track supplies metadata, require at least one real
+        # connection to it. Historical taste alone must not turn a current-song
+        # queue into an unrelated "most played" playlist.
+        current_match = (
+            (bool(current_artist) and artist == current_artist)
+            or (bool(current_genre) and genre == current_genre)
+            or (bool(current_language) and language == current_language)
+        )
+        has_current_context = bool(current_artist or current_genre or current_language)
+        if has_current_context and not current_match:
+            continue
+
         # Current-track context outweighs historical popularity. A candidate
         # that only matches a long-term favourite but not the active song
         # should not outrank a genuinely related track.

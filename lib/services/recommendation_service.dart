@@ -65,7 +65,7 @@ class RecommendationService {
       'current': _songPayload(current),
       'queue': queue.map(_songPayload).toList(),
       'candidates': candidates.map(_songPayload).toList(),
-      'limit': limit < 30 ? 30 : limit,
+      'limit': limit.clamp(1, 50).toInt(),
     });
 
     final raw = (response['queue'] ?? response['recommendations']) as List? ?? const [];

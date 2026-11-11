@@ -53,6 +53,10 @@ class RecommendationEngineTests(TestCase):
         )
         result = self.recommend([
             self.song("liked-1", "Current Artist"),
+            {
+                **self.song("liked-alias", "Current Artist"),
+                "title": "Track liked-1",
+            },
             self.song("fresh-1", "Different Artist"),
         ])
         self.assertEqual([item["id"] for item in result], ["fresh-1"])

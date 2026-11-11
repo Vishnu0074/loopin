@@ -86,7 +86,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
       image.dispose();
       if (bytes == null) throw StateError('Could not render PNG.');
       final dir = await getTemporaryDirectory();
-      final file = File(dir.path + '/loopin-achievement.png');
+      final file = File('${dir.path}/loopin-achievement.png');
       await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
       await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: 'My Loopin music identity: ${widget.data.title}');
     } catch (e) {

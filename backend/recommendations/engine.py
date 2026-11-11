@@ -6,6 +6,7 @@ concurrently so queue refills cannot block playback for dozens of seconds.
 """
 from collections import Counter
 from datetime import timedelta
+import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 
@@ -20,7 +21,8 @@ JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
 REQUEST_TIMEOUT = 4
 MAX_DISCOVERY_QUERIES = 6
 RESULTS_PER_QUERY = 25
-RECENTLY_GENERATED_HOURS = 3
+RECENTLY_GENERATED_HOURS = 24
+RECENTLY_PLAYED_DAYS = 14
 
 
 def _text(value):
@@ -111,7 +113,12 @@ def _taste_queries(user, current):
         recency_days = max(
             0.0, (timezone.now() - row.last_played_at).total_seconds() / 86400
         )
-        weight = max(0.2, 1.0 - recency_days / 45) * max(1, min(row.play_count, 20))
+        # Repeated plays express taste, but must have diminishing returns.
+        weight = max(0.05, 1.0 - recency_days / 60) * (
+            min(math.log1p(row.play_count), 3.0)
+            + min(row.completion_count, 5) * 0.25
+            - min(row.skip_count, 8) * 0.35
+        )
         if row.artist:
             artists[_text(row.artist)] += weight
         genre = _text(metadata.get("genre") or metadata.get("category"))
@@ -124,13 +131,13 @@ def _taste_queries(user, current):
     for row in likes:
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
         if row.artist:
-            artists[_text(row.artist)] += 12
+            artists[_text(row.artist)] += 2.5
         genre = _text(metadata.get("genre") or metadata.get("category"))
         language = _text(metadata.get("language"))
         if genre:
-            genres[genre] += 8
+            genres[genre] += 3.5
         if language:
-            languages[language] += 2
+            languages[language] += 1.5
 
     queries = []
     def add(value):
@@ -193,9 +200,20 @@ def _blocked_songs(user, queue, current):
     if isinstance(current, dict) and current.get("id"):
         blocked.append(current)
     if user and user.is_authenticated:
-        cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
+        # Do not recommend tracks the listener has heard recently, even when
+        # they are popular or heavily liked. Likes remain a taste signal, not
+        # an instruction to replay that exact track.
+        recent_cutoff = timezone.now() - timedelta(days=RECENTLY_PLAYED_DAYS)
+        recent_history = ListeningHistory.objects.filter(
+            user=user, last_played_at__gte=recent_cutoff
+        ).only("song_id", "title", "artist")
+        blocked.extend({
+            "id": row.song_id, "title": row.title, "artist": row.artist
+        } for row in recent_history if row.song_id)
+
+        generated_cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
         generated = ListeningEvent.objects.filter(
-            user=user, event_type="queue_generate", created_at__gte=cutoff
+            user=user, event_type="queue_generate", created_at__gte=generated_cutoff
         ).only("song_id", "title", "artist")
         blocked.extend({
             "id": row.song_id, "title": row.title, "artist": row.artist
@@ -234,8 +252,13 @@ def _rank(user, candidates, current, limit):
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
         age = max(0.0, (now - row.last_played_at).total_seconds() / 86400)
         recency = max(0.2, 1.0 - age / 60)
-        weight = (min(row.play_count, 20) + min(row.completion_count, 10) * 1.5
-                  - min(row.skip_count, 10)) * recency
+        # Cap the influence of repeat-heavy tracks; completion is a mild
+        # positive signal and skips are a strong negative signal.
+        weight = (
+            min(math.log1p(row.play_count), 3.0)
+            + min(row.completion_count, 5) * 0.25
+            - min(row.skip_count, 8) * 0.5
+        ) * recency
         artist = _normalize(row.artist)
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
@@ -247,18 +270,19 @@ def _rank(user, candidates, current, limit):
             language_score[language] += weight
         seen[row.song_id] += row.play_count
 
-    liked_ids = set()
+    liked_ids = {row.song_id for row in likes}
     for row in likes:
-        liked_ids.add(row.song_id)
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
+        # A like indicates a broad preference for an artist/style; it should
+        # never make the exact liked track dominate the next-up queue.
         if row.artist:
-            artist_score[_normalize(row.artist)] += 12
+            artist_score[_normalize(row.artist)] += 2.5
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
         if genre:
-            genre_score[genre] += 8
+            genre_score[genre] += 3.5
         if language:
-            language_score[language] += 2
+            language_score[language] += 1.5
 
     current_artist = _normalize(current.get("artist"))
     current_album = _normalize(current.get("album"))
@@ -270,7 +294,7 @@ def _rank(user, candidates, current, limit):
     seen_ids = set()
     for song in candidates:
         song_id = _text(song.get("id"))
-        if not song_id or song_id in seen_ids or song_id in dislikes:
+        if not song_id or song_id in seen_ids or song_id in dislikes or song_id in liked_ids:
             continue
         seen_ids.add(song_id)
         artist = _normalize(song.get("artist"))
@@ -279,27 +303,26 @@ def _rank(user, candidates, current, limit):
         language = _normalize(song.get("language"))
         tempo = _number(song.get("tempo"))
 
+        # Current-track context outweighs historical popularity. A candidate
+        # that only matches a long-term favourite but not the active song
+        # should not outrank a genuinely related track.
         score = (
-            artist_score[artist] * 2.2
-            + genre_score[genre] * 2.0
-            + language_score[language] * 1.2
-            + min(_number(song.get("popularity")), 1_000_000) / 1_000_000 * 3
-            - min(seen[song_id], 10) * 1.5
+            artist_score[artist] * 0.7
+            + genre_score[genre] * 1.4
+            + language_score[language] * 1.6
+            + min(_number(song.get("popularity")), 1_000_000) / 1_000_000 * 0.5
+            - min(math.log1p(seen[song_id]), 3.0) * 1.2
         )
-        if song_id in liked_ids:
-            score += 20
         if current_language and language:
-            score += 10 if current_language == language else -3
+            score += 12 if current_language == language else -10
         if current_genre and genre:
-            score += 8 if current_genre == genre else 0
+            score += 14 if current_genre == genre else -8
         if current_artist and artist == current_artist:
-            score += 2
-        elif artist:
-            score += 3
+            score += 8
         if current_album and album == current_album:
-            score -= 12
+            score -= 16
         if current_tempo and tempo:
-            score += max(0, 5 - abs(current_tempo - tempo) * 0.1)
+            score += max(0, 3 - abs(current_tempo - tempo) * 0.08)
         ranked.append((score, song))
 
     ranked.sort(key=lambda item: item[0], reverse=True)
@@ -310,7 +333,7 @@ def _rank(user, candidates, current, limit):
         album = _normalize(song.get("album"))
         if artist and artist_counts[artist] >= 2:
             continue
-        if album and album_counts[album] >= 2:
+        if album and album_counts[album] >= 1:
             continue
         selected.append(song)
         if artist:
@@ -320,17 +343,9 @@ def _rank(user, candidates, current, limit):
         if len(selected) >= limit:
             break
 
-    # Relax diversity limits only when the candidate pool is too small.
-    if len(selected) < limit:
-        selected_ids = {_text(song.get("id")) for song in selected}
-        for _, song in ranked:
-            song_id = _text(song.get("id"))
-            if song_id in selected_ids:
-                continue
-            selected.append(song)
-            selected_ids.add(song_id)
-            if len(selected) >= limit:
-                break
+    # Do not relax artist/album diversity just to fill the requested count.
+    # A shorter relevant queue is preferable to padding it with repetitive or
+    # unrelated tracks. Flutter can request another page when it needs refill.
     return selected
 
 

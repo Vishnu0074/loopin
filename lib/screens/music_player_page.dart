@@ -206,12 +206,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (queue.isEmpty) {
       return const Center(child: Text('Queue is empty', style: TextStyle(color: AppColors.muted)));
     }
-    return ListView.builder(
+    return ReorderableListView.builder(
       itemCount: queue.length,
+      onReorder: (oldIndex, newIndex) =>
+          unawaited(_audio.reorderQueue(oldIndex, newIndex)),
       itemBuilder: (context, index) {
         final song = queue[index];
         final isCurrent = index == currentIdx;
         return Material(
+          key: ValueKey(song.id),
           type: MaterialType.transparency,
           child: ListTile(
             dense: true,
@@ -249,9 +252,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             ),
             trailing: isCurrent
                 ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 18)
-                : Text(
-                    (index + 1).toString().padLeft(2, '0'),
-                    style: const TextStyle(color: Colors.white24, fontSize: 11),
+                : ReorderableDragStartListener(
+                    index: index,
+                    child: const Icon(Icons.drag_handle_rounded, color: Colors.white38),
                   ),
             onTap: () async {
               await _audio.playAtIndex(index);
@@ -682,48 +685,120 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
 class _QueueSheet extends StatelessWidget {
   const _QueueSheet();
-  @override Widget build(BuildContext context) {
+
+  @override
+  Widget build(BuildContext context) {
     final audio = GlobalAudioService();
-    return SafeArea(child: SizedBox(
-      height: MediaQuery.of(context).size.height * .72,
-      child: Column(children: [
-        const SizedBox(height: 12),
-        Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10))),
-        Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 12), child: Row(children: [
-          const Expanded(child: Text('Up next', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-          Text((audio.queue.length > 0 ? audio.queue.length - 1 : 0).toString() + ' tracks', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-        ])),
-        Expanded(child: StreamBuilder<List<Song>>(
-          stream: audio.queueStream, initialData: audio.queue,
-          builder: (context, snapshot) {
-            final songs = snapshot.data ?? const <Song>[];
-            if (songs.isEmpty) return const Center(child: Text('Your queue is empty', style: TextStyle(color: AppColors.muted)));
-            return ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 12), itemCount: songs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 2),
-              itemBuilder: (_, index) {
-                final song = songs[index]; final active = index == audio.currentIndex;
-                return Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    selected: active, selectedTileColor: AppColors.surfaceElevated,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover, filterQuality: FilterQuality.high,
-                      errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
-                    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-                    subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
-                    onTap: () async {
-                      await audio.playAtIndex(index);
-                      if (context.mounted) Navigator.pop(context);
-                    },
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * .72,
+        child: Column(
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Up next', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   ),
-                );
-              },
-            );
-          },
-        )),
-      ]),
-    ));
+                  Text(
+                    '${(audio.queue.length > 0 ? audio.queue.length - 1 : 0)} tracks',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: StreamBuilder<List<Song>>(
+                stream: audio.queueStream,
+                initialData: audio.queue,
+                builder: (context, snapshot) {
+                  final songs = snapshot.data ?? const <Song>[];
+                  if (songs.isEmpty) {
+                    return const Center(
+                      child: Text('Your queue is empty', style: TextStyle(color: AppColors.muted)),
+                    );
+                  }
+                  final currentIndex = audio.currentIndex ?? 0;
+                  return ReorderableListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    itemCount: songs.length,
+                    onReorder: (oldIndex, newIndex) =>
+                        unawaited(audio.reorderQueue(oldIndex, newIndex)),
+                    itemBuilder: (context, index) {
+                      final song = songs[index];
+                      final active = index == currentIndex;
+                      return Material(
+                        key: ValueKey(song.id),
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          selected: active,
+                          selectedTileColor: AppColors.surfaceElevated,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: Image.network(
+                              song.imageUrl,
+                              width: 50,
+                              height: 50,
+                              fit: BoxFit.cover,
+                              filterQuality: FilterQuality.high,
+                              errorBuilder: (_, __, ___) => const SizedBox(
+                                width: 50,
+                                height: 50,
+                                child: ColoredBox(
+                                  color: AppColors.surfaceElevated,
+                                  child: Icon(Icons.music_note_rounded),
+                                ),
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: active ? AppColors.accent : Colors.white,
+                              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                            ),
+                          ),
+                          subtitle: Text(
+                            active ? 'Playing now • ${song.artist}' : song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: active
+                              ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent)
+                              : ReorderableDelayedDragStartListener(
+                                  index: index,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(8),
+                                    child: Icon(Icons.drag_handle_rounded, color: Colors.white38),
+                                  ),
+                                ),
+                          onTap: () async {
+                            await audio.playAtIndex(index);
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

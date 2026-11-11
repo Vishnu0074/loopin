@@ -206,6 +206,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       return const Center(child: Text('Queue is empty', style: TextStyle(color: AppColors.muted)));
     }
     return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
       itemCount: queue.length,
       onReorder: (oldIndex, newIndex) =>
           unawaited(_audio.reorderQueue(oldIndex, newIndex)),
@@ -721,6 +722,7 @@ class _QueueSheet extends StatelessWidget {
                   }
                   final currentIndex = audio.currentIndex ?? 0;
                   return ReorderableListView.builder(
+                    buildDefaultDragHandles: false,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemCount: songs.length,
                     onReorder: (oldIndex, newIndex) =>

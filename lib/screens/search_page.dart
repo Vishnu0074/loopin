@@ -46,9 +46,9 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _load(String query) async {
     if (!await _services.enabled('search')) {
       if (!mounted) return;
-      {
-        LoopinSnackBar.show(context, await _services.message('search'));
-      }
+      final message = await _services.message('search');
+      if (!mounted) return;
+      LoopinSnackBar.show(context, message);
       return;
     }
     final clean = query.trim();

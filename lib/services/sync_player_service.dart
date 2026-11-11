@@ -1050,6 +1050,7 @@ class SyncPlayerService {
         isPlaying: true,
         positionMs: positionMs,
         currentIndex: queueIndex,
+        serverTimeMs: targetEpochMs,
       );
       _groupController.add(_group);
 

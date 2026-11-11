@@ -724,8 +724,10 @@ class SyncPlayerService {
       // Do not let the normal Loopin player overlap this device's Sync stream.
       await (await GlobalAudioService().player).pause();
 
-      // Perform NTP Clock Synchronization Burst
+      // Perform NTP Clock Synchronization Burst before restoring the host
+      // snapshot so the recipient can compensate for clock offset immediately.
       await _runClockSyncBurst();
+      await _restoreWelcomePlayback();
 
       // Start periodic ongoing clock synchronization (every 3.5s)
       _clientClockSyncTimer = Timer.periodic(
@@ -832,6 +834,52 @@ class SyncPlayerService {
       }
     } catch (e) {
       debugPrint('Client sync message handling error: $e');
+    }
+  }
+
+  /// Loads the current host track from the welcome snapshot. A client may
+  /// join after the host has already started playback; without this catch-up
+  /// step it waits forever for a future schedule_play message.
+  Future<void> _restoreWelcomePlayback() async {
+    if (_role != SyncRole.client || _group == null) return;
+    final group = _group!;
+    final song = group.currentTrack;
+    if (song == null) return;
+
+    try {
+      final player = await _ensurePlayer();
+      await _prepareTrackOnPlayer(player, song);
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final hostNow = now + _clockOffsetMs;
+      final elapsed = group.serverTimeMs > 0
+          ? (hostNow - group.serverTimeMs).clamp(0, 10000)
+          : 0;
+      final expectedPosition = group.positionMs +
+          (group.isPlaying ? elapsed : 0);
+
+      if (!group.isPlaying) {
+        _scheduledStartTimer?.cancel();
+        await player.pause();
+        await player.seek(Duration(milliseconds: expectedPosition));
+        _connectionStatus = SyncConnectionStatus.synced;
+        _localDevice = _localDevice.copyWith(status: _connectionStatus);
+        _localDeviceController.add(_localDevice);
+        return;
+      }
+
+      await _handleSchedulePlay({
+        'track': song.toJson(),
+        'position_ms': expectedPosition,
+        'target_epoch_ms': now + 650 + _clockOffsetMs,
+        'queue_index': group.currentIndex,
+      });
+    } catch (error, stack) {
+      debugPrint('Sync welcome playback restore failed: $error');
+      debugPrintStack(stackTrace: stack);
+      _connectionStatus = SyncConnectionStatus.disconnected;
+      _localDevice = _localDevice.copyWith(status: _connectionStatus);
+      _localDeviceController.add(_localDevice);
     }
   }
 

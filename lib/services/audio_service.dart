@@ -702,8 +702,8 @@ class GlobalAudioService with WidgetsBindingObserver {
             currentQueue: _queue,
           );
           if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
-          return;
-        }
+        return;
+      }
           if (recommendations.length > _recommendationResolvePerRequest) {
             _pendingRecommendationCandidates = recommendations
                 .skip(_recommendationResolvePerRequest)
@@ -1322,7 +1322,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       final playlist = _playlist;
-      if (playlist == null) return;
+      if (playlist == null) {
+        return;
+      }
       final queueGeneration = _queueGeneration;
       final resolvedAdditions = await _resolveRemoteQueue(additions);
       if (_realtime.isPlaybackOwner ||

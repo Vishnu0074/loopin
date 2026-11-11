@@ -211,12 +211,16 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (queue.isEmpty) {
       return const Center(child: Text('Queue is empty', style: TextStyle(color: AppColors.muted)));
     }
-    return ListView.builder(
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
       itemCount: queue.length,
+      onReorder: _audio.reorderQueue,
       itemBuilder: (context, index) {
         final song = queue[index];
         final isCurrent = index == currentIdx;
+        final canMove = index > currentIdx;
         return Material(
+          key: ValueKey('desktop-queue-${song.id}'),
           type: MaterialType.transparency,
           child: ListTile(
             dense: true,
@@ -233,7 +237,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                 errorBuilder: (_, __, ___) => const SizedBox(
                   width: 40,
                   height: 40,
-                  child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 20)),
+                  child: ColoredBox(
+                    color: AppColors.surfaceElevated,
+                    child: Icon(Icons.music_note_rounded, size: 20),
+                  ),
                 ),
               ),
             ),
@@ -254,13 +261,19 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             ),
             trailing: isCurrent
                 ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 18)
-                : Text(
-                    (index + 1).toString().padLeft(2, '0'),
-                    style: const TextStyle(color: Colors.white24, fontSize: 11),
-                  ),
-            onTap: () async {
-              await _audio.playAtIndex(index);
-            },
+                : canMove
+                    ? ReorderableDelayedDragStartListener(
+                        index: index,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.drag_handle_rounded, color: Colors.white54),
+                        ),
+                      )
+                    : Text(
+                        (index + 1).toString().padLeft(2, '0'),
+                        style: const TextStyle(color: Colors.white24, fontSize: 11),
+                      ),
+            onTap: () => _audio.playAtIndex(index),
           ),
         );
       },

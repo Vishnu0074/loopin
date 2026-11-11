@@ -47,12 +47,13 @@ class MainActivity : AudioServiceActivity() {
                                 device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                                 device.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
                                 device.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER
-                            val deviceName = if (bluetooth) {
-                                device.productName?.toString()?.trim()?.takeIf {
+                            val deviceName = when {
+                                bluetooth -> device.productName?.toString()?.trim()?.takeIf {
                                     it.isNotBlank() && !it.equals(Build.MODEL, ignoreCase = true)
                                 } ?: "Bluetooth device"
-                            } else {
-                                "Phone speaker"
+                                device.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
+                                else -> device.productName?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                                    ?: outputTypeName(device.type)
                             }
                             mapOf(
                                 "id" to device.id,

@@ -36,6 +36,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (!mounted) return;
     _player = player;
     _likedIds = ids;
+    // Restore the last selected device when it is still connected. Routing
+    // failure must not delay or interrupt player initialization.
+    unawaited(_audioOutput.restorePreferredOutput().then((id) {
+      if (mounted) setState(() => _selectedOutputId = id);
+    }));
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -206,12 +211,16 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     if (queue.isEmpty) {
       return const Center(child: Text('Queue is empty', style: TextStyle(color: AppColors.muted)));
     }
-    return ListView.builder(
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
       itemCount: queue.length,
+      onReorder: _audio.reorderQueue,
       itemBuilder: (context, index) {
         final song = queue[index];
         final isCurrent = index == currentIdx;
+        final canMove = index > currentIdx;
         return Material(
+          key: ValueKey('desktop-queue-${song.id}'),
           type: MaterialType.transparency,
           child: ListTile(
             dense: true,
@@ -228,7 +237,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                 errorBuilder: (_, __, ___) => const SizedBox(
                   width: 40,
                   height: 40,
-                  child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded, size: 20)),
+                  child: ColoredBox(
+                    color: AppColors.surfaceElevated,
+                    child: Icon(Icons.music_note_rounded, size: 20),
+                  ),
                 ),
               ),
             ),
@@ -249,13 +261,19 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             ),
             trailing: isCurrent
                 ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 18)
-                : Text(
-                    (index + 1).toString().padLeft(2, '0'),
-                    style: const TextStyle(color: Colors.white24, fontSize: 11),
-                  ),
-            onTap: () async {
-              await _audio.playAtIndex(index);
-            },
+                : canMove
+                    ? ReorderableDelayedDragStartListener(
+                        index: index,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.drag_handle_rounded, color: Colors.white54),
+                        ),
+                      )
+                    : Text(
+                        (index + 1).toString().padLeft(2, '0'),
+                        style: const TextStyle(color: Colors.white24, fontSize: 11),
+                      ),
+            onTap: () => _audio.playAtIndex(index),
           ),
         );
       },
@@ -462,7 +480,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               ]),
               const SizedBox(height: 6),
               const Text(
-                'Choose where Loopin plays. This preference applies to Loopin playback, not your phone’s global audio output.',
+                'Choose Loopin’s output independently where Android supports it. Loopin cannot force other apps onto a different device; use your phone’s per-app audio feature (such as Separate app sound on supported models) for that.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 16),
@@ -698,25 +716,78 @@ class _QueueSheet extends StatelessWidget {
           builder: (context, snapshot) {
             final songs = snapshot.data ?? const <Song>[];
             if (songs.isEmpty) return const Center(child: Text('Your queue is empty', style: TextStyle(color: AppColors.muted)));
-            return ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 12), itemCount: songs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 2),
-              itemBuilder: (_, index) {
-                final song = songs[index]; final active = index == audio.currentIndex;
+            final currentIndex = audio.currentIndex ?? 0;
+            return ReorderableListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              buildDefaultDragHandles: false,
+              itemCount: songs.length,
+              onReorder: (oldIndex, newIndex) {
+                audio.reorderQueue(oldIndex, newIndex);
+              },
+              itemBuilder: (itemContext, index) {
+                final song = songs[index];
+                final active = index == currentIndex;
+                final canMove = index > currentIndex;
                 return Material(
+                  key: ValueKey('queue-${song.id}'),
                   type: MaterialType.transparency,
-                  child: ListTile(
-                    selected: active, selectedTileColor: AppColors.surfaceElevated,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    leading: ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(song.imageUrl, width: 50, height: 50, fit: BoxFit.cover, filterQuality: FilterQuality.high,
-                      errorBuilder: (_, __, ___) => const SizedBox(width: 50, height: 50, child: ColoredBox(color: AppColors.surfaceElevated, child: Icon(Icons.music_note_rounded))))),
-                    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? AppColors.accent : Colors.white, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-                    subtitle: Text(active ? 'Playing now • ' + song.artist : song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : Text((index + 1).toString(), style: const TextStyle(color: Colors.white24)),
-                    onTap: () async {
-                      await audio.playAtIndex(index);
-                      if (context.mounted) Navigator.pop(context);
-                    },
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: ListTile(
+                      selected: active,
+                      selectedTileColor: AppColors.surfaceElevated,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(9),
+                        child: Image.network(
+                          song.imageUrl,
+                          width: 50,
+                          height: 50,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.high,
+                          errorBuilder: (_, __, ___) => const SizedBox(
+                            width: 50,
+                            height: 50,
+                            child: ColoredBox(
+                              color: AppColors.surfaceElevated,
+                              child: Icon(Icons.music_note_rounded),
+                            ),
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: active ? AppColors.accent : Colors.white,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        active ? 'Playing now • ${song.artist}' : song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: active
+                          ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent)
+                          : canMove
+                              ? ReorderableDelayedDragStartListener(
+                                  index: index,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(10),
+                                    child: Icon(Icons.drag_handle_rounded, color: Colors.white54),
+                                  ),
+                                )
+                              : Text(
+                                  (index + 1).toString(),
+                                  style: const TextStyle(color: Colors.white24),
+                                ),
+                      onTap: () async {
+                        await audio.playAtIndex(index);
+                        if (itemContext.mounted) Navigator.pop(itemContext);
+                      },
+                    ),
                   ),
                 );
               },

@@ -29,22 +29,31 @@ class MainActivity : AudioServiceActivity() {
                     val supportedTypes = setOf(
                         android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
                         android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
                         android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
                         android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+                        android.media.AudioDeviceInfo.TYPE_HDMI,
+                        android.media.AudioDeviceInfo.TYPE_HDMI_ARC,
+                        android.media.AudioDeviceInfo.TYPE_HDMI_EARC,
                     )
                     val outputs = audioManager
                         .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
                         .filter { it.type in supportedTypes }
                         .mapNotNull { device ->
                             val bluetooth = device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                                device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                                 device.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
                                 device.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER
-                            val deviceName = if (bluetooth) {
-                                device.productName?.toString()?.trim()?.takeIf {
+                            val deviceName = when {
+                                bluetooth -> device.productName?.toString()?.trim()?.takeIf {
                                     it.isNotBlank() && !it.equals(Build.MODEL, ignoreCase = true)
                                 } ?: "Bluetooth device"
-                            } else {
-                                "Phone speaker"
+                                device.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
+                                else -> device.productName?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                                    ?: outputTypeName(device.type)
                             }
                             mapOf(
                                 "id" to device.id,

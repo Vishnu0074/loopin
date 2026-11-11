@@ -48,18 +48,25 @@ class AuthService {
     final token=await accessToken();
     final refresh=await _refreshToken();
     if(token==null&&refresh==null)return null;
+
+    // Render may be waking from idle. Do not hold the splash screen while
+    // waiting for /auth/me: restore the last known identity from secure local
+    // storage and let normal API requests refresh/validate the token lazily.
+    final cached=await _storage.read(key:_user);
+    if(cached!=null&&cached.isNotEmpty){
+      try {
+        return AuthUser.fromJson(jsonDecode(cached) as Map<String,dynamic>);
+      } catch (_) {
+        // Invalid cache: fall through to server validation.
+      }
+    }
+
     try {
       final d=await _request('GET','/auth/me/');
       final user=AuthUser.fromJson(d);
       await _storage.write(key:_user,value:jsonEncode(d));
       return user;
     } catch (_) {
-      // A cold Render instance or temporary network failure must not sign the
-      // user out. Restore the cached identity while the stored tokens remain.
-      final cached=await _storage.read(key:_user);
-      if(cached!=null&&cached.isNotEmpty){
-        try{return AuthUser.fromJson(jsonDecode(cached) as Map<String,dynamic>);}catch(_){}
-      }
       return null;
     }
   }

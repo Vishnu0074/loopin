@@ -325,9 +325,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_manualTransitionInProgress || index < 0 || index >= _queue.length ||
         index >= (p.sequence?.length ?? 0)) return;
     if (index == (p.currentIndex ?? _currentIndex)) {
-      if (!p.playing) unawaited(p.play().catchError((Object error, StackTrace stack) {
-        _audioLog.error('AUDIO resume failed: $error');
-      }));
+      if (!p.playing) {
+        unawaited(p.play().catchError((Object error, StackTrace stack) {
+          _audioLog.error('AUDIO resume failed: $error');
+        }));
+      }
       return;
     }
     await _transitionToIndex(p, index);
@@ -427,7 +429,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
-    if (directMediaUrl == null) throw StateError('No playable stream was found for "' + song.title + '".');
+    if (directMediaUrl == null) {
+      throw StateError('No playable stream was found for "${song.title}".');
+    }
 
     // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
     // authenticated CORS-enabled stream proxy on web; keep direct provider
@@ -693,7 +697,9 @@ class GlobalAudioService with WidgetsBindingObserver {
             limit: 50,
             currentQueue: _queue,
           );
-          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
+          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
+          return;
+        }
           if (recommendations.length > _recommendationResolvePerRequest) {
             _pendingRecommendationCandidates = recommendations
                 .skip(_recommendationResolvePerRequest)
@@ -705,7 +711,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
       } catch (error) {
         _scheduleRecommendationRetry();
-        _audioLog.warning('Recommendation page failed; retry scheduled: ' + error.toString());
+        _audioLog.warning('Recommendation page failed; retry scheduled: $error');
         return;
       }
 
@@ -747,7 +753,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
           } catch (error) {
             _audioLog.warning(
-              'AUDIO recommendation resolve failed: ' + error.toString(),
+              'AUDIO recommendation resolve failed: $error',
             );
             return null;
           }
@@ -1099,7 +1105,9 @@ class GlobalAudioService with WidgetsBindingObserver {
             final additions = await _resolveRemoteQueue(remoteQueue.skip(_queue.length).toList());
             if (_realtime.isPlaybackOwner ||
                 queueGeneration != _queueGeneration ||
-                !identical(_playlist, activePlaylist)) return;
+                !identical(_playlist, activePlaylist)) {
+              return;
+            }
             for (final song in additions) {
               if (_realtime.isPlaybackOwner ||
                   queueGeneration != _queueGeneration ||

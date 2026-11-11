@@ -948,6 +948,35 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncOriginIsland(force: true);
   }
 
+  /// Reorders only upcoming tracks. The currently playing source is anchored
+  /// so a drag operation cannot interrupt playback or change the active song.
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    final player = await this.player;
+    final playlist = _playlist;
+    final currentIndex = player.currentIndex ?? _currentIndex;
+    if (playlist == null || currentIndex == null ||
+        oldIndex <= currentIndex || oldIndex >= _queue.length) {
+      return;
+    }
+
+    var targetIndex = newIndex;
+    if (targetIndex > oldIndex) targetIndex--;
+    targetIndex = targetIndex.clamp(currentIndex + 1, _queue.length - 1);
+    if (targetIndex == oldIndex) return;
+
+    final reordered = List<Song>.of(_queue);
+    final movedSong = reordered.removeAt(oldIndex);
+    reordered.insert(targetIndex, movedSong);
+
+    // just_audio updates its sequence index while preserving the active source.
+    await playlist.move(oldIndex, targetIndex);
+    _queue = reordered;
+    _currentIndex = player.currentIndex ?? currentIndex;
+    _queueController.add(List.unmodifiable(_queue));
+    _currentIndexController.add(_currentIndex);
+    unawaited(_syncRealtime(force: true));
+  }
+
   Future<void> _syncRealtime({bool force = false}) async {
     if (_applyingRemoteState || _applyingRemoteCommand) return;
     if (_realtimeSyncJob != null) {

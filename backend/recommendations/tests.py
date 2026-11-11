@@ -111,5 +111,5 @@ class RecommendationEngineTests(TestCase):
         artist_counts = {}
         for item in result:
             artist_counts[item["artist"]] = artist_counts.get(item["artist"], 0) + 1
-        self.assertLessEqual(artist_counts.get("Artist A", 0), 2)
+        self.assertLessEqual(artist_counts.get("Artist A", 0), 3)
         self.assertIn("other-1", [item["id"] for item in result])

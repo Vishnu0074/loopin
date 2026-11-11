@@ -65,12 +65,11 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
 
-  // Keep a rolling recommendation buffer instead of letting playback reach the
-  // end of the currently resolved queue. The backend can return up to 30
-  // candidates per request; Flutter resolves them and keeps refilling ahead of
-  // the listener while music is playing.
-  static const int _recommendationRefillThreshold = 8;
-  static const int _recommendationTargetAhead = 18;
+  // Maintain a substantial rolling queue without resolving every stream URL
+  // up front. Django returns a ranked candidate batch; Flutter keeps the
+  // unprocessed candidates locally and resolves only the next small group.
+  static const int _recommendationRefillThreshold = 12;
+  static const int _recommendationTargetAhead = 50;
   static const int _recommendationResolvePerRequest = 12;
 
   // just_audio exposes volume control, so we can make both manual and automatic
@@ -678,14 +677,29 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       List<Song> recommendations;
       try {
-        recommendations = await _recommendations.buildRecommendations(
-          current,
-          limit: 30,
-          currentQueue: _queue,
-          candidates: _pendingRecommendationCandidates,
-        );
-        if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
-        _pendingRecommendationCandidates = [];
+        // Consume the previous ranked batch before asking Django to discover
+        // more candidates. This avoids repeating the same provider searches
+        // for every +12 refill and keeps recommendation generation off the
+        // playback-critical path.
+        if (_pendingRecommendationCandidates.isNotEmpty) {
+          recommendations = List<Song>.of(_pendingRecommendationCandidates);
+          _pendingRecommendationCandidates = [];
+        } else {
+          recommendations = await _recommendations.buildRecommendations(
+            current,
+            limit: 50,
+            currentQueue: _queue,
+          );
+          if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) return;
+          if (recommendations.length > _recommendationResolvePerRequest) {
+            _pendingRecommendationCandidates = recommendations
+                .skip(_recommendationResolvePerRequest)
+                .toList();
+            recommendations = recommendations
+                .take(_recommendationResolvePerRequest)
+                .toList();
+          }
+        }
       } catch (error) {
         _scheduleRecommendationRetry();
         _audioLog.warning('Recommendation page failed; retry scheduled: ' + error.toString());
@@ -699,8 +713,11 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
 
       var added = 0;
+      final neededAhead = (_recommendationTargetAhead - _remainingAhead)
+          .clamp(1, _recommendationResolvePerRequest)
+          .toInt();
       for (var offset = 0;
-          offset < recommendations.length && added < _recommendationResolvePerRequest;
+          offset < recommendations.length && added < neededAhead;
           offset += 4) {
         final batch = recommendations.skip(offset).take(4).toList();
 

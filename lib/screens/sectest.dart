@@ -62,11 +62,13 @@ class _FilteredSongScreenState extends State<FilteredSongScreen> {
         }
       }
 
+      if (!mounted) return;
       setState(() {
         _songs = songs;
         _isLoading = false;
       });
     } else {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       LoopinSnackBar.show(context, "Failed to fetch songs");
     }
@@ -75,8 +77,9 @@ class _FilteredSongScreenState extends State<FilteredSongScreen> {
   void _play(String url) async {
     try {
       await _player.setUrl(url);
-      _player.play();
+      unawaited(_player.play());
     } catch (_) {
+      if (!mounted) return;
       LoopinSnackBar.show(context, "Error playing song");
     }
   }

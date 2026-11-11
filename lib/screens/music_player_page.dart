@@ -462,7 +462,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               ]),
               const SizedBox(height: 6),
               const Text(
-                'Choose Loopin’s output independently where Android supports it. Other apps remain controlled by Android or your phone manufacturer’s per-app audio settings.',
+                'Choose Loopin’s output independently where Android supports it. Loopin cannot force other apps onto a different device; use your phone’s per-app audio feature (such as Separate app sound on supported models) for that.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 16),

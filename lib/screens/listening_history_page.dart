@@ -150,8 +150,9 @@ class _ListeningHistoryPageState extends State<ListeningHistoryPage> {
   }
 
   void _onScroll() {
-    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 420)
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 420) {
       _loadNext();
+    }
   }
 
   Future<void> _loadNext({bool reset = false}) async {
@@ -203,11 +204,12 @@ class _ListeningHistoryPageState extends State<ListeningHistoryPage> {
         itemCount: _items.length + (_loading || _error != null ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == _items.length) {
-            if (_error != null)
+            if (_error != null) {
               return TextButton(
                 onPressed: _loadNext,
                 child: Text('Could not load more. Retry'),
               );
+            }
             return const Padding(
               padding: EdgeInsets.all(20),
               child: Center(child: CircularProgressIndicator()),
@@ -225,8 +227,7 @@ class _ListeningHistoryPageState extends State<ListeningHistoryPage> {
 
 class _HistorySongCard extends StatefulWidget {
   final Song song;
-  final bool compact;
-  const _HistorySongCard({required this.song, this.compact = false});
+  const _HistorySongCard({required this.song});
   @override
   State<_HistorySongCard> createState() => _HistorySongCardState();
 }

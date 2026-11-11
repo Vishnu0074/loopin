@@ -349,6 +349,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _queueGeneration++;
+      // A new explicit queue selection invalidates any unprocessed candidates
+      // generated for the previous seed track.
+      _pendingRecommendationCandidates = [];
       _manualTransitionInProgress = false;
 
       final sources = songs.map((song) => AudioSource.uri(

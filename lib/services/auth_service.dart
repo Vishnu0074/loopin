@@ -45,21 +45,30 @@ class AuthService {
   Future<String?> _refreshToken()=>_storage.read(key:_refresh);
   Future<bool> refreshAccessToken() async {final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await http.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await logout();return false;}return false;}catch(_){return false;}}
   Future<AuthUser?> restore() async {
-    final token=await accessToken();
-    final refresh=await _refreshToken();
-    if(token==null&&refresh==null)return null;
+    final token = await accessToken();
+    final refresh = await _refreshToken();
+    if (token == null && refresh == null) return null;
+
+    // Restore the cached identity first. A cold API instance or slow mobile
+    // connection must not hold the user on the splash screen for the 20s
+    // request timeout. Authenticated API calls refresh expired tokens on 401.
+    final cached = await _storage.read(key: _user);
+    if (cached != null && cached.isNotEmpty) {
+      try {
+        return AuthUser.fromJson(jsonDecode(cached) as Map<String, dynamic>);
+      } catch (_) {
+        // Invalid cache: fall through to the authoritative profile request.
+      }
+    }
+
     try {
-      final d=await _request('GET','/auth/me/');
-      final user=AuthUser.fromJson(d);
-      await _storage.write(key:_user,value:jsonEncode(d));
+      final data = await _request('GET', '/auth/me/').timeout(
+        const Duration(seconds: 5),
+      );
+      final user = AuthUser.fromJson(data);
+      await _storage.write(key: _user, value: jsonEncode(data));
       return user;
     } catch (_) {
-      // A cold Render instance or temporary network failure must not sign the
-      // user out. Restore the cached identity while the stored tokens remain.
-      final cached=await _storage.read(key:_user);
-      if(cached!=null&&cached.isNotEmpty){
-        try{return AuthUser.fromJson(jsonDecode(cached) as Map<String,dynamic>);}catch(_){}
-      }
       return null;
     }
   }

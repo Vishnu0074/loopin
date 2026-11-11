@@ -211,6 +211,13 @@ def _blocked_songs(user, queue, current):
             "id": row.song_id, "title": row.title, "artist": row.artist
         } for row in recent_history if row.song_id)
 
+        liked = LikedSong.objects.filter(user=user).only(
+            "song_id", "title", "artist"
+        )
+        blocked.extend({
+            "id": row.song_id, "title": row.title, "artist": row.artist
+        } for row in liked if row.song_id)
+
         generated_cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
         generated = ListeningEvent.objects.filter(
             user=user, event_type="queue_generate", created_at__gte=generated_cutoff
@@ -343,9 +350,9 @@ def _rank(user, candidates, current, limit):
     for _, song in ranked:
         artist = _normalize(song.get("artist"))
         album = _normalize(song.get("album"))
-        if artist and artist_counts[artist] >= 2:
+        if artist and artist_counts[artist] >= 3:
             continue
-        if album and album_counts[album] >= 1:
+        if album and album_counts[album] >= 2:
             continue
         selected.append(song)
         if artist:

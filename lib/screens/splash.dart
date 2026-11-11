@@ -12,7 +12,7 @@ class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
     this.navigateOnComplete = false,
-    this.duration = const Duration(seconds: 2),
+    this.duration = const Duration(milliseconds: 650),
   });
 
   @override
@@ -38,7 +38,7 @@ class _SplashScreenState extends State<SplashScreen>
     // 1. Clean subtle entrance fade & micro-scale
     _enterController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 420),
     );
 
     _fade = CurvedAnimation(parent: _enterController, curve: Curves.easeOut);

@@ -1004,14 +1004,26 @@ class SyncPlayerService {
     final player = await _ensurePlayer();
     await _prepareTrackOnPlayer(player, song);
     final nowHost = DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
-    final elapsed = group.serverTimeMs > 0
-        ? (nowHost - group.serverTimeMs).clamp(0, 10000)
+    final scheduledHostTime = group.serverTimeMs > 0
+        ? group.serverTimeMs
+        : nowHost;
+    final elapsed = group.isPlaying
+        ? (nowHost - scheduledHostTime).clamp(0, 10000)
         : 0;
-    final expectedPosition = group.positionMs + (group.isPlaying ? elapsed : 0);
+    final expectedPosition = group.positionMs + elapsed;
     await player.seek(Duration(milliseconds: expectedPosition));
     await player.setSpeed(1.0);
+    _scheduledStartTimer?.cancel();
     if (group.isPlaying) {
-      await player.play();
+      final localTargetTime = scheduledHostTime - _clockOffsetMs;
+      final delayMs = localTargetTime - DateTime.now().millisecondsSinceEpoch;
+      if (delayMs > 0) {
+        _scheduledStartTimer = Timer(Duration(milliseconds: delayMs), () async {
+          if (_role == SyncRole.client) await player.play();
+        });
+      } else {
+        await player.play();
+      }
     } else {
       await player.pause();
     }
@@ -1146,6 +1158,7 @@ class SyncPlayerService {
     final isHostPlaying = data['playing'] == true;
 
     final player = await _ensurePlayer();
+    var loadedNewTrack = false;
     final trackData = data['track'];
     final incomingTrackId = data['track_id']?.toString();
     if (trackData is Map &&
@@ -1154,6 +1167,7 @@ class SyncPlayerService {
         incomingTrackId != _loadedTrackId) {
       final song = Song.fromJson(Map<String, dynamic>.from(trackData));
       await _prepareTrackOnPlayer(player, song);
+      loadedNewTrack = true;
       _group = _group?.copyWith(
         currentTrack: song,
         currentIndex: (data['queue_index'] as num?)?.toInt() ?? _group?.currentIndex ?? 0,
@@ -1168,6 +1182,12 @@ class SyncPlayerService {
     // 2. Expected authoritative host playback position
     final expectedPosMs =
         serverPosMs + (isHostPlaying ? transitAgeMs : 0);
+
+    // If a heartbeat recovered a missed track-change message, seek the new
+    // source before calculating drift so a paused host is handled correctly.
+    if (loadedNewTrack) {
+      await player.seek(Duration(milliseconds: expectedPosMs));
+    }
 
     // 3. Follower's actual local playback position
     final actualPosMs = player.position.inMilliseconds;
@@ -1259,6 +1279,9 @@ class SyncPlayerService {
       currentTrack: targetSong,
       isPlaying: true,
       positionMs: startPos,
+      // The group state describes the scheduled start, not the time the
+      // command was sent. Late joiners can calculate the correct playhead.
+      serverTimeMs: targetEpochMs,
     );
     _groupController.add(_group);
 

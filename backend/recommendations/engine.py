@@ -33,6 +33,17 @@ def _normalize(value):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", _text(value).lower())).strip()
 
 
+def _artist_tokens(value):
+    # Provider artist fields may include collaborations or reordered credits.
+    # Compare meaningful artist-name tokens rather than requiring the entire
+    # comma-separated credit string to be identical.
+    value = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value).lower())
+    return {
+        token for token in re.findall(r"[a-z0-9]+", value)
+        if len(token) > 1 and token not in {"the", "and"}
+    }
+
+
 def _number(value):
     try:
         return float(value or 0)
@@ -173,9 +184,26 @@ def _discover(user, current, supplied):
         if isinstance(item, dict) and _text(item.get("id")):
             candidates[_text(item["id"])] = dict(item)
 
-    queries = _taste_queries(user, current) if user and user.is_authenticated else [
-        "popular music", "trending music"
-    ]
+    if user and user.is_authenticated:
+        queries = _taste_queries(user, current)
+    else:
+        # Guest listeners still deserve track-related discovery. Previously
+        # guests searched only generic trending music, which the strict
+        # current-track filter then rejected almost entirely.
+        queries = []
+        for value in (
+            current.get("artist"),
+            (str(current.get("genre") or current.get("category")).strip() + " music")
+                if current.get("genre") or current.get("category") else "",
+            (str(current.get("language")).strip() + " songs")
+                if current.get("language") else "",
+            "popular music",
+            "trending music",
+        ):
+            value = _text(value)
+            if value and _normalize(value) not in {_normalize(item) for item in queries}:
+                queries.append(value)
+        queries = queries[:MAX_DISCOVERY_QUERIES]
     # A fixed worker cap bounds latency and avoids serial provider round-trips.
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(_fetch_candidates, query) for query in queries]
@@ -313,8 +341,15 @@ def _rank(user, candidates, current, limit):
         # When the active track supplies metadata, require at least one real
         # connection to it. Historical taste alone must not turn a current-song
         # queue into an unrelated "most played" playlist.
+        current_artist_tokens = _artist_tokens(current.get("artist"))
+        candidate_artist_tokens = _artist_tokens(song.get("artist"))
+        artist_match = bool(
+            current_artist_tokens
+            and candidate_artist_tokens
+            and current_artist_tokens.intersection(candidate_artist_tokens)
+        )
         current_match = (
-            (bool(current_artist) and artist == current_artist)
+            artist_match
             or (bool(current_genre) and genre == current_genre)
             or (bool(current_language) and language == current_language)
         )

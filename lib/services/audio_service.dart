@@ -375,10 +375,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       // replacement source has loaded successfully.
       _replacingQueue = true;
       try {
+        // Attach the source without waiting for full media preloading. The
+        // subsequent play() call starts loading and buffering immediately.
         await activePlayer.setAudioSource(
           nextPlaylist,
           initialIndex: safeIndex,
           initialPosition: Duration.zero,
+          preload: false,
         ).timeout(const Duration(seconds: 15));
         _queue = List.of(songs);
         _playlist = nextPlaylist;
@@ -418,13 +421,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     // possibly stale queue entry with an expired media URL.
     final selectionGeneration = ++_playSelectionGeneration;
     final services = ServiceConfigService();
-    final streamingEnabled = await services.enabled('streaming');
-    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
+    // Never put a network round-trip on the tap-to-play path. Use the last
+    // known service configuration (fail open before the first response) and
+    // refresh it in the background for the next selection.
+    final streamingEnabled = services.enabledCached('streaming');
+    final highQualityEnabled = services.enabledCached('high_quality_audio');
+    unawaited(services.refresh());
     if (!streamingEnabled) {
       throw StateError('Music streaming is temporarily unavailable.');
     }
-    final highQualityEnabled = await services.enabled('high_quality_audio');
-    if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     if (!highQualityEnabled && _audioSettings.quality == '320') {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
@@ -439,7 +444,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // authenticated CORS-enabled stream proxy on web; keep direct provider
     // playback first on native platforms where it is more resilient and avoids
     // ephemeral JWT token expirations.
-    final accessToken = await AuthService().accessToken();
+    final accessToken = kIsWeb ? await AuthService().accessToken() : null;
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
     if (kIsWeb && accessToken != null && accessToken.isNotEmpty) {
@@ -693,8 +698,16 @@ class GlobalAudioService with WidgetsBindingObserver {
         // for every +12 refill and keeps recommendation generation off the
         // playback-critical path.
         if (_pendingRecommendationCandidates.isNotEmpty) {
-          recommendations = List<Song>.of(_pendingRecommendationCandidates);
-          _pendingRecommendationCandidates = [];
+          // Consume only the next resolution-sized slice. Clearing the whole
+          // buffer here discarded every candidate beyond the first 12.
+          final takeCount = _pendingRecommendationCandidates.length
+              .clamp(1, _recommendationResolvePerRequest);
+          recommendations = _pendingRecommendationCandidates
+              .take(takeCount)
+              .toList();
+          _pendingRecommendationCandidates = _pendingRecommendationCandidates
+              .skip(takeCount)
+              .toList();
         } else {
           recommendations = await _recommendations.buildRecommendations(
             current,

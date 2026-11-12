@@ -37,7 +37,7 @@ def _artist_tokens(value):
     # Provider artist fields may include collaborations or reordered credits.
     # Compare meaningful artist-name tokens rather than requiring the entire
     # comma-separated credit string to be identical.
-    value = re.sub(r"\\b(feat(?:uring)?|ft)\\.?\\b", ",", _text(value).lower())
+    value = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value).lower())
     return {
         token for token in re.findall(r"[a-z0-9]+", value)
         if len(token) > 1 and token not in {"the", "and"}

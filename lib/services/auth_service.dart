@@ -3,7 +3,7 @@ import 'app_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
 
-class AuthException implements Exception { final String message; const AuthException(this.message); @override String toString()=>message; }
+class AuthException implements Exception { final String message; final int? statusCode; const AuthException(this.message, {this.statusCode}); @override String toString()=>message; }
 
 class AuthService {
   static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api-xuaf.onrender.com/api');
@@ -34,7 +34,7 @@ class AuthService {
     }
     if(r.statusCode==401&&authenticated&&retry){final refreshed=await refreshAccessToken();if(refreshed)return _request(method,path,body:body,authenticated:true,retry:false);}
     final data=_decode(r);
-    if(r.statusCode<200||r.statusCode>=300)throw AuthException(data['detail']?.toString()??_firstError(data)??'Request failed (undefined).');
+    if(r.statusCode<200||r.statusCode>=300)throw AuthException(data['detail']?.toString()??_firstError(data)??'Request failed (undefined).', statusCode: r.statusCode);
     return data;
   }
 

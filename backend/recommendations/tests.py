@@ -105,6 +105,23 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["related-1"])
 
+    def test_collaboration_artist_credit_matches_current_artist(self):
+        result = self.recommend([
+            self.song(
+                "collab-1",
+                "Current Artist, Featured Artist",
+                genre="",
+                language="",
+            ),
+            self.song(
+                "unrelated-2",
+                "Unrelated Artist",
+                genre="",
+                language="",
+            ),
+        ])
+        self.assertEqual([item["id"] for item in result], ["collab-1"])
+
     def test_artist_and_album_diversity_is_not_relaxed_to_fill_queue(self):
         result = self.recommend([
             self.song("same-1", "Artist A", album="Album A"),

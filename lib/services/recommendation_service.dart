@@ -61,12 +61,30 @@ class RecommendationService {
       queue.removeRange(0, queue.length - 120);
     }
 
-    final response = await _backend.post('/recommendations/next/', {
+    final payload = {
       'current': _songPayload(current),
       'queue': queue.map(_songPayload).toList(),
       'candidates': candidates.map(_songPayload).toList(),
       'limit': limit.clamp(1, 50).toInt(),
-    });
+    };
+
+    Map<String, dynamic> response;
+    try {
+      response = await _backend.post('/recommendations/next/', payload);
+    } on AuthException catch (error) {
+      // A stale/expired access token must not leave guest playback with an
+      // empty queue. Retry this public endpoint without credentials; valid
+      // tokens still use the personalized authenticated response above.
+      if (error.statusCode != 401) rethrow;
+      _recommendationLog.warning(
+        'Recommendation auth expired; retrying public discovery without credentials.',
+      );
+      response = await _backend.post(
+        '/recommendations/next/',
+        payload,
+        authenticated: false,
+      );
+    }
 
     final raw = (response['queue'] ?? response['recommendations']) as List? ?? const [];
     final result = <Song>[];

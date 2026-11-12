@@ -48,6 +48,15 @@ class ServiceConfigService {
     }
   }
 
+  /// Read the last known flag without waiting for a network request.
+  /// Before the first response, default to enabled so playback stays responsive.
+  bool enabledCached(String key) => _cache?[key]?.enabled ?? true;
+
+  /// Refresh service flags in the background; a failure retains the cache.
+  Future<void> refresh() async {
+    await get('streaming', forceRefresh: _cache == null);
+  }
+
   Future<bool> enabled(String key, {bool forceRefresh = false}) async {
     final config = await get(key, forceRefresh: forceRefresh);
     return config?.enabled ?? true;

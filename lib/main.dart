@@ -7,6 +7,9 @@ import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'bloc/auth_bloc.dart';
 
+final GlobalKey<ScaffoldMessengerState> loopinScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
 class LoopinApp extends StatelessWidget {
   const LoopinApp({super.key});
 
@@ -14,11 +17,38 @@ class LoopinApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => AuthBloc(AuthService())..add(const AuthStarted()),
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Loopin',
-        theme: AppTheme.dark(),
-        home: const _AuthGate(),
+      child: Builder(
+        builder: (context) {
+          AuthService.onSessionExpired = () {
+            context.read<AuthBloc>().add(const SessionExpiredRequested());
+          };
+
+          return MaterialApp(
+            scaffoldMessengerKey: loopinScaffoldMessengerKey,
+            debugShowCheckedModeBanner: false,
+            title: 'Loopin',
+            theme: AppTheme.dark(),
+            home: BlocListener<AuthBloc, AuthState>(
+              listenWhen: (previous, current) =>
+                  current is AuthUnauthenticated &&
+                  current.message != null &&
+                  current.message!.isNotEmpty,
+              listener: (context, state) {
+                if (state is AuthUnauthenticated) {
+                  loopinScaffoldMessengerKey.currentState
+                    ?..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(state.message!),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                }
+              },
+              child: const _AuthGate(),
+            ),
+          );
+        },
       ),
     );
   }

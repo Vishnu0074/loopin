@@ -229,8 +229,11 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         imageUrl: song.imageUrl, mediaUrl: url, isrc: song.isrc, language: song.language,
         durationSeconds: song.durationSeconds, tempo: song.tempo, genre: song.genre, lyricsId: song.lyricsId);
       await _audio.appendSongToQueue(playable);
+      final updatedQueue = List<Song>.from(_audio.queue);
+      if (!updatedQueue.any((entry) => entry.id == playable.id)) updatedQueue.add(playable);
+      if (mounted) setState(() => _queue = updatedQueue);
       _send({'action': 'suggestion_decision', 'suggestion_id': item['id'], 'decision': 'added',
-        'queue': _audio.queue.map((s) => s.toJson()).toList(), 'current_index': _audio.currentIndex ?? 0});
+        'queue': updatedQueue.map((s) => s.toJson()).toList(), 'current_index': _audio.currentIndex ?? 0});
     } catch (e) { if (mounted) setState(() => _error = e.toString()); }
   }
 

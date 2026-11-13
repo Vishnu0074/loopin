@@ -194,6 +194,8 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         elif event in {"play", "pause"}:
             state["playing"] = event == "play"
+            if event == "pause" and content.get("position_ms") is not None:
+                state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         state["revision"] = int(state.get("revision", 0)) + 1
         state["server_time_ms"] = int(time.time() * 1000)
         room.state = state

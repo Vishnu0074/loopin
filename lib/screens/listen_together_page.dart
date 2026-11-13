@@ -71,13 +71,20 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     try {
       final data = await _auth.post('/listen-together/rooms/', {});
       await _connect(data['code'].toString());
-    } catch (e) { if (mounted) setState(() => _error = e.toString()); }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
+    }
     finally { if (mounted) setState(() => _busy = false); }
   }
 
   Future<void> _join() async {
     final code = _codeInput.text.trim().toUpperCase();
-    if (code.length != 6) { setState(() => _error = 'Enter the 6-character room code.'); return; }
+    if (code.length != 6) {
+      setState(() => _error = 'Enter the 6-character room code.');
+      return;
+    }
     setState(() { _busy = true; _error = null; });
     try {
       await _auth.get('/listen-together/rooms/' + code + '/');
@@ -91,7 +98,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (token == null || token.isEmpty) throw StateError('Sign in to use Listen Together.');
     final base = Uri.parse(AuthService.baseUrl);
     final uri = Uri(scheme: base.scheme == 'https' ? 'wss' : 'ws', host: base.host,
-      port: base.hasPort ? base.port : null, path: '/ws/listen-together/' + code + '/',
+      port: base.hasPort ? base.port : null, path: '/ws/listen-together/$code/',
       queryParameters: {'token': token});
     final channel = WebSocketChannel.connect(uri);
     await channel.ready.timeout(const Duration(seconds: 12));
@@ -162,7 +169,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final trackChanged = _listenerTrackId != song.id || player.audioSource == null;
     if (trackChanged) {
       final url = await _api.resolveStream(song);
-      if (url == null || url.isEmpty) throw StateError('Could not resolve ' + song.title);
+      if (url == null || url.isEmpty) throw StateError('Could not resolve ${song.title}');
       await player.setUrl(url, preload: true);
       _listenerTrackId = song.id;
     }
@@ -180,8 +187,11 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (trackChanged || drift > 650) {
       await player.seek(Duration(milliseconds: position));
     }
-    if (state['playing'] == true) { if (!player.playing) unawaited(player.play()); }
-    else if (player.playing) { await player.pause(); }
+    if (state['playing'] == true) {
+      if (!player.playing) unawaited(player.play());
+    } else if (player.playing) {
+      await player.pause();
+    }
   }
 
   Future<void> _publishSnapshot({bool trackChanged = false}) async {
@@ -209,7 +219,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     try {
       final found = await _api.search(query, pages: 1, limit: 15);
       if (mounted) setState(() => _results = found);
-    } catch (e) { if (mounted) setState(() => _error = 'Search failed: ' + e.toString()); }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Search failed: ${e.toString()}');
+    }
     finally { if (mounted) setState(() => _searching = false); }
   }
 
@@ -221,7 +233,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Future<void> _decide(Map<String, dynamic> item, bool add) async {
     final song = _song(item['track']);
     if (song == null) return;
-    if (!add) { _send({'action': 'suggestion_decision', 'suggestion_id': item['id'], 'decision': 'dismissed'}); return; }
+    if (!add) {
+      _send({'action': 'suggestion_decision', 'suggestion_id': item['id'], 'decision': 'dismissed'});
+      return;
+    }
     try {
       final url = await _api.resolveStream(song);
       if (url == null) throw StateError('No playable stream found.');
@@ -316,7 +331,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           const SizedBox(height: 5),
           Text(_code ?? '', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 5)),
         ])),
-        IconButton(onPressed: () => Share.share('Join my Loopin listening room! Code: ' + (_code ?? '')),
+        IconButton(onPressed: () => Share.share('Join my Loopin listening room! Code: ${_code ?? ''}'),
           icon: const Icon(Icons.share_rounded, color: AppColors.accent)),
       ])),
     const SizedBox(height: 20),
@@ -326,7 +341,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _heading(_host ? 'LISTENER SUGGESTIONS' : 'SUGGEST A SONG'),
     if (_host) _suggestionsPanel() else _searchPanel(),
     const SizedBox(height: 20),
-    _heading('UP NEXT  •  ' + _queue.length.toString()),
+    _heading('UP NEXT  •  ${_queue.length}'),
     ..._queue.asMap().entries.map((e) => _songTile(e.value, e.key + 1)),
     if (_error != null) _errorText(_error!),
     const SizedBox(height: 12),
@@ -382,7 +397,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     return Column(children: _suggestions.map((item) {
       final song = _song(item['track']);
       if (song == null) return const SizedBox.shrink();
-      return _songTile(song, null, subtitle: 'Suggested by ' + (item['user']?.toString() ?? 'listener'),
+      return _songTile(song, null, subtitle: 'Suggested by ${item['user']?.toString() ?? 'listener'}',
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(onPressed: () => _decide(item, true), icon: const Icon(Icons.playlist_add_rounded, color: AppColors.accent)),
           IconButton(onPressed: () => _decide(item, false), icon: const Icon(Icons.close_rounded, color: AppColors.muted)),

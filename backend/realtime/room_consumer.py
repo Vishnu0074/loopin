@@ -259,6 +259,13 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         state = dict(self._live_state or {})
         state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         state["playing"] = content.get("playing") is True
+        now_ms = int(time.time() * 1000)
+        if state["playing"]:
+            try:
+                sampled_at = int(content.get("sampled_at_server_ms", now_ms))
+            except (TypeError, ValueError):
+                sampled_at = now_ms
+            state["position_ms"] = min(86400000, state["position_ms"] + max(0, min(now_ms - sampled_at, 5000)))
         if isinstance(content.get("track"), dict) and content["track"].get("id"):
             state["track"] = self._safe_track(content["track"])
         if isinstance(content.get("queue"), list):
@@ -270,7 +277,7 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 0, min(int(content.get("current_index", 0)), max(0, len(state["queue"]) - 1))
             )
         state["revision"] = int(state.get("revision", 0)) + 1
-        state["server_time_ms"] = int(time.time() * 1000)
+        state["server_time_ms"] = now_ms
         self._live_state = state
         return state
 

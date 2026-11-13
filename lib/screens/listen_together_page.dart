@@ -240,7 +240,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Future<void> _toggle() async {
     final player = await _audio.player;
     if (player.playing) {
-      await _audio.toggle();
+      await _audio.togglePlayback();
       _send({'action': 'playback', 'event': 'pause', 'position_ms': player.position.inMilliseconds});
     } else {
       await _audio.toggle();

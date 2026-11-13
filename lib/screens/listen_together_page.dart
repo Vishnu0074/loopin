@@ -29,6 +29,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _indices;
   AudioPlayer? _listener;
   Timer? _heartbeat;
+  Future<void> _messageJob = Future<void>.value();
   String? _code;
   String? _error;
   bool _host = false, _connected = false, _busy = false, _searching = false, _playing = false;
@@ -98,7 +99,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     await _socket?.sink.close();
     _socket = channel;
     _code = code;
-    _messages = channel.stream.listen(_onMessage,
+    _messages = channel.stream.listen((raw) { _messageJob = _messageJob.then((_) => _onMessage(raw)); },
       onError: (_) { if (mounted) setState(() { _connected = false; _error = 'Connection lost. Reopen the room to reconnect.'; }); },
       onDone: () { if (mounted) setState(() => _connected = false); });
     if (mounted) setState(() { _connected = true; _error = null; });

@@ -1,0 +1,219 @@
+import json
+import time
+import uuid
+from urllib.parse import parse_qs
+
+from channels.db import database_sync_to_async
+from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import AuthenticationFailed
+
+from .models import ListenTogetherRoom
+
+
+class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
+    async def connect(self):
+        query = parse_qs(self.scope.get("query_string", b"").decode())
+        self.user = await self._authenticate((query.get("token") or [None])[0])
+        self.code = self.scope["url_route"]["kwargs"]["code"].upper()
+        self.room = await self._get_room(self.code)
+        if self.user is None or self.room is None or not self.room["is_active"]:
+            await self.close(code=4401 if self.user is None else 4404)
+            return
+        self.is_host = self.room["host_id"] == self.user.pk
+        self.group_name = f"listen_{self.code}"
+        self.client_id = uuid.uuid4().hex[:12]
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.accept()
+        await self.send_json({
+            "type": "welcome", "code": self.code, "is_host": self.is_host,
+            "host_name": self.room["host_name"], "state": self.room["state"],
+            "suggestions": self.room["suggestions"], "server_time_ms": int(time.time() * 1000),
+        })
+        await self.channel_layer.group_send(self.group_name, {
+            "type": "room.event",
+            "payload": {"type": "participant_joined", "user": self.user.get_username(), "client_id": self.client_id},
+        })
+
+    async def disconnect(self, close_code):
+        if getattr(self, "group_name", None):
+            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+            await self.channel_layer.group_send(self.group_name, {
+                "type": "room.event",
+                "payload": {"type": "participant_left", "client_id": self.client_id},
+            })
+
+    async def receive_json(self, content, **kwargs):
+        action = content.get("action")
+        if action == "ping":
+            await self.send_json({"type": "pong", "client_time_ms": content.get("client_time_ms"), "server_time_ms": int(time.time() * 1000)})
+            return
+
+        if action == "suggest":
+            track = content.get("track")
+            if not isinstance(track, dict) or not track.get("id") or not track.get("title"):
+                await self._error("A valid song is required.")
+                return
+            suggestion = {
+                "id": uuid.uuid4().hex[:12], "track": self._safe_track(track),
+                "user": self.user.get_username(), "created_at_ms": int(time.time() * 1000),
+            }
+            saved = await self._add_suggestion(self.code, suggestion)
+            if not saved:
+                await self._error("This room has ended.")
+                return
+            await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "suggestions", "suggestions": saved}})
+            await self.send_json({"type": "suggestion_sent", "suggestion_id": suggestion["id"]})
+            return
+
+        if action in {"playback", "queue_update", "suggestion_decision", "end_room"} and not self.is_host:
+            await self._error("Only the host can control this room.")
+            return
+
+        if action == "playback":
+            event = content.get("event")
+            if event not in {"play", "pause", "seek", "track"}:
+                await self._error("Unsupported playback event.")
+                return
+            state = await self._update_state(self.code, content)
+            if state is None:
+                await self._error("This room has ended.")
+                return
+            await self.channel_layer.group_send(self.group_name, {
+                "type": "room.event", "payload": {
+                    "type": "playback", "event": event, "state": state,
+                    "target_epoch_ms": int(time.time() * 1000) + 900,
+                },
+            })
+            return
+
+        if action == "queue_update":
+            queue = content.get("queue")
+            index = content.get("current_index", 0)
+            if not isinstance(queue, list) or len(queue) > 100 or not isinstance(index, int):
+                await self._error("Invalid queue.")
+                return
+            state = await self._update_queue(self.code, queue, index)
+            if state is None:
+                await self._error("This room has ended.")
+                return
+            await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+            return
+
+        if action == "suggestion_decision":
+            suggestion_id = str(content.get("suggestion_id", ""))
+            decision = content.get("decision")
+            result = await self._decide_suggestion(self.code, suggestion_id)
+            if result is None:
+                await self._error("Suggestion not found.")
+                return
+            await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {
+                "type": "suggestion_decided", "suggestion_id": suggestion_id,
+                "decision": decision if decision in {"added", "dismissed"} else "dismissed",
+                "suggestions": result,
+            }})
+            if decision == "added" and isinstance(content.get("queue"), list):
+                state = await self._update_queue(self.code, content["queue"], int(content.get("current_index", 0)))
+                if state:
+                    await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+            return
+
+        if action == "end_room":
+            await self._close_room(self.code)
+            await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "room_ended"}})
+            return
+
+        await self._error("Unknown room action.")
+
+    async def room_event(self, event):
+        await self.send_json(event["payload"])
+
+    async def _error(self, message):
+        await self.send_json({"type": "error", "message": message})
+
+    @staticmethod
+    def _safe_track(track):
+        allowed = ("id", "title", "artist", "album", "image_url", "language", "genre", "tempo", "duration_seconds", "lyrics_id", "isrc")
+        return {key: track[key] for key in allowed if key in track and isinstance(track[key], (str, int, float, type(None)))}
+
+    async def _authenticate(self, raw_token):
+        if not raw_token:
+            return None
+        try:
+            auth = JWTAuthentication()
+            validated = auth.get_validated_token(raw_token)
+            return await database_sync_to_async(auth.get_user)(validated)
+        except Exception:
+            return None
+
+    @database_sync_to_async
+    def _get_room(self, code):
+        room = ListenTogetherRoom.objects.select_related("host").filter(code=code, is_active=True).first()
+        if room is None:
+            return None
+        return {"host_id": room.host_id, "host_name": room.host.get_full_name() or room.host.username,
+                "is_active": room.is_active, "state": room.state or {}, "suggestions": room.suggestions or []}
+
+    @database_sync_to_async
+    def _add_suggestion(self, code, suggestion):
+        room = ListenTogetherRoom.objects.filter(code=code, is_active=True).first()
+        if room is None:
+            return None
+        items = list(room.suggestions or [])
+        if any(item.get("track", {}).get("id") == suggestion["track"]["id"] for item in items):
+            return items
+        items.append(suggestion)
+        room.suggestions = items[-50:]
+        room.save(update_fields=["suggestions", "updated_at"])
+        return room.suggestions
+
+    @database_sync_to_async
+    def _update_state(self, code, content):
+        room = ListenTogetherRoom.objects.filter(code=code, is_active=True).first()
+        if room is None:
+            return None
+        state = dict(room.state or {})
+        event = content.get("event")
+        if event == "track":
+            track = content.get("track")
+            if not isinstance(track, dict) or not track.get("id"):
+                return None
+            state["track"] = self._safe_track(track)
+            state["position_ms"] = 0
+            state["playing"] = True
+        elif event == "seek":
+            state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        elif event in {"play", "pause"}:
+            state["playing"] = event == "play"
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = int(time.time() * 1000)
+        room.state = state
+        room.save(update_fields=["state", "updated_at"])
+        return state
+
+    @database_sync_to_async
+    def _update_queue(self, code, queue, index):
+        room = ListenTogetherRoom.objects.filter(code=code, is_active=True).first()
+        if room is None:
+            return None
+        state = dict(room.state or {})
+        state["queue"] = [self._safe_track(track) for track in queue if isinstance(track, dict) and track.get("id")]
+        state["current_index"] = max(0, min(index, max(0, len(state["queue"]) - 1)))
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = int(time.time() * 1000)
+        room.state = state
+        room.save(update_fields=["state", "updated_at"])
+        return state
+
+    @database_sync_to_async
+    def _decide_suggestion(self, code, suggestion_id):
+        room = ListenTogetherRoom.objects.filter(code=code, is_active=True).first()
+        if room is None:
+            return None
+        room.suggestions = [item for item in (room.suggestions or []) if item.get("id") != suggestion_id]
+        room.save(update_fields=["suggestions", "updated_at"])
+        return room.suggestions
+
+    @database_sync_to_async
+    def _close_room(self, code):
+        ListenTogetherRoom.objects.filter(code=code, is_active=True).update(is_active=False)

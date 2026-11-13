@@ -107,11 +107,9 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if not isinstance(queue, list) or len(queue) > 100 or not isinstance(index, int):
                 await self._error("Invalid queue.")
                 return
-            state = await self._update_queue(self.code, queue, index)
-            if state is None:
-                await self._error("This room has ended.")
-                return
+            state = self._build_queue_state(queue, index)
             await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+            asyncio.create_task(self._save_live_state(self.code, state))
             return
 
         if action == "suggestion_decision":
@@ -243,6 +241,19 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         room.save(update_fields=["state", "updated_at"])
         return state
 
+
+
+    def _build_queue_state(self, queue, index):
+        state = dict(self._live_state or {})
+        state["queue"] = [
+            self._safe_track(track) for track in queue
+            if isinstance(track, dict) and track.get("id")
+        ][:100]
+        state["current_index"] = max(0, min(index, max(0, len(state["queue"]) - 1)))
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = int(time.time() * 1000)
+        self._live_state = state
+        return state
 
     def _build_live_snapshot(self, content):
         state = dict(self._live_state or {})

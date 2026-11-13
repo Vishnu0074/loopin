@@ -24,6 +24,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   final _codeInput = TextEditingController();
   final _searchInput = TextEditingController();
   WebSocketChannel? _socket;
+  Completer<void>? _welcomeCompleter;
   StreamSubscription? _messages;
   StreamSubscription? _playerStates;
   StreamSubscription? _indices;
@@ -95,7 +96,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
     setState(() { _busy = true; _error = null; });
     try {
-      await _auth.get('/listen-together/rooms/$code/');
       await _connect(code);
     } catch (e) {
       if (mounted) {
@@ -118,9 +118,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     await _socket?.sink.close();
     _socket = channel;
     _code = code;
+    _welcomeCompleter = Completer<void>();
     _messages = channel.stream.listen((raw) { unawaited(_onMessage(raw)); },
-      onError: (_) { if (mounted) setState(() { _connected = false; _error = 'Connection lost. Reopen the room to reconnect.'; }); },
-      onDone: () { if (mounted) setState(() => _connected = false); });
+      onError: (Object error) {
+        if (_welcomeCompleter != null && !_welcomeCompleter!.isCompleted) _welcomeCompleter!.completeError(error);
+        if (mounted) setState(() { _connected = false; _error = 'Connection lost. Reopen the room to reconnect.'; });
+      },
+      onDone: () {
+        if (_welcomeCompleter != null && !_welcomeCompleter!.isCompleted) _welcomeCompleter!.completeError(StateError('Room connection was rejected or closed.'));
+        if (mounted) setState(() => _connected = false);
+      });
+    await _welcomeCompleter!.future.timeout(const Duration(seconds: 8));
     if (mounted) setState(() { _connected = true; _error = null; });
     _heartbeat?.cancel();
     _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) { if (_host) _publishSnapshot(); });
@@ -168,7 +176,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           _queueIndex = _int(state['current_index']);
         });
         _preloadUpcoming(_queue, _queueIndex);
-        if (_current != null) unawaited(_applyState(state, _int(state['server_time_ms'])));
+        if (_current != null && !_host) unawaited(_applyState(state, _int(state['server_time_ms'])));
+        if (_welcomeCompleter != null && !_welcomeCompleter!.isCompleted) _welcomeCompleter!.complete();
       } else if (type == 'playback' || type == 'snapshot') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         if (_int(state['revision']) <= _revision) return;
@@ -182,7 +191,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final target = type == 'playback'
             ? _int(data['target_epoch_ms'] ?? state['target_epoch_ms'])
             : _int(state['server_time_ms']);
-        unawaited(_applyState(state, target));
+        if (!_host) unawaited(_applyState(state, target));
       } else if (type == 'queue_update') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         _revision = _int(state['revision']);
@@ -354,7 +363,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _stateApplyGeneration++;
     _resolvedStreams.clear();
     await _messages?.cancel(); await _socket?.sink.close();
-    _messages = null; _socket = null;
+    _messages = null; _socket = null; _welcomeCompleter = null;
     await _listener?.stop();
     if (mounted) setState(() {
       _code = null; _connected = false; _host = false; _suggestions = [];

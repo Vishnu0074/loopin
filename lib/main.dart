@@ -19,7 +19,7 @@ class LoopinApp extends StatelessWidget {
       create: (_) => AuthBloc(AuthService())..add(const AuthStarted()),
       child: Builder(
         builder: (context) {
-          AuthService.onSessionExpired = () {
+          AuthService.onSessionExpired = () async {
             context.read<AuthBloc>().add(const SessionExpiredRequested());
           };
 

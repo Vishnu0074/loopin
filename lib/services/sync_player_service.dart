@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
@@ -21,6 +22,18 @@ class SyncPlayerService {
 
   static const int defaultPort = 4040;
   static const int discoveryPort = 4049;
+  static const MethodChannel _networkChannel = MethodChannel('com.example.loopin/sync_network');
+  bool _multicastLockHeld = false;
+
+  Future<void> _setMulticastLock(bool enabled) async {
+    if (!Platform.isAndroid || _multicastLockHeld == enabled) return;
+    try {
+      await _networkChannel.invokeMethod<void>(enabled ? 'acquireMulticastLock' : 'releaseMulticastLock');
+      _multicastLockHeld = enabled;
+    } catch (error) {
+      debugPrint('Sync multicast lock ${enabled ? 'acquire' : 'release'} failed: $error');
+    }
+  }
 
   // Local device profile
   late SyncDevice _localDevice;
@@ -108,6 +121,7 @@ class SyncPlayerService {
       _discoveryPruneTimer = null;
       _discoverySocket?.close();
       _discoverySocket = null;
+      await _setMulticastLock(false);
       _discoveredGroups.clear();
       _discoveredGroupsController.add(const []);
     } else {
@@ -156,6 +170,7 @@ class SyncPlayerService {
   Future<void> _startDiscoveryListener() async {
     if (kIsWeb || _standaloneMode || _discoverySocket != null) return;
     try {
+      await _setMulticastLock(true);
       _discoverySocket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
         discoveryPort,
@@ -1369,6 +1384,7 @@ class SyncPlayerService {
   void dispose() {
     _discoverySocket?.close();
     _discoveryPruneTimer?.cancel();
+    unawaited(_setMulticastLock(false));
     _hostBeaconTimer?.cancel();
     _hostHeartbeatTimer?.cancel();
     _clientClockSyncTimer?.cancel();

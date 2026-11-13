@@ -197,6 +197,9 @@ class SyncPlayerService {
         }
       });
     } catch (e) {
+      await _setMulticastLock(false);
+      _discoverySocket?.close();
+      _discoverySocket = null;
       debugPrint('SyncPlayerService discovery socket error: $e');
     }
   }
@@ -213,7 +216,9 @@ class SyncPlayerService {
       // Ignore our own broadcast if we are hosting
       if (_role == SyncRole.host && _group?.code == code) return;
 
-      final hostIp = json['host_ip']?.toString() ?? datagram.address.address;
+      // The UDP packet source is the interface that actually delivered the beacon.
+      // The advertised address can belong to a VPN or mobile-data interface.
+      final hostIp = datagram.address.address;
       final port = (json['port'] as num?)?.toInt() ?? defaultPort;
       final groupName = json['group_name']?.toString() ?? 'Sync Group';
       final hostName = json['host_name']?.toString() ?? 'Host Device';
@@ -252,6 +257,11 @@ class SyncPlayerService {
       final interfaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
       );
+      interfaces.sort((a, b) {
+        final aWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(a.name);
+        final bWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(b.name);
+        return (bWifi ? 1 : 0).compareTo(aWifi ? 1 : 0);
+      });
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
           if (!addr.isLoopback && !addr.isLinkLocal) {

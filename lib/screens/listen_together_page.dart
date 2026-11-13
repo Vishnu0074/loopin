@@ -33,6 +33,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Timer? _clockSyncTimer;
   Timer? _controlTimer;
   int _serverClockOffsetMs = 0;
+  bool _hasClockOffset = false;
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
   final Map<String, String> _resolvedStreams = {};
@@ -161,7 +162,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final server = _int(data['server_time_ms']);
         if (sent > 0 && server > 0 && received >= sent) {
           final estimate = server - ((sent + received) ~/ 2);
-          _serverClockOffsetMs = ((_serverClockOffsetMs * 3) + estimate) ~/ 4;
+          _serverClockOffsetMs = _hasClockOffset
+              ? ((_serverClockOffsetMs * 3) + estimate) ~/ 4
+              : estimate;
+          _hasClockOffset = true;
         }
         return;
       }

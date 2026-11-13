@@ -32,6 +32,10 @@ class LogoutRequested extends AuthEvent {
   const LogoutRequested();
 }
 
+class SessionExpiredRequested extends AuthEvent {
+  const SessionExpiredRequested();
+}
+
 sealed class AuthState {
   const AuthState();
 }
@@ -107,6 +111,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<LogoutRequested>((event, emit) async {
       await service.logout();
       emit(const AuthUnauthenticated());
+    });
+
+    on<SessionExpiredRequested>((event, emit) async {
+      await service.logout();
+      emit(const AuthUnauthenticated(
+        'Your session has expired. Please log in again.',
+      ));
     });
   }
 }

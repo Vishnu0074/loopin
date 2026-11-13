@@ -33,6 +33,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Timer? _controlTimer;
   int _serverClockOffsetMs = 0;
   int _stateApplyGeneration = 0;
+  int _queueIndex = 0;
+  final Map<String, String> _resolvedStreams = {};
   Future<void> _messageJob = Future<void>.value();
   String? _code;
   String? _error;
@@ -121,7 +123,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       onDone: () { if (mounted) setState(() => _connected = false); });
     if (mounted) setState(() { _connected = true; _error = null; });
     _heartbeat?.cancel();
-    _heartbeat = Timer.periodic(const Duration(seconds: 5), (_) { if (_host) _publishSnapshot(); });
+    _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) { if (_host) _publishSnapshot(); });
     _sendClockPing();
     _clockSyncTimer?.cancel();
     _clockSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) => _sendClockPing());
@@ -163,8 +165,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           _suggestions = List<Map<String, dynamic>>.from(data['suggestions'] ?? []);
           _queue = _songs(state['queue']); _current = _song(state['track']);
           _playing = state['playing'] == true; _revision = _int(state['revision']);
+          _queueIndex = _int(state['current_index']);
         });
-        if (_current != null) unawaited(_applyState(state, _int(state['target_epoch_ms'])));
+        _preloadUpcoming(_queue, _queueIndex);
+        if (_current != null) unawaited(_applyState(state, _int(state['server_time_ms'])));
       } else if (type == 'playback' || type == 'snapshot') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         if (_int(state['revision']) <= _revision) return;
@@ -172,12 +176,21 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         if (mounted) setState(() {
           _current = _song(state['track']); _playing = state['playing'] == true;
           _queue = _songs(state['queue']);
+          _queueIndex = _int(state['current_index']);
         });
-        unawaited(_applyState(state, _int(data['target_epoch_ms'] ?? state['target_epoch_ms'])));
+        _preloadUpcoming(_queue, _queueIndex);
+        final target = type == 'playback'
+            ? _int(data['target_epoch_ms'] ?? state['target_epoch_ms'])
+            : _int(state['server_time_ms']);
+        unawaited(_applyState(state, target));
       } else if (type == 'queue_update') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         _revision = _int(state['revision']);
-        if (mounted) setState(() => _queue = _songs(state['queue']));
+        if (mounted) setState(() {
+          _queue = _songs(state['queue']);
+          _queueIndex = _int(state['current_index']);
+        });
+        _preloadUpcoming(_queue, _queueIndex);
       } else if (type == 'suggestions' || type == 'suggestion_decided') {
         if (mounted) setState(() => _suggestions = List<Map<String, dynamic>>.from(data['suggestions'] ?? []));
       } else if (type == 'room_ended') {
@@ -196,7 +209,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final player = _host ? await _audio.player : (_listener ??= AudioPlayer());
     final trackChanged = _host ? false : (_listenerTrackId != song.id || player.audioSource == null);
     if (trackChanged) {
-      final url = await _api.resolveStream(song);
+      final url = _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
       if (url == null || url.isEmpty) throw StateError('Could not resolve ${song.title}');
       if (generation != _stateApplyGeneration) return;
       await player.setUrl(url, preload: true);
@@ -209,10 +222,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         ? (now + _serverClockOffsetMs - targetServer).clamp(0, 10000).toInt()
         : 0;
     final position = _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
-    final drift = (player.position.inMilliseconds - position).abs();
+    final signedDrift = player.position.inMilliseconds - position;
+    final drift = signedDrift.abs();
     if (generation != _stateApplyGeneration) return;
     if (trackChanged || drift > 180) {
       await player.seek(Duration(milliseconds: position));
+      await player.setSpeed(1.0);
+    } else if (state['playing'] == true && drift >= 45) {
+      final correction = (1.0 - signedDrift / 12000).clamp(0.985, 1.015);
+      await player.setSpeed(correction);
+    } else if (player.speed != 1.0) {
+      await player.setSpeed(1.0);
     }
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
@@ -244,6 +264,16 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'queue': queue.map((s) => s.toJson()).toList(), 'current_index': index ?? 0});
       if (mounted) setState(() { _queue = List<Song>.from(queue); _current = song; _playing = player.playing; });
     } catch (_) {}
+  }
+
+  void _preloadUpcoming(List<Song> queue, int currentIndex) {
+    if (_host || !_connected || queue.isEmpty) return;
+    for (final song in queue.skip(currentIndex + 1).take(3)) {
+      if (_resolvedStreams.containsKey(song.id)) continue;
+      unawaited(_api.resolveStream(song).then((url) {
+        if (url != null && url.isNotEmpty && mounted) _resolvedStreams[song.id] = url;
+      }).catchError((Object _) {}));
+    }
   }
 
   Future<void> _search() async {
@@ -321,6 +351,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _heartbeat?.cancel();
     _clockSyncTimer?.cancel();
     _controlTimer?.cancel();
+    _stateApplyGeneration++;
+    _resolvedStreams.clear();
     await _messages?.cancel(); await _socket?.sink.close();
     _messages = null; _socket = null;
     await _listener?.stop();

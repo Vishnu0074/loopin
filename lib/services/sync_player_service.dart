@@ -243,6 +243,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<SyncGroup> createGroup({String? customGroupName}) async {
+    await initializeMode();
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
@@ -648,6 +649,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<void> joinGroup(String codeOrAddress) async {
+    await initializeMode();
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();

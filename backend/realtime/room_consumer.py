@@ -74,9 +74,12 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if not self.is_host:
                 await self._error("Only the host can publish playback state.")
                 return
-            state = await self._heartbeat(self.code, content)
-            if state is not None:
-                await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "snapshot", "state": state}})
+            state = self._build_live_snapshot(content)
+            now_ms = int(time.time() * 1000)
+            if now_ms - self._last_heartbeat_persist >= 15000:
+                await self._save_live_state(self.code, state)
+                self._last_heartbeat_persist = now_ms
+            await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "snapshot", "state": state}})
             return
 
         if action == "playback":
@@ -91,7 +94,7 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_send(self.group_name, {
                 "type": "room.event", "payload": {
                     "type": "playback", "event": event, "state": state,
-                    "target_epoch_ms": int(time.time() * 1000) + 900,
+                    "target_epoch_ms": state.get("target_epoch_ms", int(time.time() * 1000) + 450),
                 },
             })
             return
@@ -198,9 +201,40 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         state["revision"] = int(state.get("revision", 0)) + 1
         state["server_time_ms"] = int(time.time() * 1000)
+        requested_target = content.get("target_epoch_ms")
+        try:
+            requested_target = int(requested_target)
+        except (TypeError, ValueError):
+            requested_target = 0
+        now_ms = state["server_time_ms"]
+        state["target_epoch_ms"] = requested_target if now_ms < requested_target <= now_ms + 5000 else now_ms + 450
         room.state = state
         room.save(update_fields=["state", "updated_at"])
         return state
+
+
+    def _build_live_snapshot(self, content):
+        state = dict(self._live_state or {})
+        state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        state["playing"] = content.get("playing") is True
+        if isinstance(content.get("track"), dict) and content["track"].get("id"):
+            state["track"] = self._safe_track(content["track"])
+        if isinstance(content.get("queue"), list):
+            state["queue"] = [
+                self._safe_track(track) for track in content["queue"]
+                if isinstance(track, dict) and track.get("id")
+            ][:100]
+            state["current_index"] = max(
+                0, min(int(content.get("current_index", 0)), max(0, len(state["queue"]) - 1))
+            )
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = int(time.time() * 1000)
+        self._live_state = state
+        return state
+
+    @database_sync_to_async
+    def _save_live_state(self, code, state):
+        ListenTogetherRoom.objects.filter(code=code, is_active=True).update(state=state)
 
     @database_sync_to_async
     def _heartbeat(self, code, content):

@@ -36,7 +36,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
   final Map<String, String> _resolvedStreams = {};
-  Future<void> _messageJob = Future<void>.value();
   String? _code;
   String? _error;
   bool _host = false, _connected = false, _busy = false, _searching = false, _playing = false;

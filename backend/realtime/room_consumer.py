@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 import uuid
@@ -76,10 +77,10 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 return
             state = self._build_live_snapshot(content)
             now_ms = int(time.time() * 1000)
-            if now_ms - self._last_heartbeat_persist >= 15000:
-                await self._save_live_state(self.code, state)
-                self._last_heartbeat_persist = now_ms
             await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "snapshot", "state": state}})
+            if now_ms - self._last_heartbeat_persist >= 15000:
+                asyncio.create_task(self._save_live_state(self.code, state))
+                self._last_heartbeat_persist = now_ms
             return
 
         if action == "playback":
@@ -87,16 +88,17 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if event not in {"play", "pause", "seek", "track"}:
                 await self._error("Unsupported playback event.")
                 return
-            state = await self._update_state(self.code, content)
+            state = self._build_playback_state(content)
             if state is None:
-                await self._error("This room has ended.")
+                await self._error('A valid track is required.')
                 return
             await self.channel_layer.group_send(self.group_name, {
                 "type": "room.event", "payload": {
                     "type": "playback", "event": event, "state": state,
-                    "target_epoch_ms": state.get("target_epoch_ms", int(time.time() * 1000) + 450),
+                    "target_epoch_ms": state["target_epoch_ms"],
                 },
             })
+            asyncio.create_task(self._save_live_state(self.code, state))
             return
 
         if action == "queue_update":
@@ -178,6 +180,35 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         room.suggestions = items[-50:]
         room.save(update_fields=["suggestions", "updated_at"])
         return room.suggestions
+
+
+    def _build_playback_state(self, content):
+        state = dict(self._live_state or {})
+        event = content.get("event")
+        if event == "track":
+            track = content.get("track")
+            if not isinstance(track, dict) or not track.get("id"):
+                return None
+            state["track"] = self._safe_track(track)
+            state["position_ms"] = 0
+            state["playing"] = True
+        elif event == "seek":
+            state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        elif event in {"play", "pause"}:
+            state["playing"] = event == "play"
+            if content.get("position_ms") is not None:
+                state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        now_ms = int(time.time() * 1000)
+        requested_target = content.get("target_epoch_ms")
+        try:
+            requested_target = int(requested_target)
+        except (TypeError, ValueError):
+            requested_target = 0
+        state["target_epoch_ms"] = requested_target if now_ms < requested_target <= now_ms + 5000 else now_ms + 350
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = now_ms
+        self._live_state = state
+        return state
 
     @database_sync_to_async
     def _update_state(self, code, content):

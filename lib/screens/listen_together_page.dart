@@ -87,9 +87,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
     setState(() { _busy = true; _error = null; });
     try {
-      await _auth.get('/listen-together/rooms/' + code + '/');
+      await _auth.get('/listen-together/rooms/$code/');
       await _connect(code);
-    } catch (e) { if (mounted) setState(() => _error = e.toString()); }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
+    }
     finally { if (mounted) setState(() => _busy = false); }
   }
 
@@ -396,7 +400,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       style: TextStyle(color: AppColors.muted, fontSize: 12));
     return Column(children: _suggestions.map((item) {
       final song = _song(item['track']);
-      if (song == null) return const SizedBox.shrink();
+      if (song == null) {
+        return const SizedBox.shrink();
+      }
       return _songTile(song, null, subtitle: 'Suggested by ${item['user']?.toString() ?? 'listener'}',
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(onPressed: () => _decide(item, true), icon: const Icon(Icons.playlist_add_rounded, color: AppColors.accent)),

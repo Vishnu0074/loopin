@@ -1444,6 +1444,24 @@ class GlobalAudioService with WidgetsBindingObserver {
           final target = requested.clamp(0, duration?.inMilliseconds ?? requested).toInt();
           await player.seek(Duration(milliseconds: target));
           break;
+        case 'append_track':
+          final raw = payload['track'];
+          if (raw is! Map) throw StateError('The requested track payload is missing or invalid.');
+          final data = Map<String, dynamic>.from(raw);
+          final track = _songFromRealtime({
+            ...data,
+            'media_url': data['media_url'] ?? '',
+          });
+          if (track == null) throw StateError('The requested track is missing its ID or title.');
+          final streamUrl = await _resolvePlaybackUrl(track, quality: _audioSettings.quality);
+          if (streamUrl == null || streamUrl.isEmpty) throw StateError('Could not resolve the requested track.');
+          await appendSongToQueue(Song(
+            id: track.id, title: track.title, artist: track.artist,
+            album: track.album, imageUrl: track.imageUrl, mediaUrl: streamUrl,
+            isrc: track.isrc, language: track.language, durationSeconds: track.durationSeconds,
+            tempo: track.tempo, genre: track.genre, lyricsId: track.lyricsId,
+          ));
+          break;
         case 'play_track':
           final raw = payload['track'];
           if (raw is! Map) {
@@ -1484,7 +1502,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
       unawaited(_realtime.publishPlaybackEvent('seek', positionMs: _player?.position.inMilliseconds ?? 0, trackId: trackId));
     }
-    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track') {
+    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track' || command == 'append_track') {
       // Remote commands are state transitions. Publish the resulting player
       // state immediately instead of waiting for the normal 350ms throttle;
       // otherwise the web client can briefly keep rendering the old track.
@@ -1611,6 +1629,16 @@ class GlobalAudioService with WidgetsBindingObserver {
   /// Append a host-approved Listen Together suggestion without replacing the
   /// currently playing source or resetting its playhead.
   Future<void> appendSongToQueue(Song song) async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendAppendTrack({
+        'id': song.id, 'title': song.title, 'artist': song.artist,
+        'album': song.album, 'image_url': song.imageUrl,
+        'language': song.language, 'genre': song.genre,
+        'duration_seconds': song.durationSeconds, 'tempo': song.tempo,
+        'lyrics_id': song.lyricsId, 'isrc': song.isrc,
+      });
+      return;
+    }
     final activePlayer = await player;
     final playlist = _playlist;
     if (playlist == null || activePlayer.audioSource == null) {

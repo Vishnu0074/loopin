@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 import uuid
@@ -74,9 +75,12 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if not self.is_host:
                 await self._error("Only the host can publish playback state.")
                 return
-            state = await self._heartbeat(self.code, content)
-            if state is not None:
-                await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "snapshot", "state": state}})
+            state = self._build_live_snapshot(content)
+            now_ms = int(time.time() * 1000)
+            await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "snapshot", "state": state}})
+            if now_ms - self._last_heartbeat_persist >= 15000:
+                asyncio.create_task(self._save_live_state(self.code, state))
+                self._last_heartbeat_persist = now_ms
             return
 
         if action == "playback":
@@ -84,16 +88,17 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if event not in {"play", "pause", "seek", "track"}:
                 await self._error("Unsupported playback event.")
                 return
-            state = await self._update_state(self.code, content)
+            state = self._build_playback_state(content)
             if state is None:
-                await self._error("This room has ended.")
+                await self._error('A valid track is required.')
                 return
             await self.channel_layer.group_send(self.group_name, {
                 "type": "room.event", "payload": {
                     "type": "playback", "event": event, "state": state,
-                    "target_epoch_ms": int(time.time() * 1000) + 900,
+                    "target_epoch_ms": state["target_epoch_ms"],
                 },
             })
+            asyncio.create_task(self._save_live_state(self.code, state))
             return
 
         if action == "queue_update":
@@ -102,11 +107,9 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if not isinstance(queue, list) or len(queue) > 100 or not isinstance(index, int):
                 await self._error("Invalid queue.")
                 return
-            state = await self._update_queue(self.code, queue, index)
-            if state is None:
-                await self._error("This room has ended.")
-                return
+            state = self._build_queue_state(queue, index)
             await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+            asyncio.create_task(self._save_live_state(self.code, state))
             return
 
         if action == "suggestion_decision":
@@ -122,9 +125,9 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 "suggestions": result,
             }})
             if decision == "added" and isinstance(content.get("queue"), list):
-                state = await self._update_queue(self.code, content["queue"], int(content.get("current_index", 0)))
-                if state:
-                    await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+                state = self._build_queue_state(content["queue"], int(content.get("current_index", 0)))
+                await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+                asyncio.create_task(self._save_live_state(self.code, state))
             return
 
         if action == "end_room":
@@ -176,6 +179,35 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         room.save(update_fields=["suggestions", "updated_at"])
         return room.suggestions
 
+
+    def _build_playback_state(self, content):
+        state = dict(self._live_state or {})
+        event = content.get("event")
+        if event == "track":
+            track = content.get("track")
+            if not isinstance(track, dict) or not track.get("id"):
+                return None
+            state["track"] = self._safe_track(track)
+            state["position_ms"] = 0
+            state["playing"] = True
+        elif event == "seek":
+            state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        elif event in {"play", "pause"}:
+            state["playing"] = event == "play"
+            if content.get("position_ms") is not None:
+                state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        now_ms = int(time.time() * 1000)
+        requested_target = content.get("target_epoch_ms")
+        try:
+            requested_target = int(requested_target)
+        except (TypeError, ValueError):
+            requested_target = 0
+        state["target_epoch_ms"] = requested_target if now_ms < requested_target <= now_ms + 5000 else now_ms + 350
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = now_ms
+        self._live_state = state
+        return state
+
     @database_sync_to_async
     def _update_state(self, code, content):
         room = ListenTogetherRoom.objects.filter(code=code, is_active=True).first()
@@ -198,9 +230,60 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         state["revision"] = int(state.get("revision", 0)) + 1
         state["server_time_ms"] = int(time.time() * 1000)
+        requested_target = content.get("target_epoch_ms")
+        try:
+            requested_target = int(requested_target)
+        except (TypeError, ValueError):
+            requested_target = 0
+        now_ms = state["server_time_ms"]
+        state["target_epoch_ms"] = requested_target if now_ms < requested_target <= now_ms + 5000 else now_ms + 450
         room.state = state
         room.save(update_fields=["state", "updated_at"])
         return state
+
+
+
+    def _build_queue_state(self, queue, index):
+        state = dict(self._live_state or {})
+        state["queue"] = [
+            self._safe_track(track) for track in queue
+            if isinstance(track, dict) and track.get("id")
+        ][:100]
+        state["current_index"] = max(0, min(index, max(0, len(state["queue"]) - 1)))
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = int(time.time() * 1000)
+        self._live_state = state
+        return state
+
+    def _build_live_snapshot(self, content):
+        state = dict(self._live_state or {})
+        state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        state["playing"] = content.get("playing") is True
+        now_ms = int(time.time() * 1000)
+        if state["playing"]:
+            try:
+                sampled_at = int(content.get("sampled_at_server_ms", now_ms))
+            except (TypeError, ValueError):
+                sampled_at = now_ms
+            state["position_ms"] = min(86400000, state["position_ms"] + max(0, min(now_ms - sampled_at, 5000)))
+        if isinstance(content.get("track"), dict) and content["track"].get("id"):
+            state["track"] = self._safe_track(content["track"])
+        if isinstance(content.get("queue"), list):
+            state["queue"] = [
+                self._safe_track(track) for track in content["queue"]
+                if isinstance(track, dict) and track.get("id")
+            ][:100]
+            state["current_index"] = max(
+                0, min(int(content.get("current_index", 0)), max(0, len(state["queue"]) - 1))
+            )
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = now_ms
+        self._live_state = state
+        return state
+
+    @database_sync_to_async
+    def _save_live_state(self, code, state):
+        ListenTogetherRoom.objects.filter(code=code, is_active=True).update(state=state)
 
     @database_sync_to_async
     def _heartbeat(self, code, content):

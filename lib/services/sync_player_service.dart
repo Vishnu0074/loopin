@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
@@ -21,6 +22,18 @@ class SyncPlayerService {
 
   static const int defaultPort = 4040;
   static const int discoveryPort = 4049;
+  static const MethodChannel _networkChannel = MethodChannel('com.example.loopin/sync_network');
+  bool _multicastLockHeld = false;
+
+  Future<void> _setMulticastLock(bool enabled) async {
+    if (!Platform.isAndroid || _multicastLockHeld == enabled) return;
+    try {
+      await _networkChannel.invokeMethod<void>(enabled ? 'acquireMulticastLock' : 'releaseMulticastLock');
+      _multicastLockHeld = enabled;
+    } catch (error) {
+      debugPrint('Sync multicast lock ${enabled ? 'acquire' : 'release'} failed: $error');
+    }
+  }
 
   // Local device profile
   late SyncDevice _localDevice;
@@ -108,6 +121,7 @@ class SyncPlayerService {
       _discoveryPruneTimer = null;
       _discoverySocket?.close();
       _discoverySocket = null;
+      await _setMulticastLock(false);
       _discoveredGroups.clear();
       _discoveredGroupsController.add(const []);
     } else {
@@ -156,6 +170,7 @@ class SyncPlayerService {
   Future<void> _startDiscoveryListener() async {
     if (kIsWeb || _standaloneMode || _discoverySocket != null) return;
     try {
+      await _setMulticastLock(true);
       _discoverySocket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
         discoveryPort,
@@ -182,6 +197,9 @@ class SyncPlayerService {
         }
       });
     } catch (e) {
+      await _setMulticastLock(false);
+      _discoverySocket?.close();
+      _discoverySocket = null;
       debugPrint('SyncPlayerService discovery socket error: $e');
     }
   }
@@ -198,7 +216,9 @@ class SyncPlayerService {
       // Ignore our own broadcast if we are hosting
       if (_role == SyncRole.host && _group?.code == code) return;
 
-      final hostIp = json['host_ip']?.toString() ?? datagram.address.address;
+      // The UDP packet source is the interface that actually delivered the beacon.
+      // The advertised address can belong to a VPN or mobile-data interface.
+      final hostIp = datagram.address.address;
       final port = (json['port'] as num?)?.toInt() ?? defaultPort;
       final groupName = json['group_name']?.toString() ?? 'Sync Group';
       final hostName = json['host_name']?.toString() ?? 'Host Device';
@@ -223,6 +243,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<SyncGroup> createGroup({String? customGroupName}) async {
+    await initializeMode();
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
@@ -234,9 +255,14 @@ class SyncPlayerService {
     // Find host LAN IP
     String hostIp = '127.0.0.1';
     try {
-      final interfaces = await NetworkInterface.list(
+      final interfaces = (await NetworkInterface.list(
         type: InternetAddressType.IPv4,
-      );
+      )).toList();
+      interfaces.sort((a, b) {
+        final aWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(a.name);
+        final bWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(b.name);
+        return (bWifi ? 1 : 0).compareTo(aWifi ? 1 : 0);
+      });
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
           if (!addr.isLoopback && !addr.isLinkLocal) {
@@ -623,6 +649,7 @@ class SyncPlayerService {
   // ==========================================
 
   Future<void> joinGroup(String codeOrAddress) async {
+    await initializeMode();
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();
@@ -1369,6 +1396,7 @@ class SyncPlayerService {
   void dispose() {
     _discoverySocket?.close();
     _discoveryPruneTimer?.cancel();
+    unawaited(_setMulticastLock(false));
     _hostBeaconTimer?.cancel();
     _hostHeartbeatTimer?.cancel();
     _clientClockSyncTimer?.cancel();

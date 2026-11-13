@@ -174,7 +174,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
     final serverTime = _int(state['server_time_ms']);
     final syncAnchor = targetEpochMs > 0 ? target : (serverTime > 0 ? serverTime : target);
-    final elapsed = (DateTime.now().millisecondsSinceEpoch - syncAnchor).clamp(0, 10000);
+    final elapsed = (DateTime.now().millisecondsSinceEpoch - syncAnchor).clamp(0, 10000).toInt();
     final position = _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
     final drift = (player.position.inMilliseconds - position).abs();
     if (trackChanged || drift > 650) {

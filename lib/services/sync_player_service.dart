@@ -255,9 +255,9 @@ class SyncPlayerService {
     // Find host LAN IP
     String hostIp = '127.0.0.1';
     try {
-      final interfaces = await NetworkInterface.list(
+      final interfaces = (await NetworkInterface.list(
         type: InternetAddressType.IPv4,
-      );
+      )).toList();
       interfaces.sort((a, b) {
         final aWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(a.name);
         final bWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(b.name);

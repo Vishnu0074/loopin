@@ -1448,11 +1448,19 @@ class GlobalAudioService with WidgetsBindingObserver {
           final raw = payload['track'];
           if (raw is! Map) throw StateError('The requested track payload is missing or invalid.');
           final data = Map<String, dynamic>.from(raw);
-          final track = _songFromRealtime({
-            ...data,
-            'media_url': data['media_url'] ?? '',
-          });
-          if (track == null) throw StateError('The requested track is missing its ID or title.');
+          final trackId = data['id']?.toString() ?? '';
+          final trackTitle = data['title']?.toString() ?? '';
+          if (trackId.isEmpty || trackTitle.isEmpty) throw StateError('The requested track is missing its ID or title.');
+          final track = Song(
+            id: trackId, title: trackTitle,
+            artist: data['artist']?.toString() ?? 'Unknown Artist',
+            album: data['album']?.toString(), imageUrl: data['image_url']?.toString() ?? '',
+            mediaUrl: '', isrc: data['isrc']?.toString(),
+            language: data['language']?.toString(), genre: data['genre']?.toString(),
+            durationSeconds: int.tryParse('${data['duration_seconds'] ?? ''}'),
+            tempo: double.tryParse('${data['tempo'] ?? ''}'),
+            lyricsId: data['lyrics_id']?.toString(),
+          );
           final streamUrl = await _resolvePlaybackUrl(track, quality: _audioSettings.quality);
           if (streamUrl == null || streamUrl.isEmpty) throw StateError('Could not resolve the requested track.');
           await appendSongToQueue(Song(

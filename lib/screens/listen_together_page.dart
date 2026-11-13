@@ -170,7 +170,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final target = targetEpochMs > 0 ? targetEpochMs : now;
     final delay = target - now;
     if (trackChanged && delay > 0) {
-      await Future.delayed(Duration(milliseconds: delay.clamp(0, 2500)));
+      await Future.delayed(Duration(milliseconds: delay.clamp(0, 2500).toInt()));
     }
     final serverTime = _int(state['server_time_ms']);
     final syncAnchor = targetEpochMs > 0 ? target : (serverTime > 0 ? serverTime : target);

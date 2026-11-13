@@ -125,9 +125,9 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 "suggestions": result,
             }})
             if decision == "added" and isinstance(content.get("queue"), list):
-                state = await self._update_queue(self.code, content["queue"], int(content.get("current_index", 0)))
-                if state:
-                    await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+                state = self._build_queue_state(content["queue"], int(content.get("current_index", 0)))
+                await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "queue_update", "state": state}})
+                asyncio.create_task(self._save_live_state(self.code, state))
             return
 
         if action == "end_room":

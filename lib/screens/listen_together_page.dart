@@ -128,7 +128,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         if (_welcomeCompleter != null && !_welcomeCompleter!.isCompleted) _welcomeCompleter!.completeError(StateError('Room connection was rejected or closed.'));
         if (mounted) setState(() => _connected = false);
       });
-    await _welcomeCompleter!.future.timeout(const Duration(seconds: 8));
+    try {
+      await _welcomeCompleter!.future.timeout(const Duration(seconds: 8));
+    } catch (_) {
+      await channel.sink.close();
+      await _messages?.cancel();
+      _messages = null;
+      _socket = null;
+      _welcomeCompleter = null;
+      _code = null;
+      rethrow;
+    }
     if (mounted) setState(() { _connected = true; _error = null; });
     _heartbeat?.cancel();
     _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) { if (_host) _publishSnapshot(); });
@@ -272,6 +282,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'target_epoch_ms': DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150});
       }
       _send({'action': 'heartbeat', 'position_ms': player.position.inMilliseconds,
+        'sampled_at_server_ms': DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
         'playing': player.playing, 'track': song?.toJson(),
         'queue': queue.map((s) => s.toJson()).toList(), 'current_index': index ?? 0});
       if (mounted) setState(() { _queue = List<Song>.from(queue); _current = song; _playing = player.playing; });

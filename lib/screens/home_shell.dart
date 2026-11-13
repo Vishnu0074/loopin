@@ -43,7 +43,7 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   void _selectTab(int value) {
-    if (value == 3 && !_libraryLoaded) {
+    if (value == 4 && !_libraryLoaded) {
       _libraryLoaded = true;
       _libraryBloc.add(const LibraryRequested());
     }

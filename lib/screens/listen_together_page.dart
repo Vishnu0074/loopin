@@ -173,7 +173,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       await Future.delayed(Duration(milliseconds: delay.clamp(0, 2500)));
     }
     final serverTime = _int(state['server_time_ms']);
-    final elapsed = (DateTime.now().millisecondsSinceEpoch - (serverTime > 0 ? serverTime : target)).clamp(0, 10000);
+    final syncAnchor = targetEpochMs > 0 ? target : (serverTime > 0 ? serverTime : target);
+    final elapsed = (DateTime.now().millisecondsSinceEpoch - syncAnchor).clamp(0, 10000);
     final position = _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
     final drift = (player.position.inMilliseconds - position).abs();
     if (trackChanged || drift > 650) {

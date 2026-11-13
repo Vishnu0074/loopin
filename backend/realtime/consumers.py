@@ -106,6 +106,14 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
                 await self._broadcast_playback_event(content)
         elif action in {"next", "previous", "play", "pause", "toggle", "seek"}:
             await self._send_command_to_owner(action, content)
+        elif action == "append_track":
+            track = content.get("track")
+            if isinstance(track, dict) and track.get("id"):
+                await self._send_command_to_owner("append_track", {
+                    "track": track, "request_id": content.get("request_id"),
+                })
+            else:
+                await self.send_json({"type": "error", "request_id": content.get("request_id"), "message": "A valid track is required."})
         elif action == "play_track":
             track = content.get("track")
             if isinstance(track, dict) and track.get("id"):
@@ -152,7 +160,7 @@ class PlayerConsumer(AsyncJsonWebsocketConsumer):
             "request_id": (content or {}).get("request_id"),
             "reply_channel": self.channel_name,
         }
-        if command == "play_track":
+        if command in {"play_track", "append_track"}:
             payload["track"] = (content or {}).get("track")
         await self.channel_layer.group_send(
             self.group_name,

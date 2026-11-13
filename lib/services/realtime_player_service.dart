@@ -429,6 +429,24 @@ class RealtimePlayerService {
     }
   }
 
+
+  Future<void> sendAppendTrack(Map<String, dynamic> track) async {
+    await _ensureModeLoaded();
+    if (_standaloneMode) return;
+    await connect();
+    final channel = _channel;
+    if (channel == null) return;
+    try {
+      channel.sink.add(jsonEncode({
+        'action': 'append_track',
+        'track': track,
+        'request_id': '${DateTime.now().microsecondsSinceEpoch}-append_track',
+      }));
+    } catch (_) {
+      _reset();
+    }
+  }
+
   Future<void> sendPlayTrack(Map<String, dynamic> track) async {
     await _ensureModeLoaded();
     if (_standaloneMode) return;

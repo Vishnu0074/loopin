@@ -1444,6 +1444,32 @@ class GlobalAudioService with WidgetsBindingObserver {
           final target = requested.clamp(0, duration?.inMilliseconds ?? requested).toInt();
           await player.seek(Duration(milliseconds: target));
           break;
+        case 'append_track':
+          final raw = payload['track'];
+          if (raw is! Map) throw StateError('The requested track payload is missing or invalid.');
+          final data = Map<String, dynamic>.from(raw);
+          final trackId = data['id']?.toString() ?? '';
+          final trackTitle = data['title']?.toString() ?? '';
+          if (trackId.isEmpty || trackTitle.isEmpty) throw StateError('The requested track is missing its ID or title.');
+          final track = Song(
+            id: trackId, title: trackTitle,
+            artist: data['artist']?.toString() ?? 'Unknown Artist',
+            album: data['album']?.toString(), imageUrl: data['image_url']?.toString() ?? '',
+            mediaUrl: '', isrc: data['isrc']?.toString(),
+            language: data['language']?.toString(), genre: data['genre']?.toString(),
+            durationSeconds: int.tryParse('${data['duration_seconds'] ?? ''}'),
+            tempo: double.tryParse('${data['tempo'] ?? ''}'),
+            lyricsId: data['lyrics_id']?.toString(),
+          );
+          final streamUrl = await _resolvePlaybackUrl(track, quality: _audioSettings.quality);
+          if (streamUrl == null || streamUrl.isEmpty) throw StateError('Could not resolve the requested track.');
+          await appendSongToQueue(Song(
+            id: track.id, title: track.title, artist: track.artist,
+            album: track.album, imageUrl: track.imageUrl, mediaUrl: streamUrl,
+            isrc: track.isrc, language: track.language, durationSeconds: track.durationSeconds,
+            tempo: track.tempo, genre: track.genre, lyricsId: track.lyricsId,
+          ));
+          break;
         case 'play_track':
           final raw = payload['track'];
           if (raw is! Map) {
@@ -1484,7 +1510,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       final trackId = index != null && index >= 0 && index < _queue.length ? _queue[index].id : null;
       unawaited(_realtime.publishPlaybackEvent('seek', positionMs: _player?.position.inMilliseconds ?? 0, trackId: trackId));
     }
-    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track') {
+    if (command == 'next' || command == 'previous' || command == 'play' || command == 'pause' || command == 'seek' || command == 'toggle' || command == 'play_track' || command == 'append_track') {
       // Remote commands are state transitions. Publish the resulting player
       // state immediately instead of waiting for the normal 350ms throttle;
       // otherwise the web client can briefly keep rendering the old track.
@@ -1605,6 +1631,46 @@ class GlobalAudioService with WidgetsBindingObserver {
         text: textToShow.isNotEmpty ? textToShow : '♪',
       ));
     }
+  }
+
+
+  /// Append a host-approved Listen Together suggestion without replacing the
+  /// currently playing source or resetting its playhead.
+  Future<void> appendSongToQueue(Song song) async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendAppendTrack({
+        'id': song.id, 'title': song.title, 'artist': song.artist,
+        'album': song.album, 'image_url': song.imageUrl,
+        'language': song.language, 'genre': song.genre,
+        'duration_seconds': song.durationSeconds, 'tempo': song.tempo,
+        'lyrics_id': song.lyricsId, 'isrc': song.isrc,
+      });
+      return;
+    }
+    final activePlayer = await player;
+    final playlist = _playlist;
+    if (playlist == null || activePlayer.audioSource == null) {
+      await playSong(song);
+      return;
+    }
+    if (_queue.any((item) => item.id == song.id)) return;
+    final playable = song.mediaUrl.isNotEmpty ? song : Song(
+      id: song.id, title: song.title, artist: song.artist,
+      album: song.album, imageUrl: song.imageUrl, mediaUrl: song.mediaUrl,
+      isrc: song.isrc, language: song.language, durationSeconds: song.durationSeconds,
+      tempo: song.tempo, genre: song.genre, lyricsId: song.lyricsId,
+    );
+    await playlist.add(AudioSource.uri(
+      Uri.parse(playable.mediaUrl),
+      tag: MediaItem(
+        id: playable.id, album: playable.album ?? 'Loopin',
+        title: playable.title, artist: playable.artist,
+        artUri: Uri.tryParse(playable.imageUrl),
+      ),
+    ));
+    _queue = [..._queue, playable];
+    _queueController.add(List.unmodifiable(_queue));
+    unawaited(_syncRealtime(force: true));
   }
 
   void dispose() {

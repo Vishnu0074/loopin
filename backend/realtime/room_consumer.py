@@ -70,6 +70,15 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             await self._error("Only the host can control this room.")
             return
 
+        if action == "heartbeat":
+            if not self.is_host:
+                await self._error("Only the host can publish playback state.")
+                return
+            state = await self._heartbeat(self.code, content)
+            if state is not None:
+                await self.channel_layer.group_send(self.group_name, {"type": "room.event", "payload": {"type": "snapshot", "state": state}})
+            return
+
         if action == "playback":
             event = content.get("event")
             if event not in {"play", "pause", "seek", "track"}:
@@ -185,6 +194,25 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         elif event in {"play", "pause"}:
             state["playing"] = event == "play"
+        state["revision"] = int(state.get("revision", 0)) + 1
+        state["server_time_ms"] = int(time.time() * 1000)
+        room.state = state
+        room.save(update_fields=["state", "updated_at"])
+        return state
+
+    @database_sync_to_async
+    def _heartbeat(self, code, content):
+        room = ListenTogetherRoom.objects.filter(code=code, is_active=True).first()
+        if room is None:
+            return None
+        state = dict(room.state or {})
+        state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+        state["playing"] = content.get("playing") is True
+        if isinstance(content.get("track"), dict) and content["track"].get("id"):
+            state["track"] = self._safe_track(content["track"])
+        if isinstance(content.get("queue"), list):
+            state["queue"] = [self._safe_track(track) for track in content["queue"] if isinstance(track, dict) and track.get("id")][:100]
+            state["current_index"] = max(0, min(int(content.get("current_index", 0)), max(0, len(state["queue"]) - 1)))
         state["revision"] = int(state.get("revision", 0)) + 1
         state["server_time_ms"] = int(time.time() * 1000)
         room.state = state

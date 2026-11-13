@@ -243,7 +243,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       await _audio.togglePlayback();
       _send({'action': 'playback', 'event': 'pause', 'position_ms': player.position.inMilliseconds});
     } else {
-      await _audio.toggle();
+      await _audio.togglePlayback();
       _send({'action': 'playback', 'event': 'play'});
     }
     await _publishSnapshot();

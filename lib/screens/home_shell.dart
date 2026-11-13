@@ -9,6 +9,7 @@ import 'home.dart';
 import 'library_page.dart';
 import 'mini_player.dart';
 import 'sync_page.dart';
+import 'listen_together_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -36,6 +37,7 @@ class _HomeShellState extends State<HomeShell> {
   static const _pages = <Widget>[
     HomePage(),
     SyncPage(),
+    ListenTogetherPage(),
     DiscoverPage(),
     LibraryPage(),
   ];
@@ -110,6 +112,11 @@ class _HomeShellState extends State<HomeShell> {
                         label: Text('Sync'),
                       ),
                       NavigationRailDestination(
+                        icon: Icon(Icons.headphones_outlined),
+                        selectedIcon: Icon(Icons.headphones_rounded),
+                        label: Text('Together'),
+                      ),
+                      NavigationRailDestination(
                         icon: Icon(Icons.explore_outlined),
                         selectedIcon: Icon(Icons.explore_rounded),
                         label: Text('Discover'),
@@ -179,6 +186,11 @@ class _FloatingPillNavigationBar extends StatelessWidget {
       label: 'Sync',
       icon: Icons.sensors_outlined,
       selectedIcon: Icons.sensors_rounded,
+    ),
+    _NavItem(
+      label: 'Together',
+      icon: Icons.headphones_outlined,
+      selectedIcon: Icons.headphones_rounded,
     ),
     _NavItem(
       label: 'Discover',

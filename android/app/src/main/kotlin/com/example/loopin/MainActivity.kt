@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,6 +16,8 @@ class MainActivity : AudioServiceActivity() {
     private val audioOutputChannel = "com.example.loopin/audio_output"
     private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
+    private val syncNetworkChannel = "com.example.loopin/sync_network"
+    private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
@@ -22,6 +25,30 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, syncNetworkChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "acquireMulticastLock" -> {
+                    try {
+                        if (syncMulticastLock?.isHeld != true) {
+                            val wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+                            syncMulticastLock = wifiManager.createMulticastLock("loopin-sync-discovery").apply {
+                                setReferenceCounted(false)
+                                acquire()
+                            }
+                        }
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("MULTICAST_LOCK", error.message, null)
+                    }
+                }
+                "releaseMulticastLock" -> {
+                    if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()
+                    syncMulticastLock = null
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioOutputChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getAvailableOutputs" -> {
@@ -204,6 +231,8 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         equalizer?.release()
         dynamics?.release()
+        if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()
+        syncMulticastLock = null
         equalizer = null
         dynamics = null
         super.onDestroy()

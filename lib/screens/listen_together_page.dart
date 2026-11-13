@@ -237,14 +237,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       await player.seek(Duration(milliseconds: position));
       await player.setSpeed(1.0);
     } else if (state['playing'] == true && drift >= 45) {
-      final correction = (1.0 - signedDrift / 12000).clamp(0.985, 1.015);
+      final correction = (1.0 - signedDrift / 12000).clamp(0.985, 1.015).toDouble();
       await player.setSpeed(correction);
     } else if (player.speed != 1.0) {
       await player.setSpeed(1.0);
     }
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
-    final delay = (targetLocal - DateTime.now().millisecondsSinceEpoch).clamp(0, 3000);
+    final delay = (targetLocal - DateTime.now().millisecondsSinceEpoch).clamp(0, 3000).toInt();
     _controlTimer = Timer(Duration(milliseconds: delay), () {
       if (generation != _stateApplyGeneration) return;
       if (state['playing'] == true) {
@@ -265,7 +265,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       if (song != null && (trackChanged || song.id != _current?.id)) {
         _current = song;
         _send({'action': 'playback', 'event': 'track', 'track': song.toJson(),
-        'target_epoch_ms': DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 500});
+        'target_epoch_ms': DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150});
       }
       _send({'action': 'heartbeat', 'position_ms': player.position.inMilliseconds,
         'playing': player.playing, 'track': song?.toJson(),

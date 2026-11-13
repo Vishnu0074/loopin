@@ -1607,6 +1607,36 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
+
+  /// Append a host-approved Listen Together suggestion without replacing the
+  /// currently playing source or resetting its playhead.
+  Future<void> appendSongToQueue(Song song) async {
+    final activePlayer = await player;
+    final playlist = _playlist;
+    if (playlist == null || activePlayer.audioSource == null) {
+      await playSong(song);
+      return;
+    }
+    if (_queue.any((item) => item.id == song.id)) return;
+    final playable = song.mediaUrl.isNotEmpty ? song : Song(
+      id: song.id, title: song.title, artist: song.artist,
+      album: song.album, imageUrl: song.imageUrl, mediaUrl: song.mediaUrl,
+      isrc: song.isrc, language: song.language, durationSeconds: song.durationSeconds,
+      tempo: song.tempo, genre: song.genre, lyricsId: song.lyricsId,
+    );
+    await playlist.add(AudioSource.uri(
+      Uri.parse(playable.mediaUrl),
+      tag: MediaItem(
+        id: playable.id, album: playable.album ?? 'Loopin',
+        title: playable.title, artist: playable.artist,
+        artUri: Uri.tryParse(playable.imageUrl),
+      ),
+    ));
+    _queue = [..._queue, playable];
+    _queueController.add(List.unmodifiable(_queue));
+    unawaited(_syncRealtime(force: true));
+  }
+
   void dispose() {
     _backgroundSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);

@@ -35,6 +35,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   List<Song> _queue = [], _results = [];
   List<Map<String, dynamic>> _suggestions = [];
   Song? _current;
+  String? _listenerTrackId;
   int _revision = 0;
 
   @override
@@ -157,19 +158,28 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final song = _song(state['track']);
     if (song == null) return;
     final player = _listener ??= AudioPlayer();
-    if (player.audioSource == null || _current?.id != song.id) {
+    final trackChanged = _listenerTrackId != song.id || player.audioSource == null;
+    if (trackChanged) {
       final url = await _api.resolveStream(song);
       if (url == null || url.isEmpty) throw StateError('Could not resolve ' + song.title);
       await player.setUrl(url, preload: true);
+      _listenerTrackId = song.id;
     }
-    final target = targetEpochMs > 0 ? targetEpochMs : DateTime.now().millisecondsSinceEpoch;
-    final delay = target - DateTime.now().millisecondsSinceEpoch;
-    if (delay > 0) await Future.delayed(Duration(milliseconds: delay.clamp(0, 2500)));
-    final late = (DateTime.now().millisecondsSinceEpoch - target).clamp(0, 10000);
-    final position = _int(state['position_ms']) + (state['playing'] == true ? late : 0);
-    await player.seek(Duration(milliseconds: position));
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final target = targetEpochMs > 0 ? targetEpochMs : now;
+    final delay = target - now;
+    if (trackChanged && delay > 0) {
+      await Future.delayed(Duration(milliseconds: delay.clamp(0, 2500)));
+    }
+    final serverTime = _int(state['server_time_ms']);
+    final elapsed = (DateTime.now().millisecondsSinceEpoch - (serverTime > 0 ? serverTime : target)).clamp(0, 10000);
+    final position = _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
+    final drift = (player.position.inMilliseconds - position).abs();
+    if (trackChanged || drift > 650) {
+      await player.seek(Duration(milliseconds: position));
+    }
     if (state['playing'] == true) { if (!player.playing) unawaited(player.play()); }
-    else { await player.pause(); }
+    else if (player.playing) { await player.pause(); }
   }
 
   Future<void> _publishSnapshot({bool trackChanged = false}) async {
@@ -250,7 +260,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     await _listener?.stop();
     if (mounted) setState(() {
       _code = null; _connected = false; _host = false; _suggestions = [];
-      _queue = []; _current = null; _listener = null; _playing = false;
+      _queue = []; _current = null; _listener = null; _listenerTrackId = null; _playing = false;
     });
   }
 

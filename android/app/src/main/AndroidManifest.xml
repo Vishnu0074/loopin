@@ -38,7 +38,7 @@
             android:value="2" />
 
         <service
-            android:name="com.ryanheise.audioservice.AudioService"
+            android:name=".LoopinAudioService"
             android:foregroundServiceType="mediaPlayback"
             android:exported="true"
             tools:ignore="Instantiatable">

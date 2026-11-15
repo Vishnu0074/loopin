@@ -201,7 +201,10 @@ def _discover(user, current, supplied):
         # guests searched only generic trending music, which the strict
         # current-track filter then rejected almost entirely.
         queries = []
+        current_title = _text(current.get("title"))
+        current_artist = _text(current.get("artist"))
         for value in (
+            (f"{current_title} {current_artist}" if current_title and current_artist else current_title),
             current.get("artist"),
             (str(current.get("genre") or current.get("category")).strip() + " music")
                 if current.get("genre") or current.get("category") else "",
@@ -226,7 +229,17 @@ def _discover(user, current, supplied):
                 continue
             logger.info("Recommendation discovery query returned %d tracks: %s", len(rows), query)
             for song in rows:
-                candidates.setdefault(_text(song.get("id")), song)
+                song_id = _text(song.get("id"))
+                if not song_id:
+                    continue
+                existing = candidates.get(song_id)
+                if existing is None:
+                    existing = dict(song)
+                    existing["_discovery_queries"] = []
+                    candidates[song_id] = existing
+                queries_for_song = existing.setdefault("_discovery_queries", [])
+                if query not in queries_for_song:
+                    queries_for_song.append(query)
     logger.info("Recommendation discovery collected %d unique candidates from %d queries", len(candidates), len(queries))
     return list(candidates.values())
 
@@ -366,10 +379,28 @@ def _rank(user, candidates, current, limit):
             and candidate_artist_tokens
             and current_artist_tokens.intersection(candidate_artist_tokens)
         )
+        discovery_queries = song.get("_discovery_queries", [])
+        if not isinstance(discovery_queries, list):
+            discovery_queries = []
+        normalized_queries = [_normalize(query) for query in discovery_queries]
+        current_context = (
+            _normalize(current.get("title")),
+            current_artist,
+            current_genre,
+            current_language,
+        )
+        # Provider results often omit language/genre. Keep a candidate when
+        # at least one actual discovery query was grounded in the active track,
+        # rather than accepting unrelated taste/trending results.
+        query_context_match = any(
+            value and any(f" {value} " in f" {query} " for query in normalized_queries)
+            for value in current_context
+        )
         current_match = (
             artist_match
             or (bool(current_genre) and genre == current_genre)
             or (bool(current_language) and language == current_language)
+            or query_context_match
         )
         has_current_context = bool(current_artist or current_genre or current_language)
         if has_current_context and not current_match:
@@ -435,6 +466,9 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
         and not any(_is_same_track(song, blocked_song) for blocked_song in blocked)
     ]
     ranked = _rank(user, filtered, current, limit)
+    # Discovery provenance is internal ranking metadata, not public song data.
+    for song in ranked:
+        song.pop("_discovery_queries", None)
     logger.info(
         "Recommendation pipeline: discovered=%d blocked=%d eligible=%d returned=%d current=%s",
         len(candidates), len(blocked), len(filtered), len(ranked),

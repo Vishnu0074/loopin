@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Vivo/iQOO OriginOS 6 Super Island notification adapter.
@@ -27,6 +29,7 @@ object OriginIsland {
     private const val OP_UPDATE = 1
     private const val OP_END = 2
     private var islandPosted = false
+    private var clearGeneration = 0
     private const val ACCENT_COLOR = 0xFF80CBC4.toInt()
 
     fun update(
@@ -46,6 +49,7 @@ object OriginIsland {
         }
 
         runCatching {
+            clearGeneration++ // Invalidate any delayed cancellation from an earlier session.
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
             registerScene(manager, context)
@@ -70,8 +74,16 @@ object OriginIsland {
 
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            ensureChannel(manager)
+
+            // Always send END. This state is intentionally not gated by the
+            // process-local islandPosted flag: Android may recreate the process
+            // after the vendor UI has retained an older SuperX session.
+            val generation = ++clearGeneration
             val endNotification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_media_play)
+                .setOngoing(false)
+                .setOnlyAlertOnce(true)
                 .setExtras(Bundle().apply {
                     putInt("notification.superx.operation", OP_END)
                     putBoolean("notification.superx.showNotify", false)
@@ -79,10 +91,16 @@ object OriginIsland {
                     putInt("notification.superx.changedRecord", Int.MAX_VALUE)
                 })
                 .build()
-            if (islandPosted) manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, endNotification)
-            manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID)
-            manager.cancel(NOTIFICATION_ID)
+
+            // Let OriginOS consume the END operation before removing its
+            // transport notification. Do not cancel untagged media notifications.
+            manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, endNotification)
             islandPosted = false
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (generation == clearGeneration) {
+                    manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID)
+                }
+            }, 900L)
         }
     }
 

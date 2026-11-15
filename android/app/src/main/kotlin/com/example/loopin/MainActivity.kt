@@ -229,6 +229,10 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        // When the user explicitly closes the app/task, end the vendor island
+        // session. Do not clear it for ordinary backgrounding or configuration
+        // changes, where isFinishing is false.
+        if (isFinishing) OriginIsland.clear(applicationContext)
         equalizer?.release()
         dynamics?.release()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()

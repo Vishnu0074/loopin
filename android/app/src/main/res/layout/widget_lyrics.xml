@@ -51,10 +51,11 @@
         android:orientation="horizontal"
         android:padding="13dp">
 
-        <View
+        <TextView
             android:layout_width="3dp"
             android:layout_height="match_parent"
-            android:background="#FFFF6FA8" />
+            android:background="#FFFF6FA8"
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/widget_lyrics_text"

@@ -157,7 +157,15 @@ def _taste_queries(user, current):
         if value and key and key not in {_normalize(item) for item in queries}:
             queries.append(value)
 
-    add(current.get("artist"))
+    # Search the active track itself as well as its artist. This produces a
+    # much broader related-track pool than artist-only discovery.
+    title = _text(current.get("title"))
+    artist = _text(current.get("artist"))
+    if title and artist:
+        add(title + " " + artist)
+    if title:
+        add(title)
+    add(artist)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
@@ -191,7 +199,10 @@ def _discover(user, current, supplied):
         # guests searched only generic trending music, which the strict
         # current-track filter then rejected almost entirely.
         queries = []
+        title = _text(current.get("title"))
+        artist = _text(current.get("artist"))
         for value in (
+            (title + " " + artist) if title and artist else title,
             current.get("artist"),
             (str(current.get("genre") or current.get("category")).strip() + " music")
                 if current.get("genre") or current.get("category") else "",
@@ -206,9 +217,11 @@ def _discover(user, current, supplied):
         queries = queries[:MAX_DISCOVERY_QUERIES]
     # A fixed worker cap bounds latency and avoids serial provider round-trips.
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(_fetch_candidates, query) for query in queries]
+        futures = {pool.submit(_fetch_candidates, query): query for query in queries}
         for future in as_completed(futures):
+            query = futures[future]
             for song in future.result():
+                song["_discovery_query"] = query
                 candidates.setdefault(_text(song.get("id")), song)
     return list(candidates.values())
 
@@ -348,10 +361,24 @@ def _rank(user, candidates, current, limit):
             and candidate_artist_tokens
             and current_artist_tokens.intersection(candidate_artist_tokens)
         )
+        discovery_query = _normalize(song.get("_discovery_query"))
+        # Provider search results frequently omit genre/language metadata.
+        # Preserve candidates returned by a query explicitly grounded in the
+        # active track, instead of dropping every result for missing metadata.
+        query_context_match = any(
+            value and value in discovery_query
+            for value in (
+                _normalize(current.get("title")),
+                current_artist,
+                current_genre,
+                current_language,
+            )
+        )
         current_match = (
             artist_match
             or (bool(current_genre) and genre == current_genre)
             or (bool(current_language) and language == current_language)
+            or query_context_match
         )
         has_current_context = bool(current_artist or current_genre or current_language)
         if has_current_context and not current_match:

@@ -69,11 +69,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthStarted>((event, emit) async {
       try {
         final user = await service.restore();
-        emit(user == null ? const AuthUnauthenticated() : AuthAuthenticated(user));
+        // Listening is available without an account. Restore an existing account
+        // when present; otherwise start directly in guest mode.
+        emit(user == null ? const AuthGuest() : AuthAuthenticated(user));
       } catch (error) {
         // A storage/plugin failure must never leave the web app on a blank
         // splash screen. Authentication can still be completed interactively.
-        emit(AuthUnauthenticated('Unable to restore your session. Please sign in.'));
+        // Authentication failures must not block local music playback.
+        emit(const AuthGuest());
       }
     });
 
@@ -110,14 +113,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
     on<LogoutRequested>((event, emit) async {
       await service.logout();
-      emit(const AuthUnauthenticated());
+      emit(const AuthGuest());
     });
 
     on<SessionExpiredRequested>((event, emit) async {
       await service.logout();
-      emit(const AuthUnauthenticated(
-        'Your session has expired. Please log in again.',
-      ));
+      // An expired account session should downgrade gracefully to guest mode.
+      emit(const AuthGuest());
     });
   }
 }

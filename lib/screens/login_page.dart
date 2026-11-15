@@ -247,7 +247,9 @@ class _LoginPageState extends State<LoginPage>
                           // 5. Action Buttons & Bloc Handling
                           BlocConsumer<AuthBloc, AuthState>(
                             listener: (context, state) {
-                              if (state is AuthUnauthenticated && state.message != null) {
+                              if (state is AuthAuthenticated && Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              } else if (state is AuthUnauthenticated && state.message != null) {
                                 LoopinSnackBar.show(context, state.message!);
                               }
                             },

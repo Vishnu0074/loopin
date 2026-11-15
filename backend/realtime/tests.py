@@ -3,6 +3,48 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from .models import ListenTogetherRoom
+from .room_consumer import ListenTogetherConsumer
+
+
+class ListenTogetherStateTests(APITestCase):
+    def test_live_snapshot_uses_initialized_state_and_advances_revision(self):
+        consumer = ListenTogetherConsumer(scope={})
+        consumer._live_state = {
+            "track": None, "position_ms": 0, "duration_ms": 0,
+            "playing": False, "queue": [], "current_index": 0,
+            "revision": 0,
+        }
+        track = {"id": "track-1", "title": "Test Song", "artist": "Test Artist"}
+        first = consumer._build_live_snapshot({
+            "position_ms": 1200, "playing": True,
+            "track": track, "queue": [track], "current_index": 0,
+        })
+        self.assertEqual(first["track"]["id"], "track-1")
+        self.assertTrue(first["playing"])
+        self.assertEqual(first["position_ms"], 1200)
+        self.assertEqual(first["revision"], 1)
+
+        second = consumer._build_live_snapshot({
+            "position_ms": 3200, "playing": True,
+            "track": track, "queue": [track], "current_index": 0,
+        })
+        self.assertEqual(second["revision"], 2)
+
+    def test_playback_event_builds_from_existing_room_snapshot(self):
+        consumer = ListenTogetherConsumer(scope={})
+        consumer._live_state = {
+            "track": {"id": "track-1", "title": "Test Song", "artist": "Test Artist"},
+            "position_ms": 5000, "duration_ms": 180000,
+            "playing": True, "queue": [], "current_index": 0,
+            "revision": 4,
+        }
+        state = consumer._build_playback_state({
+            "event": "pause", "position_ms": 5100,
+        })
+        self.assertFalse(state["playing"])
+        self.assertEqual(state["position_ms"], 5100)
+        self.assertEqual(state["revision"], 5)
+        self.assertIn("target_epoch_ms", state)
 
 
 class ListenTogetherRoomApiTests(APITestCase):

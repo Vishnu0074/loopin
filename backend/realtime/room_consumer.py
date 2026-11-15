@@ -13,6 +13,23 @@ from .models import ListenTogetherRoom
 
 
 class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
+    @staticmethod
+    def _initial_live_state(room_state):
+        state = dict(room_state or {})
+        defaults = {
+            "track": None,
+            "position_ms": 0,
+            "duration_ms": 0,
+            "playing": False,
+            "queue": [],
+            "current_index": 0,
+            "revision": 0,
+            "server_time_ms": int(time.time() * 1000),
+        }
+        for key, value in defaults.items():
+            state.setdefault(key, value)
+        return state
+
     async def connect(self):
         query = parse_qs(self.scope.get("query_string", b"").decode())
         self.user = await self._authenticate((query.get("token") or [None])[0])
@@ -21,6 +38,14 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         if self.user is None or self.room is None or not self.room["is_active"]:
             await self.close(code=4401 if self.user is None else 4404)
             return
+
+        # Each socket owns an in-memory authoritative snapshot. Initialize it
+        # from the persisted room state before sending welcome or accepting
+        # the first heartbeat/playback event. Without this, the first host
+        # heartbeat raises AttributeError and the room silently stops syncing.
+        self._live_state = self._initial_live_state(self.room.get("state"))
+        self._last_heartbeat_persist = 0
+
         self.is_host = self.room["host_id"] == self.user.pk
         self.group_name = f"listen_{self.code}"
         self.client_id = uuid.uuid4().hex[:12]

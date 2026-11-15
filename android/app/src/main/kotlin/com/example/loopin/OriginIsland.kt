@@ -39,8 +39,11 @@ object OriginIsland {
         durationMs: Long,
         isPlaying: Boolean,
     ) {
-        if (!isSupportedDevice()) return
-        if (!isOriginIslandAvailable(context)) return
+        if (!isVivoDevice()) return
+        if (!isOriginIslandAvailable(context)) {
+            clear(context)
+            return
+        }
 
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -63,7 +66,7 @@ object OriginIsland {
     }
 
     fun clear(context: Context) {
-        if (!isSupportedDevice()) return
+        if (!isVivoDevice()) return
 
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -194,13 +197,13 @@ object OriginIsland {
             .build()
     }
 
-    private fun isSupportedDevice(): Boolean {
+    private fun isVivoDevice(): Boolean {
         val brand = Build.BRAND.orEmpty()
         val manufacturer = Build.MANUFACTURER.orEmpty()
         val isVivo = brand.contains("vivo", ignoreCase = true) ||
             brand.contains("iqoo", ignoreCase = true) ||
             manufacturer.contains("vivo", ignoreCase = true)
-        return isVivo && isOriginOsDevice()
+        return isVivo
     }
 
     private fun isOriginIslandAvailable(context: Context): Boolean {

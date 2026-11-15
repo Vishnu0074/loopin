@@ -122,6 +122,31 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["collab-1"])
 
+
+    def test_track_context_search_keeps_candidates_with_missing_provider_metadata(self):
+        candidates = [
+            {
+                "id": "metadata-missing-1",
+                "title": "Related Malayalam Track",
+                "artist": "Different Artist",
+                "album": "Album X",
+                "genre": "",
+                "language": "",
+                "_discovery_query": "Malayalam songs",
+            },
+            {
+                "id": "unrelated-1",
+                "title": "Unrelated Hindi Track",
+                "artist": "Unrelated Artist",
+                "album": "Album Y",
+                "genre": "Hip-hop",
+                "language": "Hindi",
+                "_discovery_query": "trending music",
+            },
+        ]
+        result = self.recommend(candidates)
+        self.assertEqual([item["id"] for item in result], ["metadata-missing-1"])
+
     def test_artist_and_album_diversity_is_not_relaxed_to_fill_queue(self):
         result = self.recommend([
             self.song("same-1", "Artist A", album="Album A"),

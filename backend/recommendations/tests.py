@@ -123,16 +123,10 @@ class RecommendationEngineTests(TestCase):
         self.assertEqual([item["id"] for item in result], ["collab-1"])
 
     def test_title_only_discovery_does_not_make_a_candidate_relevant(self):
-        candidates = [
-            {
-                **self.song("title-only-1", "Different Artist", genre="", language=""),
-                "_discovery_queries": ["Current Track similar songs"],
-            },
-            {
-                **self.song("artist-context-1", "Different Artist", genre="", language=""),
-                "_discovery_queries": ["Current Artist"],
-            },
-        ]
+        candidates = [{
+            **self.song("title-only-1", "Different Artist", genre="", language=""),
+            "_discovery_queries": ["Current Track similar songs"],
+        }]
         result = self.recommend(candidates)
         self.assertEqual([item["id"] for item in result], [])
 

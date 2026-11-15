@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -13,15 +15,18 @@ import android.os.Bundle
  * Vivo/iQOO OriginOS 6 Super Island notification adapter.
  *
  * OriginOS 6 dynamically renders Super Island UI from structured
- * notification.superx.* bundles. On other Android systems or unsupported
- * firmware, this safely falls back or acts as a silent background notification.
+ * notification.superx.* bundles. Unsupported Vivo firmware is intentionally
+ * ignored so Loopin does not leave a duplicate silent notification in the shade.
  */
 object OriginIsland {
-    private const val CHANNEL_ID = "loopin_origin_island"
+    private const val CHANNEL_ID = "loopin_origin_island_v2"
+    private const val NOTIFICATION_TAG = "VIVO_SUPERX_TAG"
     private const val NOTIFICATION_ID = 3001
     private const val SCENE = "TRAIN"
     private const val OP_SHOW = 0
+    private const val OP_UPDATE = 1
     private const val OP_END = 2
+    private var islandPosted = false
     private const val ACCENT_COLOR = 0xFF80CBC4.toInt()
 
     fun update(
@@ -34,8 +39,11 @@ object OriginIsland {
         durationMs: Long,
         isPlaying: Boolean,
     ) {
-        if (!isSupportedDevice()) return
-        if (!isOriginIslandAvailable(context)) return
+        if (!isVivoDevice()) return
+        if (!isOriginIslandAvailable(context)) {
+            clear(context)
+            return
+        }
 
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -52,12 +60,13 @@ object OriginIsland {
                 durationMs = durationMs,
                 isPlaying = isPlaying,
             )
-            manager.notify(NOTIFICATION_ID, notification)
+            manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification)
+            islandPosted = true
         }
     }
 
     fun clear(context: Context) {
-        if (!isSupportedDevice()) return
+        if (!isVivoDevice()) return
 
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -65,10 +74,15 @@ object OriginIsland {
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setExtras(Bundle().apply {
                     putInt("notification.superx.operation", OP_END)
+                    putBoolean("notification.superx.showNotify", false)
+                    putString("notification.superx.scene", SCENE)
+                    putInt("notification.superx.changedRecord", Int.MAX_VALUE)
                 })
                 .build()
-            manager.notify(NOTIFICATION_ID, endNotification)
+            if (islandPosted) manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, endNotification)
+            manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID)
             manager.cancel(NOTIFICATION_ID)
+            islandPosted = false
         }
     }
 
@@ -99,11 +113,21 @@ object OriginIsland {
         val content = if (isPlaying) artist else "Paused · $artist"
 
         val extras = Bundle().apply {
-            putInt("notification.superx.operation", OP_SHOW)
-            putBoolean("notification.superx.showNotify", true)
+            putInt("notification.superx.operation", if (islandPosted) OP_UPDATE else OP_SHOW)
+            // The notification is only a transport for OriginOS. Do not show a
+            // duplicate ordinary notification in the notification drawer.
+            putBoolean("notification.superx.showNotify", false)
             putInt("notification.superx.template", if (progressMode) 2 else 1)
             putString("notification.superx.scene", SCENE)
             putInt("notification.superx.changedRecord", 0)
+            putParcelable("notification.superx.clickResp", PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0,
+            ))
 
             putBundle("notification.superx.baseInfos", Bundle().apply {
                 putCharSequence("notification.superx.baseInfos.title", title)
@@ -168,20 +192,22 @@ object OriginIsland {
             .setContentText(content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setExtras(extras)
             .build()
     }
 
-    private fun isSupportedDevice(): Boolean {
+    private fun isVivoDevice(): Boolean {
         val brand = Build.BRAND.orEmpty()
         val manufacturer = Build.MANUFACTURER.orEmpty()
-        return brand.contains("vivo", ignoreCase = true) ||
+        val isVivo = brand.contains("vivo", ignoreCase = true) ||
             brand.contains("iqoo", ignoreCase = true) ||
             manufacturer.contains("vivo", ignoreCase = true)
+        return isVivo
     }
 
     private fun isOriginIslandAvailable(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isOriginOsDevice()) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
             return false
@@ -189,14 +215,31 @@ object OriginIsland {
         return true
     }
 
+    /**
+     * Funtouch OS also runs on Vivo hardware but does not expose Origin Island.
+     * Posting the carrier notification there only creates a silent duplicate.
+     * System properties are vendor-private, so read them defensively.
+     */
+    private fun isOriginOsDevice(): Boolean {
+        val properties = listOf("ro.vivo.os.version", "ro.vivo.os.build.display.id", "ro.vivo.os.name")
+        val values = properties.mapNotNull { key ->
+            runCatching {
+                val systemProperties = Class.forName("android.os.SystemProperties")
+                systemProperties.getMethod("get", String::class.java).invoke(null, key) as? String
+            }.getOrNull()
+        }
+        return values.any { it.contains("originos", ignoreCase = true) }
+    }
+
     private fun ensureChannel(manager: NotificationManager) {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
                 "Loopin Origin Island",
-                NotificationManager.IMPORTANCE_LOW,
+                NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Playback information for Vivo/iQOO Origin Island."
+                setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)
             },

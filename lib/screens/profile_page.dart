@@ -6,6 +6,7 @@ import '../models/auth_user.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/achievement_section.dart';
+import 'login_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -281,6 +282,12 @@ class _ProfilePageState extends State<ProfilePage> {
           style: const TextStyle(color: AppColors.muted, fontSize: 12)),
         const SizedBox(height: 14),
         OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage())),
+          icon: const Icon(Icons.login_rounded),
+          label: const Text('Sign in (optional)'),
+        ),
       ],
     ),
   );

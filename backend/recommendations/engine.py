@@ -10,6 +10,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import logging
+from difflib import SequenceMatcher
 
 import requests
 from django.utils import timezone
@@ -160,13 +161,9 @@ def _taste_queries(user, current):
             queries.append(value)
 
     current_artist = _text(current.get("artist"))
-    current_title = _text(current.get("title"))
-    # Search using the active track itself as well as its artist. This matters
-    # when provider metadata is sparse: title-led results can still surface
-    # soundtrack/album neighbours that the metadata-only filter would miss.
-    if current_title and current_artist:
-        add(f"{current_title} {current_artist}")
-        add(f"{current_title} similar songs")
+    # Discovery is deliberately anchored to artist, genre and language.
+    # Searching the active title causes covers/renditions and unrelated songs
+    # with similar names to dominate the queue.
     add(current_artist)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
@@ -201,10 +198,8 @@ def _discover(user, current, supplied):
         # guests searched only generic trending music, which the strict
         # current-track filter then rejected almost entirely.
         queries = []
-        current_title = _text(current.get("title"))
         current_artist = _text(current.get("artist"))
         for value in (
-            (f"{current_title} {current_artist}" if current_title and current_artist else current_title),
             current.get("artist"),
             (str(current.get("genre") or current.get("category")).strip() + " music")
                 if current.get("genre") or current.get("category") else "",
@@ -369,6 +364,22 @@ def _rank(user, candidates, current, limit):
         language = _normalize(song.get("language"))
         tempo = _number(song.get("tempo"))
 
+        # Reject covers, remakes and near-identical title variants before
+        # relevance scoring. They are not useful "next song" suggestions.
+        current_title = _normalize(current.get("title"))
+        candidate_title = _normalize(song.get("title"))
+        if current_title and candidate_title:
+            title_similarity = SequenceMatcher(None, current_title, candidate_title).ratio()
+            current_title_tokens = set(current_title.split())
+            candidate_title_tokens = set(candidate_title.split())
+            token_similarity = (
+                len(current_title_tokens & candidate_title_tokens)
+                / len(current_title_tokens | candidate_title_tokens)
+                if current_title_tokens or candidate_title_tokens else 0.0
+            )
+            if title_similarity >= 0.72 or token_similarity >= 0.6:
+                continue
+
         # When the active track supplies metadata, require at least one real
         # connection to it. Historical taste alone must not turn a current-song
         # queue into an unrelated "most played" playlist.
@@ -384,7 +395,6 @@ def _rank(user, candidates, current, limit):
             discovery_queries = []
         normalized_queries = [_normalize(query) for query in discovery_queries]
         current_context = (
-            _normalize(current.get("title")),
             current_artist,
             current_genre,
             current_language,

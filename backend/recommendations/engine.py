@@ -9,6 +9,7 @@ from datetime import timedelta
 import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
+import logging
 
 import requests
 from django.utils import timezone
@@ -19,10 +20,11 @@ from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
 REQUEST_TIMEOUT = 4
-MAX_DISCOVERY_QUERIES = 6
+MAX_DISCOVERY_QUERIES = 8
 RESULTS_PER_QUERY = 25
 RECENTLY_GENERATED_HOURS = 24
 RECENTLY_PLAYED_DAYS = 14
+logger = logging.getLogger(__name__)
 
 
 def _text(value):
@@ -157,7 +159,15 @@ def _taste_queries(user, current):
         if value and key and key not in {_normalize(item) for item in queries}:
             queries.append(value)
 
-    add(current.get("artist"))
+    current_artist = _text(current.get("artist"))
+    current_title = _text(current.get("title"))
+    # Search using the active track itself as well as its artist. This matters
+    # when provider metadata is sparse: title-led results can still surface
+    # soundtrack/album neighbours that the metadata-only filter would miss.
+    if current_title and current_artist:
+        add(f"{current_title} {current_artist}")
+        add(f"{current_title} similar songs")
+    add(current_artist)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
@@ -206,10 +216,18 @@ def _discover(user, current, supplied):
         queries = queries[:MAX_DISCOVERY_QUERIES]
     # A fixed worker cap bounds latency and avoids serial provider round-trips.
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(_fetch_candidates, query) for query in queries]
+        futures = {pool.submit(_fetch_candidates, query): query for query in queries}
         for future in as_completed(futures):
-            for song in future.result():
+            query = futures[future]
+            try:
+                rows = future.result()
+            except Exception:
+                logger.exception("Recommendation discovery query failed: %s", query)
+                continue
+            logger.info("Recommendation discovery query returned %d tracks: %s", len(rows), query)
+            for song in rows:
                 candidates.setdefault(_text(song.get("id")), song)
+    logger.info("Recommendation discovery collected %d unique candidates from %d queries", len(candidates), len(queries))
     return list(candidates.values())
 
 
@@ -416,4 +434,10 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
         and _text(song.get("id"))
         and not any(_is_same_track(song, blocked_song) for blocked_song in blocked)
     ]
-    return _rank(user, filtered, current, limit)
+    ranked = _rank(user, filtered, current, limit)
+    logger.info(
+        "Recommendation pipeline: discovered=%d blocked=%d eligible=%d returned=%d current=%s",
+        len(candidates), len(blocked), len(filtered), len(ranked),
+        _text(current.get("title"))[:80],
+    )
+    return ranked

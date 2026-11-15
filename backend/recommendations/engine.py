@@ -366,7 +366,7 @@ def _rank(user, candidates, current, limit):
         # Preserve candidates returned by a query explicitly grounded in the
         # active track, instead of dropping every result for missing metadata.
         query_context_match = any(
-            value and value in discovery_query
+            value and f" {value} " in f" {discovery_query} "
             for value in (
                 _normalize(current.get("title")),
                 current_artist,

@@ -122,6 +122,36 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["collab-1"])
 
+    def test_track_context_query_keeps_candidates_with_missing_provider_metadata(self):
+        candidates = [
+            {
+                **self.song("metadata-missing-1", "Different Artist", genre="", language=""),
+                "_discovery_queries": ["Current Track similar songs"],
+            },
+            {
+                **self.song("unrelated-1", "Unrelated Artist", genre="", language=""),
+                "_discovery_queries": ["trending music"],
+            },
+        ]
+        result = self.recommend(candidates)
+        self.assertEqual([item["id"] for item in result], ["metadata-missing-1"])
+
+    @patch("recommendations.engine._fetch_candidates")
+    @patch("recommendations.engine._taste_queries", return_value=["Current Track similar songs", "Current Artist"])
+    def test_discovery_preserves_all_queries_for_duplicate_candidates(self, _taste_queries, fetch):
+        shared = self.song("shared-1", "Different Artist", genre="", language="")
+        fetch.side_effect = lambda query: [dict(shared)] if query in {
+            "Current Track similar songs", "Current Artist"
+        } else []
+        from .engine import _discover
+
+        discovered = _discover(self.user, self.current, [])
+        self.assertEqual(len(discovered), 1)
+        self.assertCountEqual(
+            discovered[0]["_discovery_queries"],
+            ["Current Track similar songs", "Current Artist"],
+        )
+
     def test_artist_and_album_diversity_is_not_relaxed_to_fill_queue(self):
         result = self.recommend([
             self.song("same-1", "Artist A", album="Album A"),

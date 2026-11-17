@@ -104,6 +104,7 @@ class MainActivity : AudioServiceActivity() {
                         call.argument<Number>("positionMs")?.toLong() ?: 0L,
                         call.argument<Number>("durationMs")?.toLong() ?: 0L,
                         call.argument<Boolean>("isPlaying") ?: false,
+                        call.argument<String>("artworkUrl").orEmpty(),
                     )
                     result.success(null)
                 }

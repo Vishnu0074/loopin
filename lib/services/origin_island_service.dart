@@ -20,6 +20,7 @@ class OriginIslandService {
     required Duration position,
     required Duration? duration,
     required bool isPlaying,
+    String? artworkUrl,
   }) async {
     try {
       await _channel.invokeMethod<void>('update', {
@@ -29,6 +30,7 @@ class OriginIslandService {
         'positionMs': position.inMilliseconds,
         'durationMs': duration?.inMilliseconds ?? 0,
         'isPlaying': isPlaying,
+        'artworkUrl': artworkUrl ?? '',
       });
     } on MissingPluginException {
       // iOS and non-Android targets simply do not have Origin Island.

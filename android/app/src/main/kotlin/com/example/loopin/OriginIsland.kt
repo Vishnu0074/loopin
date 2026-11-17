@@ -95,6 +95,7 @@ object OriginIsland {
         if (!isVivoDevice()) return
 
         runCatching {
+            latestMediaId = ""
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
 
@@ -195,7 +196,7 @@ object OriginIsland {
         val icon = if (artwork != null) {
             Icon.createWithBitmap(artwork)
         } else {
-            Icon.createWithResource(context, context.applicationInfo.icon)
+            Icon.createWithResource(context, android.R.drawable.ic_media_play)
         }
 
         val percent = if (durationMs > 0) {

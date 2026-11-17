@@ -1538,6 +1538,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       position: player.position,
       duration: player.duration,
       isPlaying: player.playing,
+      artworkUrl: song.imageUrl,
     );
     await HomeWidgetService.updateNowPlaying(
       title: song.title,

@@ -7,6 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.app.PendingIntent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +37,12 @@ object OriginIsland {
     private var islandPosted = false
     private var clearGeneration = 0
     private const val ACCENT_COLOR = 0xFF80CBC4.toInt()
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
+    private val pendingArtwork = ConcurrentHashMap.newKeySet<String>()
+    private val artworkCache = object : LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
+    @Volatile private var latestMediaId: String = ""
 
     fun update(
         context: Context,
@@ -41,6 +53,7 @@ object OriginIsland {
         positionMs: Long,
         durationMs: Long,
         isPlaying: Boolean,
+        artworkUrl: String = "",
     ) {
         if (!isVivoDevice()) return
         if (!isOriginIslandAvailable(context)) {
@@ -50,16 +63,25 @@ object OriginIsland {
 
         runCatching {
             clearGeneration++ // Invalidate any delayed cancellation from an earlier session.
+            latestMediaId = mediaId
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
             registerScene(manager, context)
+
+            val resolvedArtwork = artwork ?: artworkUrl.takeIf { it.isNotBlank() }?.let {
+                artworkCache.get(it)
+            }
+            if (resolvedArtwork == null && artworkUrl.isNotBlank()) {
+                loadArtwork(context.applicationContext, mediaId, title, artist, artworkUrl,
+                    positionMs, durationMs, isPlaying)
+            }
 
             val notification = buildMusicNotification(
                 context = context,
                 mediaId = mediaId,
                 title = title,
                 artist = artist,
-                artwork = artwork,
+                artwork = resolvedArtwork,
                 positionMs = positionMs,
                 durationMs = durationMs,
                 isPlaying = isPlaying,
@@ -73,6 +95,7 @@ object OriginIsland {
         if (!isVivoDevice()) return
 
         runCatching {
+            latestMediaId = ""
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
 
@@ -104,6 +127,62 @@ object OriginIsland {
         }
     }
 
+
+    /**
+     * Load remote album artwork off the main thread. OriginOS receives the
+     * real cover as soon as it is available; repeated progress updates reuse
+     * the in-memory bitmap instead of downloading it again.
+     */
+    private fun loadArtwork(
+        context: Context,
+        mediaId: String,
+        title: String,
+        artist: String,
+        artworkUrl: String,
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+    ) {
+        if (artworkCache.get(artworkUrl) != null || !pendingArtwork.add(artworkUrl)) return
+        artworkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(artworkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 7000
+                    instanceFollowRedirects = true
+                }
+                connection.inputStream.use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { bitmap ->
+                        artworkCache.put(artworkUrl, bitmap)
+                        if (latestMediaId == mediaId) {
+                            Handler(Looper.getMainLooper()).post {
+                                if (latestMediaId == mediaId) {
+                                    update(
+                                        context = context,
+                                        mediaId = mediaId,
+                                        title = title,
+                                        artist = artist,
+                                        artwork = bitmap,
+                                        positionMs = positionMs,
+                                        durationMs = durationMs,
+                                        isPlaying = isPlaying,
+                                        artworkUrl = artworkUrl,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Artwork is optional; playback and the media session continue.
+            } finally {
+                connection?.disconnect()
+                pendingArtwork.remove(artworkUrl)
+            }
+        }
+    }
+
     private fun buildMusicNotification(
         context: Context,
         mediaId: String,
@@ -117,7 +196,7 @@ object OriginIsland {
         val icon = if (artwork != null) {
             Icon.createWithBitmap(artwork)
         } else {
-            Icon.createWithResource(context, context.applicationInfo.icon)
+            Icon.createWithResource(context, android.R.drawable.ic_media_play)
         }
 
         val percent = if (durationMs > 0) {

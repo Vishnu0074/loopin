@@ -155,6 +155,22 @@ class RecommendationEngineTests(TestCase):
             ["Current Artist", "Pop music"],
         )
 
+    def test_old_generated_queue_event_does_not_block_candidate(self):
+        event = ListeningEvent.objects.create(
+            user=self.user,
+            song_id="generated-old-1",
+            title="Previously generated",
+            artist="Current Artist",
+            event_type="queue_generate",
+        )
+        ListeningEvent.objects.filter(pk=event.pk).update(
+            created_at=timezone.now() - timedelta(hours=3)
+        )
+        result = self.recommend([
+            self.song("generated-old-1", "Current Artist"),
+        ])
+        self.assertEqual([item["id"] for item in result], ["generated-old-1"])
+
     def test_taste_supported_candidate_survives_missing_current_metadata(self):
         ListeningHistory.objects.create(
             user=self.user,

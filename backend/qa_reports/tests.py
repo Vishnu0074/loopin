@@ -73,14 +73,14 @@ class QAReportUploadTests(TestCase):
         images = [
             SimpleUploadedFile(
                 f"screen_{index}.png",
-                b"\\x89PNG\\r\\n\\x1a\\n" + b"image",
+                b"\x89PNG\r\n\x1a\n" + b"image",
                 content_type="image/png",
             )
             for index in range(25)
         ]
         response = self.client.post(
             "/api/qa/upload/",
-            {"screenshots": images, "metadata": "{\\"images\\": []}"},
+            {"screenshots": images, "metadata": '{"images": []}'},
             format="multipart",
         )
         self.assertEqual(response.status_code, 201)

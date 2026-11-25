@@ -411,8 +411,9 @@ async function loadWebRecommendations(track){
   showWebRecommendationLoading();
   if(status)status.textContent='Curating your next tracks';
   try{
-    const queue=[track,...webRecommendationQueue].slice(0,30).map(s=>({
-      id:String(s.id||''),title:s.title||'',artist:s.artist||'',album:s.album||''
+    const queue=[track,...webRecommendationQueue].slice(0,120).map(s=>({
+      id:String(s.id||''),title:s.title||'',artist:s.artist||'',album:s.album||'',
+      language:s.language||'',genre:s.genre||s.category||'',tempo:Number(s.tempo||0)||0
     }));
     const r=await Loopin.api('/recommendations/next/',{
       method:'POST',
@@ -523,7 +524,14 @@ async function playWebSong(song,{preserveQueue=false}={}){
   try{
     const media=song.media_url;
     if(!media)throw new Error('No playable stream');
-    const track={id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',image_url:song.image_url||'',media_url:media};
+    const track={
+      id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',
+      image_url:song.image_url||'',media_url:media,
+      language:song.language||song.more_info?.language||'',
+      genre:song.genre||song.category||song.more_info?.genre||'',
+      category:song.category||song.genre||'',
+      tempo:Number(song.tempo||song.bpm||0)||0
+    };
     current={track,playing:false,position_ms:0,duration_ms:Number(song.duration||0)*1000};
     title.textContent=track.title||'Nothing playing';
     artist.textContent=track.artist||'—';

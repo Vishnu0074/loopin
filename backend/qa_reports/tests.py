@@ -5,6 +5,8 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from .models import QAScreenshot
+
 
 class QAReportUploadTests(TestCase):
     def setUp(self):
@@ -48,6 +50,7 @@ class QAReportUploadTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["screenshot_count"], 1)
         self.assertTrue(response.data["diagnostic_log_uploaded"])
+        self.assertEqual(QAScreenshot.objects.count(), 1)
 
     def test_non_staff_user_cannot_upload(self):
         self.client.force_authenticate(self.regular_user)
@@ -65,7 +68,26 @@ class QAReportUploadTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["can_upload"])
 
-    def test_rejects_more_than_ten_screenshots(self):
+    def test_accepts_25_screenshots(self):
+        self.client.force_authenticate(self.staff_user)
+        images = [
+            SimpleUploadedFile(
+                f"screen_{index}.png",
+                b"\\x89PNG\\r\\n\\x1a\\n" + b"image",
+                content_type="image/png",
+            )
+            for index in range(25)
+        ]
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"screenshots": images, "metadata": "{\\"images\\": []}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["screenshot_count"], 25)
+        self.assertEqual(QAScreenshot.objects.count(), 25)
+
+    def test_rejects_more_than_thirty_screenshots(self):
         self.client.force_authenticate(self.staff_user)
         images = [
             SimpleUploadedFile(
@@ -73,7 +95,7 @@ class QAReportUploadTests(TestCase):
                 b"\x89PNG\r\n\x1a\n" + b"image",
                 content_type="image/png",
             )
-            for index in range(11)
+            for index in range(31)
         ]
         response = self.client.post(
             "/api/qa/upload/",

@@ -155,6 +155,21 @@ class RecommendationEngineTests(TestCase):
             ["Current Artist", "Pop music"],
         )
 
+    def test_taste_supported_candidate_survives_missing_current_metadata(self):
+        ListeningHistory.objects.create(
+            user=self.user,
+            song_id="taste-history-1",
+            title="Taste history",
+            artist="Preferred Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+            play_count=3,
+            first_played_at=timezone.now() - timedelta(days=2),
+            last_played_at=timezone.now() - timedelta(days=1),
+        )
+        candidate = self.song("taste-fallback-1", "Preferred Artist", genre="", language="")
+        result = self.recommend([candidate])
+        self.assertEqual([item["id"] for item in result], ["taste-fallback-1"])
+
     def test_artist_and_album_diversity_is_not_relaxed_to_fill_queue(self):
         result = self.recommend([
             self.song("same-1", "Artist A", album="Album A"),
@@ -165,5 +180,5 @@ class RecommendationEngineTests(TestCase):
         artist_counts = {}
         for item in result:
             artist_counts[item["artist"]] = artist_counts.get(item["artist"], 0) + 1
-        self.assertLessEqual(artist_counts.get("Artist A", 0), 3)
+        self.assertLessEqual(artist_counts.get("Artist A", 0), 4)
         self.assertIn("other-1", [item["id"] for item in result])

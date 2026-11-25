@@ -558,23 +558,30 @@ async function playWebSong(song,{preserveQueue=false}={}){
     if(track.image_url)art.src=track.image_url;
     pos.textContent='0:00';dur.textContent=f(current.duration_ms);bar.style.width='0%';setPlayButton(false);
     loadLyrics(current);loadLike();
+    // Replace the source once; the old removeAttribute()+load() sequence
+    // forced an unnecessary extra media reset before the new URL was attached.
     webAudio.pause();
-    webAudio.removeAttribute('src');
-    webAudio.load();
     webAudioTrackId=String(song.id);
     webAudio.src=media;
     webAudio.load();
-    if(webEqEnabled)await activateWebEqualizer()
-    await webAudio.play();
+
+    // Connect/resume the optional EQ in parallel. Do not make the audio start
+    // wait for AudioContext.resume(), metadata, websocket sync, or recommendations.
+    if(webEqEnabled)void activateWebEqualizer();
+    const startPromise=webAudio.play();
     current.playing=true;
-    if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
     window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue]};
     setPlayButton(true);
     if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing';
     updateMediaSession();
     updateWebProgress();
-    await broadcastWebState(track,true);
+    void broadcastWebState(track,true);
     if(!preserveQueue&&!webRecommendationQueue.length)void loadWebRecommendations(track);
+    musicSearchStatus.textContent='Starting '+song.title+'…';
+    await startPromise;
+    if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
+    updateMediaSession();
+    updateWebProgress();
     musicSearchStatus.textContent='Playing '+song.title;
   }catch(e){
     console.error('Loopin web playback failed',e);

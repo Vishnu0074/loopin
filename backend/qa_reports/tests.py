@@ -58,6 +58,13 @@ class QAReportUploadTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_allowlisted_contributor_can_check_qa_access(self):
+        with self.settings(QA_UPLOAD_ALLOWED_USER_IDS={self.regular_user.pk}):
+            self.client.force_authenticate(self.regular_user)
+            response = self.client.get("/api/qa/access/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["can_upload"])
+
     def test_rejects_more_than_ten_screenshots(self):
         self.client.force_authenticate(self.staff_user)
         images = [

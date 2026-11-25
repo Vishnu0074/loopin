@@ -309,7 +309,27 @@ function setPlayButton(isPlaying){
   b.title=isPlaying?'Pause':'Play';
 }
 function toggle(){
-  if(appSyncEnabled){Loopin.send(current?.playing?'pause':'play');return}
+  if(appSyncEnabled){
+    // Reflect the user's tap immediately; never wait for the realtime socket
+    // handshake before updating the central control.
+    const wasPlaying=!!current?.playing;
+    const shouldPlay=!wasPlaying;
+    if(current)current.playing=shouldPlay;
+    setPlayButton(shouldPlay);
+    // The browser mirrors the authoritative app stream. Update it locally too
+    // so the listener hears the response without waiting for the round trip.
+    if(webAudioTrackId){
+      if(shouldPlay)webAudio.play().catch(()=>{});
+      else webAudio.pause();
+    }
+    void Loopin.send(shouldPlay?'play':'pause').then(ok=>{
+      if(ok===false){
+        const latest=Loopin.getState?.();
+        if(latest?.type==='player_state')applyRemoteState(latest);
+      }
+    }).catch(()=>{});
+    return;
+  }
   if(webAudioTrackId){if(webAudio.paused)webAudio.play().then(()=>{current&&(current.playing=true);setPlayButton(true)}).catch(()=>{});else{webAudio.pause();current&&(current.playing=false);setPlayButton(false)};return}
   if(current?.track?.media_url){playWebSong(current.track)}
 }

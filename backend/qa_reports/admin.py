@@ -39,6 +39,12 @@ class QAReportAdmin(admin.ModelAdmin):
     inlines = (QAScreenshotInline,)
     date_hierarchy = "created_at"
 
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     def screenshot_total(self, obj):
         return obj.screenshots.count()
     screenshot_total.short_description = "Screenshots"
@@ -56,6 +62,12 @@ class QAScreenshotAdmin(admin.ModelAdmin):
     search_fields = ("original_name", "report__report_id", "report__session_id", "report__contributor__username")
     readonly_fields = ("preview", "report", "original_name", "storage_path", "content_type", "size_bytes", "captured_at", "uploaded_at")
     date_hierarchy = "uploaded_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     def get_urls(self):
         return [

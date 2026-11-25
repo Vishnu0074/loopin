@@ -438,7 +438,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // operations are needed for the authenticated browser proxy, but neither
     // should unnecessarily wait for the other to begin.
     final accessTokenFuture = kIsWeb
-        ? AuthService().accessToken()
+        ? AuthService().accessToken().catchError((Object _) => null)
         : Future<String?>.value(null);
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;

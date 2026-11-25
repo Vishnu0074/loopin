@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 class QAReportUploadTests(TestCase):
     def setUp(self):
         self.temp_media = tempfile.TemporaryDirectory()
-        override = override_settings(MEDIA_ROOT=self.temp_media.name)
+        override = override_settings(QA_MEDIA_ROOT=self.temp_media.name)
         override.enable()
         self.addCleanup(override.disable)
         self.addCleanup(self.temp_media.cleanup)

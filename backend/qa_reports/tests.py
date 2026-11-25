@@ -1,0 +1,83 @@
+import tempfile
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+
+class QAReportUploadTests(TestCase):
+    def setUp(self):
+        self.temp_media = tempfile.TemporaryDirectory()
+        override = override_settings(QA_MEDIA_ROOT=self.temp_media.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.addCleanup(self.temp_media.cleanup)
+
+        user_model = get_user_model()
+        self.staff_user = user_model.objects.create_user(
+            username="qa-staff", password="test-password", is_staff=True
+        )
+        self.regular_user = user_model.objects.create_user(
+            username="qa-user", password="test-password", is_staff=False
+        )
+        self.client = APIClient()
+
+    def test_staff_can_upload_screenshot_and_log(self):
+        self.client.force_authenticate(self.staff_user)
+        image = SimpleUploadedFile(
+            "screen.png",
+            b"\x89PNG\r\n\x1a\n" + b"qa-image-data",
+            content_type="image/png",
+        )
+        log = SimpleUploadedFile(
+            "diagnostics.jsonl",
+            b'{"event":"test"}\n',
+            content_type="application/json",
+        )
+        response = self.client.post(
+            "/api/qa/upload/",
+            {
+                "session_id": "qa_test_session",
+                "metadata": '{"platform":"android"}',
+                "screenshots": [image],
+                "diagnostic_log": log,
+            },
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["screenshot_count"], 1)
+        self.assertTrue(response.data["diagnostic_log_uploaded"])
+
+    def test_non_staff_user_cannot_upload(self):
+        self.client.force_authenticate(self.regular_user)
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"metadata": "{}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_allowlisted_contributor_can_check_qa_access(self):
+        with self.settings(QA_UPLOAD_ALLOWED_USER_IDS={self.regular_user.pk}):
+            self.client.force_authenticate(self.regular_user)
+            response = self.client.get("/api/qa/access/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["can_upload"])
+
+    def test_rejects_more_than_ten_screenshots(self):
+        self.client.force_authenticate(self.staff_user)
+        images = [
+            SimpleUploadedFile(
+                f"screen_{index}.png",
+                b"\x89PNG\r\n\x1a\n" + b"image",
+                content_type="image/png",
+            )
+            for index in range(11)
+        ]
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"screenshots": images, "metadata": "{}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)

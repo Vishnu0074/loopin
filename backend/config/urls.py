@@ -22,5 +22,6 @@ urlpatterns = [
     path("api/recommendations/", include("recommendations.urls")),
     path("api/playlists/", include("playlists.urls")),
     path("api/listen-together/", include("realtime.urls")),
+    path("api/qa/", include("qa_reports.urls")),
     path("media/<path:path>", media_serve, {"document_root": settings.MEDIA_ROOT}),
 ]

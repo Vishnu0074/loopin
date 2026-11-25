@@ -142,7 +142,7 @@ class QAReportUploadView(APIView):
         storage = qa_storage()
         stored_screenshots = []
         screenshot_records = []
-        captured_timestamps = request.data.getlist("captured_at")
+        image_metadata = metadata.get("images", [])
 
         for index, image in enumerate(screenshots, start=1):
             original_name = _safe_filename(image.name, f"screenshot_{index}.png")
@@ -151,10 +151,12 @@ class QAReportUploadView(APIView):
                 ContentFile(image.read()),
             )
             captured_at = None
-            if len(captured_timestamps) >= index and captured_timestamps[index - 1]:
+            image_info = image_metadata[index - 1] if isinstance(image_metadata, list) and len(image_metadata) >= index else {}
+            captured_timestamp = image_info.get("captured_at") if isinstance(image_info, dict) else None
+            if captured_timestamp:
                 try:
                     captured_at = datetime.fromtimestamp(
-                        float(captured_timestamps[index - 1]) / 1000,
+                        float(captured_timestamp) / 1000,
                         tz=datetime_timezone.utc,
                     )
                 except (TypeError, ValueError, OverflowError):

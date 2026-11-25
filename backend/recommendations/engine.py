@@ -20,9 +20,9 @@ from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 
 JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
-REQUEST_TIMEOUT = 4
-MAX_DISCOVERY_QUERIES = 8
-RESULTS_PER_QUERY = 25
+REQUEST_TIMEOUT = 8
+MAX_DISCOVERY_QUERIES = 10
+RESULTS_PER_QUERY = 40
 RECENTLY_GENERATED_HOURS = 24
 RECENTLY_PLAYED_DAYS = 14
 logger = logging.getLogger(__name__)
@@ -171,9 +171,12 @@ def _taste_queries(user, current):
         add(current_genre + " music")
     if current_language:
         add(current_language + " songs")
-    for value, _ in artists.most_common(2):
+        add("popular " + current_language + " melodies")
+    if current_artist and current_language:
+        add(current_artist + " " + current_language + " songs")
+    for value, _ in artists.most_common(3):
         add(value)
-    for value, _ in genres.most_common(1):
+    for value, _ in genres.most_common(2):
         add(value + " music")
     preferred_language = current_language or (
         languages.most_common(1)[0][0] if languages else ""
@@ -413,12 +416,21 @@ def _rank(user, candidates, current, limit):
             or query_context_match
         )
         has_current_context = bool(current_artist or current_genre or current_language)
-        if has_current_context and not current_match:
+        # Keep the current-track match as the strongest relevance signal, but
+        # allow a candidate supported by the listener's established taste to
+        # act as a fallback when provider metadata is incomplete. A fresh
+        # account still requires a real current-track connection.
+        taste_match = bool(
+            (artist and artist_score[artist] > 0)
+            or (genre and genre_score[genre] > 0)
+            or (language and language_score[language] > 0)
+        )
+        if has_current_context and not current_match and not taste_match:
             continue
 
-        # Current-track context outweighs historical popularity. A candidate
-        # that only matches a long-term favourite but not the active song
-        # should not outrank a genuinely related track.
+        # Current-track context outweighs historical popularity. Taste-only
+        # fallback candidates receive a clear penalty so relevant tracks rank
+        # first, but the queue does not collapse when provider metadata is thin.
         score = (
             artist_score[artist] * 0.7
             + genre_score[genre] * 1.4
@@ -430,6 +442,8 @@ def _rank(user, candidates, current, limit):
             score += 12 if current_language == language else -10
         if current_genre and genre:
             score += 14 if current_genre == genre else -8
+        if has_current_context and not current_match:
+            score -= 18
         if current_artist and artist == current_artist:
             score += 8
         if current_album and album == current_album:
@@ -444,9 +458,9 @@ def _rank(user, candidates, current, limit):
     for _, song in ranked:
         artist = _normalize(song.get("artist"))
         album = _normalize(song.get("album"))
-        if artist and artist_counts[artist] >= 3:
+        if artist and artist_counts[artist] >= 4:
             continue
-        if album and album_counts[album] >= 2:
+        if album and album_counts[album] >= 3:
             continue
         selected.append(song)
         if artist:
@@ -456,9 +470,29 @@ def _rank(user, candidates, current, limit):
         if len(selected) >= limit:
             break
 
-    # Do not relax artist/album diversity just to fill the requested count.
-    # A shorter relevant queue is preferable to padding it with repetitive or
-    # unrelated tracks. Flutter can request another page when it needs refill.
+    # If strict diversity still leaves a very short queue, make one controlled
+    # second pass with slightly wider artist/album caps. Never repeat a song or
+    # bypass the relevance, recent-play, liked, or disliked filters.
+    if len(selected) < limit:
+        selected_ids = {_text(song.get("id")) for song in selected}
+        for _, song in ranked:
+            song_id = _text(song.get("id"))
+            if not song_id or song_id in selected_ids:
+                continue
+            artist = _normalize(song.get("artist"))
+            album = _normalize(song.get("album"))
+            if artist and artist_counts[artist] >= 6:
+                continue
+            if album and album_counts[album] >= 4:
+                continue
+            selected.append(song)
+            selected_ids.add(song_id)
+            if artist:
+                artist_counts[artist] += 1
+            if album:
+                album_counts[album] += 1
+            if len(selected) >= limit:
+                break
     return selected
 
 

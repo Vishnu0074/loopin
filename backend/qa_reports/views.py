@@ -162,7 +162,7 @@ class QAReportUploadView(APIView):
 
         stored_log = None
         if diagnostic_log is not None:
-            stored_log = default_storage.save(
+            stored_log = storage.save(
                 f"{prefix}/diagnostics/diagnostic_log.jsonl",
                 ContentFile(diagnostic_log.read()),
             )
@@ -179,7 +179,7 @@ class QAReportUploadView(APIView):
             "screenshots": stored_screenshots,
             "diagnostic_log": stored_log,
         }
-        manifest_path = default_storage.save(
+        manifest_path = storage.save(
             f"{prefix}/manifest.json",
             ContentFile(json.dumps(manifest, indent=2).encode("utf-8")),
         )

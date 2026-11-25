@@ -91,7 +91,7 @@ class QAReportUploadTests(TestCase):
         self.client.force_authenticate(self.staff_user)
         image = SimpleUploadedFile(
             "large_screen.png",
-            b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * (16 * 1024 * 1024)),
+            b"\x89PNG\r\n\x1a\n" + (b"x" * (16 * 1024 * 1024)),
             content_type="image/png",
         )
         response = self.client.post(

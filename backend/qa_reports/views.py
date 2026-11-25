@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 MAX_SCREENSHOTS = 30
 MAX_LOG_BYTES = 5 * 1024 * 1024
-ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif", ".avif", ".tif", ".tiff"}
 
 
 def qa_storage():
@@ -44,6 +44,16 @@ def _has_valid_image_signature(uploaded_file, extension):
         return header.startswith(b"\x89PNG\r\n\x1a\n")
     if extension == ".webp":
         return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+    if extension == ".gif":
+        return header.startswith((b"GIF87a", b"GIF89a"))
+    if extension == ".bmp":
+        return header.startswith(b"BM")
+    if extension in {".heic", ".heif", ".avif"}:
+        return len(header) >= 12 and header[4:8] == b"ftyp" and header[8:12] in {
+            b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"
+        }
+    if extension in {".tif", ".tiff"}:
+        return header.startswith((b"II*\\x00", b"MM\\x00*"))
     return False
 
 

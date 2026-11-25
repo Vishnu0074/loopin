@@ -8,6 +8,9 @@ class AuthException implements Exception { final String message; final int? stat
 class AuthService {
   static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api-xuaf.onrender.com/api');
   static final _storage=AppStorage();
+  static final http.Client _defaultClient = http.Client();
+  final http.Client _client;
+  AuthService({http.Client? client}) : _client = client ?? _defaultClient;
   static Future<void> Function()? onSessionExpired;
   static bool _expirationHandled = false;
   static const _access='loopin_access_token', _refresh='loopin_refresh_token', _user='loopin_auth_user';
@@ -50,13 +53,13 @@ class AuthService {
     http.Response r;
     try {
       if(method=='GET') {
-        r=await http.get(uri,headers:headers).timeout(const Duration(seconds:20));
+        r=await _client.get(uri,headers:headers).timeout(const Duration(seconds:20));
       } else if(method=='DELETE') {
-        r=await http.delete(uri,headers:headers).timeout(const Duration(seconds:20));
+        r=await _client.delete(uri,headers:headers).timeout(const Duration(seconds:20));
       } else if(method=='PATCH') {
-        r=await http.patch(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
+        r=await _client.patch(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
       } else {
-        r=await http.post(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
+        r=await _client.post(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
       }
     } on Exception catch (_) {
       throw AuthException('Unable to reach Loopin right now. Please check your connection and try again.');
@@ -97,7 +100,7 @@ class AuthService {
   Future<void> _save(Map<String,dynamic> d) async {_expirationHandled=false;await _storage.write(key:_access,value:d['access']?.toString());await _storage.write(key:_refresh,value:d['refresh']?.toString());if(d['user'] is Map)await _storage.write(key:_user,value:jsonEncode(d['user']));}
   Future<String?> accessToken()=>_storage.read(key:_access);
   Future<String?> _refreshToken()=>_storage.read(key:_refresh);
-  Future<bool> refreshAccessToken() async {final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await http.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await _expireSession();return false;}return false;}catch(_){return false;}}
+  Future<bool> refreshAccessToken() async {final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await _client.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await _expireSession();return false;}return false;}catch(_){return false;}}
   Future<AuthUser?> restore() async {
     final token = await accessToken();
     final refresh = await _refreshToken();

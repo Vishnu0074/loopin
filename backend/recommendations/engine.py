@@ -23,7 +23,7 @@ JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
 REQUEST_TIMEOUT = 8
 MAX_DISCOVERY_QUERIES = 10
 RESULTS_PER_QUERY = 40
-RECENTLY_GENERATED_HOURS = 24
+RECENTLY_GENERATED_HOURS = 2
 RECENTLY_PLAYED_DAYS = 14
 logger = logging.getLogger(__name__)
 
@@ -128,19 +128,22 @@ def _taste_queries(user, current):
             0.0, (timezone.now() - row.last_played_at).total_seconds() / 86400
         )
         # Repeated plays express taste, but must have diminishing returns.
-        weight = max(0.05, 1.0 - recency_days / 60) * (
+        weight = max(0.0, 1.0 - recency_days / 60) * (
             min(math.log1p(row.play_count), 3.0)
             + min(row.completion_count, 5) * 0.25
             - min(row.skip_count, 8) * 0.35
         )
-        if row.artist:
-            artists[_text(row.artist)] += weight
-        genre = _text(metadata.get("genre") or metadata.get("category"))
-        language = _text(metadata.get("language"))
-        if genre:
-            genres[genre] += weight
-        if language:
-            languages[language] += weight
+        # Skipped-heavy tracks should not become discovery queries merely
+        # because they are recent. Keep only positive listening affinity.
+        if weight > 0:
+            if row.artist:
+                artists[_text(row.artist)] += weight
+            genre = _text(metadata.get("genre") or metadata.get("category"))
+            language = _text(metadata.get("language"))
+            if genre:
+                genres[genre] += weight
+            if language:
+                languages[language] += weight
 
     for row in likes:
         metadata = row.metadata if isinstance(row.metadata, dict) else {}

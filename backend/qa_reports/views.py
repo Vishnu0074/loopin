@@ -3,12 +3,13 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -39,10 +40,27 @@ def _has_valid_image_signature(uploaded_file, extension):
     return False
 
 
-class QAReportUploadView(APIView):
-    """Private, staff-only upload endpoint for internal Loopin QA sessions."""
+def _user_can_upload(user):
+    allowed_ids = getattr(settings, "QA_UPLOAD_ALLOWED_USER_IDS", set())
+    return bool(user and user.is_authenticated and (user.is_staff or user.pk in allowed_ids))
 
-    permission_classes = [IsAdminUser]
+
+class QAReportUploadPermission(BasePermission):
+    def has_permission(self, request, view):
+        return _user_can_upload(request.user)
+
+
+class QAReportAccessView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"can_upload": _user_can_upload(request.user)})
+
+
+class QAReportUploadView(APIView):
+    """Private contributor-only upload endpoint for internal Loopin QA sessions."""
+
+    permission_classes = [QAReportUploadPermission]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):

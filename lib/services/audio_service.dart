@@ -1401,11 +1401,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       switch (command) {
         case 'play':
           if (!player.playing) {
-            final started = _waitForPlaybackStart(player);
+            // just_audio's play() future completes when playback ends. Dispatch
+            // it without waiting for a playing-state timeout so the realtime
+            // command queue can acknowledge and process the next control tap.
             unawaited(player.play().catchError((Object error, StackTrace stack) {
               _audioLog.error('AUDIO play failed: $error');
             }));
-            await started;
           }
           break;
         case 'pause':
@@ -1415,11 +1416,9 @@ class GlobalAudioService with WidgetsBindingObserver {
           if (player.playing) {
             await player.pause();
           } else {
-            final started = _waitForPlaybackStart(player);
             unawaited(player.play().catchError((Object error, StackTrace stack) {
               _audioLog.error('AUDIO toggle play failed: $error');
             }));
-            await started;
           }
           break;
         case 'next': {

@@ -1,0 +1,168 @@
+import json
+import re
+from pathlib import Path
+from uuid import uuid4
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import IsAdminUser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+
+MAX_SCREENSHOTS = 10
+MAX_IMAGE_BYTES = 15 * 1024 * 1024
+MAX_LOG_BYTES = 5 * 1024 * 1024
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _safe_filename(value, fallback):
+    name = Path(value or fallback).name
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    return name[:120] or fallback
+
+
+def _has_valid_image_signature(uploaded_file, extension):
+    uploaded_file.seek(0)
+    header = uploaded_file.read(12)
+    uploaded_file.seek(0)
+
+    if extension in {".jpg", ".jpeg"}:
+        return header.startswith(b"\xff\xd8\xff")
+    if extension == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if extension == ".webp":
+        return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+    return False
+
+
+class QAReportUploadView(APIView):
+    """Private, staff-only upload endpoint for internal Loopin QA sessions."""
+
+    permission_classes = [IsAdminUser]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        screenshots = request.FILES.getlist("screenshots")
+        diagnostic_log = request.FILES.get("diagnostic_log")
+
+        if len(screenshots) > MAX_SCREENSHOTS:
+            return Response(
+                {"detail": f"A maximum of {MAX_SCREENSHOTS} screenshots is allowed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not screenshots and diagnostic_log is None:
+            return Response(
+                {"detail": "Attach at least one screenshot or a diagnostic log."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        metadata_raw = request.data.get("metadata", "{}")
+        try:
+            metadata = json.loads(metadata_raw) if isinstance(metadata_raw, str) else metadata_raw
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "metadata must be valid JSON."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not isinstance(metadata, dict):
+            return Response(
+                {"detail": "metadata must be a JSON object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(json.dumps(metadata)) > 20000:
+            return Response(
+                {"detail": "metadata is too large."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        for image in screenshots:
+            extension = Path(image.name).suffix.lower()
+            if extension not in ALLOWED_IMAGE_EXTENSIONS:
+                return Response(
+                    {"detail": f"Unsupported screenshot format: {extension or 'unknown'}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if image.size <= 0 or image.size > MAX_IMAGE_BYTES:
+                return Response(
+                    {"detail": "Each screenshot must be between 1 byte and 15 MB."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not _has_valid_image_signature(image, extension):
+                return Response(
+                    {"detail": f"The file {image.name} is not a valid supported image."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        if diagnostic_log is not None and (
+            diagnostic_log.size <= 0 or diagnostic_log.size > MAX_LOG_BYTES
+        ):
+            return Response(
+                {"detail": "The diagnostic log must be between 1 byte and 5 MB."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        supplied_session = str(request.data.get("session_id", "")).strip()
+        session_id = re.sub(r"[^A-Za-z0-9_-]", "", supplied_session)[:64]
+        if not session_id:
+            session_id = uuid4().hex
+
+        report_id = uuid4().hex
+        created_at = timezone.now()
+        date_path = created_at.strftime("%Y/%m/%d")
+        prefix = f"qa_reports/{request.user.pk}/{date_path}/{report_id}"
+
+        stored_screenshots = []
+        for index, image in enumerate(screenshots, start=1):
+            original_name = _safe_filename(image.name, f"screenshot_{index}.png")
+            storage_path = default_storage.save(
+                f"{prefix}/screenshots/{index:02d}_{original_name}",
+                ContentFile(image.read()),
+            )
+            stored_screenshots.append(
+                {
+                    "original_name": original_name,
+                    "storage_path": storage_path,
+                    "size": image.size,
+                    "content_type": image.content_type or "application/octet-stream",
+                }
+            )
+
+        stored_log = None
+        if diagnostic_log is not None:
+            stored_log = default_storage.save(
+                f"{prefix}/diagnostics/diagnostic_log.jsonl",
+                ContentFile(diagnostic_log.read()),
+            )
+
+        manifest = {
+            "report_id": report_id,
+            "session_id": session_id,
+            "created_at": created_at.isoformat(),
+            "contributor": {
+                "id": request.user.pk,
+                "username": request.user.get_username(),
+            },
+            "metadata": metadata,
+            "screenshots": stored_screenshots,
+            "diagnostic_log": stored_log,
+        }
+        manifest_path = default_storage.save(
+            f"{prefix}/manifest.json",
+            ContentFile(json.dumps(manifest, indent=2).encode("utf-8")),
+        )
+
+        return Response(
+            {
+                "report_id": report_id,
+                "session_id": session_id,
+                "screenshot_count": len(stored_screenshots),
+                "diagnostic_log_uploaded": stored_log is not None,
+                "manifest_path": manifest_path,
+                "created_at": created_at.isoformat(),
+            },
+            status=status.HTTP_201_CREATED,
+        )

@@ -13,12 +13,39 @@ class AuthService {
   static const _access='loopin_access_token', _refresh='loopin_refresh_token', _user='loopin_auth_user';
 
   String? _firstError(Map<String,dynamic> data){for(final v in data.values){if(v is List&&v.isNotEmpty)return v.first.toString();if(v is Map&&v.isNotEmpty)return _firstError(v.cast<String,dynamic>());if(v is String)return v;}return null;}
-  Map<String,dynamic> _decode(http.Response r){if(r.body.isEmpty)return {}; final d=jsonDecode(r.body);return d is Map<String,dynamic>?d:Map<String,dynamic>.from(d as Map);}
+  Map<String,dynamic> _decode(http.Response r){
+    if(r.body.trim().isEmpty) return {};
+    final contentType = r.headers['content-type']?.toLowerCase() ?? '';
+    if (!contentType.contains('json')) {
+      throw AuthException(
+        'The server returned an unexpected response (HTTP ${r.statusCode}). Check the app API configuration and try again.',
+        statusCode: r.statusCode,
+      );
+    }
+    try {
+      final decoded = jsonDecode(r.body);
+      if (decoded is Map<String,dynamic>) return decoded;
+      if (decoded is Map) return Map<String,dynamic>.from(decoded);
+      throw const FormatException('Expected a JSON object.');
+    } on FormatException {
+      throw AuthException(
+        'The server returned an unreadable response (HTTP ${r.statusCode}). Please try again later.',
+        statusCode: r.statusCode,
+      );
+    }
+  }
 
   Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body,bool authenticated=true,bool retry=true}) async {
-    var token=await accessToken();
+    // Public authentication endpoints must never depend on Android secure
+    // storage. A failing keystore read used to prevent login and registration
+    // from reaching the API at all.
     final headers=<String,String>{'Content-Type':'application/json'};
-    if(authenticated&&token!=null)headers['Authorization']='Bearer $token';
+    if (authenticated) {
+      final token = await accessToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    }
     final uri=Uri.parse('$baseUrl$path');
     http.Response r;
     try {
@@ -48,7 +75,24 @@ class AuthService {
     return data;
   }
 
-  Future<AuthUser> login(String email,String password) async {final d=await _request('POST','/auth/login/',body:{'email':email,'password':password},authenticated:false);await _save(d);return AuthUser.fromJson(d['user']);}
+  Future<AuthUser> login(String email,String password) async {
+    final d = await _request(
+      'POST',
+      '/auth/login/',
+      body: {'email': email.trim().toLowerCase(), 'password': password},
+      authenticated: false,
+    );
+    final rawUser = d['user'];
+    if (rawUser is! Map) {
+      throw const AuthException('Login response did not contain a valid user profile.');
+    }
+    if ((d['access']?.toString().isNotEmpty ?? false) == false ||
+        (d['refresh']?.toString().isNotEmpty ?? false) == false) {
+      throw const AuthException('Login response did not contain a valid session. Please try again.');
+    }
+    await _save(d);
+    return AuthUser.fromJson(Map<String,dynamic>.from(rawUser));
+  }
   Future<void> register({required String email,required String phone,required String password,required String passwordConfirm}) async {await _request('POST','/auth/register/',body:{'email':email,'phone_number':phone,'password':password,'password_confirm':passwordConfirm},authenticated:false);}
   Future<void> _save(Map<String,dynamic> d) async {_expirationHandled=false;await _storage.write(key:_access,value:d['access']?.toString());await _storage.write(key:_refresh,value:d['refresh']?.toString());if(d['user'] is Map)await _storage.write(key:_user,value:jsonEncode(d['user']));}
   Future<String?> accessToken()=>_storage.read(key:_access);

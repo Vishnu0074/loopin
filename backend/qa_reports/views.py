@@ -53,7 +53,7 @@ def _has_valid_image_signature(uploaded_file, extension):
             b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"
         }
     if extension in {".tif", ".tiff"}:
-        return header.startswith((b"II*\\x00", b"MM\\x00*"))
+        return header.startswith((b"II*\x00", b"MM\x00*"))
     return False
 
 

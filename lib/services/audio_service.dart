@@ -434,6 +434,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
     final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
+    // Start fetching the web auth token alongside stream resolution. Both
+    // operations are needed for the authenticated browser proxy, but neither
+    // should unnecessarily wait for the other to begin.
+    final accessTokenFuture = kIsWeb
+        ? AuthService().accessToken()
+        : Future<String?>.value(null);
     final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     if (directMediaUrl == null) {
@@ -444,7 +450,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // authenticated CORS-enabled stream proxy on web; keep direct provider
     // playback first on native platforms where it is more resilient and avoids
     // ephemeral JWT token expirations.
-    final accessToken = kIsWeb ? await AuthService().accessToken() : null;
+    final accessToken = await accessTokenFuture;
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
     if (kIsWeb && accessToken != null && accessToken.isNotEmpty) {

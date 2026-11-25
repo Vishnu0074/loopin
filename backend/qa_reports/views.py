@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import datetime, timezone as datetime_timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.utils import timezone
+from .models import QAReport, QAScreenshot
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -14,11 +16,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 
-MAX_SCREENSHOTS = 10
-MAX_IMAGE_BYTES = 15 * 1024 * 1024
+MAX_SCREENSHOTS = 30
 MAX_LOG_BYTES = 5 * 1024 * 1024
-MAX_TOTAL_UPLOAD_BYTES = 50 * 1024 * 1024
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def qa_storage():
+    """Private storage for QA files; never served by the public /media/ route."""
+    return FileSystemStorage(location=settings.QA_MEDIA_ROOT)
+
 
 
 def _safe_filename(value, fallback):
@@ -105,9 +111,9 @@ class QAReportUploadView(APIView):
                     {"detail": f"Unsupported screenshot format: {extension or 'unknown'}."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if image.size <= 0 or image.size > MAX_IMAGE_BYTES:
+            if image.size <= 0:
                 return Response(
-                    {"detail": "Each screenshot must be between 1 byte and 15 MB."},
+                    {"detail": "Empty image files are not accepted."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if not _has_valid_image_signature(image, extension):
@@ -124,15 +130,6 @@ class QAReportUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        total_upload_bytes = sum(image.size for image in screenshots)
-        if diagnostic_log is not None:
-            total_upload_bytes += diagnostic_log.size
-        if total_upload_bytes > MAX_TOTAL_UPLOAD_BYTES:
-            return Response(
-                {"detail": "The combined QA report must not exceed 50 MB."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
         supplied_session = str(request.data.get("session_id", "")).strip()
         session_id = re.sub(r"[^A-Za-z0-9_-]", "", supplied_session)[:64]
         if not session_id:
@@ -142,23 +139,35 @@ class QAReportUploadView(APIView):
         created_at = timezone.now()
         date_path = created_at.strftime("%Y/%m/%d")
         prefix = f"qa_reports/{request.user.pk}/{date_path}/{report_id}"
-
-        storage = FileSystemStorage(location=settings.QA_MEDIA_ROOT)
+        storage = qa_storage()
         stored_screenshots = []
+        screenshot_records = []
+        captured_timestamps = request.data.getlist("captured_at")
+
         for index, image in enumerate(screenshots, start=1):
             original_name = _safe_filename(image.name, f"screenshot_{index}.png")
             storage_path = storage.save(
                 f"{prefix}/screenshots/{index:02d}_{original_name}",
                 ContentFile(image.read()),
             )
-            stored_screenshots.append(
-                {
-                    "original_name": original_name,
-                    "storage_path": storage_path,
-                    "size": image.size,
-                    "content_type": image.content_type or "application/octet-stream",
-                }
-            )
+            captured_at = None
+            if len(captured_timestamps) >= index and captured_timestamps[index - 1]:
+                try:
+                    captured_at = datetime.fromtimestamp(
+                        float(captured_timestamps[index - 1]) / 1000,
+                        tz=datetime_timezone.utc,
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    captured_at = None
+            record = {
+                "original_name": original_name,
+                "storage_path": storage_path,
+                "size": image.size,
+                "content_type": image.content_type or "application/octet-stream",
+                "captured_at": captured_at.isoformat() if captured_at else None,
+            }
+            stored_screenshots.append(record)
+            screenshot_records.append(record)
 
         stored_log = None
         if diagnostic_log is not None:
@@ -183,6 +192,25 @@ class QAReportUploadView(APIView):
             f"{prefix}/manifest.json",
             ContentFile(json.dumps(manifest, indent=2).encode("utf-8")),
         )
+
+        report = QAReport.objects.create(
+            report_id=report_id,
+            session_id=session_id,
+            contributor=request.user,
+            created_at=created_at,
+            metadata=metadata,
+            diagnostic_log_path=stored_log or "",
+            manifest_path=manifest_path,
+        )
+        for record in screenshot_records:
+            QAScreenshot.objects.create(
+                report=report,
+                original_name=record["original_name"],
+                storage_path=record["storage_path"],
+                content_type=record["content_type"],
+                size_bytes=record["size"],
+                captured_at=record["captured_at"],
+            )
 
         return Response(
             {

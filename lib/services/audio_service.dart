@@ -133,8 +133,11 @@ class GlobalAudioService with WidgetsBindingObserver {
         androidNotificationOngoing: true,
       );
     }
+    // Construct the native player before any remote settings request. The
+    // previous ordering made AudioPlayer readiness depend on a Django round-trip
+    // (and its 20s HTTP timeout), even when a song already had a direct URL.
     _player = AudioPlayer();
-    _audioSettings = await AudioSettingsService().load();
+    unawaited(_loadAudioSettings());
     if (defaultTargetPlatform == TargetPlatform.android) {
       _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((id) {
         if (id != null) unawaited(_applyNativeEffects(id));
@@ -211,6 +214,16 @@ class GlobalAudioService with WidgetsBindingObserver {
     // If the WebSocket ownership handshake completed before the player was
     // initialized, publish the now-ready local state once initialization ends.
     unawaited(_syncRealtime(force: true));
+  }
+
+  Future<void> _loadAudioSettings() async {
+    try {
+      final settings = await AudioSettingsService().load();
+      _audioSettings = settings;
+      _audioLog.info('AUDIO settings loaded in background');
+    } catch (error) {
+      _audioLog.warning('AUDIO settings unavailable; using defaults: $error');
+    }
   }
 
   void _syncWebMediaSession({Song? song}) {
@@ -420,6 +433,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     // Explicit selections must resolve a fresh stream instead of reusing a
     // possibly stale queue entry with an expired media URL.
     final selectionGeneration = ++_playSelectionGeneration;
+    final startupTimer = Stopwatch()..start();
+    _audioLog.info('AUDIO start requested: ${song.id}');
     final services = ServiceConfigService();
     // Never put a network round-trip on the tap-to-play path. Use the last
     // known service configuration (fail open before the first response) and
@@ -440,7 +455,14 @@ class GlobalAudioService with WidgetsBindingObserver {
     final accessTokenFuture = kIsWeb
         ? AuthService().accessToken().catchError((Object _) => null)
         : Future<String?>.value(null);
-    final directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
+    String? directMediaUrl;
+    try {
+      directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
+      _audioLog.info('AUDIO stream resolution completed in ${startupTimer.elapsedMilliseconds}ms: ${song.id}');
+    } catch (error) {
+      _audioLog.error('AUDIO stream resolution failed after ${startupTimer.elapsedMilliseconds}ms: $error');
+      rethrow;
+    }
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     if (directMediaUrl == null) {
       throw StateError('No playable stream was found for "${song.title}".');
@@ -492,6 +514,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     try {
       await setQueue([playableSong], selectionGeneration: selectionGeneration);
+      _audioLog.info('AUDIO source attached in ${startupTimer.elapsedMilliseconds}ms: ${song.id}');
     } catch (error) {
       if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
       _audioLog.warning('Direct audio source failed: $error');
@@ -523,6 +546,20 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioLog.error('AUDIO failed to start playback: $error');
       _audioLog.error(stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim());
     }));
+    // Position progress is the first reliable client-side signal that decoded
+    // audio is advancing. Keep this diagnostic independent of play()'s future,
+    // which intentionally completes only when playback stops.
+    unawaited(
+      player.positionStream
+          .firstWhere((position) => position > Duration.zero)
+          .timeout(const Duration(seconds: 30))
+          .then((_) {
+            _audioLog.success('AUDIO first playback progress after ${startupTimer.elapsedMilliseconds}ms: ${song.id}');
+          })
+          .catchError((Object error) {
+            _audioLog.warning('AUDIO no playback progress within 30s: $error');
+          }),
+    );
 
     // Permission prompts and now-playing metadata must not delay audio start.
     if (!_originPermissionRequested) {

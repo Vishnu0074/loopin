@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
+from django.core.files.storage import FileSystemStorage
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 MAX_SCREENSHOTS = 10
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_LOG_BYTES = 5 * 1024 * 1024
+MAX_TOTAL_UPLOAD_BYTES = 50 * 1024 * 1024
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -123,6 +124,15 @@ class QAReportUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        total_upload_bytes = sum(image.size for image in screenshots)
+        if diagnostic_log is not None:
+            total_upload_bytes += diagnostic_log.size
+        if total_upload_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            return Response(
+                {"detail": "The combined QA report must not exceed 50 MB."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         supplied_session = str(request.data.get("session_id", "")).strip()
         session_id = re.sub(r"[^A-Za-z0-9_-]", "", supplied_session)[:64]
         if not session_id:
@@ -133,10 +143,11 @@ class QAReportUploadView(APIView):
         date_path = created_at.strftime("%Y/%m/%d")
         prefix = f"qa_reports/{request.user.pk}/{date_path}/{report_id}"
 
+        storage = FileSystemStorage(location=settings.QA_MEDIA_ROOT)
         stored_screenshots = []
         for index, image in enumerate(screenshots, start=1):
             original_name = _safe_filename(image.name, f"screenshot_{index}.png")
-            storage_path = default_storage.save(
+            storage_path = storage.save(
                 f"{prefix}/screenshots/{index:02d}_{original_name}",
                 ContentFile(image.read()),
             )

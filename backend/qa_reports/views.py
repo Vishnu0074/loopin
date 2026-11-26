@@ -17,6 +17,8 @@ from rest_framework.views import APIView
 
 
 MAX_SCREENSHOTS = 30
+MAX_IMAGE_BYTES = 25 * 1024 * 1024
+MAX_TOTAL_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_LOG_BYTES = 5 * 1024 * 1024
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif", ".avif", ".tif", ".tiff"}
 
@@ -105,6 +107,21 @@ class QAReportUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Reject oversized payloads before touching storage. The aggregate cap
+        # bounds disk usage and request processing while still allowing batches.
+        image_bytes = sum(image.size for image in screenshots)
+        log_bytes = diagnostic_log.size if diagnostic_log is not None else 0
+        if any(image.size > MAX_IMAGE_BYTES for image in screenshots):
+            return Response(
+                {"detail": "Each screenshot must be 25 MB or smaller."},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
+        if image_bytes + log_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            return Response(
+                {"detail": "The total upload must be 100 MB or smaller."},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
+
         for image in screenshots:
             extension = Path(image.name).suffix.lower()
             if extension not in ALLOWED_IMAGE_EXTENSIONS:
@@ -149,7 +166,7 @@ class QAReportUploadView(APIView):
             original_name = _safe_filename(image.name, f"screenshot_{index}.png")
             storage_path = storage.save(
                 f"{prefix}/screenshots/{index:02d}_{original_name}",
-                ContentFile(image.read()),
+                image,
             )
             captured_at = None
             image_info = image_metadata[index - 1] if isinstance(image_metadata, list) and len(image_metadata) >= index else {}
@@ -176,7 +193,7 @@ class QAReportUploadView(APIView):
         if diagnostic_log is not None:
             stored_log = storage.save(
                 f"{prefix}/diagnostics/diagnostic_log.jsonl",
-                ContentFile(diagnostic_log.read()),
+                diagnostic_log,
             )
 
         manifest = {

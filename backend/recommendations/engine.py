@@ -187,10 +187,15 @@ def _taste_queries(user, current):
     )
     if preferred_language:
         add(preferred_language + " songs")
-    add("trending " + (preferred_language or "Indian") + " songs")
+    trending_query = "trending " + (preferred_language or "Indian") + " songs"
+    add(trending_query)
     if not queries:
         add("popular songs")
-    return queries[:MAX_DISCOVERY_QUERIES]
+    # Always reserve the final slot for a limited trending candidate source.
+    selected = queries[:MAX_DISCOVERY_QUERIES - 1]
+    if trending_query not in selected:
+        selected.append(trending_query)
+    return selected[:MAX_DISCOVERY_QUERIES]
 
 
 def _discover(user, current, supplied):

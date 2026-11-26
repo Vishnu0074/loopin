@@ -3,10 +3,12 @@ import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
+import '../services/qa_upload_service.dart';
 import 'audio_settings_page.dart';
 import 'admin_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
+import 'debug_console_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -16,20 +18,20 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
+  bool _canDiagnose = false;
   bool _isLoggedIn = false;
   bool _standaloneMode = false;
   bool _modeLoading = true;
   bool _modeUpdating = false;
 
-  void _checkAuth() {
-    AuthService().restore().then((u) {
-      if (mounted) {
-        setState(() {
-          staff = u?.isStaff == true;
-          _isLoggedIn = u != null;
-        });
-      }
-    });
+  Future<void> _checkAuth() async {
+    final user = await AuthService().restore();
+    var canDiagnose = user?.isStaff == true;
+    if (user != null) {
+      try { canDiagnose = await QaUploadService().canUpload() || canDiagnose; } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() { staff = user?.isStaff == true; _canDiagnose = canDiagnose; _isLoggedIn = user != null; });
   }
 
   @override
@@ -180,6 +182,14 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     ];
+    if (staff || _canDiagnose) {
+      children.addAll([
+        const SizedBox(height: 24),
+        const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
+      ]);
+    }
     if (staff) {
       children.addAll([
         const SizedBox(height: 24),

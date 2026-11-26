@@ -31,7 +31,12 @@ class MainActivity : AudioServiceActivity() {
     private var dynamics: DynamicsProcessing? = null
     private var effectSessionId: Int = 0
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n        super.onCreate(savedInstanceState)\n        OriginIsland.beginTask(applicationContext)\n    }\n\n    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        OriginIsland.beginTask(applicationContext)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, qaMediaChannel).setMethodCallHandler { call, result ->
             when (call.method) {

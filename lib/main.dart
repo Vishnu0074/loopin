@@ -1,9 +1,13 @@
+import 'dart:async';
+import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
 import 'screens/splash.dart';
 import 'services/auth_service.dart';
+import 'services/debug_log_service.dart';
 import 'theme/app_theme.dart';
 import 'bloc/auth_bloc.dart';
 
@@ -73,5 +77,18 @@ class _AuthGate extends StatelessWidget {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const LoopinApp());
+  final diagnostics = LoopinDebugLogService.instance;
+  await diagnostics.initialize();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    diagnostics.exception(details.exception, details.stack ?? StackTrace.current, source: 'flutter.framework');
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    diagnostics.exception(error, stack, source: 'platform.dispatcher');
+    return true;
+  };
+  runZonedGuarded(() {
+    diagnostics.record('app.start', {'platform': defaultTargetPlatform.name, 'is_web': kIsWeb});
+    runApp(const LoopinApp());
+  }, (error, stack) { diagnostics.exception(error, stack, source: 'dart.zone'); });
 }

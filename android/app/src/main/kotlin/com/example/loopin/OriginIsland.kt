@@ -8,6 +8,8 @@ import android.content.Intent
 import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.util.LruCache
 import java.net.HttpURLConnection
 import java.net.URL
@@ -36,7 +38,7 @@ object OriginIsland {
     private const val OP_END = 2
     private var islandPosted = false
     private var clearGeneration = 0
-    private const val ACCENT_COLOR = 0xFF80CBC4.toInt()
+    private const val ACCENT_COLOR = 0xFFFF4081.toInt()
     private val artworkExecutor = Executors.newSingleThreadExecutor()
     private val pendingArtwork = ConcurrentHashMap.newKeySet<String>()
     private val artworkCache = object : LruCache<String, Bitmap>(16 * 1024) {
@@ -199,6 +201,9 @@ object OriginIsland {
             Icon.createWithResource(context, android.R.drawable.ic_media_play)
         }
 
+        val spectrumIcon = createSpectrumIcon()
+        val compactTitle = if (title.length > 28) title.take(27) + "…" else title
+        val compactArtist = if (artist.length > 34) artist.take(33) + "…" else artist
         val percent = if (durationMs > 0) {
             ((positionMs.coerceAtLeast(0) * 100L) / durationMs)
                 .coerceIn(0L, 100L)
@@ -227,14 +232,14 @@ object OriginIsland {
             ))
 
             putBundle("notification.superx.baseInfos", Bundle().apply {
-                putCharSequence("notification.superx.baseInfos.title", title)
+                putCharSequence("notification.superx.baseInfos.title", compactTitle)
                 putCharSequence("notification.superx.baseInfos.content", content)
                 putParcelable("notification.superx.baseInfos.icon", icon)
             })
 
             putBundle("notification.superx.capsule", Bundle().apply {
                 putInt("notification.superx.capsule.state", 1)
-                putCharSequence("notification.superx.capsule.content", title)
+                putCharSequence("notification.superx.capsule.content", compactTitle)
                 putParcelable("notification.superx.capsule.icon", icon)
             })
 
@@ -242,11 +247,7 @@ object OriginIsland {
                 if (progressMode) {
                     putInt("notification.superx.infos.progress", percent)
                     putInt("notification.superx.infos.progressColor", ACCENT_COLOR)
-                    putParcelableArrayList(
-                        "notification.superx.infos.nodeIcon",
-                        arrayListOf(icon, icon),
-                    )
-                    putParcelable("notification.superx.infos.indicatorIcon", icon)
+                    putParcelable("notification.superx.infos.indicatorIcon", spectrumIcon)
                     putInt("notification.superx.infos.indicatorLoc", 1)
                 } else {
                     putString("notification.superx.infos.describe", title)
@@ -256,9 +257,9 @@ object OriginIsland {
             })
 
             putBundle("notification.superx.shortInfos", Bundle().apply {
-                putString("notification.superx.shortInfos.describeShort", title)
-                putString("notification.superx.shortInfos.coreInfoShort", content)
-                putParcelable("notification.superx.shortInfos.image", icon)
+                putString("notification.superx.shortInfos.describeShort", "")
+                putString("notification.superx.shortInfos.coreInfoShort", "")
+                putParcelable("notification.superx.shortInfos.image", spectrumIcon)
             })
 
             putBundle("notification.superx.island", Bundle().apply {
@@ -266,7 +267,7 @@ object OriginIsland {
                 putInt("island.superx.rightTemplate", if (progressMode) 2 else 4)
 
                 putBundle("island.superx.leftInfo", Bundle().apply {
-                    putString("island.superx.leftInfo.content", title)
+                    putString("island.superx.leftInfo.content", compactTitle)
                     putParcelable("island.superx.leftInfo.icon", icon)
                 })
 
@@ -285,13 +286,27 @@ object OriginIsland {
 
         return Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title)
+            .setContentTitle(compactTitle)
             .setContentText(content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setExtras(extras)
             .build()
+    }
+
+    private fun createSpectrumIcon(): Bitmap {
+        val bitmap = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT_COLOR; strokeWidth = 7f; strokeCap = Paint.Cap.ROUND }
+        val levels = intArrayOf(16, 30, 43, 25, 52, 34, 19)
+        val phase = ((System.currentTimeMillis() / 350L) % levels.size).toInt()
+        for (i in levels.indices) {
+            val h = levels[(i + phase) % levels.size].toFloat()
+            val x = 9f + i * 9f
+            canvas.drawLine(x, 36f - h / 2f, x, 36f + h / 2f, paint)
+        }
+        return bitmap
     }
 
     private fun isVivoDevice(): Boolean {

@@ -22,12 +22,46 @@ class MainActivity : AudioServiceActivity() {
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
+    private val qaMediaChannel = "com.example.loopin/qa_media"
+    private val qaMediaPermissionRequestCode = 7313
+    private var pendingQaMediaResult: MethodChannel.Result? = null
+    private var pendingQaFullDevice = false
+    private var pendingQaLimit = 25
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
     private var effectSessionId: Int = 0
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, qaMediaChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getLatestImages" -> {
+                    val fullDevice = call.argument<Boolean>("fullDevice") ?: false
+                    val limit = (call.argument<Int>("limit") ?: if (fullDevice) 30 else 25).coerceIn(1, 30)
+                    if (!hasQaImagePermission()) {
+                        if (pendingQaMediaResult != null) {
+                            result.error("PERMISSION_BUSY", "An image permission request is already active.", null)
+                        } else {
+                            pendingQaMediaResult = result
+                            pendingQaFullDevice = fullDevice
+                            pendingQaLimit = limit
+                            val permissions = if (Build.VERSION.SDK_INT >= 34) {
+                                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                            } else if (Build.VERSION.SDK_INT >= 33) {
+                                arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                            } else {
+                                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                            }
+                            requestPermissions(permissions, qaMediaPermissionRequestCode)
+                        }
+                    } else {
+                        try { result.success(getLatestDeviceImages(fullDevice, limit)) }
+                        catch (error: Exception) { result.error("IMAGE_SCAN", error.message, null) }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, syncNetworkChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "acquireMulticastLock" -> {

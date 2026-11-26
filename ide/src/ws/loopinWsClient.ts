@@ -147,6 +147,19 @@ export class LoopinWsClient implements vscode.Disposable {
         this.stateManager.handleCommand(msg.command, msg.position_ms);
         break;
 
+      case 'playback_event': {
+        const eventName = typeof msg.event === 'string'
+          ? msg.event
+          : (typeof msg.playing === 'boolean' ? (msg.playing ? 'play' : 'pause') : undefined);
+        if (eventName) {
+          this.stateManager.handleCommand(
+            eventName,
+            typeof msg.position_ms === 'number' ? msg.position_ms : undefined
+          );
+        }
+        break;
+      }
+
       case 'error': {
         const errMsg = msg.message || msg.error || 'Unknown Loopin error';
         console.warn('[Loopin Server Error]', errMsg);

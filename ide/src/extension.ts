@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { AuthManager } from './auth/authManager';
 import { PlayerStateManager } from './services/playerStateManager';
 import { ThemeIlluminator } from './services/themeIlluminator';
+import { EditorTwinkleManager } from './services/editorTwinkleManager';
 import { LoopinViewProvider } from './views/loopinViewProvider';
 import { LoopinWsClient } from './ws/loopinWsClient';
 import { log } from './utils/logger';
@@ -15,6 +16,8 @@ export async function activate(context: vscode.ExtensionContext) {
   const authManager = new AuthManager(context);
   const stateManager = new PlayerStateManager();
   const themeIlluminator = new ThemeIlluminator(stateManager);
+  const editorTwinkleManager = new EditorTwinkleManager(stateManager);
+  themeIlluminator.onDidChangeColors((colors) => editorTwinkleManager.setColors(colors));
   activeThemeIlluminator = themeIlluminator;
 
   const wsClient = new LoopinWsClient(authManager, stateManager);
@@ -49,7 +52,8 @@ export async function activate(context: vscode.ExtensionContext) {
     statusBarNext,
     stateManager,
     wsClient,
-    themeIlluminator
+    themeIlluminator,
+    editorTwinkleManager
   );
 
   function updateStatusBar() {

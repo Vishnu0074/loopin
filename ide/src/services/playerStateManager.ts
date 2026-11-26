@@ -106,15 +106,20 @@ export class PlayerStateManager implements vscode.Disposable {
   }
 
   public handleCommand(command: string, position_ms?: number) {
-    if (command === 'play') {
-      this._state.playing = true;
+    if (command === 'play' || command === 'pause') {
+      this._state.playing = command === 'play';
+      if (typeof position_ms === 'number') {
+        this._state.position_ms = Math.max(0, position_ms);
+        this._activeLyricIndex = LyricsParser.getActiveIndex(this._parsedLyrics, this._state.position_ms);
+      }
       this._lastPositionUpdateTimestamp = Date.now();
       this._onDidChangeState.fire(this._state);
-    } else if (command === 'pause') {
-      this._state.playing = false;
-      this._onDidChangeState.fire(this._state);
+      this._onDidChangeTick.fire({
+        position_ms: this._state.position_ms,
+        activeLyricIndex: this._activeLyricIndex
+      });
     } else if (command === 'seek' && typeof position_ms === 'number') {
-      this._state.position_ms = position_ms;
+      this._state.position_ms = Math.max(0, position_ms);
       this._lastPositionUpdateTimestamp = Date.now();
       this._activeLyricIndex = LyricsParser.getActiveIndex(this._parsedLyrics, this._state.position_ms);
       this._onDidChangeState.fire(this._state);

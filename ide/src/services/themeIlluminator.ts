@@ -63,6 +63,8 @@ export class ThemeIlluminator implements vscode.Disposable {
   private _originalCustomizations: Record<string, string | undefined> = {};
   private _currentColors: ThemeColors | null = null;
   private _disposables: vscode.Disposable[] = [];
+  private _onDidChangeColors = new vscode.EventEmitter<ThemeColors>();
+  public readonly onDidChangeColors = this._onDidChangeColors.event;
 
   constructor(private readonly stateManager: PlayerStateManager) {
     // Listen for state changes (track change, playback pause/resume, stop)
@@ -94,6 +96,7 @@ export class ThemeIlluminator implements vscode.Disposable {
 
   public setColors(colors: ThemeColors) {
     this._currentColors = colors;
+    this._onDidChangeColors.fire(colors);
     const state = this.stateManager.getState();
     if (state.track) {
       this.applyTheme(colors);
@@ -130,19 +133,19 @@ export class ThemeIlluminator implements vscode.Disposable {
     const intensity = isPlaying ? 1.0 : 0.65;
 
     // Deep ambient editor, terminal, panels & welcome screen background
-    const editorBg = rgbToHex(14 + r * 0.13 * intensity, 14 + g * 0.13 * intensity, 18 + b * 0.13 * intensity);
+    const editorBg = rgbToHex(10 + r * 0.24 * intensity, 10 + g * 0.24 * intensity, 14 + b * 0.24 * intensity);
 
     // Chrome background for left sidebar, right auxiliary bar, and title bar
-    const chromeBg = rgbToHex(10 + r * 0.08 * intensity, 10 + g * 0.08 * intensity, 14 + b * 0.08 * intensity);
+    const chromeBg = rgbToHex(8 + r * 0.18 * intensity, 8 + g * 0.18 * intensity, 12 + b * 0.18 * intensity);
 
     // Tabs header & inactive tabs
-    const tabsBg = rgbToHex(8 + r * 0.06 * intensity, 8 + g * 0.06 * intensity, 12 + b * 0.06 * intensity);
+    const tabsBg = rgbToHex(6 + r * 0.14 * intensity, 6 + g * 0.14 * intensity, 10 + b * 0.14 * intensity);
 
     // Active tab & elevated surfaces
-    const activeTabBg = rgbToHex(18 + r * 0.17 * intensity, 18 + g * 0.17 * intensity, 22 + b * 0.17 * intensity);
+    const activeTabBg = rgbToHex(14 + r * 0.30 * intensity, 14 + g * 0.30 * intensity, 18 + b * 0.30 * intensity);
 
     // Borders
-    const borderHex = rgbToHex(10 + r * 0.22 * intensity, 10 + g * 0.22 * intensity, 14 + b * 0.22 * intensity);
+    const borderHex = rgbToHex(10 + r * 0.40 * intensity, 10 + g * 0.40 * intensity, 14 + b * 0.40 * intensity);
 
     const updated: Record<string, string> = { ...currentCustomizations };
     const p = colors.primary;
@@ -155,7 +158,7 @@ export class ThemeIlluminator implements vscode.Disposable {
       updated['editorGroup.emptyBackground'] = editorBg;
       updated['welcomePage.background'] = editorBg;
       updated['welcomePage.buttonBackground'] = activeTabBg;
-      updated['editor.lineHighlightBackground'] = p + '18';
+      updated['editor.lineHighlightBackground'] = p + '28';
       updated['editorCursor.foreground'] = p;
       updated['editorLineNumber.activeForeground'] = p;
       updated['focusBorder'] = p;
@@ -279,6 +282,7 @@ export class ThemeIlluminator implements vscode.Disposable {
 
   public dispose() {
     this.restoreOriginals();
+    this._onDidChangeColors.dispose();
     for (const d of this._disposables) {
       d.dispose();
     }

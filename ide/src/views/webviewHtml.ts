@@ -1142,17 +1142,17 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     function initTwinkleParticles() {
       particles = [];
-      const count = Math.min(48, Math.max(22, Math.floor((canvasW * canvasH) / 13000)));
+      const count = Math.min(72, Math.max(32, Math.floor((canvasW * canvasH) / 9000)));
       for (let i = 0; i < count; i++) {
         particles.push({
           x: Math.random() * canvasW,
           y: Math.random() * canvasH,
-          baseRadius: Math.random() * 1.5 + 0.6,
-          baseAlpha: Math.random() * 0.55 + 0.2,
-          speed: Math.random() * 0.03 + 0.015,
+          baseRadius: Math.random() * 1.8 + 0.8,
+          baseAlpha: Math.random() * 0.6 + 0.28,
+          speed: Math.random() * 0.035 + 0.018,
           phase: Math.random() * Math.PI * 2,
-          vx: (Math.random() - 0.5) * 0.22,
-          vy: (Math.random() - 0.5) * 0.22 - 0.08
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: (Math.random() - 0.5) * 0.25 - 0.09
         });
       }
     }
@@ -1333,11 +1333,11 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
       const primary = 'rgb(' + r + ', ' + g + ', ' + b + ')';
       const accent = 'rgb(' + Math.min(255, Math.round(r * 1.15)) + ', ' + Math.min(255, Math.round(g * 1.15)) + ', ' + Math.min(255, Math.round(b * 1.15)) + ')';
-      const glow = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.55)';
-      const cardBorder = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.28)';
-      const darkR = Math.max(7, Math.round(r * 0.08));
-      const darkG = Math.max(7, Math.round(g * 0.08));
-      const darkB = Math.max(11, Math.round(b * 0.08));
+      const glow = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.78)';
+      const cardBorder = 'rgba(' + r + ', ' + g + ', ' + b + ', 0.38)';
+      const darkR = Math.max(7, Math.round(r * 0.14));
+      const darkG = Math.max(7, Math.round(g * 0.14));
+      const darkB = Math.max(11, Math.round(b * 0.14));
       const dark = 'rgb(' + darkR + ', ' + darkG + ', ' + darkB + ')';
 
       const root = document.documentElement;
@@ -1348,7 +1348,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
       const ambientGlow = document.getElementById('ambient-glow');
       if (ambientGlow) {
-        ambientGlow.style.background = 'radial-gradient(circle at 50% 25%, ' + glow + ' 0%, rgba(' + darkR + ', ' + darkG + ', ' + darkB + ', 0.2) 50%, rgba(9, 9, 11, 0) 75%)';
+        ambientGlow.style.background = 'radial-gradient(circle at 50% 25%, ' + glow + ' 0%, rgba(' + darkR + ', ' + darkG + ', ' + darkB + ', 0.45) 48%, rgba(9, 9, 11, 0) 82%)';
       }
 
       const toHex = (n) => n.toString(16).padStart(2, '0');
@@ -1492,10 +1492,14 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       const upcoming = Array.isArray(queue) ? queue : [];
       const currentTrack = currentState.track;
       const sameTrack = (a, b) => a && b && String(a.id) === String(b.id);
-      // Queue payloads may include the active track or only upcoming tracks.
-      // Normalize both payload shapes and avoid showing the current track twice.
-      const upcomingWithoutCurrent = currentTrack
-        ? upcoming.filter(item => !sameTrack(item, currentTrack))
+      // Queue payloads may include already-played tracks and the active track,
+      // or only upcoming tracks. When the active track is present, show only
+      // tracks queued after it so already-played songs are omitted.
+      const currentIdx = currentTrack
+        ? upcoming.findIndex(item => sameTrack(item, currentTrack))
+        : -1;
+      const upcomingWithoutCurrent = currentIdx >= 0
+        ? upcoming.slice(currentIdx + 1)
         : upcoming;
       const displayCount = upcomingWithoutCurrent.length + (currentTrack ? 1 : 0);
       queueCount.innerText = displayCount;

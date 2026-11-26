@@ -63,6 +63,15 @@ export interface InboundCommandMessage {
   position_ms?: number;
 }
 
+export interface InboundPlaybackEventMessage {
+  type: 'playback_event';
+  event: 'play' | 'pause' | 'seek';
+  playing?: boolean;
+  position_ms?: number;
+  track_id?: string | number;
+  revision?: number;
+}
+
 export interface InboundErrorMessage {
   type: 'error';
   message?: string;
@@ -75,6 +84,7 @@ export type InboundWsMessage =
   | InboundLyricsMessage
   | InboundQueueMessage
   | InboundCommandMessage
+  | InboundPlaybackEventMessage
   | InboundErrorMessage;
 
 // Outbound WebSocket Messages

@@ -32,14 +32,8 @@ class QaUploadService {
 
   Future<bool> canUpload() async {
     if (!isSupported) return false;
-    final user = await _auth.restore();
-    if (user == null) return false;
-    try {
-      final access = await _auth.get('/qa/access/');
-      return access['can_upload'] == true;
-    } catch (_) {
-      return user.isStaff;
-    }
+    // QA uploads are available to every signed-in Loopin account.
+    return await _auth.restore() != null;
   }
 
   Future<QaUploadResult> upload({
@@ -50,17 +44,13 @@ class QaUploadService {
     if (!isSupported) {
       throw UnsupportedError('QA uploads are available on Android only.');
     }
-    if (!await canUpload()) {
-      throw Exception('This account is not authorised for Loopin QA uploads.');
-    }
-
     final baseUrl = AuthService.baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     if (baseUrl.isEmpty) {
       throw Exception('The Loopin backend URL is not configured in this build.');
     }
     final token = await _auth.accessToken();
     if (token == null || token.isEmpty) {
-      throw Exception('Sign in with an authorised Loopin contributor account first.');
+      throw Exception('Sign in to your Loopin account to upload QA files.');
     }
 
     await _diagnostics.flush();

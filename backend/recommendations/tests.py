@@ -105,6 +105,23 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["related-1"])
 
+    
+    def test_language_only_trending_result_is_not_relevant_to_seed_track(self):
+        candidate = {
+            **self.song("trending-1", "Unrelated Artist"),
+            "_discovery_queries": ["trending Malayalam songs", "Malayalam songs"],
+        }
+        result = self.recommend([candidate])
+        self.assertEqual(result, [])
+
+    def test_artist_discovery_candidate_remains_relevant_without_language_metadata(self):
+        candidate = {
+            **self.song("artist-related-1", "Current Artist", genre="", language=""),
+            "_discovery_queries": ["Current Artist", "trending Malayalam songs"],
+        }
+        result = self.recommend([candidate])
+        self.assertEqual([item["id"] for item in result], ["artist-related-1"])
+
     def test_collaboration_artist_credit_matches_current_artist(self):
         result = self.recommend([
             self.song(
@@ -185,6 +202,23 @@ class RecommendationEngineTests(TestCase):
         candidate = self.song("taste-fallback-1", "Preferred Artist", genre="", language="")
         result = self.recommend([candidate])
         self.assertEqual([item["id"] for item in result], ["taste-fallback-1"])
+
+    def test_same_album_gets_limited_continuity_and_never_exceeds_two_tracks(self):
+        candidates = [
+            self.song("same-album-1", "Artist A", album="Current Album"),
+            self.song("same-album-2", "Artist B", album="Current Album"),
+            self.song("same-album-3", "Artist C", album="Current Album"),
+            self.song("same-album-4", "Artist D", album="Current Album"),
+            self.song("other-album-1", "Artist E", album="Other Album 1"),
+            self.song("other-album-2", "Artist F", album="Other Album 2"),
+        ]
+        result = self.recommend(candidates, limit=6)
+        same_album = [
+            item for item in result
+            if item["album"] == self.current["album"]
+        ]
+        self.assertGreaterEqual(len(same_album), 1)
+        self.assertLessEqual(len(same_album), 2)
 
     def test_artist_and_album_diversity_is_not_relaxed_to_fill_queue(self):
         result = self.recommend([

@@ -52,19 +52,25 @@ class QAReportUploadTests(TestCase):
         self.assertTrue(response.data["diagnostic_log_uploaded"])
         self.assertEqual(QAScreenshot.objects.count(), 1)
 
-    def test_non_staff_user_cannot_upload(self):
+    def test_regular_authenticated_user_can_upload_without_allowlist(self):
         self.client.force_authenticate(self.regular_user)
+        image = SimpleUploadedFile(
+            "regular-user-screen.png",
+            b"\\x89PNG\\r\\n\\x1a\\n" + b"qa-image-data",
+            content_type="image/png",
+        )
         response = self.client.post(
             "/api/qa/upload/",
-            {"metadata": "{}"},
+            {"metadata": "{}", "screenshots": [image]},
             format="multipart",
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["screenshot_count"], 1)
+        self.assertEqual(QAScreenshot.objects.count(), 1)
 
-    def test_allowlisted_contributor_can_check_qa_access(self):
-        with self.settings(QA_UPLOAD_ALLOWED_USER_IDS={self.regular_user.pk}):
-            self.client.force_authenticate(self.regular_user)
-            response = self.client.get("/api/qa/access/")
+    def test_any_authenticated_user_can_check_qa_access(self):
+        self.client.force_authenticate(self.regular_user)
+        response = self.client.get("/api/qa/access/")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["can_upload"])
 

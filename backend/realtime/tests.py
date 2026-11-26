@@ -1,5 +1,6 @@
 from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
+from django.test import TransactionTestCase
 from rest_framework.test import APITestCase
 from rest_framework import status
 
@@ -80,7 +81,7 @@ class ListenTogetherStateTests(APITestCase):
         self.assertIn("target_epoch_ms", state)
 
 
-class ListenTogetherParticipantTests(APITestCase):
+class ListenTogetherParticipantTests(TransactionTestCase):
     def setUp(self):
         self.host = User.objects.create_user(username="presence-host", password="test-pass-123")
         self.listener = User.objects.create_user(username="presence-listener", password="test-pass-123")

@@ -8,6 +8,7 @@ class ListenTogetherRoom(models.Model):
     is_active = models.BooleanField(default=True, db_index=True)
     state = models.JSONField(default=dict, blank=True)
     suggestions = models.JSONField(default=list, blank=True)
+    participants = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

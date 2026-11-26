@@ -1,4 +1,5 @@
 import tempfile
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -107,6 +108,39 @@ class QAReportUploadTests(TestCase):
         )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["screenshot_count"], 1)
+
+    @patch("qa_reports.views.MAX_IMAGE_BYTES", 10)
+    def test_rejects_single_image_over_configured_limit(self, _mock_limit):
+        self.client.force_authenticate(self.staff_user)
+        image = SimpleUploadedFile(
+            "oversized.png",
+            b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * 11),
+            content_type="image/png",
+        )
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"screenshots": [image], "metadata": "{}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 413)
+
+    @patch("qa_reports.views.MAX_TOTAL_UPLOAD_BYTES", 20)
+    def test_rejects_aggregate_upload_over_configured_limit(self, _mock_limit):
+        self.client.force_authenticate(self.staff_user)
+        images = [
+            SimpleUploadedFile(
+                f"large_{index}.png",
+                b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * 11),
+                content_type="image/png",
+            )
+            for index in range(2)
+        ]
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"screenshots": images, "metadata": "{}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 413)
 
     def test_rejects_more_than_thirty_screenshots(self):
         self.client.force_authenticate(self.staff_user)

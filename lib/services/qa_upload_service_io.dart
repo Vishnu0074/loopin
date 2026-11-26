@@ -40,6 +40,7 @@ class QaUploadService {
     required bool fullDeviceImages,
     required int imageLimit,
     required bool includeLogs,
+    void Function(int completed, int total)? onProgress,
   }) async {
     if (!isSupported) {
       throw UnsupportedError('QA uploads are available on Android only.');
@@ -201,6 +202,7 @@ class QaUploadService {
       lastResponse = responseData;
       if (item != null) {
         uploadedImages++;
+        onProgress?.call(uploadedImages, totalImages);
         final path = item['path']?.toString();
         if (path != null) await _deleteTemporaryFile(File(path));
       }

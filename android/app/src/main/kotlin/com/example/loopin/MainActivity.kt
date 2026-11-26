@@ -31,7 +31,7 @@ class MainActivity : AudioServiceActivity() {
     private var dynamics: DynamicsProcessing? = null
     private var effectSessionId: Int = 0
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n        super.onCreate(savedInstanceState)\n        OriginIsland.beginTask(applicationContext)\n    }\n\n    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, qaMediaChannel).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -366,7 +366,7 @@ class MainActivity : AudioServiceActivity() {
         // When the user explicitly closes the app/task, end the vendor island
         // session. Do not clear it for ordinary backgrounding or configuration
         // changes, where isFinishing is false.
-        if (isFinishing) OriginIsland.clear(applicationContext)
+        if (isFinishing) OriginIsland.endTask(applicationContext)
         equalizer?.release()
         dynamics?.release()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()

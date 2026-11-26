@@ -105,6 +105,23 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["related-1"])
 
+    
+    def test_language_only_trending_result_is_not_relevant_to_seed_track(self):
+        candidate = {
+            **self.song("trending-1", "Unrelated Artist"),
+            "_discovery_queries": ["trending Malayalam songs", "Malayalam songs"],
+        }
+        result = self.recommend([candidate])
+        self.assertEqual(result, [])
+
+    def test_artist_discovery_candidate_remains_relevant_without_language_metadata(self):
+        candidate = {
+            **self.song("artist-related-1", "Current Artist", genre="", language=""),
+            "_discovery_queries": ["Current Artist", "trending Malayalam songs"],
+        }
+        result = self.recommend([candidate])
+        self.assertEqual([item["id"] for item in result], ["artist-related-1"])
+
     def test_collaboration_artist_credit_matches_current_artist(self):
         result = self.recommend([
             self.song(

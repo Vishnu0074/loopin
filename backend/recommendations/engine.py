@@ -430,16 +430,19 @@ def _rank(user, candidates, current, limit):
         # Provider results often omit language/genre. Keep a candidate when
         # at least one actual discovery query was grounded in the active track,
         # rather than accepting unrelated taste/trending results.
+        # Only specific discovery sources may establish track relevance.
+        # Broad language/popular/trending searches must not make every song
+        # in that language appear related to the active track.
+        specific_queries = [
+            query for query in normalized_queries
+            if "trending" not in query and "popular" not in query
+        ]
         query_context_match = any(
-            value and any(f" {value} " in f" {query} " for query in normalized_queries)
-            for value in current_context
+            value and any(f" {value} " in f" {query} " for query in specific_queries)
+            for value in (current_artist, current_genre)
         )
-        current_match = (
-            artist_match
-            or (bool(current_genre) and genre == current_genre)
-            or (bool(current_language) and language == current_language)
-            or query_context_match
-        )
+        genre_match = bool(current_genre and genre == current_genre)
+        current_match = artist_match or genre_match or query_context_match
         has_current_context = bool(current_artist or current_genre or current_language)
         # Keep the current-track match as the strongest relevance signal, but
         # allow a candidate supported by the listener's established taste to
@@ -450,6 +453,9 @@ def _rank(user, candidates, current, limit):
             or (genre and genre_score[genre] > 0)
             or (language and language_score[language] > 0)
         )
+        # Language is a compatibility filter, not a relevance signal by
+        # itself. Otherwise generic Malayalam trending results repeatedly
+        # qualify for every Malayalam seed track.
         if has_current_context and not current_match and not taste_match:
             continue
 

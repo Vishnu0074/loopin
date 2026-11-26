@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'app_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
+import 'debug_log_service.dart';
 
 class AuthException implements Exception { final String message; final int? statusCode; const AuthException(this.message, {this.statusCode}); @override String toString()=>message; }
 
@@ -50,6 +51,9 @@ class AuthService {
       }
     }
     final uri=Uri.parse('$baseUrl$path');
+    final diagnostics = LoopinDebugLogService.instance;
+    final startedAt = DateTime.now();
+    diagnostics.apiRequest(method: method, uri: uri, headers: headers, body: body, source: 'AuthService');
     http.Response r;
     try {
       if(method=='GET') {
@@ -61,9 +65,11 @@ class AuthService {
       } else {
         r=await _client.post(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
       }
-    } on Exception catch (_) {
+    } on Exception catch (error) {
+      diagnostics.apiFailure(method: method, uri: uri, error: error, durationMs: DateTime.now().difference(startedAt).inMilliseconds, source: 'AuthService');
       throw AuthException('Unable to reach Loopin right now. Please check your connection and try again.');
     }
+    diagnostics.apiResponse(method: method, uri: uri, statusCode: r.statusCode, headers: r.headers, body: r.body, durationMs: DateTime.now().difference(startedAt).inMilliseconds, source: 'AuthService');
     if (r.statusCode == 401 && authenticated) {
       if (retry) {
         final refreshed = await refreshAccessToken();

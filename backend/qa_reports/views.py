@@ -51,7 +51,7 @@ class QAUploadLimitHandler(FileUploadHandler):
         super().__init__(request)
         self.total_bytes = 0
         self.current_file_bytes = 0
-        self.file_count = 0
+        self.screenshot_count = 0
         self.field_name = ""
         self.exceeded = False
         self.reason = ""
@@ -60,11 +60,12 @@ class QAUploadLimitHandler(FileUploadHandler):
         super().new_file(*args, **kwargs)
         self.field_name = kwargs.get("field_name") or (args[0] if args else "")
         self.current_file_bytes = 0
-        self.file_count += 1
         if self.field_name not in {"screenshots", "diagnostic_log"}:
             self._stop("Unexpected upload file field.")
-        if self.field_name == "screenshots" and self.file_count > MAX_SCREENSHOTS:
-            self._stop("Upload one screenshot per request.")
+        if self.field_name == "screenshots":
+            self.screenshot_count += 1
+            if self.screenshot_count > MAX_SCREENSHOTS:
+                self._stop("Upload one screenshot per request.")
 
     def receive_data_chunk(self, raw_data, start):
         size = len(raw_data)

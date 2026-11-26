@@ -3,7 +3,6 @@ import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
-import '../services/qa_upload_service.dart';
 import 'audio_settings_page.dart';
 import 'admin_page.dart';
 import 'login_page.dart';
@@ -25,12 +24,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _checkAuth() async {
     final user = await AuthService().restore();
-    var canDiagnose = user?.isStaff == true;
-    if (user != null) {
-      try { canDiagnose = await QaUploadService().canUpload() || canDiagnose; } catch (_) {}
-    }
     if (!mounted) return;
-    setState(() { staff = user?.isStaff == true; _canDiagnose = canDiagnose; _isLoggedIn = user != null; });
+    setState(() {
+      staff = user?.isStaff == true;
+      _isLoggedIn = user != null;
+    });
   }
 
   @override

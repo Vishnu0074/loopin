@@ -18,7 +18,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
-  bool _canDiagnose = false;
   bool _isLoggedIn = false;
   bool _standaloneMode = false;
   bool _modeLoading = true;
@@ -182,14 +181,14 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     ];
-    if (staff || _canDiagnose) {
-      children.addAll([
-        const SizedBox(height: 24),
-        const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
-      ]);
-    }
+    // Temporarily expose diagnostics to all users while QA is in progress.
+    // Upload authorization is still enforced by QaUploadService/backend.
+    children.addAll([
+      const SizedBox(height: 24),
+      const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
+    ]);
     if (staff) {
       children.addAll([
         const SizedBox(height: 24),

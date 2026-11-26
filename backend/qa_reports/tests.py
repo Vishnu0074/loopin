@@ -108,6 +108,37 @@ class QAReportUploadTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["screenshot_count"], 1)
 
+    def test_rejects_single_image_over_25mb(self):
+        self.client.force_authenticate(self.staff_user)
+        image = SimpleUploadedFile(
+            "oversized.png",
+            b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * (25 * 1024 * 1024)),
+            content_type="image/png",
+        )
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"screenshots": [image], "metadata": "{}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_rejects_aggregate_upload_over_100mb(self):
+        self.client.force_authenticate(self.staff_user)
+        images = [
+            SimpleUploadedFile(
+                f"large_{index}.png",
+                b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * (21 * 1024 * 1024)),
+                content_type="image/png",
+            )
+            for index in range(5)
+        ]
+        response = self.client.post(
+            "/api/qa/upload/",
+            {"screenshots": images, "metadata": "{}"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 413)
+
     def test_rejects_more_than_thirty_screenshots(self):
         self.client.force_authenticate(self.staff_user)
         images = [

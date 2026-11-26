@@ -1,3 +1,4 @@
+from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 from rest_framework import status
@@ -77,6 +78,54 @@ class ListenTogetherStateTests(APITestCase):
         self.assertEqual(state["position_ms"], 5100)
         self.assertEqual(state["revision"], 5)
         self.assertIn("target_epoch_ms", state)
+
+
+class ListenTogetherParticipantTests(APITestCase):
+    def setUp(self):
+        self.host = User.objects.create_user(username="presence-host", password="test-pass-123")
+        self.listener = User.objects.create_user(username="presence-listener", password="test-pass-123")
+        self.room = ListenTogetherRoom.objects.create(
+            code="ROOM42", host=self.host, participants=[]
+        )
+        self.consumer = ListenTogetherConsumer(scope={})
+
+    def test_participants_are_registered_and_presence_is_refreshed(self):
+        participants = async_to_sync(self.consumer._register_participant)(
+            "ROOM42", "host-client", self.host.pk, "presence-host",
+            "Presence Host", True,
+        )
+        self.assertEqual(len(participants), 1)
+        self.assertTrue(participants[0]["is_host"])
+
+        participants = async_to_sync(self.consumer._register_participant)(
+            "ROOM42", "listener-client", self.listener.pk, "presence-listener",
+            "Presence Listener", False,
+        )
+        self.assertEqual(len(participants), 2)
+        self.assertEqual(
+            {item["username"] for item in participants},
+            {"presence-host", "presence-listener"},
+        )
+
+        refreshed = async_to_sync(self.consumer._touch_participant)(
+            "ROOM42", "listener-client"
+        )
+        self.assertEqual(len(refreshed), 2)
+
+    def test_disconnect_removes_only_the_disconnected_client(self):
+        async_to_sync(self.consumer._register_participant)(
+            "ROOM42", "host-client", self.host.pk, "presence-host",
+            "Presence Host", True,
+        )
+        async_to_sync(self.consumer._register_participant)(
+            "ROOM42", "listener-client", self.listener.pk, "presence-listener",
+            "Presence Listener", False,
+        )
+        remaining = async_to_sync(self.consumer._remove_participant)(
+            "ROOM42", "listener-client"
+        )
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["client_id"], "host-client")
 
 
 class ListenTogetherRoomApiTests(APITestCase):

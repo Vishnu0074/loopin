@@ -17,6 +17,7 @@ class QaUploadService {
     required bool fullDeviceImages,
     required int imageLimit,
     required bool includeLogs,
+    void Function(int completed, int total)? onProgress,
   }) async =>
       throw UnsupportedError('QA uploads are available on Android only.');
 }

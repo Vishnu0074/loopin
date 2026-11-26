@@ -50,7 +50,7 @@ class QaUploadService {
     }
     final token = await _auth.accessToken();
     if (token == null || token.isEmpty) {
-      throw Exception('Sign in with an authorised Loopin contributor account first.');
+      throw Exception('Sign in to your Loopin account to upload QA files.');
     }
 
     await _diagnostics.flush();

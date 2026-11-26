@@ -3,6 +3,9 @@ package com.example.loopin
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.ContentUris
+import android.provider.MediaStore
+import java.io.File
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.media.audiofx.Equalizer

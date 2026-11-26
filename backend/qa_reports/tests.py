@@ -75,7 +75,7 @@ class QAReportUploadTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["can_upload"])
 
-    def test_accepts_25_screenshots(self):
+    def test_rejects_multiple_screenshots_in_one_request(self):
         self.client.force_authenticate(self.staff_user)
         images = [
             SimpleUploadedFile(
@@ -90,11 +90,10 @@ class QAReportUploadTests(TestCase):
             {"screenshots": images, "metadata": '{"images": []}'},
             format="multipart",
         )
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["screenshot_count"], 25)
-        self.assertEqual(QAScreenshot.objects.count(), 25)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(QAScreenshot.objects.count(), 0)
 
-    def test_accepts_image_larger_than_previous_15mb_limit(self):
+    def test_rejects_image_larger_than_8mb_limit(self):
         self.client.force_authenticate(self.staff_user)
         image = SimpleUploadedFile(
             "large_screen.png",
@@ -106,8 +105,8 @@ class QAReportUploadTests(TestCase):
             {"screenshots": [image], "metadata": "{}"},
             format="multipart",
         )
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["screenshot_count"], 1)
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(QAScreenshot.objects.count(), 0)
 
     @patch("qa_reports.views.MAX_IMAGE_BYTES", 10)
     def test_rejects_single_image_over_configured_limit(self, _mock_limit):

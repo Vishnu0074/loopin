@@ -9,6 +9,7 @@ from datetime import timedelta
 import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
+import random
 import logging
 from difflib import SequenceMatcher
 
@@ -185,7 +186,8 @@ def _taste_queries(user, current):
         languages.most_common(1)[0][0] if languages else ""
     )
     if preferred_language:
-        add("popular " + preferred_language + " songs")
+        add(preferred_language + " songs")
+    add("trending " + (preferred_language or "Indian") + " songs")
     if not queries:
         add("popular songs")
     return queries[:MAX_DISCOVERY_QUERIES]
@@ -211,7 +213,7 @@ def _discover(user, current, supplied):
                 if current.get("genre") or current.get("category") else "",
             (str(current.get("language")).strip() + " songs")
                 if current.get("language") else "",
-            "popular music",
+            "related music",
             "trending music",
         ):
             value = _text(value)
@@ -243,6 +245,21 @@ def _discover(user, current, supplied):
                     queries_for_song.append(query)
     logger.info("Recommendation discovery collected %d unique candidates from %d queries", len(candidates), len(queries))
     return list(candidates.values())
+
+
+def _is_devotional(song):
+    """Conservative category inference when provider genre metadata is sparse."""
+    text = _normalize(" ".join((
+        _text(song.get("genre")), _text(song.get("category")),
+        _text(song.get("title")), _text(song.get("album")),
+    )))
+    terms = (
+        "devotional", "bhakti", "bhajan", "keerthanam", "keerthana",
+        "stotram", "stotra", "mantra", "suprabhatam", "aarti",
+        "namavali", "harivarasanam", "ayyappa", "krishna bhajan",
+        "devi songs", "christian devotional", "islamic devotional",
+    )
+    return any(term in text for term in terms)
 
 
 def _is_same_track(left, right):
@@ -431,28 +448,62 @@ def _rank(user, candidates, current, limit):
         if has_current_context and not current_match and not taste_match:
             continue
 
-        # Current-track context outweighs historical popularity. Taste-only
-        # fallback candidates receive a clear penalty so relevant tracks rank
-        # first, but the queue does not collapse when provider metadata is thin.
-        score = (
-            artist_score[artist] * 0.7
-            + genre_score[genre] * 1.4
-            + language_score[language] * 1.6
-            + min(_number(song.get("popularity")), 1_000_000) / 1_000_000 * 0.5
-            - min(math.log1p(seen[song_id]), 3.0) * 1.2
+        # Normalised 40/30/10/20 blend: taste, current context, discovery, trending.
+        artist_affinity = max(0.0, artist_score[artist])
+        genre_affinity = max(0.0, genre_score[genre])
+        language_affinity = max(0.0, language_score[language])
+        taste_score = (
+            0.50 * (1.0 - math.exp(-artist_affinity / 4.0))
+            + 0.30 * (1.0 - math.exp(-genre_affinity / 6.0))
+            + 0.20 * (1.0 - math.exp(-language_affinity / 5.0))
         )
-        if current_language and language:
-            score += 12 if current_language == language else -10
-        if current_genre and genre:
-            score += 14 if current_genre == genre else -8
-        if has_current_context and not current_match:
-            score -= 18
-        if current_artist and artist == current_artist:
-            score += 8
-        if current_album and album == current_album:
-            score -= 16
+
+        context_score = 0.0
+        context_weight = 0.0
+        if current_artist:
+            context_score += 0.40 * (1.0 if artist_match else 0.0)
+            context_weight += 0.40
+        if current_genre:
+            context_score += 0.35 * (1.0 if genre == current_genre else 0.0)
+            context_weight += 0.35
+        if current_language:
+            context_score += 0.20 * (1.0 if language == current_language else 0.0)
+            context_weight += 0.20
         if current_tempo and tempo:
-            score += max(0, 3 - abs(current_tempo - tempo) * 0.08)
+            context_score += 0.05 * max(0.0, 1.0 - abs(current_tempo - tempo) / 80.0)
+            context_weight += 0.05
+        context_score = context_score / context_weight if context_weight else 0.0
+
+        relevant_queries = [
+            query for query in normalized_queries
+            if "trending" not in query and "popular" not in query
+        ]
+        discovery_score = min(1.0, len(set(relevant_queries)) / 3.0)
+        if artist and artist != current_artist:
+            discovery_score = min(1.0, discovery_score + 0.25)
+
+        popularity = max(0.0, _number(song.get("popularity")))
+        trending_score = min(1.0, math.log1p(popularity) / math.log1p(1_000_000))
+
+        current_devotional = _is_devotional(current)
+        candidate_devotional = _is_devotional(song)
+        category_adjustment = 0.0
+        if current_devotional and candidate_devotional:
+            category_adjustment = 0.12
+        elif current_devotional and not candidate_devotional:
+            category_adjustment = -0.30
+        elif not current_devotional and candidate_devotional:
+            category_adjustment = -0.18
+
+        score = (
+            0.40 * taste_score
+            + 0.30 * context_score
+            + 0.10 * discovery_score
+            + 0.20 * trending_score
+            + category_adjustment
+            - min(math.log1p(seen[song_id]), 3.0) * 0.025
+            + random.random() * 0.025
+        )
         ranked.append((score, song))
 
     ranked.sort(key=lambda item: item[0], reverse=True)

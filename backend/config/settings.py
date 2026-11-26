@@ -54,7 +54,7 @@ else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 EMAIL_BACKEND=os.getenv('EMAIL_BACKEND','django.core.mail.backends.smtp.EmailBackend'); EMAIL_HOST=os.getenv('EMAIL_HOST',''); EMAIL_PORT=int(os.getenv('EMAIL_PORT','587')); EMAIL_USE_TLS=os.getenv('EMAIL_USE_TLS','True').lower()=='true'; EMAIL_HOST_USER=os.getenv('EMAIL_HOST_USER',''); EMAIL_HOST_PASSWORD=os.getenv('EMAIL_HOST_PASSWORD',''); DEFAULT_FROM_EMAIL=os.getenv('DEFAULT_FROM_EMAIL',EMAIL_HOST_USER or 'noreply@loopin.app')
 
-# Keep multipart uploads on disk instead of retaining large images in worker RAM.
+# Keep multipart uploads on disk instead of retaining images in worker RAM.
 FILE_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
-# QA endpoint enforces a stricter 100 MB aggregate limit; leave room for multipart overhead.
+# The QA streaming handler enforces a 9 MB file payload cap.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024

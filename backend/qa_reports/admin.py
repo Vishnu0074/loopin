@@ -21,12 +21,7 @@ class QAScreenshotInline(admin.TabularInline):
         if not obj or not obj.pk:
             return "—"
         url = reverse("admin:qa_reports_qascreenshot_preview", args=[obj.pk])
-        return format_html(
-            '<a href="{}" target="_blank"><img src="{}" '
-            'style="width:110px;height:76px;object-fit:cover;border-radius:8px" /></a>',
-            url,
-            url,
-        )
+        return format_html('<a href="{}" target="_blank"><img src="{}" style="width:110px;height:76px;object-fit:cover;border-radius:8px" /></a>', url, url)
     preview.short_description = "Preview"
 
 
@@ -45,8 +40,12 @@ class QAReportAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+    def get_queryset(self, request):
+        from django.db.models import Count
+        return super().get_queryset(request).annotate(screenshot_count=Count("screenshots"))
+
     def screenshot_total(self, obj):
-        return obj.screenshots.count()
+        return obj.screenshot_count
     screenshot_total.short_description = "Screenshots"
 
     def has_log(self, obj):
@@ -69,25 +68,17 @@ class QAScreenshotAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("report", "report__contributor")
+
     def get_urls(self):
-        return [
-            path(
-                "<int:object_id>/preview/",
-                self.admin_site.admin_view(self.preview_view),
-                name="qa_reports_qascreenshot_preview",
-            ),
-        ] + super().get_urls()
+        return [path("<int:object_id>/preview/", self.admin_site.admin_view(self.preview_view), name="qa_reports_qascreenshot_preview")] + super().get_urls()
 
     def preview(self, obj):
         if not obj or not obj.pk:
             return "—"
         url = reverse("admin:qa_reports_qascreenshot_preview", args=[obj.pk])
-        return format_html(
-            '<a href="{}" target="_blank"><img src="{}" '
-            'style="width:110px;height:76px;object-fit:cover;border-radius:8px" /></a>',
-            url,
-            url,
-        )
+        return format_html('<a href="{}" target="_blank"><img src="{}" style="width:110px;height:76px;object-fit:cover;border-radius:8px" /></a>', url, url)
     preview.short_description = "Screenshot"
 
     def contributor(self, obj):
@@ -97,8 +88,11 @@ class QAScreenshotAdmin(admin.ModelAdmin):
     def preview_view(self, request, object_id):
         try:
             screenshot = QAScreenshot.objects.select_related("report").get(pk=object_id)
+        except QAScreenshot.DoesNotExist:
+            raise Http404("Screenshot record not found")
+        try:
             file_handle = qa_storage().open(screenshot.storage_path, "rb")
-        except (QAScreenshot.DoesNotExist, OSError, ValueError):
-            raise Http404("Screenshot not found")
+        except (OSError, ValueError, FileNotFoundError):
+            raise Http404("Screenshot file is missing from QA storage. Configure durable object storage and re-upload this screenshot.")
         content_type = screenshot.content_type or mimetypes.guess_type(screenshot.original_name)[0] or "application/octet-stream"
-        return FileResponse(file_handle, content_type=content_type)
+        return FileResponse(file_handle, content_type=content_type, filename=screenshot.original_name)

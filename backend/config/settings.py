@@ -28,8 +28,15 @@ AUTH_PASSWORD_VALIDATORS=[{'NAME':'django.contrib.auth.password_validation.UserA
 LANGUAGE_CODE='en-us'; TIME_ZONE='Asia/Kolkata'; USE_I18N=True; USE_TZ=True
 STATIC_URL='static/'; STATIC_ROOT=BASE_DIR/'staticfiles'; STATICFILES_DIRS=[BASE_DIR/'static']; MEDIA_URL='/media/'; MEDIA_ROOT=Path(os.getenv('MEDIA_ROOT',BASE_DIR/'media')); DEFAULT_AUTO_FIELD='django.db.models.BigAutoField'
 QA_UPLOAD_ALLOWED_USER_IDS = {int(value) for value in os.getenv('QA_UPLOAD_ALLOWED_USER_IDS', '').split(',') if value.strip().isdigit()}
-# Kept outside MEDIA_ROOT because the existing /media route is public.
-QA_MEDIA_ROOT = Path(os.getenv('QA_MEDIA_ROOT', BASE_DIR / 'private_qa'))
+# Local fallback is useful for development; configure S3/R2 on Render because its filesystem is ephemeral.
+QA_MEDIA_ROOT = Path(os.getenv("QA_MEDIA_ROOT", BASE_DIR / "private_qa"))
+QA_S3_BUCKET = os.getenv("QA_S3_BUCKET", "").strip()
+QA_S3_ENDPOINT_URL = os.getenv("QA_S3_ENDPOINT_URL", "").strip()
+QA_S3_REGION = os.getenv("QA_S3_REGION", "auto").strip()
+QA_S3_ACCESS_KEY = os.getenv("QA_S3_ACCESS_KEY", "").strip()
+QA_S3_SECRET_KEY = os.getenv("QA_S3_SECRET_KEY", "").strip()
+if QA_S3_BUCKET and not (QA_S3_ACCESS_KEY and QA_S3_SECRET_KEY):
+    raise RuntimeError("QA_S3_BUCKET requires QA_S3_ACCESS_KEY and QA_S3_SECRET_KEY.")
 REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES':('rest_framework_simplejwt.authentication.JWTAuthentication',),'DEFAULT_PERMISSION_CLASSES':('rest_framework.permissions.IsAuthenticated',),'DEFAULT_RENDERER_CLASSES':('rest_framework.renderers.JSONRenderer',)}
 CORS_ALLOWED_ORIGINS=[x.strip() for x in os.getenv('CORS_ALLOWED_ORIGINS','').split(',') if x.strip()]
 CORS_ALLOW_ALL_ORIGINS = True
@@ -47,7 +54,7 @@ else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 EMAIL_BACKEND=os.getenv('EMAIL_BACKEND','django.core.mail.backends.smtp.EmailBackend'); EMAIL_HOST=os.getenv('EMAIL_HOST',''); EMAIL_PORT=int(os.getenv('EMAIL_PORT','587')); EMAIL_USE_TLS=os.getenv('EMAIL_USE_TLS','True').lower()=='true'; EMAIL_HOST_USER=os.getenv('EMAIL_HOST_USER',''); EMAIL_HOST_PASSWORD=os.getenv('EMAIL_HOST_PASSWORD',''); DEFAULT_FROM_EMAIL=os.getenv('DEFAULT_FROM_EMAIL',EMAIL_HOST_USER or 'noreply@loopin.app')
 
-# Keep multipart uploads on disk instead of retaining large images in worker RAM.
-FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
-# QA endpoint enforces a stricter 100 MB aggregate limit; leave room for multipart overhead.
-DATA_UPLOAD_MAX_MEMORY_SIZE = 110 * 1024 * 1024
+# Keep multipart uploads on disk instead of retaining images in worker RAM.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+# The QA streaming handler enforces a 9 MB file payload cap.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024

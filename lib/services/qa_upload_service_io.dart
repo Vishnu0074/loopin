@@ -96,103 +96,126 @@ class QaUploadService {
     final now = DateTime.now();
     final sessionId =
         _diagnostics.sessionId ?? 'qa_${now.millisecondsSinceEpoch}';
-    final imageMetadata = pendingFiles
-        .map((item) => {
-              'name': item['name'],
-              'captured_at': item['captured_at'],
-              'size': item['size'],
-              'mime_type': item['mime_type'],
-            })
-        .toList();
+    final totalImages = pendingFiles.length;
+    Map<String, dynamic> lastResponse = {};
+    var uploadedImages = 0;
+    var logsUploaded = false;
 
-    final metadata = <String, dynamic>{
-      'source': 'loopin_diagnose',
-      'app_version': '1.0.0+1',
-      'platform': defaultTargetPlatform.name,
-      'uploaded_at': now.toIso8601String(),
-      'image_selection': imageLimit == 0
-          ? 'none'
-          : fullDeviceImages
-              ? 'latest_30_device_images'
-              : 'latest_25_dcim_screenshots',
-      'requested_image_count': imageLimit,
-      'uploaded_image_count': pendingFiles.length,
-      'images': imageMetadata,
-      'diagnostic_log_included': logFile != null,
-      'device_os_version': Platform.operatingSystemVersion,
-    };
+    // Send exactly one image per HTTP request. Await each response before
+    // starting the next request so the device and Render worker never process
+    // a parallel batch of image bodies.
+    final requestCount = totalImages == 0 ? 1 : totalImages;
+    for (var index = 0; index < requestCount; index++) {
+      final item = totalImages == 0 ? null : pendingFiles[index];
+      final isLastRequest = index == requestCount - 1;
+      final attachLog = logFile != null && isLastRequest;
+      final imageMetadata = item == null
+          ? <Map<String, dynamic>>[]
+          : [
+              {
+                'name': item['name'],
+                'captured_at': item['captured_at'],
+                'size': item['size'],
+                'mime_type': item['mime_type'],
+              }
+            ];
+      final metadata = <String, dynamic>{
+        'source': 'loopin_diagnose',
+        'app_version': '1.0.0+1',
+        'platform': defaultTargetPlatform.name,
+        'uploaded_at': DateTime.now().toIso8601String(),
+        'image_selection': imageLimit == 0
+            ? 'none'
+            : fullDeviceImages
+                ? 'latest_30_device_images'
+                : 'latest_25_dcim_screenshots',
+        'requested_image_count': imageLimit,
+        'batch_image_count': totalImages,
+        'upload_sequence': index + 1,
+        'upload_sequence_total': requestCount,
+        'uploaded_image_count': item == null ? 0 : 1,
+        'images': imageMetadata,
+        'diagnostic_log_included': attachLog,
+        'device_os_version': Platform.operatingSystemVersion,
+      };
 
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('$baseUrl/qa/upload/'),
-    );
-    request.headers['Authorization'] = 'Bearer $token';
-    request.fields['session_id'] = sessionId;
-    request.fields['metadata'] = jsonEncode(metadata);
-
-    for (final item in pendingFiles) {
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          'screenshots',
-          item['path'] as String,
-          filename: item['name']?.toString() ?? 'image.jpg',
-        ),
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/qa/upload/'),
       );
-    }
-    if (logFile != null) {
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          'diagnostic_log',
-          logFile.path,
-          filename: 'diagnostics.jsonl',
-        ),
-      );
-    }
+      request.headers['Authorization'] = 'Bearer $token';
+      request.fields['session_id'] = sessionId;
+      request.fields['metadata'] = jsonEncode(metadata);
 
-    http.StreamedResponse streamed;
-    try {
-      streamed = await request.send().timeout(const Duration(minutes: 10));
-    } catch (error) {
-      throw Exception('Could not upload the QA report: $error');
-    }
-    final responseBody = await streamed.stream
-        .bytesToString()
-        .timeout(const Duration(seconds: 60));
-    Map<String, dynamic> responseData = {};
-    try {
-      final decoded = jsonDecode(responseBody);
-      if (decoded is Map) {
-        responseData = Map<String, dynamic>.from(decoded);
+      if (item != null) {
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            'screenshots',
+            item['path'] as String,
+            filename: item['name']?.toString() ?? 'image.jpg',
+          ),
+        );
       }
-    } catch (_) {
-      // The backend may return a non-JSON error page.
-    }
+      if (attachLog) {
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            'diagnostic_log',
+            logFile.path,
+            filename: 'diagnostics.jsonl',
+          ),
+        );
+      }
 
-    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-      final detail = responseData['detail']?.toString();
-      throw Exception(
-        detail?.isNotEmpty == true
-            ? detail
-            : 'QA upload failed (HTTP ${streamed.statusCode}).',
-      );
-    }
+      http.StreamedResponse streamed;
+      try {
+        streamed = await request.send().timeout(const Duration(minutes: 3));
+      } catch (error) {
+        throw Exception(
+          'Upload stopped at image ${uploadedImages + 1} of $totalImages: $error. '
+          'Already uploaded images are retained on the server; retry to upload the remaining images.',
+        );
+      }
 
-    for (final item in pendingFiles) {
-      final path = item['path']?.toString();
-      if (path != null) await _deleteTemporaryFile(File(path));
+      final responseBody = await streamed.stream
+          .bytesToString()
+          .timeout(const Duration(seconds: 60));
+      Map<String, dynamic> responseData = {};
+      try {
+        final decoded = jsonDecode(responseBody);
+        if (decoded is Map) {
+          responseData = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {
+        // The backend may return a non-JSON error page.
+      }
+
+      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+        final detail = responseData['detail']?.toString();
+        throw Exception(
+          detail?.isNotEmpty == true
+              ? 'Upload stopped after $uploadedImages of $totalImages images: $detail'
+              : 'Upload stopped after $uploadedImages of $totalImages images (HTTP ${streamed.statusCode}).',
+        );
+      }
+
+      lastResponse = responseData;
+      if (item != null) {
+        uploadedImages++;
+        final path = item['path']?.toString();
+        if (path != null) await _deleteTemporaryFile(File(path));
+      }
+      if (attachLog) logsUploaded = responseData['diagnostic_log_uploaded'] == true;
     }
 
     _diagnostics.success(
-      'QA report uploaded: ${responseData['report_id'] ?? 'unknown'} '
-      '(${pendingFiles.length} images, logs: ${logFile != null})',
+      'QA session uploaded: $sessionId '
+      '($uploadedImages images, logs: $logsUploaded)',
     );
 
     return QaUploadResult(
-      reportId: responseData['report_id']?.toString() ?? '',
-      screenshotCount:
-          (responseData['screenshot_count'] as num?)?.toInt() ?? pendingFiles.length,
-      diagnosticLogUploaded:
-          responseData['diagnostic_log_uploaded'] == true,
+      reportId: lastResponse['report_id']?.toString() ?? '',
+      screenshotCount: uploadedImages,
+      diagnosticLogUploaded: logsUploaded,
     );
   }
 

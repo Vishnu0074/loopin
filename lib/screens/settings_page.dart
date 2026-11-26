@@ -4,10 +4,12 @@ import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
 import '../services/qa_upload_service.dart';
+import '../services/qa_upload_service.dart';
 import 'audio_settings_page.dart';
 import 'admin_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
+import 'debug_console_page.dart';
 import 'debug_console_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -18,6 +20,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
+  bool _canDiagnose = false;
   bool _canDiagnose = false;
   bool _isLoggedIn = false;
   bool _standaloneMode = false;
@@ -182,6 +185,14 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     ];
+    if (staff || _canDiagnose) {
+      children.addAll([
+        const SizedBox(height: 24),
+        const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
+      ]);
+    }
     if (staff || _canDiagnose) {
       children.addAll([
         const SizedBox(height: 24),

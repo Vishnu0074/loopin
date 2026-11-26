@@ -17,6 +17,7 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
   final _qa = QaUploadService();
   final _logs = LoopinDebugLogService.instance;
   String? _busyAction;
+  String? _uploadProgress;
 
   void _show(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
@@ -35,7 +36,10 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
     required bool includeLogs,
   }) {
     if (_busyAction != null) return;
-    setState(() => _busyAction = action);
+    setState(() {
+      _busyAction = action;
+      _uploadProgress = 'Preparing upload…';
+    });
     _show('Upload started. You can keep using Loopin.');
     unawaited(_runUpload(
       action: action,
@@ -56,6 +60,10 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
         fullDeviceImages: fullDeviceImages,
         imageLimit: imageLimit,
         includeLogs: includeLogs,
+        onProgress: (completed, total) {
+          if (!mounted) return;
+          setState(() => _uploadProgress = 'Uploaded $completed of $total images');
+        },
       );
       if (!mounted) return;
       _show('QA report uploaded · ${result.screenshotCount} images'
@@ -64,7 +72,10 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
       if (!mounted) return;
       _show(error.toString().replaceFirst('Exception: ', ''), error: true);
     } finally {
-      if (mounted) setState(() => _busyAction = null);
+      if (mounted) setState(() {
+        _busyAction = null;
+        _uploadProgress = null;
+      });
     }
   }
 
@@ -133,7 +144,7 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                       ]),
                       const SizedBox(height: 8),
                       const Text(
-                        'Images are collected automatically. Original gallery files are never changed or deleted.',
+                        'Images are uploaded one at a time. Original gallery files are never changed or deleted.',
                         style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.4),
                       ),
                       const SizedBox(height: 14),
@@ -155,8 +166,8 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                         const SizedBox(height: 12),
                         const LinearProgressIndicator(),
                         const SizedBox(height: 6),
-                        const Text('Upload in progress. Keep Loopin open until it finishes.',
-                            style: TextStyle(color: AppColors.muted, fontSize: 11)),
+                        Text(_uploadProgress ?? 'Upload in progress. Keep Loopin open until it finishes.',
+                            style: const TextStyle(color: AppColors.muted, fontSize: 11)),
                       ],
                     ],
                   ),

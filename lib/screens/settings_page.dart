@@ -193,14 +193,6 @@ class _SettingsPageState extends State<SettingsPage> {
         _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
       ]);
     }
-    if (staff || _canDiagnose) {
-      children.addAll([
-        const SizedBox(height: 24),
-        const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
-      ]);
-    }
     if (staff) {
       children.addAll([
         const SizedBox(height: 24),

@@ -134,7 +134,7 @@ class QaUploadService {
 
     final request = http.MultipartRequest(
       'POST',
-      Uri.parse('$baseUrl/api/qa/upload/'),
+      Uri.parse('$baseUrl/qa/upload/'),
     );
     request.headers['Authorization'] = 'Bearer $token';
     request.fields['session_id'] = sessionId;

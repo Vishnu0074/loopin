@@ -46,6 +46,30 @@ object OriginIsland {
     }
     @Volatile private var latestMediaId: String = ""
 
+
+    private const val LIFECYCLE_PREFS = "loopin_origin_island_lifecycle"
+    private const val KEY_TASK_ACTIVE = "task_active"
+
+    /** Called whenever the user launches/re-enters the app task. */
+    fun beginTask(context: Context) {
+        // A previous force-stop cannot run cleanup callbacks. Send END on the
+        // next launch before enabling updates, so vendor-retained state is reset.
+        clear(context.applicationContext)
+        context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_TASK_ACTIVE, true).apply()
+    }
+
+    /** Disable service-originated updates before clearing the vendor session. */
+    fun endTask(context: Context) {
+        context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_TASK_ACTIVE, false).commit()
+        clear(context.applicationContext)
+    }
+
+    private fun isTaskActive(context: Context): Boolean =
+        context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_TASK_ACTIVE, false)
+
     fun update(
         context: Context,
         mediaId: String = "",
@@ -58,6 +82,7 @@ object OriginIsland {
         artworkUrl: String = "",
     ) {
         if (!isVivoDevice()) return
+        if (!isTaskActive(context)) return
         if (!isOriginIslandAvailable(context)) {
             clear(context)
             return

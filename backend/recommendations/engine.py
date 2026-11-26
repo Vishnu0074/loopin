@@ -506,12 +506,16 @@ def _rank(user, candidates, current, limit):
         elif not current_devotional and candidate_devotional:
             category_adjustment = -0.18
 
+        # A small same-album preference keeps a little soundtrack continuity,
+        # without allowing the queue to become an album dump.
+        album_continuity = 0.08 if current_album and album == current_album else 0.0
         score = (
             0.40 * taste_score
             + 0.30 * context_score
             + 0.10 * discovery_score
             + 0.20 * trending_score
             + category_adjustment
+            + album_continuity
             - min(math.log1p(seen[song_id]), 3.0) * 0.025
             + random.random() * 0.025
         )
@@ -525,7 +529,7 @@ def _rank(user, candidates, current, limit):
         album = _normalize(song.get("album"))
         if artist and artist_counts[artist] >= 4:
             continue
-        if album and album_counts[album] >= 3:
+        if album and album_counts[album] >= 2:
             continue
         selected.append(song)
         if artist:
@@ -535,9 +539,9 @@ def _rank(user, candidates, current, limit):
         if len(selected) >= limit:
             break
 
-    # If strict diversity still leaves a very short queue, make one controlled
-    # second pass with slightly wider artist/album caps. Never repeat a song or
-    # bypass the relevance, recent-play, liked, or disliked filters.
+    # If strict diversity still leaves a short queue, relax artist diversity
+    # only. Never exceed two tracks from the same album, and never bypass the
+    # relevance, recent-play, liked, or disliked filters.
     if len(selected) < limit:
         selected_ids = {_text(song.get("id")) for song in selected}
         for _, song in ranked:
@@ -548,7 +552,7 @@ def _rank(user, candidates, current, limit):
             album = _normalize(song.get("album"))
             if artist and artist_counts[artist] >= 6:
                 continue
-            if album and album_counts[album] >= 4:
+            if album and album_counts[album] >= 2:
                 continue
             selected.append(song)
             selected_ids.add(song_id)

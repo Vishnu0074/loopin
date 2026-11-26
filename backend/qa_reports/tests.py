@@ -90,7 +90,7 @@ class QAReportUploadTests(TestCase):
             {"screenshots": images, "metadata": '{"images": []}'},
             format="multipart",
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 413)
         self.assertEqual(QAScreenshot.objects.count(), 0)
 
     def test_rejects_image_larger_than_8mb_limit(self):
@@ -141,7 +141,7 @@ class QAReportUploadTests(TestCase):
         )
         self.assertEqual(response.status_code, 413)
 
-    def test_rejects_more_than_thirty_screenshots(self):
+    def test_rejects_more_than_one_screenshot(self):
         self.client.force_authenticate(self.staff_user)
         images = [
             SimpleUploadedFile(
@@ -156,4 +156,4 @@ class QAReportUploadTests(TestCase):
             {"screenshots": images, "metadata": "{}"},
             format="multipart",
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 413)

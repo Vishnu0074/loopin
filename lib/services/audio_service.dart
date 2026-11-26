@@ -351,7 +351,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncRealtime(force: true);
   }
 
-  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, int? selectionGeneration}) async {
+  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, int? selectionGeneration, bool generateRecommendations = true}) async {
     if (songs.isEmpty) return;
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
@@ -424,6 +424,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     // Queue replacement is a track-selection event; publish the new track
     // and ordered queue immediately instead of waiting for the 20s snapshot.
     unawaited(_syncRealtime(force: true));
+    // Queue selections from library, playlists, history and other player
+    // entry points must receive the same recommendation refill as search.
+    if (generateRecommendations && _realtime.isPlaybackOwner) {
+      unawaited(_ensureRecommendations(force: true));
+    }
   }
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (!_realtime.isPlaybackOwner) {
@@ -513,7 +518,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     try {
-      await setQueue([playableSong], selectionGeneration: selectionGeneration);
+      await setQueue([playableSong], selectionGeneration: selectionGeneration, generateRecommendations: false);
       _audioLog.info('AUDIO source attached in ${startupTimer.elapsedMilliseconds}ms: ${song.id}');
     } catch (error) {
       if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
@@ -533,7 +538,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         genre: playableSong.genre,
         lyricsId: playableSong.lyricsId,
       );
-      await setQueue([proxySong], selectionGeneration: selectionGeneration);
+      await setQueue([proxySong], selectionGeneration: selectionGeneration, generateRecommendations: false);
     }
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     final player = await this.player;

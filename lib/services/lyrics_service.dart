@@ -193,18 +193,12 @@ class LyricsService {
   }
 
   Future<LyricsData?> _fetchJioSaavn(Song song, String cleanTitle, String cleanArtist) async {
-    var lyricsId = song.lyricsId;
-    if (lyricsId == null || lyricsId.trim().isEmpty) {
-      lyricsId = await _api.fetchLyricsId(song.id);
-    }
+    // Only trust an explicit provider lyrics ID. Monochrome IDs are not
+    // guaranteed to be JioSaavn IDs; cross-provider ID lookup caused wrong lyrics.
+    final lyricsId = song.lyricsId;
 
-    // If lyricsId is still null, try finding the track on JioSaavn
-    if (lyricsId == null || lyricsId.trim().isEmpty) {
-      lyricsId = await _searchJioSaavnLyricsId('$cleanTitle $cleanArtist');
-    }
-
-    final targetId = (lyricsId != null && lyricsId.trim().isNotEmpty) ? lyricsId : song.id;
-    if (targetId.trim().isEmpty) return null;
+    final targetId = lyricsId;
+    if (targetId == null || targetId.trim().isEmpty) return null;
 
     final uri = Uri.parse(_jioSaavnBaseUrl).replace(queryParameters: {
       '__call': 'lyrics.getLyrics',
@@ -351,7 +345,9 @@ class LyricsService {
     final decoded = jsonDecode(response.body);
     if (decoded is! Map) return null;
 
-    if (!_lyricsMatch(decoded, Song(id: '', title: title, artist: artist, imageUrl: '', mediaUrl: '', durationSeconds: durationSeconds))) return null;\n\n    final syncedLyrics = decoded['syncedLyrics']?.toString();
+    if (!_lyricsMatch(decoded, Song(id: '', title: title, artist: artist, imageUrl: '', mediaUrl: '', durationSeconds: durationSeconds))) return null;
+
+    final syncedLyrics = decoded['syncedLyrics']?.toString();
     if (syncedLyrics != null && syncedLyrics.trim().isNotEmpty) {
       final lines = parseLrc(syncedLyrics);
       if (lines.isNotEmpty) {

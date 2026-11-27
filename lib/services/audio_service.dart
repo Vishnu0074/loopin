@@ -1061,12 +1061,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
     if (_queue.any((item) => TrackNormalizer.isDuplicate(item, song))) return;
-    final current = player.currentIndex ?? _currentIndex ?? -1;
+    final activePlayer = await player;
+    final current = activePlayer.currentIndex ?? _currentIndex ?? -1;
     final insertAt = (current + 1).clamp(0, _queue.length);
     final playable = await _prepareQueueSong(song);
     await playlist.insert(insertAt, _audioSourceFor(playable));
     _queue = List<Song>.of(_queue)..insert(insertAt, playable);
-    _currentIndex = player.currentIndex ?? current;
+    _currentIndex = activePlayer.currentIndex ?? current;
     _queueController.add(List.unmodifiable(_queue));
     _currentIndexController.add(_currentIndex);
     unawaited(_syncRealtime(force: true));
@@ -1081,7 +1082,6 @@ class GlobalAudioService with WidgetsBindingObserver {
       await _realtime.sendAppendTrack(_songQueuePayload(song));
       return;
     }
-    final player = await this.player;
     final playlist = _playlist;
     if (playlist == null) {
       await playSong(song);

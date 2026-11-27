@@ -142,6 +142,8 @@ class RecommendationService {
 
   bool isLiked(String songId) => _likedIds.contains(songId);
 
+  void clearLocalPersonalData() => _likedIds.clear();
+
   void setLikeLocally(String songId, bool liked) {
     if (liked) {
       _likedIds.add(songId);

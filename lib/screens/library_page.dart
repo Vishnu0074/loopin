@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'playlists_page.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/song_queue_menu.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -211,11 +212,14 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
           title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: IconButton(
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            SongQueueMenu(song: song),
+            IconButton(
             tooltip: 'Remove from liked songs',
             icon: const Icon(Icons.favorite_rounded, color: AppColors.accent),
             onPressed: () => context.read<LibraryBloc>().add(LikeToggled(song)),
           ),
+          ]),
           onTap: () => _play(song),
         ),
       )).toList(),

@@ -219,7 +219,6 @@ def _discover(user, current, supplied):
             (str(current.get("language")).strip() + " songs")
                 if current.get("language") else "",
             "related music",
-            "trending music",
         ):
             value = _text(value)
             if value and _normalize(value) not in {_normalize(item) for item in queries}:

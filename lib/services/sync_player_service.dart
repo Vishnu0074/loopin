@@ -267,6 +267,7 @@ class SyncPlayerService {
         final bWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(b.name);
         return (bWifi ? 1 : 0).compareTo(aWifi ? 1 : 0);
       });
+      debugPrint('Sync host interfaces: ${interfaces.map((iface) => '${iface.name} [${iface.addresses.map((address) => address.address).join(', ')}]').join(' | ')}');
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
           if (!addr.isLoopback && !addr.isLinkLocal) {
@@ -276,7 +277,10 @@ class SyncPlayerService {
         }
         if (hostIp != '127.0.0.1') break;
       }
-    } catch (_) {}
+      debugPrint('Sync selected host LAN address: $hostIp.');
+    } catch (error) {
+      debugPrint('Sync could not enumerate host network interfaces: $error');
+    }
 
     // Bind HTTP & WebSocket server
     int port = defaultPort;
@@ -804,7 +808,7 @@ class SyncPlayerService {
       _roleController.add(_role);
       _localDevice = _localDevice.copyWith(status: _connectionStatus);
       _localDeviceController.add(_localDevice);
-      rethrow;
+      throw StateError('Sync $connectionStage failed: $error');
     }
   }
 

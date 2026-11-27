@@ -1082,7 +1082,6 @@ class GlobalAudioService with WidgetsBindingObserver {
       await _realtime.sendAppendTrack(_songQueuePayload(song));
       return;
     }
-    final player = await this.player;
     final playlist = _playlist;
     if (playlist == null) {
       await playSong(song);

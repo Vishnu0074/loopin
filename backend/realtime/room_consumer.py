@@ -73,6 +73,22 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
             await self._broadcast_participants(participants)
 
+    async def receive(self, text_data=None, bytes_data=None):
+        if bytes_data is not None:
+            if not self.is_host or len(bytes_data) > 4096:
+                await self._error("Invalid system-audio frame.")
+                return
+            await self.channel_layer.group_send(self.group_name, {
+                "type": "room.audio_frame", "frame": bytes_data,
+            })
+            return
+        if text_data is not None:
+            await self.receive_json(json.loads(text_data))
+
+    async def room_audio_frame(self, event):
+        if not self.is_host:
+            await self.send(bytes_data=event["frame"])
+
     async def receive_json(self, content, **kwargs):
         action = content.get("action")
         if action == "ping":

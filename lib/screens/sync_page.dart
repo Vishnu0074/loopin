@@ -501,13 +501,24 @@ class _SyncPageState extends State<SyncPage>
                       ),
                     ),
                     child: _isJoiningGroup
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.cyanAccent,
-                            ),
+                        ? const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.cyanAccent,
+                                ),
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Searching nearby devices...',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
+                            ],
                           )
                         : const Row(
                             mainAxisAlignment: MainAxisAlignment.center,

@@ -108,14 +108,29 @@ def _fetch_candidates(query):
         return []
 
 
+def _recommendation_reset_at(user):
+    if not user or not user.is_authenticated:
+        return None
+    try:
+        return user.profile.recommendation_reset_at
+    except Exception:
+        return None
+
+
 def _taste_queries(user, current):
+    reset_at = _recommendation_reset_at(user)
+    history_qs = ListeningHistory.objects.filter(user=user)
+    likes_qs = LikedSong.objects.filter(user=user)
+    if reset_at:
+        history_qs = history_qs.filter(last_played_at__gt=reset_at)
+        likes_qs = likes_qs.filter(liked_at__gt=reset_at)
     history = list(
-        ListeningHistory.objects.filter(user=user)
+        history_qs
         .only("artist", "play_count", "completion_count", "skip_count", "metadata", "last_played_at")
         .order_by("-last_played_at")[:100]
     )
     likes = list(
-        LikedSong.objects.filter(user=user)
+        likes_qs
         .only("artist", "metadata")
         .order_by("-liked_at")[:50]
     )
@@ -285,24 +300,32 @@ def _blocked_songs(user, queue, current):
         # they are popular or heavily liked. Likes remain a taste signal, not
         # an instruction to replay that exact track.
         recent_cutoff = timezone.now() - timedelta(days=RECENTLY_PLAYED_DAYS)
-        recent_history = ListeningHistory.objects.filter(
+        reset_at = _recommendation_reset_at(user)
+        recent_filter = ListeningHistory.objects.filter(
             user=user, last_played_at__gte=recent_cutoff
-        ).only("song_id", "title", "artist")
+        )
+        if reset_at:
+            recent_filter = recent_filter.filter(last_played_at__gt=reset_at)
+        recent_history = recent_filter.only("song_id", "title", "artist")
         blocked.extend({
             "id": row.song_id, "title": row.title, "artist": row.artist
         } for row in recent_history if row.song_id)
 
-        liked = LikedSong.objects.filter(user=user).only(
-            "song_id", "title", "artist"
-        )
+        liked_qs = LikedSong.objects.filter(user=user)
+        if reset_at:
+            liked_qs = liked_qs.filter(liked_at__gt=reset_at)
+        liked = liked_qs.only("song_id", "title", "artist")
         blocked.extend({
             "id": row.song_id, "title": row.title, "artist": row.artist
         } for row in liked if row.song_id)
 
         generated_cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
-        generated = ListeningEvent.objects.filter(
+        generated_qs = ListeningEvent.objects.filter(
             user=user, event_type="queue_generate", created_at__gte=generated_cutoff
-        ).only("song_id", "title", "artist")
+        )
+        if reset_at:
+            generated_qs = generated_qs.filter(created_at__gt=reset_at)
+        generated = generated_qs.only("song_id", "title", "artist")
         blocked.extend({
             "id": row.song_id, "title": row.title, "artist": row.artist
         } for row in generated if row.song_id)
@@ -318,20 +341,20 @@ def _rank(user, candidates, current, limit):
     likes = []
     dislikes = set()
     if user and user.is_authenticated:
+        reset_at = _recommendation_reset_at(user)
+        history_qs = ListeningHistory.objects.filter(user=user)
+        likes_qs = LikedSong.objects.filter(user=user)
+        dislikes_qs = ListeningEvent.objects.filter(user=user, event_type="dislike")
+        if reset_at:
+            history_qs = history_qs.filter(last_played_at__gt=reset_at)
+            likes_qs = likes_qs.filter(liked_at__gt=reset_at)
+            dislikes_qs = dislikes_qs.filter(created_at__gt=reset_at)
         history = list(
-            ListeningHistory.objects.filter(user=user)
-            .only("song_id", "artist", "play_count", "completion_count", "skip_count",
-                  "metadata", "last_played_at")
-            .order_by("-last_played_at")[:300]
+            history_qs.only("song_id", "artist", "play_count", "completion_count", "skip_count",
+                            "metadata", "last_played_at").order_by("-last_played_at")[:300]
         )
-        likes = list(
-            LikedSong.objects.filter(user=user)
-            .only("song_id", "artist", "metadata")[:150]
-        )
-        dislikes = set(
-            ListeningEvent.objects.filter(user=user, event_type="dislike")
-            .values_list("song_id", flat=True).distinct()
-        )
+        likes = list(likes_qs.only("song_id", "artist", "metadata")[:150])
+        dislikes = set(dislikes_qs.values_list("song_id", flat=True).distinct())
 
     artist_score, genre_score, language_score = Counter(), Counter(), Counter()
     seen = Counter()

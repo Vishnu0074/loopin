@@ -251,3 +251,31 @@ class RecommendationEngineTests(TestCase):
             artist_counts[item["artist"]] = artist_counts.get(item["artist"], 0) + 1
         self.assertLessEqual(artist_counts.get("Artist A", 0), 4)
         self.assertIn("other-1", [item["id"] for item in result])
+
+
+    def test_recommendation_reset_ignores_pre_reset_history_and_likes(self):
+        from accounts.models import UserProfile
+        from .engine import _taste_queries
+
+        ListeningHistory.objects.create(
+            user=self.user, song_id="pre-reset-history", title="Old track",
+            artist="Old History Artist",
+            metadata={"genre": "Old History Genre", "language": "Malayalam"},
+            play_count=20, first_played_at=timezone.now(), last_played_at=timezone.now(),
+        )
+        LikedSong.objects.create(
+            user=self.user, song_id="pre-reset-like", title="Old like",
+            artist="Old Liked Artist",
+            metadata={"genre": "Old Liked Genre", "language": "Malayalam"},
+        )
+        profile, _ = UserProfile.objects.get_or_create(
+            user=self.user, defaults={"phone_number": "+917777777777"}
+        )
+        profile.recommendation_reset_at = timezone.now()
+        profile.save(update_fields=["recommendation_reset_at", "updated_at"])
+
+        queries = _taste_queries(self.user, self.current)
+        self.assertNotIn("Old History Artist", queries)
+        self.assertNotIn("Old Liked Artist", queries)
+        self.assertNotIn("Old History Genre music", queries)
+        self.assertNotIn("Old Liked Genre music", queries)

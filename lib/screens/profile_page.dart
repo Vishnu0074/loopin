@@ -6,6 +6,7 @@ import '../models/auth_user.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/achievement_section.dart';
+import '../widgets/privacy_data_section.dart';
 import 'login_page.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -95,6 +96,8 @@ class _ProfilePageState extends State<ProfilePage> {
                           _sectionHeading('ACCOUNT', 'Manage your Loopin session'),
                           const SizedBox(height: 12),
                           _accountCard(user),
+                          const SizedBox(height: 24),
+                          const PrivacyDataSection(),
                           const SizedBox(height: 28),
                           _logoutButton(),
                           const SizedBox(height: 16),

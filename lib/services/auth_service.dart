@@ -139,6 +139,9 @@ class AuthService {
   Future<Map<String,dynamic>> patch(String path,Map<String,dynamic> body)=>_request('PATCH',path,body:body);
   Future<Map<String,dynamic>> post(String path,Map<String,dynamic> body,{bool authenticated=true})=>_request('POST',path,body:body,authenticated:authenticated);
   Future<void> delete(String path) async { await _request('DELETE',path); }
+
+  Future<Map<String, dynamic>> submitDataAction({required String action, required String password}) =>
+      _request('POST', '/auth/data/', body: {'action': action, 'password': password});
   Future<void> _expireSession() async {
     if (_expirationHandled) return;
     _expirationHandled = true;

@@ -16,7 +16,7 @@ from difflib import SequenceMatcher
 import requests
 from django.utils import timezone
 
-from catalog.music_api import _song as catalog_song
+from catalog.music_api import _song as catalog_song, is_blocked_album
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 
@@ -566,6 +566,9 @@ def _rank(user, candidates, current, limit):
 
 def build_recommendations(user, current, queue, supplied_candidates, limit):
     current = current if isinstance(current, dict) else {}
+    if is_blocked_album(current.get('album')):
+        logger.info('Recommendation seed rejected: blocked album %s', _text(current.get('album')))
+        return []
     queue = queue if isinstance(queue, list) else []
     supplied_candidates = supplied_candidates if isinstance(supplied_candidates, list) else []
 
@@ -574,6 +577,7 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
     filtered = [
         song for song in candidates
         if isinstance(song, dict)
+        and not is_blocked_album(song.get('album'))
         and _text(song.get("id"))
         and not any(_is_same_track(song, blocked_song) for blocked_song in blocked)
     ]

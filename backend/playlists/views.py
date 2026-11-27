@@ -4,6 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from listening.models import LikedSong, ListeningHistory
+from catalog.music_api import BLOCKED_ALBUM_TITLE, is_blocked_album
 from .models import Playlist, PlaylistSong
 
 
@@ -12,7 +13,7 @@ def playlist_json(playlist):
         'id': playlist.id,
         'name': playlist.name,
         'image_url': playlist.image_url,
-        'song_count': playlist.songs.count(),
+        'song_count': playlist.songs.exclude(album__iexact=BLOCKED_ALBUM_TITLE).count(),
         'is_public': playlist.is_public,
         'owner': playlist.user.get_username(),
     }
@@ -76,7 +77,7 @@ class PlaylistDetailView(APIView):
         return Response({
             **playlist_json(playlist),
             'can_edit': playlist.user_id == request.user.id,
-            'songs': [song_json(s) for s in playlist.songs.all()],
+            'songs': [song_json(s) for s in playlist.songs.exclude(album__iexact=BLOCKED_ALBUM_TITLE)],
         })
 
     def _get(self, request, playlist_id):
@@ -96,6 +97,10 @@ class PlaylistSongView(APIView):
         title = str(request.data.get('title', '')).strip()
         if not song_id or not title:
             return Response({'detail': 'song_id and title are required.'}, status=400)
+
+        album = str(request.data.get('album', '')).strip()
+        if is_blocked_album(album):
+            return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
 
         existing = PlaylistSong.objects.filter(playlist=playlist, song_id=song_id).first()
         if existing:
@@ -152,8 +157,8 @@ class PlaylistSourcesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        liked = LikedSong.objects.filter(user=request.user).order_by('-liked_at')[:100]
-        recent = ListeningHistory.objects.filter(user=request.user).order_by('-last_played_at')[:100]
+        liked = LikedSong.objects.filter(user=request.user).exclude(album__iexact=BLOCKED_ALBUM_TITLE).order_by('-liked_at')[:100]
+        recent = ListeningHistory.objects.filter(user=request.user).exclude(album__iexact=BLOCKED_ALBUM_TITLE).order_by('-last_played_at')[:100]
         recent_rows = []
         for row in recent:
             recent_rows.append({

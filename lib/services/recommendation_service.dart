@@ -5,6 +5,10 @@ import 'service_config_service.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
+bool _isBlockedRecommendationAlbum(String? album) =>
+    (album ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim() ==
+    'top trending love songs';
+
 class RecommendationService {
   static final RecommendationService _instance = RecommendationService._internal();
   final AuthService _backend = AuthService();
@@ -49,7 +53,8 @@ class RecommendationService {
     final seenIds = <String>{};
 
     for (final song in currentQueue) {
-      if (song.id.isEmpty || seenIds.contains(song.id)) continue;
+      if (song.id.isEmpty || seenIds.contains(song.id) ||
+          _isBlockedRecommendationAlbum(song.album)) continue;
       seenIds.add(song.id);
       queue.add(song);
     }
@@ -102,7 +107,10 @@ class RecommendationService {
         tempo: double.tryParse(item['tempo']?.toString() ?? ''),
         genre: item['genre']?.toString() ?? item['category']?.toString(),
       );
-      if (song.id.isNotEmpty && song.title.isNotEmpty) result.add(song);
+      if (song.id.isNotEmpty && song.title.isNotEmpty &&
+          !_isBlockedRecommendationAlbum(song.album)) {
+        result.add(song);
+      }
     }
 
     _recommendationLog.success('Backend filtered queue: ${result.length} songs');

@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.ComponentName
+import android.view.KeyEvent
+import android.os.SystemClock
 import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -47,28 +50,18 @@ object OriginIsland {
     @Volatile private var latestMediaId: String = ""
 
 
-    private const val LIFECYCLE_PREFS = "loopin_origin_island_lifecycle"
-    private const val KEY_TASK_ACTIVE = "task_active"
-
-    /** Called whenever the user launches/re-enters the app task. */
-    fun beginTask(context: Context) {
-        // A previous force-stop cannot run cleanup callbacks. Send END on the
-        // next launch before enabling updates, so vendor-retained state is reset.
-        clear(context.applicationContext)
-        context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_TASK_ACTIVE, true).apply()
-    }
-
-    /** Disable service-originated updates before clearing the vendor session. */
-    fun endTask(context: Context) {
-        context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_TASK_ACTIVE, false).commit()
-        clear(context.applicationContext)
-    }
-
-    private fun isTaskActive(context: Context): Boolean =
-        context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_TASK_ACTIVE, false)
+    // The island follows the media session, not the Activity/task lifecycle.
+    // Swiping the Flutter UI away must not end an active background playback session.
+    private var latestTitle = ""
+    private var latestArtist = ""
+    private var latestArtwork: Bitmap? = null
+    private var latestArtworkUrl = ""
+    private var latestPositionMs = 0L
+    private var latestDurationMs = 0L
+    private var latestPositionUpdatedAt = 0L
+    @Volatile private var latestIsPlaying = false
+    private val animationHandler = Handler(Looper.getMainLooper())
+    private var animationRunnable: Runnable? = null
 
     fun update(
         context: Context,
@@ -82,7 +75,6 @@ object OriginIsland {
         artworkUrl: String = "",
     ) {
         if (!isVivoDevice()) return
-        if (!isTaskActive(context)) return
         if (!isOriginIslandAvailable(context)) {
             clear(context)
             return
@@ -90,7 +82,17 @@ object OriginIsland {
 
         runCatching {
             clearGeneration++ // Invalidate any delayed cancellation from an earlier session.
+            val trackChanged = latestMediaId != mediaId || latestArtworkUrl != artworkUrl
+            if (trackChanged) latestArtwork = null
             latestMediaId = mediaId
+            latestTitle = title
+            latestArtist = artist
+            latestArtworkUrl = artworkUrl
+            latestPositionMs = positionMs.coerceAtLeast(0L)
+            latestDurationMs = durationMs.coerceAtLeast(0L)
+            latestPositionUpdatedAt = SystemClock.elapsedRealtime()
+            latestIsPlaying = isPlaying
+            if (artwork != null) latestArtwork = artwork
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
             registerScene(manager, context)
@@ -103,6 +105,7 @@ object OriginIsland {
                     positionMs, durationMs, isPlaying)
             }
 
+            if (resolvedArtwork != null) latestArtwork = resolvedArtwork
             val notification = buildMusicNotification(
                 context = context,
                 mediaId = mediaId,
@@ -115,6 +118,8 @@ object OriginIsland {
             )
             manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification)
             islandPosted = true
+            if (isPlaying) startSpectrumAnimation(context.applicationContext)
+            else stopSpectrumAnimation()
         }
     }
 
@@ -122,7 +127,15 @@ object OriginIsland {
         if (!isVivoDevice()) return
 
         runCatching {
+            stopSpectrumAnimation()
             latestMediaId = ""
+            latestTitle = ""
+            latestArtist = ""
+            latestArtwork = null
+            latestArtworkUrl = ""
+            latestPositionMs = 0L
+            latestDurationMs = 0L
+            latestIsPlaying = false
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
 
@@ -182,9 +195,9 @@ object OriginIsland {
                 connection.inputStream.use { stream ->
                     BitmapFactory.decodeStream(stream)?.let { bitmap ->
                         artworkCache.put(artworkUrl, bitmap)
-                        if (latestMediaId == mediaId) {
+                        if (latestMediaId == mediaId && latestArtworkUrl == artworkUrl) {
                             Handler(Looper.getMainLooper()).post {
-                                if (latestMediaId == mediaId) {
+                                if (latestMediaId == mediaId && latestArtworkUrl == artworkUrl) {
                                     update(
                                         context = context,
                                         mediaId = mediaId,
@@ -309,15 +322,95 @@ object OriginIsland {
             })
         }
 
-        return Notification.Builder(context, CHANNEL_ID)
+        val previous = mediaButtonPendingIntent(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS, 0)
+        val toggle = mediaButtonPendingIntent(
+            context,
+            if (isPlaying) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY,
+            1,
+        )
+        val next = mediaButtonPendingIntent(context, KeyEvent.KEYCODE_MEDIA_NEXT, 2)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(compactTitle)
             .setContentText(content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setExtras(extras)
-            .build()
+            .addAction(Notification.Action.Builder(
+                Icon.createWithResource(context, android.R.drawable.ic_media_previous),
+                "Previous",
+                previous,
+            ).build())
+            .addAction(Notification.Action.Builder(
+                Icon.createWithResource(context, if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play),
+                if (isPlaying) "Pause" else "Play",
+                toggle,
+            ).build())
+            .addAction(Notification.Action.Builder(
+                Icon.createWithResource(context, android.R.drawable.ic_media_next),
+                "Next",
+                next,
+            ).build())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
+        }
+        return builder.build()
+    }
+
+    private fun mediaButtonPendingIntent(context: Context, keyCode: Int, requestCode: Int): PendingIntent {
+        val event = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            component = ComponentName(context, "com.ryanheise.audioservice.MediaButtonReceiver")
+            putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        return PendingIntent.getBroadcast(context, NOTIFICATION_ID + requestCode, event, flags)
+    }
+
+    private fun startSpectrumAnimation(context: Context) {
+        if (animationRunnable != null) return
+        val appContext = context.applicationContext
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!latestIsPlaying || latestTitle.isBlank()) {
+                    stopSpectrumAnimation()
+                    return
+                }
+                runCatching {
+                    val manager = appContext.getSystemService(NotificationManager::class.java)
+                    if (manager != null && isOriginIslandAvailable(appContext)) {
+                        val elapsed = (SystemClock.elapsedRealtime() - latestPositionUpdatedAt).coerceAtLeast(0L)
+                        val position = (latestPositionMs + elapsed).coerceAtMost(
+                            if (latestDurationMs > 0) latestDurationMs else Long.MAX_VALUE,
+                        )
+                        manager.notify(
+                            NOTIFICATION_TAG,
+                            NOTIFICATION_ID,
+                            buildMusicNotification(
+                                appContext,
+                                latestMediaId,
+                                latestTitle,
+                                latestArtist,
+                                latestArtwork,
+                                position,
+                                latestDurationMs,
+                                true,
+                            ),
+                        )
+                    }
+                }
+                animationHandler.postDelayed(this, 650L)
+            }
+        }
+        animationRunnable = ticker
+        animationHandler.postDelayed(ticker, 650L)
+    }
+
+    private fun stopSpectrumAnimation() {
+        animationRunnable?.let(animationHandler::removeCallbacks)
+        animationRunnable = null
     }
 
     private fun createSpectrumIcon(): Bitmap {

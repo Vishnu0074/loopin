@@ -107,10 +107,7 @@ class UserDataControlsView(APIView):
                 paths.extend(item.storage_path for item in report.screenshots.all())
                 for path in paths:
                     if path:
-                        try:
-                            storage.delete(path)
-                        except Exception:
-                            pass
+                        storage.delete(path)
             QAReport.objects.filter(contributor=user).delete()
 
             if action == 'clear_personal_data':

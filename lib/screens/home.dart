@@ -880,12 +880,23 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  String _formatListeningTime(int totalMinutes) {
+    final safeMinutes = totalMinutes < 0 ? 0 : totalMinutes;
+    final hours = safeMinutes ~/ 60;
+    final minutes = safeMinutes % 60;
+    if (hours == 0) return '${minutes}m';
+    if (minutes == 0) return '${hours}h';
+    return '${hours}h ${minutes.toString().padLeft(2, '0')}m';
+  }
+
   Widget _usageStats() {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 960;
     final hPad = isDesktop ? 32.0 : 20.0;
-    final hours = _stats['total_played_hours'] ?? 0;
-    final daily = _stats['daily_minutes'] ?? 0;
+    final totalMinutes = (_stats['total_played_minutes'] as num?)?.toInt() ??
+        (((_stats['total_played_hours'] as num?)?.toDouble() ?? 0) * 60).round();
+    final listeningTime = _formatListeningTime(totalMinutes);
+    final daily = (_stats['daily_minutes'] as num?)?.toInt() ?? 0;
     final streak = _stats['listening_streak_days'] ?? 0;
     final topSongs = (_stats['top_songs'] as List? ?? const [])
         .whereType<Map>()
@@ -896,7 +907,7 @@ class _HomePageState extends State<HomePage> {
         child: _statCard(
           icon: Icons.headphones_rounded,
           label: 'Total Played',
-          value: '$hours h',
+          value: listeningTime,
         ),
       ),
       const SizedBox(width: 8),
@@ -1201,7 +1212,8 @@ class _HomePageState extends State<HomePage> {
     final totalPlays = (_stats['total_plays'] as num?)?.toInt() ?? 0;
     final totalLikes = (_stats['total_likes'] as num?)?.toInt() ?? 0;
     final dailyMinutes = (_stats['daily_minutes'] as num?)?.toInt() ?? 0;
-    final totalHours = (_stats['total_played_hours'] as num?)?.toInt() ?? 0;
+    final totalMinutes = (_stats['total_played_minutes'] as num?)?.toInt() ??
+        (((_stats['total_played_hours'] as num?)?.toDouble() ?? 0) * 60).round();
 
     Widget highlight(IconData icon, String label, String value) {
       return Expanded(
@@ -1254,7 +1266,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 10),
         Row(
           children: [
-            highlight(Icons.headphones_rounded, 'Listening time', '${totalHours}h'),
+            highlight(Icons.headphones_rounded, 'Listening time', _formatListeningTime(totalMinutes)),
             const SizedBox(width: 10),
             highlight(Icons.bolt_rounded, 'Today', '${dailyMinutes}m'),
           ],

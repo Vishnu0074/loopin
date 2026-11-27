@@ -33,6 +33,7 @@ class MainActivity : AudioServiceActivity() {
     private val systemAudioChannel = "com.example.loopin/system_audio"
     private val systemAudioEvents = "com.example.loopin/system_audio_events"
     private val systemAudioRequestCode = 8841
+    private val systemAudioPermissionCode = 8842
     private var pendingSystemAudioResult: MethodChannel.Result? = null
     private var pcmTrack: AudioTrack? = null
     private val qaMediaPermissionRequestCode = 7313
@@ -55,13 +56,14 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "startCapture" -> {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) result.error("UNSUPPORTED", "System audio capture requires Android 10 or later.", null)
-                    else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                        result.error("RECORD_AUDIO_PERMISSION", "Microphone permission is required by Android's playback capture API.", null)
-                    } else if (pendingSystemAudioResult != null) result.error("BUSY", "A capture permission request is already active.", null)
+                    else if (pendingSystemAudioResult != null) result.error("BUSY", "A capture permission request is already active.", null)
                     else {
                         pendingSystemAudioResult = result
-                        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                        startActivityForResult(manager.createScreenCaptureIntent(), systemAudioRequestCode)
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), systemAudioPermissionCode)
+                        } else {
+                            requestSystemAudioProjection()
+                        }
                     }
                 }
                 "stopCapture" -> { stopService(Intent(this, SystemAudioCaptureService::class.java)); result.success(null) }
@@ -235,6 +237,11 @@ class MainActivity : AudioServiceActivity() {
     }
 
 
+    private fun requestSystemAudioProjection() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), systemAudioRequestCode)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != systemAudioRequestCode) return
@@ -268,6 +275,14 @@ class MainActivity : AudioServiceActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == systemAudioPermissionCode) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) requestSystemAudioProjection()
+            else {
+                pendingSystemAudioResult?.error("RECORD_AUDIO_PERMISSION", "Audio capture permission was denied.", null)
+                pendingSystemAudioResult = null
+            }
+            return
+        }
         if (requestCode != qaMediaPermissionRequestCode) return
         val callback = pendingQaMediaResult
         pendingQaMediaResult = null

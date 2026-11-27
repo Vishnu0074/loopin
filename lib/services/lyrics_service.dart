@@ -146,7 +146,7 @@ class LyricsService {
       cleanTitle,
     ]) {
       try {
-        final searchData = await _searchLrclib(q);
+        final searchData = await _searchLrclib(q, song);
         if (searchData != null && searchData.lines.isNotEmpty) {
           _lyricsLog.success('Lyrics fetched from LRCLIB Search ("$q") for: ${song.title}');
           return searchData;
@@ -351,7 +351,7 @@ class LyricsService {
     final decoded = jsonDecode(response.body);
     if (decoded is! Map) return null;
 
-    final syncedLyrics = decoded['syncedLyrics']?.toString();
+    if (!_lyricsMatch(decoded, Song(id: '', title: title, artist: artist, imageUrl: '', mediaUrl: '', durationSeconds: durationSeconds))) return null;\n\n    final syncedLyrics = decoded['syncedLyrics']?.toString();
     if (syncedLyrics != null && syncedLyrics.trim().isNotEmpty) {
       final lines = parseLrc(syncedLyrics);
       if (lines.isNotEmpty) {
@@ -381,7 +381,35 @@ class LyricsService {
     return null;
   }
 
-  Future<LyricsData?> _searchLrclib(String query) async {
+  String _matchKey(String value) => TrackNormalizer.unescapeHtml(value)
+      .toLowerCase()
+      .replaceAll(RegExp(r'\\([^)]*\\)|\\[[^]]*\\]'), ' ')
+      .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ')
+      .trim();
+
+  bool _lyricsMatch(Map item, Song song) {
+    final returnedTitle = _matchKey(item['trackName']?.toString() ??
+        item['name']?.toString() ?? item['title']?.toString() ?? '');
+    final returnedArtist = _matchKey(item['artistName']?.toString() ??
+        item['artist']?.toString() ?? '');
+    final requestedTitle = _matchKey(song.title);
+    final requestedArtist = _matchKey(TrackNormalizer.primaryArtist(song.artist));
+    if (returnedTitle.isEmpty || returnedArtist.isEmpty ||
+        requestedTitle.isEmpty || requestedArtist.isEmpty) return false;
+    final titleMatches = returnedTitle == requestedTitle ||
+        (returnedTitle.length >= 5 && requestedTitle.length >= 5 &&
+         (returnedTitle.contains(requestedTitle) || requestedTitle.contains(returnedTitle)));
+    final artistMatches = returnedArtist == requestedArtist ||
+        returnedArtist.contains(requestedArtist) || requestedArtist.contains(returnedArtist);
+    final returnedDuration = int.tryParse('${item['duration'] ?? ''}');
+    final durationMatches = song.durationSeconds == null ||
+        returnedDuration == null ||
+        (returnedDuration - song.durationSeconds!).abs() <= 12;
+    return titleMatches && artistMatches && durationMatches;
+  }
+
+  Future<LyricsData?> _searchLrclib(String query, Song song) async {
     final clean = query.trim();
     if (clean.isEmpty) return null;
 

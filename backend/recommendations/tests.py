@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 from .engine import build_recommendations
+from catalog.music_api import _song as catalog_song
 
 
 class RecommendationEngineTests(TestCase):
@@ -42,6 +43,24 @@ class RecommendationEngineTests(TestCase):
             return build_recommendations(
                 self.user, self.current, [], [], limit
             )
+
+    def test_catalog_rejects_unplayable_album(self):
+        raw = {
+            'id': 'blocked-1', 'song': 'Unavailable Love Song',
+            'album': 'Top Trending Love Songs',
+        }
+        self.assertIsNone(catalog_song(raw))
+
+    def test_recommendations_never_return_blocked_album(self):
+        result = self.recommend([
+            self.song('blocked-2', 'Current Artist', album='Top Trending Love Songs'),
+            self.song('allowed-1', 'Current Artist', album='Different Album'),
+        ])
+        self.assertEqual([item['id'] for item in result], ['allowed-1'])
+
+    def test_blocked_album_cannot_be_used_as_recommendation_seed(self):
+        self.current['album'] = 'Top Trending Love Songs'
+        self.assertEqual(self.recommend([self.song('allowed-2', 'Current Artist')]), [])
 
     def test_exact_liked_track_is_not_recommended(self):
         LikedSong.objects.create(

@@ -54,9 +54,7 @@ class RecommendationService {
 
     for (final song in currentQueue) {
       if (song.id.isEmpty || seenIds.contains(song.id) ||
-          _isBlockedRecommendationAlbum(song.album)) {
-        continue;
-      }
+          _isBlockedRecommendationAlbum(song.album)) continue;
       seenIds.add(song.id);
       queue.add(song);
     }

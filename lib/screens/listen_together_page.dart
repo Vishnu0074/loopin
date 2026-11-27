@@ -43,6 +43,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Timer? _heartbeat;
   Timer? _clockSyncTimer;
   Timer? _controlTimer;
+  Timer? _presenceTimer;
 
   int _serverClockOffsetMs = 0;
   bool _hasClockOffset = false;
@@ -61,6 +62,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   List<Song> _queue = [];
   List<Song> _results = [];
   List<Map<String, dynamic>> _suggestions = [];
+  List<Map<String, dynamic>> _participants = [];
   Song? _current;
   String? _listenerTrackId;
   int _revision = 0;
@@ -100,6 +102,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _playerStates?.cancel();
     _indices?.cancel();
     _systemAudioFrames?.cancel();
+    _presenceTimer?.cancel();
     _systemAudio.invokeMethod<void>("stopCapture");
     _systemAudio.invokeMethod<void>("stopPcm");
     _listener?.dispose();
@@ -303,6 +306,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       const Duration(seconds: 5),
       (_) => _sendClockPing(),
     );
+    // Keep presence alive; the server expires clients after 35 seconds.
+    _presenceTimer?.cancel();
+    _send({'action': 'presence'});
+    _presenceTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _send({'action': 'presence'}),
+    );
   }
 
   int _int(dynamic value) =>
@@ -363,6 +373,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             _suggestions = List<Map<String, dynamic>>.from(
               data['suggestions'] ?? [],
             );
+            _participants = (data['participants'] as List? ?? [])
+                .whereType<Map>()
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList();
             _queue = _songs(state['queue']);
             _current = _song(state['track']);
             _playing = state['playing'] == true;
@@ -406,6 +420,15 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           });
         }
         _preloadUpcoming(_queue, _queueIndex);
+      } else if (type == 'participants_update') {
+        if (mounted) {
+          setState(() {
+            _participants = (data['participants'] as List? ?? [])
+                .whereType<Map>()
+                .map((item) => Map<String, dynamic>.from(item))
+                .toList();
+          });
+        }
       } else if (type == 'suggestions' || type == 'suggestion_decided') {
         if (mounted) {
           setState(
@@ -780,6 +803,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _heartbeat?.cancel();
     _clockSyncTimer?.cancel();
     _controlTimer?.cancel();
+    _presenceTimer?.cancel();
     _stateApplyGeneration++;
     _resolvedStreams.clear();
     await _messages?.cancel();
@@ -794,6 +818,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _connected = false;
         _host = false;
         _suggestions = [];
+        _participants = [];
         _queue = [];
         _current = null;
         _listener = null;
@@ -1522,6 +1547,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               _buildErrorBanner(),
               // Room Code Card
               _buildRoomCodeCard(),
+              const SizedBox(height: 12),
+              _buildParticipantsCard(),
               const SizedBox(height: 16),
 
               if (_host && Theme.of(context).platform == TargetPlatform.android) ...[
@@ -1550,6 +1577,68 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     );
   }
 
+  Widget _buildParticipantsCard() {
+    final hosts = _participants.where((item) => item['is_host'] == true).toList();
+    final listeners = _participants.where((item) => item['is_host'] != true).toList();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('People in this room', style: TextStyle(
+              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700,
+            ))),
+            Text('${_participants.length} connected',
+              style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+          ]),
+          const SizedBox(height: 10),
+          if (_participants.isEmpty)
+            const Text('Waiting for participants…',
+              style: TextStyle(color: AppColors.muted, fontSize: 12))
+          else ...[
+            ...hosts.map((person) => _buildParticipantRow(person, isHost: true)),
+            ...listeners.map((person) => _buildParticipantRow(person, isHost: false)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParticipantRow(Map<String, dynamic> person, {required bool isHost}) {
+    final name = (person['display_name'] ?? person['username'] ?? 'Listener').toString();
+    return Padding(
+      padding: const EdgeInsets.only(top: 7),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 14,
+          backgroundColor: isHost
+              ? AppColors.accent.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.08),
+          child: Icon(
+            isHost ? Icons.star_rounded : Icons.headphones_rounded,
+            size: 14,
+            color: isHost ? AppColors.accent : Colors.white70,
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 12))),
+        Text(isHost ? 'HOST' : 'LISTENING', style: TextStyle(
+          color: isHost ? AppColors.accent : AppColors.muted,
+          fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.7,
+        )),
+      ]),
+    );
+  }
+
   Widget _buildSystemAudioCard() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1560,7 +1649,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text("Share device audio", style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
           const SizedBox(height: 3),
-          Text(_sharingSystemAudio ? "Broadcasting eligible app audio" : "Share audio from other apps", style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+          Text(_sharingSystemAudio ? "Broadcasting audio-only over the room connection" : "Android will ask you to allow audio capture", style: const TextStyle(color: AppColors.muted, fontSize: 11)),
         ])),
         Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeColor: AppColors.accent),
       ]),

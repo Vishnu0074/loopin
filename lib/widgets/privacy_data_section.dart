@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/auth_bloc.dart';
 import '../services/auth_service.dart';
 import '../services/audio_service.dart';
+import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 
 class PrivacyDataSection extends StatefulWidget {
@@ -57,6 +58,9 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
       if (!mounted) return;
       if (action == 'reset_recommendations' || action == 'clear_personal_data') {
         await GlobalAudioService().clearUpcomingRecommendationQueue();
+      }
+      if (action == 'clear_personal_data') {
+        RecommendationService().clearLocalPersonalData();
       }
       if (action == 'delete_account') {
         await _api.logout();

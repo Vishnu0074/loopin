@@ -351,7 +351,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncRealtime(force: true);
   }
 
-  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, Duration initialPosition = Duration.zero, int? selectionGeneration, bool generateRecommendations = true}) async {
+  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, Duration initialPosition = Duration.zero, int? selectionGeneration, bool generateRecommendations = true, bool recordSelection = true}) async {
     if (songs.isEmpty) return;
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
@@ -411,7 +411,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _currentIndexController.add(_currentIndex);
       final selectedSong = _queue[safeIndex];
       _syncWebMediaSession(song: selectedSong);
-      if (_realtime.isPlaybackOwner) {
+      if (_realtime.isPlaybackOwner && recordSelection) {
         _recommendations.recordPlay(selectedSong);
         unawaited(StatsService().recordSongPlayed(selectedSong));
       }
@@ -452,6 +452,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       [currentSong],
       initialPosition: position,
       generateRecommendations: false,
+      recordSelection: false,
     );
     if (wasPlaying) {
       unawaited(activePlayer.play().catchError((Object error, StackTrace stack) {

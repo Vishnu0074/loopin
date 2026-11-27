@@ -52,6 +52,7 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
     passwordController.dispose();
     if (password == null || password.isEmpty || !mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _workingAction = action);
     try {
       final result = await _api.submitDataAction(action: action, password: password);
@@ -69,10 +70,10 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
         Navigator.of(context).popUntil((route) => route.isFirst);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['detail']?.toString() ?? 'Your request is complete.')));
+      messenger.showSnackBar(SnackBar(content: Text(result['detail']?.toString() ?? 'Your request is complete.')));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      messenger.showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
       if (mounted) setState(() => _workingAction = null);
     }

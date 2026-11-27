@@ -24,7 +24,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
     private val audioOutputChannel = "com.example.loopin/audio_output"
-    private val originIslandChannel = "com.example.loopin/origin_island"
+    // private val originIslandChannel = "com.example.loopin/origin_island" // Temporarily disabled.
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private var syncMulticastLock: WifiManager.MulticastLock? = null
@@ -46,7 +46,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        OriginIsland.beginTask(applicationContext)
+        // OriginIsland.beginTask(applicationContext) // Temporarily disabled.
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -186,27 +186,29 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, originIslandChannel).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "requestNotificationPermission" -> { requestOriginIslandNotificationPermission(); result.success(null) }
-                "update" -> {
-                    OriginIsland.update(
-                        this,
-                        call.argument<String>("mediaId").orEmpty(),
-                        call.argument<String>("title").orEmpty(),
-                        call.argument<String>("artist").orEmpty(),
-                        null,
-                        call.argument<Number>("positionMs")?.toLong() ?: 0L,
-                        call.argument<Number>("durationMs")?.toLong() ?: 0L,
-                        call.argument<Boolean>("isPlaying") ?: false,
-                        call.argument<String>("artworkUrl").orEmpty(),
-                    )
-                    result.success(null)
-                }
-                "clear" -> { OriginIsland.clear(this); result.success(null) }
-                else -> result.notImplemented()
-            }
-        }
+        /* Origin Island MethodChannel is temporarily disabled.
+        //         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, originIslandChannel).setMethodCallHandler { call, result ->
+        //             when (call.method) {
+        //                 "requestNotificationPermission" -> { requestOriginIslandNotificationPermission(); result.success(null) }
+        //                 "update" -> {
+        //                     OriginIsland.update(
+        //                         this,
+        //                         call.argument<String>("mediaId").orEmpty(),
+        //                         call.argument<String>("title").orEmpty(),
+        //                         call.argument<String>("artist").orEmpty(),
+        //                         null,
+        //                         call.argument<Number>("positionMs")?.toLong() ?: 0L,
+        //                         call.argument<Number>("durationMs")?.toLong() ?: 0L,
+        //                         call.argument<Boolean>("isPlaying") ?: false,
+        //                         call.argument<String>("artworkUrl").orEmpty(),
+        //                     )
+        //                     result.success(null)
+        //                 }
+        //                 "clear" -> { OriginIsland.clear(this); result.success(null) }
+        //                 else -> result.notImplemented()
+        //             }
+        //         }
+        */
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, homeWidgetsChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "updateNowPlaying" -> {
@@ -446,18 +448,18 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    /* Origin Island notification permission handling is temporarily disabled.
     private fun requestOriginIslandNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (!isVivoDevice()) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
     }
+    */
 
     override fun onDestroy() {
-        // When the user explicitly closes the app/task, end the vendor island
-        // session. Do not clear it for ordinary backgrounding or configuration
-        // changes, where isFinishing is false.
-        if (isFinishing) OriginIsland.endTask(applicationContext)
+        // Origin Island task cleanup is temporarily disabled.
+        // if (isFinishing) OriginIsland.endTask(applicationContext)
         equalizer?.release()
         dynamics?.release()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()

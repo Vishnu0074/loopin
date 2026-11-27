@@ -82,6 +82,8 @@ object OriginIsland {
 
         runCatching {
             clearGeneration++ // Invalidate any delayed cancellation from an earlier session.
+            val trackChanged = latestMediaId != mediaId || latestArtworkUrl != artworkUrl
+            if (trackChanged) latestArtwork = null
             latestMediaId = mediaId
             latestTitle = title
             latestArtist = artist

@@ -1,7 +1,97 @@
+import html
+import re
+
 import requests
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+
+def _ttml_to_lrc(ttml):
+    """Convert Better Lyrics TTML paragraphs to LRC-compatible lines."""
+    if not isinstance(ttml, str) or not ttml.strip():
+        return None, None
+
+    paragraphs = re.findall(r'<p\b([^>]*)>([\s\S]*?)</p>', ttml, re.I)
+    plain_lines = []
+    synced_lines = []
+    for attributes, body in paragraphs:
+        begin = re.search(r"""\bbegin\s*=\s*["']([^"']+)["']""", attributes, re.I)
+        text = re.sub(r'<br\s*/?>', ' ', body, flags=re.I)
+        text = re.sub(r'<[^>]+>', '', text)
+        text = html.unescape(text).replace('\xa0', ' ')
+        text = re.sub(r'\s+', ' ', text).strip()
+        if not text:
+            continue
+        plain_lines.append(text)
+        if begin:
+            timestamp = begin.group(1).strip()
+            match = re.match(r'^(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$', timestamp)
+            if match:
+                hours = int(match.group(1) or 0)
+                minutes = int(match.group(2))
+                seconds = int(match.group(3))
+                fraction = (match.group(4) or '').ljust(3, '0')[:3]
+                total_minutes = hours * 60 + minutes
+                synced_lines.append(
+                    f'[{total_minutes:02d}:{seconds:02d}.{fraction or "000"}]{text}'
+                )
+
+    synced_lines.sort(key=lambda line: tuple(
+        int(value) for value in re.match(r'\[(\d+):(\d+)\.(\d+)\]', line).groups()
+    ))
+    return '\n'.join(plain_lines) or None, '\n'.join(synced_lines) or None
+
+
+def _fetch_better_lyrics(title, artist, album='', duration=''):
+    params = {'s': title, 'a': artist}
+    if album:
+        params['al'] = album
+    if duration:
+        params['d'] = duration
+    headers = {
+        'User-Agent': 'Loopin/1.0.0 (https://loopin.app)',
+        'Accept': 'application/json',
+    }
+
+    try:
+        response = requests.get(
+            'https://api.betterlyrics.org/getLyrics',
+            params=params,
+            headers=headers,
+            timeout=8,
+        )
+        if response.status_code == 200:
+            payload = response.json()
+            plain, synced = _ttml_to_lrc(payload.get('ttml', ''))
+            if plain:
+                return plain, synced, 'Better Lyrics (TTML)'
+    except (requests.RequestException, ValueError, TypeError):
+        pass
+
+    try:
+        response = requests.get(
+            'https://api.betterlyrics.org/kugou/getLyrics',
+            params=params,
+            headers=headers,
+            timeout=8,
+        )
+        if response.status_code == 200:
+            payload = response.json()
+            lyrics = payload.get('lyrics', '')
+            if isinstance(lyrics, str) and lyrics.strip():
+                # Keep LRC timestamps when present; also expose readable plain text.
+                plain_lines = []
+                for line in lyrics.splitlines():
+                    clean = re.sub(r'\[\d{1,2}:\d{2}(?:[.:]\d{2,3})?\]', '', line).strip()
+                    if clean:
+                        plain_lines.append(clean)
+                plain = '\n'.join(plain_lines) or lyrics.strip()
+                synced = lyrics if re.search(r'\[\d{1,2}:\d{2}', lyrics) else None
+                return plain, synced, 'Better Lyrics (Kugou)'
+    except (requests.RequestException, ValueError, TypeError):
+        pass
+    return None, None, None
 
 
 class LyricsView(APIView):
@@ -51,8 +141,6 @@ class LyricsView(APIView):
                     'artistName': data.get('artistName') or artist,
                 })
 
-            # LRCLIB /api/search uses a free-text `q` parameter. The
-            # track_name/artist_name parameters are only valid for /api/get.
             search = requests.get(
                 'https://lrclib.net/api/search',
                 params={'q': f'{title} {artist}'},
@@ -81,9 +169,21 @@ class LyricsView(APIView):
         except requests.RequestException:
             pass
 
+        # The web client uses this endpoint, so keep the same fallback there.
+        plain, synced, source = _fetch_better_lyrics(title, artist, album, duration)
+        if plain:
+            return Response({
+                'found': True,
+                'source': source,
+                'plainLyrics': plain,
+                'syncedLyrics': synced,
+                'trackName': title,
+                'artistName': artist,
+            })
+
         return Response({
             'found': False,
-            'source': 'LRCLIB',
+            'source': 'LRCLIB + Better Lyrics',
             'plainLyrics': None,
             'syncedLyrics': None,
             'trackName': title,

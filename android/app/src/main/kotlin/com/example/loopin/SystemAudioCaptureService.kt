@@ -60,7 +60,7 @@ class SystemAudioCaptureService : Service() {
         return Notification.Builder(this, channelId).setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("Loopin is sharing device audio")
             .setContentText("Your room audio is being broadcast. Tap to return to Loopin.")
-            .setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).setSilent(true).build()
+            .setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).build()
     }
 
     private fun startCapture() {

@@ -195,9 +195,9 @@ object OriginIsland {
                 connection.inputStream.use { stream ->
                     BitmapFactory.decodeStream(stream)?.let { bitmap ->
                         artworkCache.put(artworkUrl, bitmap)
-                        if (latestMediaId == mediaId) {
+                        if (latestMediaId == mediaId && latestArtworkUrl == artworkUrl) {
                             Handler(Looper.getMainLooper()).post {
-                                if (latestMediaId == mediaId) {
+                                if (latestMediaId == mediaId && latestArtworkUrl == artworkUrl) {
                                     update(
                                         context = context,
                                         mediaId = mediaId,

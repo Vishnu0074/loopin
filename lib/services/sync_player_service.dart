@@ -177,6 +177,7 @@ class SyncPlayerService {
         reuseAddress: true,
       );
       _discoverySocket?.broadcastEnabled = true;
+      debugPrint('Sync discovery listener bound on UDP $discoveryPort.');
       _discoverySocket?.listen((event) {
         if (event == RawSocketEvent.read) {
           final datagram = _discoverySocket?.receive();
@@ -235,7 +236,10 @@ class SyncPlayerService {
       );
 
       _discoveredGroupsController.add(discoveredGroups);
-    } catch (_) {}
+      debugPrint('Sync discovery: received beacon for $code from $hostIp:$port.');
+    } catch (error) {
+      debugPrint('Sync discovery: ignored malformed beacon: $error');
+    }
   }
 
   // ==========================================
@@ -703,6 +707,12 @@ class SyncPlayerService {
 
   Future<void> joinGroup(String codeOrAddress) async {
     await initializeMode();
+    // Initialization is intentionally retried here: an early socket bind can
+    // fail transiently while Android is bringing Wi-Fi up. Without this retry,
+    // _modeInitialized used to prevent discovery from ever starting again.
+    if (!_standaloneMode && !kIsWeb && _discoverySocket == null) {
+      await _startDiscoveryListener();
+    }
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
       await leaveGroup();

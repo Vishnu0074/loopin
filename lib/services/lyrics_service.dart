@@ -379,9 +379,9 @@ class LyricsService {
 
   String _matchKey(String value) => TrackNormalizer.unescapeHtml(value)
       .toLowerCase()
-      .replaceAll(RegExp(r'\\([^)]*\\)|\\[[^]]*\\]'), ' ')
-      .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'\([^)]*\)|\[[^]]*\]'), ' ')
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
   bool _lyricsMatch(Map item, Song song) {

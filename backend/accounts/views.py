@@ -81,6 +81,10 @@ class UserDataControlsView(APIView):
 
         user = request.user
         if action == 'reset_recommendations':
+            # These rows are recommendation manifests, not listening history.
+            ListeningEvent.objects.filter(
+                user=user, event_type__in=('queue_generate', 'recommendation')
+            ).delete()
             profile = getattr(user, 'profile', None)
             if profile is None:
                 return Response({'detail': 'Your account profile could not be found.'}, status=409)

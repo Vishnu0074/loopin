@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -34,6 +35,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _messages;
   StreamSubscription? _playerStates;
   StreamSubscription? _indices;
+  StreamSubscription? _systemAudioFrames;
+  static const MethodChannel _systemAudio = MethodChannel("com.example.loopin/system_audio");
+  static const EventChannel _systemAudioEvents = EventChannel("com.example.loopin/system_audio_events");
+  bool _sharingSystemAudio = false;
   AudioPlayer? _listener;
   Timer? _heartbeat;
   Timer? _clockSyncTimer;
@@ -67,6 +72,11 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   @override
   void initState() {
     super.initState();
+    _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen((frame) {
+      if (_sharingSystemAudio && _host && _connected && frame is Uint8List) {
+        _socket?.sink.add(frame);
+      }
+    }, onError: (Object error) { if (mounted) setState(() => _error = "System audio capture failed: $error"); });
     _playerStates = _audio.playerStateStream.listen((s) {
       if (_host && mounted) {
         setState(() => _playing = s.playing);
@@ -89,6 +99,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _socket?.sink.close();
     _playerStates?.cancel();
     _indices?.cancel();
+    _systemAudioFrames?.cancel();
+    _systemAudio.invokeMethod<void>("stopCapture");
+    _systemAudio.invokeMethod<void>("stopPcm");
     _listener?.dispose();
     _codeInput.dispose();
     _searchInput.dispose();
@@ -319,6 +332,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _onMessage(dynamic raw) async {
+    if (raw is Uint8List && !_host) {
+      try { await _systemAudio.invokeMethod<void>("playPcm", raw); } catch (e) { debugPrint("PCM playback failed: $e"); }
+      return;
+    }
     try {
       final decoded = jsonDecode(raw.toString());
       if (decoded is! Map) return;
@@ -752,6 +769,11 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _leave({bool localOnly = false}) async {
+    if (_sharingSystemAudio) {
+      _sharingSystemAudio = false;
+      await _systemAudio.invokeMethod<void>("stopCapture");
+    }
+    await _systemAudio.invokeMethod<void>("stopPcm");
     if (!localOnly && _host) {
       _send({'action': 'end_room'});
     }
@@ -1469,6 +1491,23 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   // ACTIVE ROOM SCREEN
   // ==========================================
 
+  Future<void> _toggleSystemAudio(bool enabled) async {
+    if (!_host || !_connected) return;
+    if (!enabled) {
+      setState(() => _sharingSystemAudio = false);
+      await _systemAudio.invokeMethod<void>("stopCapture");
+      return;
+    }
+    try {
+      await _systemAudio.invokeMethod<bool>("startCapture");
+      if (!mounted) return;
+      setState(() => _sharingSystemAudio = true);
+      CustomSnackBar.show(context, message: "Device audio sharing started");
+    } on PlatformException catch (e) {
+      if (mounted) CustomSnackBar.show(context, message: e.message ?? "Could not start system audio sharing", isError: true);
+    }
+  }
+
   Widget _buildRoomView() {
     return Column(
       children: [
@@ -1485,6 +1524,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               _buildRoomCodeCard(),
               const SizedBox(height: 16),
 
+              if (_host && Theme.of(context).platform == TargetPlatform.android) ...[
+                _buildSystemAudioCard(),
+                const SizedBox(height: 14),
+              ],
               // Now Playing Section
               _buildNowPlayingCard(),
               const SizedBox(height: 20),
@@ -1504,6 +1547,23 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSystemAudioCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: _sharingSystemAudio ? AppColors.accent.withValues(alpha: 0.45) : Colors.white.withValues(alpha: 0.06))),
+      child: Row(children: [
+        Container(width: 38, height: 38, decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.surround_sound_rounded, color: AppColors.accent)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text("Share device audio", style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          Text(_sharingSystemAudio ? "Broadcasting eligible app audio" : "Share audio from other apps", style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+        ])),
+        Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeColor: AppColors.accent),
+      ]),
     );
   }
 

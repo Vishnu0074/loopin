@@ -9,6 +9,8 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import io.flutter.plugin.common.EventChannel
 import java.util.concurrent.atomic.AtomicBoolean
@@ -79,7 +81,10 @@ class SystemAudioCaptureService : Service() {
             val buffer = ByteArray(chunkBytes)
             while (running.get()) {
                 val count = recorder?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
-                if (count > 0) eventSink?.success(buffer.copyOf(count))
+                if (count > 0) {
+                    val frame = buffer.copyOf(count)
+                    Handler(Looper.getMainLooper()).post { eventSink?.success(frame) }
+                }
                 else if (count < 0) { Log.w("LoopinAudioCapture", "AudioRecord read error: $count"); break }
             }
             stopSelf()

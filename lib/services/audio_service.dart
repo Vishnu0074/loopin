@@ -351,7 +351,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncRealtime(force: true);
   }
 
-  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, int? selectionGeneration, bool generateRecommendations = true}) async {
+  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, Duration initialPosition = Duration.zero, int? selectionGeneration, bool generateRecommendations = true}) async {
     if (songs.isEmpty) return;
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
@@ -393,7 +393,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         await activePlayer.setAudioSource(
           nextPlaylist,
           initialIndex: safeIndex,
-          initialPosition: Duration.zero,
+          initialPosition: initialPosition,
           preload: false,
         ).timeout(const Duration(seconds: 15));
         _queue = List.of(songs);
@@ -430,6 +430,36 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_ensureRecommendations(force: true));
     }
   }
+
+
+  /// Drop the old generated queue while keeping the currently playing track
+  /// and its playhead. The next refill is generated from the fresh profile.
+  Future<void> clearUpcomingRecommendationQueue() async {
+    if (!_realtime.isPlaybackOwner) return;
+    final activePlayer = await player;
+    final index = activePlayer.currentIndex ?? _currentIndex;
+    if (index == null || index < 0 || index >= _queue.length) {
+      _pendingRecommendationCandidates = [];
+      return;
+    }
+    final currentSong = _queue[index];
+    final position = activePlayer.position;
+    final wasPlaying = activePlayer.playing;
+    _pendingRecommendationCandidates = [];
+    _recommendationFailures = 0;
+    _nextRecommendationRetryAt = null;
+    await setQueue(
+      [currentSong],
+      initialPosition: position,
+      generateRecommendations: false,
+    );
+    if (wasPlaying) {
+      unawaited(activePlayer.play().catchError((Object error, StackTrace stack) {
+        _audioLog.error('AUDIO resume after recommendation reset failed: $error');
+      }));
+    }
+  }
+
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (Song.isBlockedAlbum(song.album)) {
       throw StateError('This album is unavailable on Loopin.');

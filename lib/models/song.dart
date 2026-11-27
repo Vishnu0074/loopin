@@ -12,6 +12,11 @@ class Song {
   final String? genre;
   final String? lyricsId;
 
+  static bool isBlockedAlbum(String? album) {
+    final normalized = (album ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    return normalized == 'top trending love songs';
+  }
+
   const Song({
     required this.id,
     required this.title,

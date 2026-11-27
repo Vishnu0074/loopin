@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
 import 'debug_log_service.dart';
-import 'monochrome_api.dart';
 import 'auth_service.dart';
 import 'track_normalizer.dart';
 
@@ -41,7 +40,6 @@ class LyricsData {
 
 class LyricsService {
   static const _jioSaavnBaseUrl = 'https://www.jiosaavn.com/api.php';
-  final MonochromeApi _api = MonochromeApi();
   static final Map<String, LyricsData> _cache = {};
   static final Map<String, Future<LyricsData>> _inFlight = {};
 
@@ -269,38 +267,6 @@ class LyricsService {
     );
   }
 
-  Future<String?> _searchJioSaavnLyricsId(String query) async {
-    try {
-      final uri = Uri.parse(_jioSaavnBaseUrl).replace(queryParameters: {
-        '__call': 'autocomplete.get',
-        'query': query,
-        '_format': 'json',
-        '_marker': '0',
-        'ctx': 'web6dot0',
-        'api_version': '4',
-      });
-      final res = await http.get(uri, headers: const {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 5));
-      if (res.statusCode != 200) return null;
-      final decoded = jsonDecode(res.body);
-      if (decoded is! Map) return null;
-      final songs = decoded['songs'] is Map ? (decoded['songs']['data'] as List?) : null;
-      if (songs == null || songs.isEmpty) return null;
-      for (final item in songs) {
-        if (item is Map) {
-          final more = item['more_info'] is Map ? Map<String, dynamic>.from(item['more_info'] as Map) : null;
-          final lid = item['lyrics_id']?.toString() ?? more?['lyrics_id']?.toString();
-          if (lid != null && lid.isNotEmpty && lid != 'null') return lid;
-          final hasLyrics = item['has_lyrics']?.toString() ?? more?['has_lyrics']?.toString();
-          if (hasLyrics == 'true') {
-            final id = item['id']?.toString();
-            if (id != null && id.isNotEmpty) return id;
-          }
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
   Future<LyricsData?> _fetchSaavnDev(Song song, String cleanTitle, String cleanArtist) async {
     try {
       final uri = Uri.parse('https://saavn.dev/api/songs/${song.id}/lyrics');
@@ -392,7 +358,9 @@ class LyricsService {
     final requestedTitle = _matchKey(song.title);
     final requestedArtist = _matchKey(TrackNormalizer.primaryArtist(song.artist));
     if (returnedTitle.isEmpty || returnedArtist.isEmpty ||
-        requestedTitle.isEmpty || requestedArtist.isEmpty) return false;
+        requestedTitle.isEmpty || requestedArtist.isEmpty) {
+      return false;
+    }
     final titleMatches = returnedTitle == requestedTitle ||
         (returnedTitle.length >= 5 && requestedTitle.length >= 5 &&
          (returnedTitle.contains(requestedTitle) || requestedTitle.contains(returnedTitle)));

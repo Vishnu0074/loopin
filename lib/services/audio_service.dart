@@ -1026,7 +1026,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     if (_queue.any((item) => TrackNormalizer.isDuplicate(item, song))) return;
     final current = player.currentIndex ?? _currentIndex ?? -1;
-    final insertAt = (current + 1).clamp(0, _queue.length);
+    final insertAt = (current + 1).clamp(0, _queue.length).toInt();
     final playable = await _prepareQueueSong(song);
     await playlist.insert(insertAt, _audioSourceFor(playable));
     _queue = List<Song>.of(_queue)..insert(insertAt, playable);

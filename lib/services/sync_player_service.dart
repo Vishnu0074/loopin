@@ -267,6 +267,7 @@ class SyncPlayerService {
         final bWifi = RegExp(r'wlan|wifi', caseSensitive: false).hasMatch(b.name);
         return (bWifi ? 1 : 0).compareTo(aWifi ? 1 : 0);
       });
+      debugPrint('Sync host interfaces: ${interfaces.map((iface) => '${iface.name} [${iface.addresses.map((address) => address.address).join(', ')}]').join(' | ')}');
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
           if (!addr.isLoopback && !addr.isLinkLocal) {
@@ -276,7 +277,10 @@ class SyncPlayerService {
         }
         if (hostIp != '127.0.0.1') break;
       }
-    } catch (_) {}
+      debugPrint('Sync selected host LAN address: $hostIp.');
+    } catch (error) {
+      debugPrint('Sync could not enumerate host network interfaces: $error');
+    }
 
     // Bind HTTP & WebSocket server
     int port = defaultPort;
@@ -355,6 +359,7 @@ class SyncPlayerService {
     });
 
     // Start UDP discovery beacon
+    debugPrint('Sync host ready: code=$code address=$hostIp:$port; starting UDP discovery.');
     await _startHostBeacon(code, groupName, hostIp, port);
 
     // Start authoritative heartbeat
@@ -364,13 +369,13 @@ class SyncPlayerService {
   }
 
   String _generateJoinCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final rand = Random();
-    final s = StringBuffer('LP-');
-    for (int i = 0; i < 4; i++) {
-      s.write(chars[rand.nextInt(chars.length)]);
-    }
-    return s.toString();
+    // Six uppercase letters only; omit I and O to avoid visual ambiguity.
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    final random = Random.secure();
+    return List.generate(
+      6,
+      (_) => chars[random.nextInt(chars.length)],
+    ).join();
   }
 
   Future<void> _startHostBeacon(
@@ -410,6 +415,7 @@ class SyncPlayerService {
       // waited 1.4 seconds before its first beacon, so a fast join tap could
       // race discovery and fail before making any connection attempt.
       broadcastBeacon();
+      debugPrint('Sync host beacon active for $code on UDP $discoveryPort.');
       _hostBeaconTimer = Timer.periodic(
         const Duration(milliseconds: 1000),
         (_) => broadcastBeacon(),
@@ -460,7 +466,9 @@ class SyncPlayerService {
           switch (type) {
             case 'join':
               final requestedCode = decoded['code']?.toString().toUpperCase();
+              debugPrint('Sync host received join request: code=$requestedCode.');
               if (_group == null || requestedCode != _group!.code) {
+                debugPrint('Sync host rejected join: requested code did not match active group.');
                 socket.add(jsonEncode({
                   'type': 'join_rejected',
                   'reason': 'Invalid or expired Sync code.',
@@ -499,6 +507,7 @@ class SyncPlayerService {
 
               _clientSockets[clientId!] = socket;
               _memberDevices[clientId!] = newDevice;
+              debugPrint('Sync host accepted client ${newDevice.name} (${newDevice.id}).');
 
               _group = _group!.copyWith(
                 members: _memberDevices.values.toList(),
@@ -661,14 +670,8 @@ class SyncPlayerService {
   // CLIENT ENGINE: JOIN GROUP & SYNC PROTOCOL
   // ==========================================
 
-  String _normalizeJoinCode(String input) {
-    final compact = input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    // Codes are displayed as LP-XXXX, but users commonly type LPXXXX.
-    if (compact.startsWith('LP') && compact.length == 6) {
-      return 'LP-${compact.substring(2)}';
-    }
-    return compact;
-  }
+  String _normalizeJoinCode(String input) =>
+      input.toUpperCase().replaceAll(RegExp(r'[^A-Z]'), '');
 
   DiscoveredGroup? _findDiscoveredGroup(String normalizedCode) {
     for (final group in _discoveredGroups.values) {
@@ -721,6 +724,9 @@ class SyncPlayerService {
     final entered = codeOrAddress.trim();
     final normalizedCode = _normalizeJoinCode(entered);
     final isDirectAddress = entered.contains('.') && !entered.contains(' ');
+    if (!isDirectAddress && normalizedCode.length != 6) {
+      throw ArgumentError('Enter the 6-letter Sync code shown on the host.');
+    }
     String targetIp = '';
     int targetPort = defaultPort;
     String? discoveredCode;
@@ -729,7 +735,9 @@ class SyncPlayerService {
     _localDevice = _localDevice.copyWith(status: _connectionStatus, isHost: false);
     _localDeviceController.add(_localDevice);
 
+    var connectionStage = 'discovery';
     try {
+      debugPrint('Sync join: starting discovery for code $normalizedCode.');
       if (isDirectAddress) {
         final parts = entered.split(':');
         targetIp = parts.first;
@@ -745,6 +753,7 @@ class SyncPlayerService {
       discoveredCode = discovered.code;
 
       debugPrint('Sync discovery: found $discoveredCode at $targetIp:$targetPort; opening WebSocket.');
+      connectionStage = 'websocket';
       final wsUri = Uri.parse('ws://$targetIp:$targetPort/sync');
       final socket = await WebSocket.connect(wsUri.toString()).timeout(
         const Duration(seconds: 8),
@@ -754,6 +763,8 @@ class SyncPlayerService {
       _joinCompleter = Completer<void>();
       _roleController.add(_role);
 
+      connectionStage = 'handshake';
+      debugPrint('Sync WebSocket connected; sending join handshake for $discoveredCode.');
       socket.add(jsonEncode({
         'type': 'join',
         'code': discoveredCode,
@@ -770,6 +781,7 @@ class SyncPlayerService {
       );
 
       await _joinCompleter!.future.timeout(const Duration(seconds: 8));
+      debugPrint('Sync handshake accepted for $discoveredCode.');
       _joinCompleter = null;
       await (await GlobalAudioService().player).pause();
       await _runClockSyncBurst();
@@ -779,6 +791,7 @@ class SyncPlayerService {
         (_) => _sendClockSyncPing(),
       );
     } catch (error) {
+      debugPrint('Sync join failed during $connectionStage: $error');
       _joinCompleter = null;
       _clientClockSyncTimer?.cancel();
       _clientClockSyncTimer = null;
@@ -795,7 +808,7 @@ class SyncPlayerService {
       _roleController.add(_role);
       _localDevice = _localDevice.copyWith(status: _connectionStatus);
       _localDeviceController.add(_localDevice);
-      rethrow;
+      throw StateError('Sync $connectionStage failed: $error');
     }
   }
 

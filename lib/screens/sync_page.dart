@@ -432,7 +432,7 @@ class _SyncPageState extends State<SyncPage>
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Enter the 6-character Join Code',
+                            'Enter the 6-letter Join Code',
                             style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 12,
@@ -456,6 +456,17 @@ class _SyncPageState extends State<SyncPage>
                   child: TextField(
                     controller: _joinCodeController,
                     textCapitalization: TextCapitalization.characters,
+                    maxLength: 6,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z]')),
+                      LengthLimitingTextInputFormatter(6),
+                      TextInputFormatter.withFunction((oldValue, newValue) {
+                        return newValue.copyWith(
+                          text: newValue.text.toUpperCase(),
+                          selection: newValue.selection,
+                        );
+                      }),
+                    ],
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,
@@ -463,7 +474,7 @@ class _SyncPageState extends State<SyncPage>
                       letterSpacing: 1.5,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'e.g. LP-7A2B',
+                      hintText: 'e.g. QWERTY',
                       hintStyle: TextStyle(
                         color: Colors.white.withValues(alpha: 0.3),
                         fontSize: 13,
@@ -479,6 +490,7 @@ class _SyncPageState extends State<SyncPage>
                         horizontal: 16,
                         vertical: 14,
                       ),
+                      counterText: '',
                     ),
                     onSubmitted: (val) => _handleJoinGroup(val),
                   ),

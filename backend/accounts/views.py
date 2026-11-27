@@ -1,5 +1,7 @@
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
@@ -8,6 +10,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers import RegisterSerializer, UserSerializer
 from catalog.views import service_map
 from catalog.models import PlatformSettings
+from listening.models import AudioSettings, LikedSong, ListeningEvent, ListeningHistory
+from playlists.models import Playlist
 
 class RegisterView(APIView):
     permission_classes=[AllowAny]; authentication_classes=[]
@@ -62,3 +66,60 @@ class AdminUserLimitView(APIView):
         except (TypeError,ValueError): return Response({'detail':'max_users must be a non-negative integer.'},status=400)
         settings,_=PlatformSettings.objects.get_or_create(pk=1); settings.max_users=max_users; settings.save(update_fields=['max_users','updated_at'])
         return Response({'max_users':settings.max_users,'total_users':User.objects.filter(is_staff=False).count()})
+
+
+class UserDataControlsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        action = str(request.data.get('action', '')).strip().lower()
+        password = str(request.data.get('password', ''))
+        if action not in {'reset_recommendations', 'clear_personal_data', 'delete_account'}:
+            return Response({'detail': 'Choose a valid data action.'}, status=400)
+        if not password or not request.user.check_password(password):
+            return Response({'detail': 'Your current password is incorrect.'}, status=400)
+
+        user = request.user
+        if action == 'reset_recommendations':
+            profile = getattr(user, 'profile', None)
+            if profile is None:
+                return Response({'detail': 'Your account profile could not be found.'}, status=409)
+            profile.recommendation_reset_at = timezone.now()
+            profile.save(update_fields=['recommendation_reset_at', 'updated_at'])
+            return Response({'ok': True, 'action': action, 'detail': 'Your recommendation profile has been reset.'})
+
+        if action == 'delete_account' and user.is_staff:
+            return Response({'detail': 'Staff accounts cannot be deleted from this screen.'}, status=403)
+
+        with transaction.atomic():
+            # Private QA uploads are user-linked personal data too. Remove the
+            # stored objects as well as their database records.
+            from qa_reports.models import QAReport
+            from qa_reports.views import qa_storage
+            reports = list(QAReport.objects.filter(contributor=user).prefetch_related('screenshots'))
+            storage = qa_storage()
+            for report in reports:
+                paths = [report.manifest_path, report.diagnostic_log_path]
+                paths.extend(item.storage_path for item in report.screenshots.all())
+                for path in paths:
+                    if path:
+                        try:
+                            storage.delete(path)
+                        except Exception:
+                            pass
+            QAReport.objects.filter(contributor=user).delete()
+
+            if action == 'clear_personal_data':
+                Playlist.objects.filter(user=user).delete()
+                LikedSong.objects.filter(user=user).delete()
+                ListeningEvent.objects.filter(user=user).delete()
+                ListeningHistory.objects.filter(user=user).delete()
+                AudioSettings.objects.filter(user=user).delete()
+                profile = getattr(user, 'profile', None)
+                if profile is not None:
+                    profile.recommendation_reset_at = timezone.now()
+                    profile.save(update_fields=['recommendation_reset_at', 'updated_at'])
+                return Response({'ok': True, 'action': action, 'detail': 'Your personal music data has been cleared.'})
+
+            user.delete()
+        return Response({'ok': True, 'action': action, 'detail': 'Your Loopin account and associated data have been deleted.'})

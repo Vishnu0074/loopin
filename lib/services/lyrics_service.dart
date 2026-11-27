@@ -167,7 +167,18 @@ class LyricsService {
       _lyricsLog.info('Saavn Dev lookup failed: $e');
     }
 
-    // 5. Try lyrics.ovh fallback
+    // 5. Try Better Lyrics (TTML first, then Kugou LRC).
+    try {
+      final betterData = await _fetchBetterLyrics(song, cleanTitle, cleanArtist);
+      if (betterData != null && betterData.lines.isNotEmpty) {
+        _lyricsLog.success('Lyrics fetched from ${betterData.source} for: ${song.title}');
+        return betterData;
+      }
+    } catch (e) {
+      _lyricsLog.info('Better Lyrics lookup failed: $e');
+    }
+
+    // 6. Try lyrics.ovh fallback
     try {
       final ovhData = await _fetchLyricsOvh(cleanArtist, cleanTitle);
       if (ovhData != null && ovhData.lines.isNotEmpty) {
@@ -420,6 +431,147 @@ class LyricsService {
     }
 
     return null;
+  }
+
+  Future<LyricsData?> _fetchBetterLyrics(
+    Song song,
+    String title,
+    String artist,
+  ) async {
+    if (title.isEmpty || artist.isEmpty) return null;
+
+    final params = <String, String>{
+      's': title,
+      'a': artist,
+      if ((song.album ?? '').trim().isNotEmpty) 'al': song.album!.trim(),
+      if (song.durationSeconds != null) 'd': song.durationSeconds.toString(),
+    };
+    const headers = {'User-Agent': 'Loopin/1.0.0 (https://loopin.app)'};
+
+    final ttmlResponse = await http
+        .get(Uri.https('api.betterlyrics.org', '/getLyrics', params), headers: headers)
+        .timeout(const Duration(seconds: 8));
+    if (ttmlResponse.statusCode == 200) {
+      try {
+        final decoded = jsonDecode(ttmlResponse.body);
+        if (decoded is Map) {
+          final lines = parseTtml(decoded['ttml']?.toString() ?? '');
+          if (lines.isNotEmpty) {
+            final synced = lines.any((line) => line.hasTime);
+            return LyricsData(
+              text: _clean(lines.map((line) => line.text).join('\n')),
+              lines: lines,
+              isSynced: synced,
+              copyright: 'Provided by Better Lyrics',
+              source: 'Better Lyrics (TTML)',
+            );
+          }
+        }
+      } catch (e) {
+        _lyricsLog.info('Better Lyrics TTML parse failed: $e');
+      }
+    }
+
+    final kugouResponse = await http
+        .get(Uri.https('api.betterlyrics.org', '/kugou/getLyrics', params), headers: headers)
+        .timeout(const Duration(seconds: 8));
+    if (kugouResponse.statusCode != 200) return null;
+
+    final decoded = jsonDecode(kugouResponse.body);
+    if (decoded is! Map) return null;
+    final rawLyrics = decoded['lyrics']?.toString() ?? '';
+    final syncedLines = parseLrc(rawLyrics);
+    if (syncedLines.isNotEmpty && syncedLines.any((line) => line.hasTime)) {
+      return LyricsData(
+        text: _clean(syncedLines.map((line) => line.text).join('\n')),
+        lines: syncedLines,
+        isSynced: true,
+        copyright: 'Provided by Better Lyrics',
+        source: 'Better Lyrics (Kugou)',
+      );
+    }
+
+    final plain = _clean(rawLyrics);
+    if (plain.isEmpty) return null;
+    return LyricsData(
+      text: plain,
+      lines: _parseLines(plain),
+      isSynced: false,
+      copyright: 'Provided by Better Lyrics',
+      source: 'Better Lyrics (Kugou)',
+    );
+  }
+
+  /// Converts TTML paragraphs to the line-based lyric model used by Loopin.
+  /// Word/syllable timing is grouped by paragraph; paragraph start times remain.
+  static List<LyricLine> parseTtml(String ttml) {
+    if (ttml.trim().isEmpty) return const [];
+    final result = <LyricLine>[];
+    final paragraphRegex = RegExp(
+      r'<p\b([^>]*)>([\s\S]*?)</p>',
+      caseSensitive: false,
+    );
+    final beginRegex = RegExp(
+      r'''\bbegin\s*=\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    );
+    final tagRegex = RegExp(r'<[^>]+>');
+    final whitespaceRegex = RegExp(r'\s+');
+
+    for (final match in paragraphRegex.allMatches(ttml)) {
+      final body = (match.group(2) ?? '')
+          .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), ' ')
+          .replaceAll(tagRegex, '')
+          .replaceAll('&nbsp;', ' ')
+          .replaceAll('&amp;', '&')
+          .replaceAll('&lt;', '<')
+          .replaceAll('&gt;', '>')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&#39;', "'")
+          .replaceAll(whitespaceRegex, ' ')
+          .trim();
+      final text = TrackNormalizer.unescapeHtml(body);
+      if (text.isEmpty) continue;
+      final begin = beginRegex.firstMatch(match.group(1) ?? '')?.group(1);
+      result.add(LyricLine(
+        time: begin == null ? null : _parseTtmlTimestamp(begin),
+        text: text,
+      ));
+    }
+
+    result.sort((a, b) {
+      if (a.time == null && b.time == null) return 0;
+      if (a.time == null) return 1;
+      if (b.time == null) return -1;
+      return a.time!.compareTo(b.time!);
+    });
+    return result;
+  }
+
+  static Duration? _parseTtmlTimestamp(String value) {
+    final parts = value.trim().split(':');
+    if (parts.length < 2 || parts.length > 3) return null;
+    final secondsPart = parts.last.split('.');
+    final seconds = int.tryParse(secondsPart.first);
+    if (seconds == null) return null;
+    final fraction = secondsPart.length > 1 ? secondsPart[1] : '';
+    final millis = fraction.isEmpty
+        ? 0
+        : int.tryParse(fraction.padRight(3, '0').substring(0, 3)) ?? 0;
+    if (parts.length == 2) {
+      final minutes = int.tryParse(parts[0]);
+      if (minutes == null) return null;
+      return Duration(minutes: minutes, seconds: seconds, milliseconds: millis);
+    }
+    final hours = int.tryParse(parts[0]);
+    final minutes = int.tryParse(parts[1]);
+    if (hours == null || minutes == null) return null;
+    return Duration(
+      hours: hours,
+      minutes: minutes,
+      seconds: seconds,
+      milliseconds: millis,
+    );
   }
 
   Future<LyricsData?> _fetchLyricsOvh(String artist, String title) async {

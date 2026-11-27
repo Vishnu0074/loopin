@@ -421,7 +421,7 @@ class LyricsService {
 
     // Prefer synced lyrics first from search results
     for (final item in decoded) {
-      if (item is! Map) continue;
+      if (item is! Map || !_lyricsMatch(item, song)) continue;
       final synced = item['syncedLyrics']?.toString();
       if (synced != null && synced.trim().isNotEmpty) {
         final lines = parseLrc(synced);
@@ -440,7 +440,7 @@ class LyricsService {
 
     // Fallback to plain lyrics
     for (final item in decoded) {
-      if (item is! Map) continue;
+      if (item is! Map || !_lyricsMatch(item, song)) continue;
       final plain = item['plainLyrics']?.toString();
       if (plain != null && plain.trim().isNotEmpty) {
         final text = _clean(plain);

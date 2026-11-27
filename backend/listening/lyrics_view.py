@@ -133,7 +133,7 @@ class LyricsView(APIView):
                 data = response.json()
                 returned_title = str(data.get('trackName') or '').casefold().strip()
                 returned_artist = str(data.get('artistName') or '').casefold().strip()
-                normalize = lambda value: re.sub(r'[^\\w]+', ' ', str(value or '').casefold()).strip()
+                normalize = lambda value: re.sub(r'[^\w]+', ' ', str(value or '').casefold()).strip()
                 if normalize(returned_title) != normalize(title) or normalize(returned_artist) != normalize(artist):
                     data = None
                 if data:
@@ -163,8 +163,8 @@ class LyricsView(APIView):
                     )
                     def key(value):
                         value = str(value or '').casefold()
-                        value = re.sub(r'\\([^)]*\\)|\\[[^]]*\\]', ' ', value)
-                        return re.sub(r'[^\\w]+', ' ', value, flags=re.UNICODE).strip()
+                        value = re.sub(r'\([^)]*\)|\[[^]]*\]', ' ', value)
+                        return re.sub(r'[^\w]+', ' ', value, flags=re.UNICODE).strip()
 
                     requested_title, requested_artist = key(title), key(artist)
                     for row in rows:

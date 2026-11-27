@@ -1496,14 +1496,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (!enabled) {
       setState(() => _sharingSystemAudio = false);
       await _systemAudio.invokeMethod<void>("stopCapture");
-      _send({"action": "system_audio", "enabled": false});
       return;
     }
     try {
       await _systemAudio.invokeMethod<bool>("startCapture");
       if (!mounted) return;
       setState(() => _sharingSystemAudio = true);
-      _send({"action": "system_audio", "enabled": true, "sample_rate": 16000, "channels": 1, "format": "s16le"});
       CustomSnackBar.show(context, message: "Device audio sharing started");
     } on PlatformException catch (e) {
       if (mounted) CustomSnackBar.show(context, message: e.message ?? "Could not start system audio sharing", isError: true);

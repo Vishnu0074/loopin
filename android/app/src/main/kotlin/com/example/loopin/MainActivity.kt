@@ -7,6 +7,13 @@ import android.content.ContentUris
 import android.provider.MediaStore
 import java.io.File
 import android.media.AudioManager
+import android.media.projection.MediaProjectionManager
+import android.content.Intent
+import android.app.Activity
+import android.media.AudioTrack
+import android.media.AudioFormat
+import android.media.AudioAttributes
+import io.flutter.plugin.common.EventChannel
 import android.net.wifi.WifiManager
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
@@ -23,6 +30,11 @@ class MainActivity : AudioServiceActivity() {
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
     private val qaMediaChannel = "com.example.loopin/qa_media"
+    private val systemAudioChannel = "com.example.loopin/system_audio"
+    private val systemAudioEvents = "com.example.loopin/system_audio_events"
+    private val systemAudioRequestCode = 8841
+    private var pendingSystemAudioResult: MethodChannel.Result? = null
+    private var pcmTrack: AudioTrack? = null
     private val qaMediaPermissionRequestCode = 7313
     private var pendingQaMediaResult: MethodChannel.Result? = null
     private var pendingQaFullDevice = false
@@ -38,6 +50,45 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, systemAudioChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startCapture" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) result.error("UNSUPPORTED", "System audio capture requires Android 10 or later.", null)
+                    else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        result.error("RECORD_AUDIO_PERMISSION", "Microphone permission is required by Android's playback capture API.", null)
+                    } else if (pendingSystemAudioResult != null) result.error("BUSY", "A capture permission request is already active.", null)
+                    else {
+                        pendingSystemAudioResult = result
+                        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                        startActivityForResult(manager.createScreenCaptureIntent(), systemAudioRequestCode)
+                    }
+                }
+                "stopCapture" -> { stopService(Intent(this, SystemAudioCaptureService::class.java)); result.success(null) }
+                "playPcm" -> {
+                    val bytes = call.arguments as? ByteArray
+                    if (bytes == null) { result.error("PCM", "Invalid PCM frame.", null); return@setMethodCallHandler }
+                    try {
+                        val rate = 16000
+                        val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                        if (pcmTrack == null) {
+                            pcmTrack = AudioTrack.Builder()
+                                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                                .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                                .setBufferSizeInBytes(maxOf(min * 4, 8192)).setTransferMode(AudioTrack.MODE_STREAM).build()
+                            pcmTrack?.play()
+                        }
+                        pcmTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_BLOCKING); result.success(null)
+                    } catch (e: Exception) { result.error("PCM_PLAYBACK", e.message, null) }
+                }
+                "stopPcm" -> { pcmTrack?.pause(); pcmTrack?.flush(); pcmTrack?.release(); pcmTrack = null; result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, systemAudioEvents).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { SystemAudioCaptureService.eventSink = events }
+            override fun onCancel(arguments: Any?) { SystemAudioCaptureService.eventSink = null }
+        })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, qaMediaChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getLatestImages" -> {
@@ -181,6 +232,26 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != systemAudioRequestCode) return
+        val callback = pendingSystemAudioResult
+        pendingSystemAudioResult = null
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            callback?.error("CAPTURE_DENIED", "System audio sharing permission was not granted.", null); return
+        }
+        try {
+            val intent = Intent(this, SystemAudioCaptureService::class.java).apply {
+                action = SystemAudioCaptureService.ACTION_START
+                putExtra(SystemAudioCaptureService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(SystemAudioCaptureService.EXTRA_RESULT_DATA, data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            callback?.success(true)
+        } catch (e: Exception) { callback?.error("CAPTURE_START", e.message, null) }
     }
 
     private fun hasQaImagePermission(): Boolean {

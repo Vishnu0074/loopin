@@ -299,6 +299,7 @@ class StatsView(APIView):
 
         return Response({
             'total_played_hours': round(total_seconds / 3600.0, 1),
+            'total_played_minutes': total_seconds // 60,
             'daily_minutes': round(today_seconds / 60.0),
             'listening_streak_days': day_streak,
             'listening_streak_hours': hour_streak,

@@ -80,7 +80,7 @@ class MainActivity : AudioServiceActivity() {
                                 .setBufferSizeInBytes(maxOf(min * 4, 8192)).setTransferMode(AudioTrack.MODE_STREAM).build()
                             pcmTrack?.play()
                         }
-                        pcmTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_BLOCKING); result.success(null)
+                        pcmTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING); result.success(null)
                     } catch (e: Exception) { result.error("PCM_PLAYBACK", e.message, null) }
                 }
                 "stopPcm" -> { pcmTrack?.pause(); pcmTrack?.flush(); pcmTrack?.release(); pcmTrack = null; result.success(null) }

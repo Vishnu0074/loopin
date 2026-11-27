@@ -131,7 +131,13 @@ class LyricsView(APIView):
             )
             if response.status_code == 200:
                 data = response.json()
-                return Response({
+                returned_title = str(data.get('trackName') or '').casefold().strip()
+                returned_artist = str(data.get('artistName') or '').casefold().strip()
+                normalize = lambda value: re.sub(r'[^\w]+', ' ', str(value or '').casefold()).strip()
+                if normalize(returned_title) != normalize(title) or normalize(returned_artist) != normalize(artist):
+                    data = None
+                if data:
+                    return Response({
                     'found': True,
                     'source': 'LRCLIB',
                     'id': data.get('id'),
@@ -155,8 +161,32 @@ class LyricsView(APIView):
                         key=lambda row: bool(row.get('syncedLyrics')),
                         reverse=True,
                     )
+                    def key(value):
+                        value = str(value or '').casefold()
+                        value = re.sub(r'\([^)]*\)|\[[^]]*\]', ' ', value)
+                        return re.sub(r'[^\w]+', ' ', value, flags=re.UNICODE).strip()
+
+                    requested_title, requested_artist = key(title), key(artist)
                     for row in rows:
-                        if row.get('syncedLyrics') or row.get('plainLyrics'):
+                        row_title = key(row.get('trackName') or row.get('name'))
+                        row_artist = key(row.get('artistName'))
+                        title_match = bool(row_title and requested_title and (
+                            row_title == requested_title or
+                            (len(row_title) >= 5 and len(requested_title) >= 5 and
+                             (row_title in requested_title or requested_title in row_title))
+                        ))
+                        artist_match = bool(row_artist and requested_artist and (
+                            row_artist == requested_artist or
+                            row_artist in requested_artist or requested_artist in row_artist
+                        ))
+                        row_duration = row.get('duration')
+                        duration_match = True
+                        if duration and row_duration:
+                            try:
+                                duration_match = abs(float(row_duration) - float(duration)) <= 12
+                            except (TypeError, ValueError):
+                                pass
+                        if title_match and artist_match and duration_match and (row.get('syncedLyrics') or row.get('plainLyrics')):
                             return Response({
                                 'found': True,
                                 'source': 'LRCLIB',

@@ -8,6 +8,7 @@ import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/song_queue_menu.dart';
 
 enum CategoryLayoutMode {
   mosaic, // Instagram Explore asymmetrical quilted layout
@@ -848,6 +849,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                               ),
                             ),
                           const Spacer(),
+                          SongQueueMenu(song: song),
                           if (isPlayingThis)
                             Container(
                               padding: EdgeInsets.symmetric(

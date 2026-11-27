@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'debug_console_page.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/song_queue_menu.dart';
 
 class DiscoverPage extends StatefulWidget {
   final String? initialQuery;
@@ -476,6 +477,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   ],
                 ),
               ),
+              SongQueueMenu(song: song),
               Icon(
                 Icons.play_circle_fill_rounded,
                 color: opening ? Colors.white24 : AppColors.accent,

@@ -13,8 +13,16 @@ BASE_URL = 'https://www.jiosaavn.com/api.php'
 DES_KEY = b'38346591'
 HEADERS = {'User-Agent': 'Mozilla/5.0'}
 
+BLOCKED_ALBUM_TITLE = 'Top Trending Love Songs'
+
+
 def _text(value):
     return str(value or '').strip()
+
+
+def is_blocked_album(value):
+    normalized = re.sub(r'[^a-z0-9]+', ' ', _text(value).lower()).strip()
+    return normalized == 'top trending love songs'
 
 def _decrypt(value):
     try:
@@ -44,6 +52,8 @@ def _song(raw):
     if not sid or not title: return None
     artist=_text(raw.get('primary_artists') or raw.get('singers') or raw.get('artist') or raw.get('subtitle')) or 'Unknown Artist'
     album=_text(raw.get('album') or more.get('album'))
+    # Reject this known-unplayable provider album at the catalog boundary.
+    if is_blocked_album(album): return None
     encrypted=_text(
         more.get('encrypted_media_url') or more.get('encrypted_media_path') or more.get('encrypted_url')
         or raw.get('encrypted_media_url') or raw.get('encrypted_media_path') or raw.get('encrypted_url')

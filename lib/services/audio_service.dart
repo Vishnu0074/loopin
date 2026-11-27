@@ -431,6 +431,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
   Future<void> playSong(Song song, {List<Song>? context}) async {
+    if (Song.isBlockedAlbum(song.album)) {
+      throw StateError('This album is unavailable on Loopin.');
+    }
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendPlayTrack({'id': song.id, 'title': song.title, 'artist': song.artist, 'album': song.album, 'image_url': song.imageUrl, 'language': song.language, 'genre': song.genre, 'duration_seconds': song.durationSeconds});
       return;
@@ -1014,6 +1017,9 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   /// Insert a track immediately after the active track without restarting playback.
   Future<void> playNext(Song song) async {
+    if (Song.isBlockedAlbum(song.album)) {
+      throw StateError('This album is unavailable on Loopin.');
+    }
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendAppendTrack(_songQueuePayload(song));
       return;
@@ -1038,6 +1044,9 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   /// Append a track to the active queue.
   Future<void> addToQueue(Song song) async {
+    if (Song.isBlockedAlbum(song.album)) {
+      throw StateError('This album is unavailable on Loopin.');
+    }
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendAppendTrack(_songQueuePayload(song));
       return;
@@ -1442,6 +1451,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     final songs = remoteQueue.map(_songFromRealtime).toList();
     if (songs.any((song) => song == null)) return;
     final remoteSongs = songs.whereType<Song>().toList();
+    if (remoteSongs.any((song) => Song.isBlockedAlbum(song.album))) return;
     // A queue notification must never replace the owner's audio source.
     if (_realtime.isPlaybackOwner) return;
     final localIds = _queue.map((song) => song.id).toList();
@@ -1580,6 +1590,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             tempo: double.tryParse('${data['tempo'] ?? ''}'),
             lyricsId: data['lyrics_id']?.toString(),
           );
+          if (Song.isBlockedAlbum(track.album)) throw StateError('This album is unavailable on Loopin.');
           final streamUrl = await _resolvePlaybackUrl(track, quality: _audioSettings.quality);
           if (streamUrl == null || streamUrl.isEmpty) throw StateError('Could not resolve the requested track.');
           await appendSongToQueue(Song(
@@ -1600,6 +1611,7 @@ class GlobalAudioService with WidgetsBindingObserver {
           if (id.isEmpty || title.isEmpty) {
             throw StateError('The requested track is missing its ID or title.');
           }
+          if (Song.isBlockedAlbum(track['album']?.toString())) throw StateError('This album is unavailable on Loopin.');
           final existingIndex = _queue.indexWhere((song) => song.id == id);
           if (existingIndex >= 0) {
             await playAtIndex(existingIndex);
@@ -1757,6 +1769,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   /// Append a host-approved Listen Together suggestion without replacing the
   /// currently playing source or resetting its playhead.
   Future<void> appendSongToQueue(Song song) async {
+    if (Song.isBlockedAlbum(song.album)) {
+      throw StateError('This album is unavailable on Loopin.');
+    }
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendAppendTrack({
         'id': song.id, 'title': song.title, 'artist': song.artist,

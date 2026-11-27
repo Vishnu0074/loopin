@@ -172,6 +172,13 @@ class StatsService {
 
     final remoteHours =
         (remote['total_played_hours'] as num?)?.toDouble() ?? 0.0;
+    final remoteTotalMinutes =
+        (remote['total_played_minutes'] as num?)?.toInt() ??
+        (remoteHours * 60).round();
+    final localTotalMinutes = localTotalSeconds ~/ 60;
+    final combinedTotalMinutes = remoteTotalMinutes > localTotalMinutes
+        ? remoteTotalMinutes
+        : localTotalMinutes;
     final remoteDailyMins = (remote['daily_minutes'] as num?)?.toInt() ?? 0;
     final localHours = localTotalSeconds / 3600.0;
     final localDailyMins = (localDailySeconds / 60.0).round();
@@ -217,6 +224,7 @@ class StatsService {
 
     return {
       'total_played_hours': remoteHours > localHours ? remoteHours : localHours,
+      'total_played_minutes': combinedTotalMinutes,
       'daily_minutes': remoteDailyMins > localDailyMins
           ? remoteDailyMins
           : localDailyMins,

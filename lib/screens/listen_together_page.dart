@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -1650,7 +1651,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           const SizedBox(height: 3),
           Text(_sharingSystemAudio ? "Broadcasting audio-only over the room connection" : "Android will ask you to allow audio capture", style: const TextStyle(color: AppColors.muted, fontSize: 11)),
         ])),
-        Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeThumbColor: AppColors.accent),
+        Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeColor: AppColors.accent),
       ]),
     );
   }

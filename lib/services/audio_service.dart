@@ -1012,6 +1012,78 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> toggleShuffle() async { final player = await this.player; await player.setShuffleModeEnabled(!player.shuffleModeEnabled); }
   Future<void> toggleRepeat() async { final player = await this.player; await player.setLoopMode(player.loopMode == LoopMode.one ? LoopMode.off : LoopMode.one); }
 
+  /// Insert a track immediately after the active track without restarting playback.
+  Future<void> playNext(Song song) async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendCommand('queue_add', payload: {'position': 'next', 'song': _songQueuePayload(song)});
+      return;
+    }
+    final player = await this.player;
+    final playlist = _playlist;
+    if (playlist == null) {
+      await playSong(song);
+      return;
+    }
+    if (_queue.any((item) => TrackNormalizer.isDuplicate(item, song))) return;
+    final current = player.currentIndex ?? _currentIndex ?? -1;
+    final insertAt = (current + 1).clamp(0, _queue.length);
+    final playable = await _prepareQueueSong(song);
+    await playlist.insert(insertAt, _audioSourceFor(playable));
+    _queue = List<Song>.of(_queue)..insert(insertAt, playable);
+    _currentIndex = player.currentIndex ?? current;
+    _queueController.add(List.unmodifiable(_queue));
+    _currentIndexController.add(_currentIndex);
+    unawaited(_syncRealtime(force: true));
+  }
+
+  /// Append a track to the active queue.
+  Future<void> addToQueue(Song song) async {
+    if (!_realtime.isPlaybackOwner) {
+      await _realtime.sendCommand('queue_add', payload: {'position': 'end', 'song': _songQueuePayload(song)});
+      return;
+    }
+    final player = await this.player;
+    final playlist = _playlist;
+    if (playlist == null) {
+      await playSong(song);
+      return;
+    }
+    if (_queue.any((item) => TrackNormalizer.isDuplicate(item, song))) return;
+    final playable = await _prepareQueueSong(song);
+    await playlist.add(_audioSourceFor(playable));
+    _queue = [..._queue, playable];
+    _queueController.add(List.unmodifiable(_queue));
+    unawaited(_syncRealtime(force: true));
+  }
+
+  Map<String, dynamic> _songQueuePayload(Song song) => {
+    'id': song.id, 'title': song.title, 'artist': song.artist,
+    'album': song.album, 'image_url': song.imageUrl,
+    'language': song.language, 'genre': song.genre,
+    'duration_seconds': song.durationSeconds,
+  };
+
+  Future<Song> _prepareQueueSong(Song song) async {
+    final mediaUrl = await _resolvePlaybackUrl(song, quality: _audioSettings.quality);
+    if (mediaUrl == null) throw StateError('No playable stream found for "${song.title}".');
+    return Song(
+      id: song.id, title: song.title, artist: song.artist,
+      album: song.album, imageUrl: song.imageUrl, mediaUrl: mediaUrl,
+      isrc: song.isrc, language: song.language,
+      durationSeconds: song.durationSeconds, tempo: song.tempo,
+      genre: song.genre, lyricsId: song.lyricsId,
+    );
+  }
+
+  AudioSource _audioSourceFor(Song song) => AudioSource.uri(
+    Uri.parse(song.mediaUrl),
+    tag: MediaItem(
+      id: song.id, album: song.album ?? 'Loopin',
+      title: song.title, artist: song.artist,
+      artUri: Uri.tryParse(song.imageUrl),
+    ),
+  );
+
   Future<void> removeFromQueue(int index) async {
     final player = await this.player;
     final playlist = _playlist;

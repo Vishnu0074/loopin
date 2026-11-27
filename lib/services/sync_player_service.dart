@@ -351,7 +351,7 @@ class SyncPlayerService {
     });
 
     // Start UDP discovery beacon
-    _startHostBeacon(code, groupName, hostIp, port);
+    await _startHostBeacon(code, groupName, hostIp, port);
 
     // Start authoritative heartbeat
     _startHostHeartbeat();
@@ -380,8 +380,7 @@ class SyncPlayerService {
           await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
       _hostUdpSocket?.broadcastEnabled = true;
 
-      _hostBeaconTimer =
-          Timer.periodic(const Duration(milliseconds: 1400), (_) {
+      void broadcastBeacon() {
         if (_role != SyncRole.host || _hostUdpSocket == null) return;
         final payload = jsonEncode({
           'app': 'loopin_sync',
@@ -392,15 +391,25 @@ class SyncPlayerService {
           'port': port,
           'members_count': _group?.members.length ?? 1,
         });
-        final bytes = utf8.encode(payload);
         try {
           _hostUdpSocket?.send(
-            bytes,
+            utf8.encode(payload),
             InternetAddress('255.255.255.255'),
             discoveryPort,
           );
-        } catch (_) {}
-      });
+        } catch (error) {
+          debugPrint('Sync beacon send failed: $error');
+        }
+      }
+
+      // Send immediately as well as periodically. The old implementation
+      // waited 1.4 seconds before its first beacon, so a fast join tap could
+      // race discovery and fail before making any connection attempt.
+      broadcastBeacon();
+      _hostBeaconTimer = Timer.periodic(
+        const Duration(milliseconds: 1000),
+        (_) => broadcastBeacon(),
+      );
     } catch (e) {
       debugPrint('Sync host beacon error: $e');
     }
@@ -648,6 +657,50 @@ class SyncPlayerService {
   // CLIENT ENGINE: JOIN GROUP & SYNC PROTOCOL
   // ==========================================
 
+  String _normalizeJoinCode(String input) {
+    final compact = input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    // Codes are displayed as LP-XXXX, but users commonly type LPXXXX.
+    if (compact.startsWith('LP') && compact.length == 6) {
+      return 'LP-${compact.substring(2)}';
+    }
+    return compact;
+  }
+
+  DiscoveredGroup? _findDiscoveredGroup(String normalizedCode) {
+    for (final group in _discoveredGroups.values) {
+      final discoveredCode = _normalizeJoinCode(group.code);
+      if (discoveredCode == normalizedCode ||
+          (normalizedCode.length == 4 && discoveredCode.endsWith(normalizedCode))) {
+        return group;
+      }
+    }
+    return null;
+  }
+
+  Future<DiscoveredGroup> _waitForDiscoveredGroup(String normalizedCode) async {
+    final existing = _findDiscoveredGroup(normalizedCode);
+    if (existing != null) return existing;
+
+    debugPrint('Sync discovery: waiting for code $normalizedCode; currently seeing ${_discoveredGroups.length} group(s).');
+    try {
+      final groups = await _discoveredGroupsController.stream
+          .firstWhere((items) => items.any((item) =>
+              _normalizeJoinCode(item.code) == normalizedCode ||
+              (normalizedCode.length == 4 && _normalizeJoinCode(item.code).endsWith(normalizedCode))))
+          .timeout(const Duration(seconds: 8));
+      return groups.firstWhere((item) =>
+          _normalizeJoinCode(item.code) == normalizedCode ||
+          (normalizedCode.length == 4 && _normalizeJoinCode(item.code).endsWith(normalizedCode)));
+    } on TimeoutException {
+      final visible = _discoveredGroups.values.map((item) => item.code).join(', ');
+      throw TimeoutException(
+        visible.isEmpty
+            ? 'No Loopin Sync beacon was detected after 8 seconds. Keep the host Sync screen open and check that both devices are on the same Wi-Fi network.'
+            : 'The code $normalizedCode was not found. Nearby spaces: $visible. Check the code shown on the host.',
+      );
+    }
+  }
+
   Future<void> joinGroup(String codeOrAddress) async {
     await initializeMode();
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
@@ -655,79 +708,42 @@ class SyncPlayerService {
       await leaveGroup();
     }
 
+    final entered = codeOrAddress.trim();
+    final normalizedCode = _normalizeJoinCode(entered);
+    final isDirectAddress = entered.contains('.') && !entered.contains(' ');
     String targetIp = '';
     int targetPort = defaultPort;
-
-    final trimmed = codeOrAddress.trim().toUpperCase();
-
-    // Check if code was discovered via UDP
-    if (_discoveredGroups.containsKey(trimmed)) {
-      final disc = _discoveredGroups[trimmed]!;
-      targetIp = disc.hostIp;
-      targetPort = disc.port;
-    } else {
-      // Check if user entered direct IP or IP:port
-      if (trimmed.contains('.')) {
-        if (trimmed.contains(':')) {
-          final parts = trimmed.split(':');
-          targetIp = parts[0];
-          targetPort = int.tryParse(parts[1]) ?? defaultPort;
-        } else {
-          targetIp = trimmed;
-          targetPort = defaultPort;
-        }
-      } else {
-        // Try to match partial code against discovered groups
-        DiscoveredGroup? match;
-        for (final g in _discoveredGroups.values) {
-          if (g.code.toUpperCase() == trimmed || g.code.endsWith(trimmed)) {
-            match = g;
-            break;
-          }
-        }
-        if (match != null) {
-          targetIp = match.hostIp;
-          targetPort = match.port;
-        }
-      }
-    }
-
-    if (targetIp.isEmpty) {
-      throw ArgumentError(
-        'Could not locate sync group "$codeOrAddress". Make sure you are on the same Wi-Fi network.',
-      );
-    }
+    String? discoveredCode;
 
     _connectionStatus = SyncConnectionStatus.connecting;
-    _localDevice = _localDevice.copyWith(
-      status: _connectionStatus,
-      isHost: false,
-    );
+    _localDevice = _localDevice.copyWith(status: _connectionStatus, isHost: false);
     _localDeviceController.add(_localDevice);
 
     try {
-      String? discoveredCode = _discoveredGroups[trimmed]?.code;
-      if (discoveredCode == null) {
-        for (final discovered in _discoveredGroups.values) {
-          if (discovered.hostIp == targetIp && discovered.port == targetPort) {
-            discoveredCode = discovered.code;
-            break;
-          }
-        }
+      if (isDirectAddress) {
+        final parts = entered.split(':');
+        targetIp = parts.first;
+        if (parts.length > 1) targetPort = int.tryParse(parts[1]) ?? defaultPort;
+        throw ArgumentError('Direct IP joining is not supported yet. Enter the Sync code displayed by the host.');
       }
-      if (discoveredCode == null) {
-        throw ArgumentError('Join this Sync group using its discovered join code.');
-      }
+
+      // Do not fail synchronously when the first UDP beacon has not arrived.
+      // Wait for discovery to report the requested group before opening TCP.
+      final discovered = await _waitForDiscoveredGroup(normalizedCode);
+      targetIp = discovered.hostIp;
+      targetPort = discovered.port;
+      discoveredCode = discovered.code;
+
+      debugPrint('Sync discovery: found $discoveredCode at $targetIp:$targetPort; opening WebSocket.');
       final wsUri = Uri.parse('ws://$targetIp:$targetPort/sync');
       final socket = await WebSocket.connect(wsUri.toString()).timeout(
-        const Duration(seconds: 6),
+        const Duration(seconds: 8),
       );
       _clientSocket = socket;
       _role = SyncRole.client;
       _joinCompleter = Completer<void>();
       _roleController.add(_role);
 
-      // Send handshake
       socket.add(jsonEncode({
         'type': 'join',
         'code': discoveredCode,
@@ -736,7 +752,6 @@ class SyncPlayerService {
         'platform': _localDevice.platform,
       }));
 
-      // Listen for host commands
       socket.listen(
         _handleClientIncomingMessage,
         onDone: _handleClientDisconnected,
@@ -744,24 +759,16 @@ class SyncPlayerService {
         cancelOnError: false,
       );
 
-      // Wait until the host accepts the code and sends the initial group state.
-      await _joinCompleter!.future.timeout(const Duration(seconds: 6));
+      await _joinCompleter!.future.timeout(const Duration(seconds: 8));
       _joinCompleter = null;
-
-      // Do not let the normal Loopin player overlap this device's Sync stream.
       await (await GlobalAudioService().player).pause();
-
-      // Perform NTP Clock Synchronization Burst before restoring the host
-      // snapshot so the recipient can compensate for clock offset immediately.
       await _runClockSyncBurst();
       await _restoreWelcomePlayback();
-
-      // Start periodic ongoing clock synchronization (every 3.5s)
       _clientClockSyncTimer = Timer.periodic(
         const Duration(milliseconds: 3500),
         (_) => _sendClockSyncPing(),
       );
-    } catch (e) {
+    } catch (error) {
       _joinCompleter = null;
       _clientClockSyncTimer?.cancel();
       _clientClockSyncTimer = null;

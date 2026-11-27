@@ -131,7 +131,13 @@ class LyricsView(APIView):
             )
             if response.status_code == 200:
                 data = response.json()
-                return Response({
+                returned_title = str(data.get('trackName') or '').casefold().strip()
+                returned_artist = str(data.get('artistName') or '').casefold().strip()
+                normalize = lambda value: re.sub(r'[^\\w]+', ' ', str(value or '').casefold()).strip()
+                if normalize(returned_title) != normalize(title) or normalize(returned_artist) != normalize(artist):
+                    data = None
+                if data:
+                    return Response({
                     'found': True,
                     'source': 'LRCLIB',
                     'id': data.get('id'),

@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 import uuid
+from django.db import transaction
 from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
@@ -51,28 +52,36 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         self.client_id = uuid.uuid4().hex[:12]
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
+        participants = await self._register_participant(
+            self.code, self.client_id, self.user.pk,
+            self.user.get_username(),
+            self.user.get_full_name() or self.user.get_username(),
+            self.is_host,
+        )
         await self.send_json({
             "type": "welcome", "code": self.code, "is_host": self.is_host,
             "host_name": self.room["host_name"], "state": self.room["state"],
-            "suggestions": self.room["suggestions"], "server_time_ms": int(time.time() * 1000),
+            "suggestions": self.room["suggestions"],
+            "participants": participants,
+            "server_time_ms": int(time.time() * 1000),
         })
-        await self.channel_layer.group_send(self.group_name, {
-            "type": "room.event",
-            "payload": {"type": "participant_joined", "user": self.user.get_username(), "client_id": self.client_id},
-        })
+        await self._broadcast_participants(participants)
 
     async def disconnect(self, close_code):
         if getattr(self, "group_name", None):
+            participants = await self._remove_participant(self.code, self.client_id)
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
-            await self.channel_layer.group_send(self.group_name, {
-                "type": "room.event",
-                "payload": {"type": "participant_left", "client_id": self.client_id},
-            })
+            await self._broadcast_participants(participants)
 
     async def receive_json(self, content, **kwargs):
         action = content.get("action")
         if action == "ping":
             await self.send_json({"type": "pong", "client_time_ms": content.get("client_time_ms"), "server_time_ms": int(time.time() * 1000)})
+            return
+
+        if action == "presence":
+            participants = await self._touch_participant(self.code, self.client_id)
+            await self._broadcast_participants(participants)
             return
 
         if action == "suggest":
@@ -162,6 +171,70 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
 
         await self._error("Unknown room action.")
 
+    async def _broadcast_participants(self, participants):
+        await self.channel_layer.group_send(self.group_name, {
+            "type": "room.event",
+            "payload": {"type": "participants_update", "participants": participants},
+        })
+
+    @database_sync_to_async
+    def _register_participant(self, code, client_id, user_id, username, display_name, is_host):
+        now_ms = int(time.time() * 1000)
+        cutoff = now_ms - 35000
+        with transaction.atomic():
+            room = ListenTogetherRoom.objects.select_for_update().filter(code=code, is_active=True).first()
+            if room is None:
+                return []
+            active = [
+                item for item in (room.participants or [])
+                if int(item.get("last_seen_ms", 0)) >= cutoff
+                and item.get("client_id") != client_id
+            ]
+            active.append({
+                "client_id": client_id, "user_id": user_id,
+                "username": username, "display_name": display_name,
+                "is_host": bool(is_host), "joined_at_ms": now_ms,
+                "last_seen_ms": now_ms,
+            })
+            room.participants = active[:100]
+            room.save(update_fields=["participants", "updated_at"])
+            return room.participants
+
+    @database_sync_to_async
+    def _touch_participant(self, code, client_id):
+        now_ms = int(time.time() * 1000)
+        cutoff = now_ms - 35000
+        with transaction.atomic():
+            room = ListenTogetherRoom.objects.select_for_update().filter(code=code, is_active=True).first()
+            if room is None:
+                return []
+            participants = [
+                item for item in (room.participants or [])
+                if int(item.get("last_seen_ms", 0)) >= cutoff
+            ]
+            for item in participants:
+                if item.get("client_id") == client_id:
+                    item["last_seen_ms"] = now_ms
+            room.participants = participants
+            room.save(update_fields=["participants", "updated_at"])
+            return participants
+
+    @database_sync_to_async
+    def _remove_participant(self, code, client_id):
+        now_ms = int(time.time() * 1000)
+        cutoff = now_ms - 35000
+        with transaction.atomic():
+            room = ListenTogetherRoom.objects.select_for_update().filter(code=code).first()
+            if room is None:
+                return []
+            room.participants = [
+                item for item in (room.participants or [])
+                if item.get("client_id") != client_id
+                and int(item.get("last_seen_ms", 0)) >= cutoff
+            ]
+            room.save(update_fields=["participants", "updated_at"])
+            return room.participants
+
     async def room_event(self, event):
         await self.send_json(event["payload"])
 
@@ -189,7 +262,8 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         if room is None:
             return None
         return {"host_id": room.host_id, "host_name": room.host.get_full_name() or room.host.username,
-                "is_active": room.is_active, "state": room.state or {}, "suggestions": room.suggestions or []}
+                "is_active": room.is_active, "state": room.state or {}, "suggestions": room.suggestions or [],
+                "participants": room.participants or []}
 
     @database_sync_to_async
     def _add_suggestion(self, code, suggestion):

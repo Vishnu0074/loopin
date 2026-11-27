@@ -1015,7 +1015,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   /// Insert a track immediately after the active track without restarting playback.
   Future<void> playNext(Song song) async {
     if (!_realtime.isPlaybackOwner) {
-      await _realtime.sendCommand('queue_add', payload: {'position': 'next', 'song': _songQueuePayload(song)});
+      await _realtime.sendAppendTrack(_songQueuePayload(song));
       return;
     }
     final player = await this.player;
@@ -1039,7 +1039,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   /// Append a track to the active queue.
   Future<void> addToQueue(Song song) async {
     if (!_realtime.isPlaybackOwner) {
-      await _realtime.sendCommand('queue_add', payload: {'position': 'end', 'song': _songQueuePayload(song)});
+      await _realtime.sendAppendTrack(_songQueuePayload(song));
       return;
     }
     final player = await this.player;

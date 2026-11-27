@@ -12,6 +12,10 @@ final _debugLog = LoopinDebugLogService.instance;
 class MonochromeApi {
   static const _baseUrl = 'https://www.jiosaavn.com/api.php';
   static const _jioSaavnDesKey = '38346591';
+  static const _blockedAlbum = 'top trending love songs';
+
+  bool _isBlockedAlbum(String album) =>
+      album.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim() == _blockedAlbum;
 
   Future<List<Song>> search(String query, {int pages = 2, int limit = 20}) async {
     final clean = query.trim();
@@ -21,7 +25,7 @@ class MonochromeApi {
     for (var page = 1; page <= pages; page++) {
       final songs = await searchPage(clean, page: page, limit: limit);
       for (final song in songs) {
-        if (seen.add(song.id)) results.add(song);
+        if (!_isBlockedAlbum(song.album ?? '') && seen.add(song.id)) results.add(song);
       }
     }
     return results;
@@ -76,6 +80,7 @@ class MonochromeApi {
         final album = _firstString(item, ['album']).isNotEmpty
             ? _firstString(item, ['album'])
             : _string(more, 'album');
+        if (_isBlockedAlbum(album)) continue;
 
         final encrypted = _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url']).isNotEmpty
             ? _firstString(more, ['encrypted_media_url', 'encrypted_media_path', 'encrypted_url'])
@@ -148,7 +153,7 @@ class MonochromeApi {
         tempo: double.tryParse(_string(item, 'tempo')),
         genre: _string(item, 'genre').isNotEmpty ? _string(item, 'genre') : _string(item, 'category'),
       );
-    }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();
+    }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty && !_isBlockedAlbum(song.album ?? '')).toList();
   }
 
   Future<String?> resolveStream(Song song, {String quality = 'auto'}) async {

@@ -46,7 +46,6 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        OriginIsland.beginTask(applicationContext)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -454,10 +453,6 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
-        // When the user explicitly closes the app/task, end the vendor island
-        // session. Do not clear it for ordinary backgrounding or configuration
-        // changes, where isFinishing is false.
-        if (isFinishing) OriginIsland.endTask(applicationContext)
         equalizer?.release()
         dynamics?.release()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()

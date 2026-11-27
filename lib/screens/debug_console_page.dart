@@ -72,12 +72,10 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
       if (!mounted) return;
       _show(error.toString().replaceFirst('Exception: ', ''), error: true);
     } finally {
-      if (mounted) {
-        setState(() {
-          _busyAction = null;
-          _uploadProgress = null;
-        });
-      }
+      if (mounted) setState(() {
+        _busyAction = null;
+        _uploadProgress = null;
+      });
     }
   }
 

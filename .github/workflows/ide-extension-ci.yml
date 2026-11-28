@@ -1,14 +1,6 @@
 name: Loopin IDE Extension CI
 
 on:
-  push:
-    paths:
-      - 'ide/**'
-      - '.github/workflows/ide-extension-ci.yml'
-  pull_request:
-    paths:
-      - 'ide/**'
-      - '.github/workflows/ide-extension-ci.yml'
   workflow_dispatch:
 
 permissions:

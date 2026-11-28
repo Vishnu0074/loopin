@@ -4,6 +4,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/service_config_service.dart';
+import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'debug_console_page.dart';
@@ -24,6 +25,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final _api = MonochromeApi();
   final _audio = GlobalAudioService();
   final _services = ServiceConfigService();
+  final _recommendations = RecommendationService();
+
+  List<Song> _suggestedSongs = const [];
+  bool _loadingSuggestions = false;
+  String? _suggestionError;
 
   List<Song> _songs = const [];
   bool _loading = false;
@@ -49,6 +55,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     _controller.text = widget.initialQuery ?? '';
     if (_controller.text.trim().isNotEmpty) {
       _load(_controller.text);
+    } else {
+      _loadSuggestions();
     }
   }
 
@@ -56,6 +64,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadSuggestions() async {
+    if (_loadingSuggestions || _suggestedSongs.isNotEmpty) return;
+    if (!mounted) return;
+    setState(() { _loadingSuggestions = true; _suggestionError = null; });
+    try {
+      final songs = await _recommendations.loadDiscoverFeed(limit: 36);
+      if (!mounted) return;
+      setState(() { _suggestedSongs = songs; _loadingSuggestions = false; });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _suggestionError = 'Personalized picks are unavailable right now.'; _loadingSuggestions = false; });
+    }
   }
 
   Future<void> _load(String query) async {
@@ -212,8 +234,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
               slivers: [
                 SliverToBoxAdapter(child: _hero(horizontalPadding)),
                 SliverToBoxAdapter(child: _searchBox(horizontalPadding, isDesktop)),
-                if (_controller.text.trim().isEmpty && !_loading)
-                  SliverToBoxAdapter(child: _quickSearchSection(horizontalPadding)),
+                if (_controller.text.trim().isEmpty && !_loading) ...[
+                  SliverToBoxAdapter(child: _personalizedSection(horizontalPadding)),
+                  if (_suggestedSongs.isEmpty && !_loadingSuggestions)
+                    SliverToBoxAdapter(child: _quickSearchSection(horizontalPadding)),
+                ],
                 if (_loading)
                   const SliverFillRemaining(
                     hasScrollBody: false,
@@ -233,7 +258,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       ),
                     ),
                   )
-                else if (_songs.isEmpty)
+                else if (_songs.isEmpty && _controller.text.trim().isNotEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: _emptyState(
@@ -243,7 +268,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           'Search for a song, artist or album and build your listening queue.',
                     ),
                   )
-                else if (columns > 1)
+                else if (_songs.isNotEmpty && columns > 1)
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
                     sliver: SliverGrid(
@@ -259,7 +284,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       ),
                     ),
                   )
-                else
+                else if (_songs.isNotEmpty)
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
                     sliver: SliverList.separated(
@@ -365,6 +390,47 @@ class _DiscoverPageState extends State<DiscoverPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _personalizedSection(double horizontalPadding) {
+    final first = _suggestedSongs.take(12).toList();
+    final more = _suggestedSongs.skip(12).toList();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Picked for you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            SizedBox(height: 4),
+            Text('Based on what you listen to', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+          ])),
+          IconButton(tooltip: 'Refresh suggestions', onPressed: _loadingSuggestions ? null : () {
+            setState(() { _suggestedSongs = const []; });
+            _loadSuggestions();
+          }, icon: const Icon(Icons.refresh_rounded)),
+        ]),
+        if (_loadingSuggestions && _suggestedSongs.isEmpty)
+          const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
+        else if (_suggestionError != null && _suggestedSongs.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(_suggestionError!, style: const TextStyle(color: AppColors.muted)))
+        else if (first.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ...first.asMap().entries.map((entry) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _songTile(entry.value, entry.key),
+          )),
+          if (more.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text('Keep exploring', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            ...more.asMap().entries.map((entry) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _songTile(entry.value, entry.key + 12),
+            )),
+          ],
+        ],
+      ]),
     );
   }
 

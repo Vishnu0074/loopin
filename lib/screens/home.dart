@@ -16,6 +16,7 @@ import 'category_grid_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
 import '../widgets/listening_streak_heatmap.dart';
+import '../widgets/features_entry_card.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -286,6 +287,8 @@ class _HomePageState extends State<HomePage> {
                         SliverToBoxAdapter(child: _usageStats()),
                         const SliverToBoxAdapter(child: SizedBox(height: 20)),
                         SliverToBoxAdapter(child: _listeningStreakHeatmapSection()),
+                        const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                        const SliverToBoxAdapter(child: FeaturesEntryCard()),
                         const SliverToBoxAdapter(child: SizedBox(height: 120)),
                       ],
                     ),

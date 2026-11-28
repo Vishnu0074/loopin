@@ -772,6 +772,18 @@ class GlobalAudioService with WidgetsBindingObserver {
       final currentIndex = _currentIndex;
       if (currentIndex == null || currentIndex < 0 || currentIndex >= _queue.length) return;
       final current = _queue[currentIndex];
+      _audioLog.record('queue.refill.start', {
+        'attempt': attempts,
+        'queue_generation': queueGeneration,
+        'current_index': currentIndex,
+        'current_track_id': current.id,
+        'current_title': current.title,
+        'current_artist': current.artist,
+        'queue_length': _queue.length,
+        'remaining_ahead': _remainingAhead,
+        'pending_candidates': _pendingRecommendationCandidates.length,
+        'target_ahead': _recommendationTargetAhead,
+      });
 
       List<Song> recommendations;
       try {
@@ -814,6 +826,22 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
 
+      _audioLog.record('queue.refill.candidates', {
+        'attempt': attempts,
+        'queue_generation': queueGeneration,
+        'candidate_count': recommendations.length,
+        'candidate_sample': recommendations.take(12).map((song) => {
+          'id': song.id,
+          'title': song.title,
+          'artist': song.artist,
+          'album': song.album,
+          'language': song.language,
+          'genre': song.genre,
+        }).toList(),
+        'pending_candidates_after_slice': _pendingRecommendationCandidates.length,
+        'remaining_ahead': _remainingAhead,
+      });
+
       if (recommendations.isEmpty) {
         _scheduleRecommendationRetry();
         _audioLog.warning('Recommendation page returned no candidates; retry scheduled.');
@@ -832,7 +860,10 @@ class GlobalAudioService with WidgetsBindingObserver {
         final resolved = await Future.wait(batch.map((candidate) async {
           try {
             final mediaUrl = await _resolvePlaybackUrl(candidate, quality: _audioSettings.quality);
-            if (mediaUrl == null) return null;
+            if (mediaUrl == null) {
+              _audioLog.warning('QUEUE candidate rejected: no playable URL · ${candidate.id} · ${candidate.title} · ${candidate.artist}');
+              return null;
+            }
 
             return Song(
               id: candidate.id,
@@ -893,6 +924,21 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
 
         if (newlyAdded.isNotEmpty) {
+          _audioLog.record('queue.refill.appended', {
+            'attempt': attempts,
+            'queue_generation': queueGeneration,
+            'added_count': newlyAdded.length,
+            'added_tracks': newlyAdded.map((song) => {
+              'id': song.id,
+              'title': song.title,
+              'artist': song.artist,
+              'album': song.album,
+              'language': song.language,
+              'genre': song.genre,
+            }).toList(),
+            'queue_length_after_append': _queue.length,
+            'remaining_ahead_after_append': _remainingAhead,
+          });
           _recommendations.recordQueueGenerated(newlyAdded);
         }
       }

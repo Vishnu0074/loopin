@@ -125,7 +125,7 @@ def _taste_queries(user, current):
         likes_qs = likes_qs.filter(liked_at__gt=reset_at)
     history = list(
         history_qs
-        .only("artist", "play_count", "completion_count", "skip_count", "metadata", "last_played_at")
+        .only("artist", "play_count", "completion_count", "skip_count", "early_skip_count", "late_skip_count", "metadata", "last_played_at")
         .order_by("-last_played_at")[:100]
     )
     likes = list(
@@ -222,6 +222,20 @@ def _discover(user, current, supplied):
 
     if user and user.is_authenticated:
         queries = _taste_queries(user, current)
+        # Include a small familiar pool so liked tracks can reappear without
+        # depending on a provider text search to rediscover their exact IDs.
+        liked_rows = LikedSong.objects.filter(user=user).order_by("-liked_at")[:20]
+        for row in liked_rows:
+            metadata = row.metadata if isinstance(row.metadata, dict) else {}
+            song = {
+                "id": row.song_id, "title": row.title, "artist": row.artist,
+                "album": row.album, "image_url": row.image_url,
+                "language": _text(metadata.get("language")),
+                "genre": _text(metadata.get("genre") or metadata.get("category")),
+                "tempo": _number(metadata.get("tempo")),
+                "_discovery_queries": ["liked songs"],
+            }
+            candidates.setdefault(row.song_id, song)
     else:
         # Guest listeners still deserve track-related discovery. Previously
         # guests searched only generic trending music, which the strict
@@ -294,9 +308,18 @@ def _is_same_track(left, right):
 
 def _blocked_songs(user, queue, current):
     # Recently played and liked songs are ranking signals, not hard exclusions.
+    # Keep queue-generated tracks blocked briefly to avoid immediate repeats.
     blocked = [item for item in queue if isinstance(item, dict)]
     if isinstance(current, dict) and current.get("id"):
         blocked.append(current)
+    if user and user.is_authenticated:
+        generated_cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
+        generated = ListeningEvent.objects.filter(
+            user=user, event_type="queue_generate", created_at__gte=generated_cutoff
+        ).only("song_id", "title", "artist")
+        blocked.extend({
+            "id": row.song_id, "title": row.title, "artist": row.artist
+        } for row in generated if row.song_id)
     unique = []
     for song in blocked:
         if not any(_is_same_track(song, existing) for existing in unique):

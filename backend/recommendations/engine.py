@@ -77,7 +77,7 @@ def _song_from_raw(raw):
     return song
 
 
-def _fetch_candidates(query):
+def _fetch_candidates(query, page=1):
     if not query:
         return []
     try:
@@ -87,7 +87,7 @@ def _fetch_candidates(query):
                 "__call": "search.getResults",
                 "q": query,
                 "n": RESULTS_PER_QUERY,
-                "p": 1,
+                "p": max(1, int(page)),
                 "_format": "json",
                 "_marker": "0",
                 "cc": "in",
@@ -189,29 +189,15 @@ def _taste_queries(user, current):
     current_language = _text(current.get("language"))
     if current_genre:
         add(current_genre + " music")
-    if current_language:
-        add(current_language + " songs")
-        add("popular " + current_language + " melodies")
-    if current_artist and current_language:
+     if current_artist and current_language:
         add(current_artist + " " + current_language + " songs")
     for value, _ in artists.most_common(3):
         add(value)
     for value, _ in genres.most_common(2):
         add(value + " music")
-    preferred_language = current_language or (
-        languages.most_common(1)[0][0] if languages else ""
-    )
-    if preferred_language:
-        add(preferred_language + " songs")
-    trending_query = "trending " + (preferred_language or "Indian") + " songs"
-    add(trending_query)
-    if not queries:
-        add("popular songs")
-    # Always reserve the final slot for a limited trending candidate source.
-    selected = queries[:MAX_DISCOVERY_QUERIES - 1]
-    if trending_query not in selected:
-        selected.append(trending_query)
-    return selected[:MAX_DISCOVERY_QUERIES]
+    # Do not use language-only or trending searches for recommendations.
+    # They repeatedly return the same chart-heavy pool regardless of taste.
+    return queries[:MAX_DISCOVERY_QUERIES]
 
 
 def _discover(user, current, supplied):
@@ -250,17 +236,27 @@ def _discover(user, current, supplied):
             current.get("artist"),
             (str(current.get("genre") or current.get("category")).strip() + " music")
                 if current.get("genre") or current.get("category") else "",
-            (str(current.get("language")).strip() + " songs")
-                if current.get("language") else "",
-            "related music",
         ):
             value = _text(value)
             if value and _normalize(value) not in {_normalize(item) for item in queries}:
                 queries.append(value)
         queries = queries[:MAX_DISCOVERY_QUERIES]
+    # JioSaavn's first page is stable and chart-heavy. Rotate pages by queue
+    # generation so repeated refills explore different candidates predictably.
+    generation_index = (
+        ListeningEvent.objects.filter(user=user, event_type="queue_generate").count()
+        if user and user.is_authenticated else timezone.now().timetuple().tm_yday
+    )
+    page_by_query = {
+        query: ((generation_index + index) % 4) + 1
+        for index, query in enumerate(queries)
+    }
     # A fixed worker cap bounds latency and avoids serial provider round-trips.
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(_fetch_candidates, query): query for query in queries}
+        futures = {
+            pool.submit(_fetch_candidates, query, page_by_query[query]): query
+            for query in queries
+        }
         for future in as_completed(futures):
             query = futures[future]
             try:
@@ -268,7 +264,10 @@ def _discover(user, current, supplied):
             except Exception:
                 logger.exception("Recommendation discovery query failed: %s", query)
                 continue
-            logger.info("Recommendation discovery query returned %d tracks: %s", len(rows), query)
+            logger.info(
+                "Recommendation discovery query returned %d tracks: %s (page %d)",
+                len(rows), query, page_by_query[query]
+            )
             for song in rows:
                 song_id = _text(song.get("id"))
                 if not song_id:
@@ -481,7 +480,6 @@ def _rank(user, candidates, current, limit):
         taste_match = bool(
             (artist and artist_score[artist] > 0)
             or (genre and genre_score[genre] > 0)
-            or (language and language_score[language] > 0)
         )
         # Language is a compatibility filter, not a relevance signal by
         # itself. Otherwise generic Malayalam trending results repeatedly
@@ -493,15 +491,14 @@ def _rank(user, candidates, current, limit):
         artist_affinity = max(0.0, artist_score[artist])
         genre_affinity = max(0.0, genre_score[genre])
         language_affinity = max(0.0, language_score[language])
+        # Language is compatibility metadata, not personal taste evidence.
         taste_score = (
-            0.50 * (1.0 - math.exp(-artist_affinity / 4.0))
-            + 0.30 * (1.0 - math.exp(-genre_affinity / 6.0))
-            + 0.20 * (1.0 - math.exp(-language_affinity / 5.0))
+            0.65 * (1.0 - math.exp(-artist_affinity / 4.0))
+            + 0.35 * (1.0 - math.exp(-genre_affinity / 6.0))
         )
         short_affinity = (
-            0.50 * (1.0 - math.exp(-max(0.0, short_artist_score[artist]) / 3.0))
-            + 0.30 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
-            + 0.20 * (1.0 - math.exp(-max(0.0, short_language_score[language]) / 3.0))
+            0.65 * (1.0 - math.exp(-max(0.0, short_artist_score[artist]) / 3.0))
+            + 0.35 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
         )
 
         context_score = 0.0
@@ -535,8 +532,13 @@ def _rank(user, candidates, current, limit):
         trending_score = (min(1.0, math.log1p(popularity) / math.log1p(popularity_reference))
                           if popularity > 0 and popularity_reference > 0 else 0.3)
         age_days = last_played.get(song_id)
-        recent_play_penalty = 0.16 * math.exp(-age_days / 7.0) if age_days is not None and age_days <= RECENTLY_PLAYED_DAYS else 0.0
-        familiar_bonus = 0.07 if song_id in liked_ids else (0.025 if age_days is not None and age_days > RECENTLY_PLAYED_DAYS else 0.0)
+        # Repetition is discouraged with a decaying cooldown, never a blacklist.
+        recent_play_penalty = (
+            0.42 * math.exp(-age_days / 12.0)
+            if age_days is not None and age_days <= 30 else 0.0
+        )
+        frequency_penalty = min(math.log1p(seen[song_id]), 4.0) * 0.045
+        familiar_bonus = 0.035 if song_id in liked_ids else 0.0
 
         current_devotional = _is_devotional(current)
         candidate_devotional = _is_devotional(song)
@@ -553,9 +555,9 @@ def _rank(user, candidates, current, limit):
         album_continuity = 0.08 if current_album and album == current_album else 0.0
         score = (
             0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
-            + 0.10 * discovery_score + 0.10 * trending_score
+            + 0.12 * discovery_score + 0.03 * trending_score
             + category_adjustment + album_continuity + familiar_bonus
-            - recent_play_penalty - min(math.log1p(seen[song_id]), 3.0) * 0.015
+            - recent_play_penalty - frequency_penalty
         )
         ranked.append((score, song))
 

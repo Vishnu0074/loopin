@@ -1,13 +1,7 @@
 name: Release Loopin IDE Extension
 
 on:
-  push:
-    branches:
-      - master
-    paths:
-      - "ide/package.json"
-      - "ide/package-lock.json"
-      - ".github/workflows/release-ide.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,28 +19,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: ide/package-lock.json
-
       - name: Install dependencies
         run: npm ci
-
       - name: Compile extension
         run: npm run compile
-
       - name: Lint extension
         run: npm run lint
-
       - name: Package VSIX
         run: |
           npm install --global @vscode/vsce
           vsce package --out loopin-vscode-$(node -p "require('./package.json').version").vsix
-
       - name: Create GitHub release and upload VSIX
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,12 +46,4 @@ jobs:
             echo "Release ${TAG} already exists; bump ide/package.json to publish a new version."
             exit 0
           fi
-          gh release create "${TAG}" "${ASSET}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "Loopin IDE Extension v${VERSION}" \
-            --notes "Loopin IDE Extension v${VERSION}.
-
-          - Added reliable real-time play, pause, and seek synchronization with the Loopin player.
-          - Serialized incoming WebSocket messages to preserve playback event ordering.
-          - Added request IDs and command acknowledgements for playback controls.
-          - Improved error reporting for failed remote playback commands."
+          gh release create "${TAG}" "${ASSET}" --repo "${GITHUB_REPOSITORY}" --title "Loopin IDE Extension v${VERSION}" --notes "Loopin IDE Extension v${VERSION}."

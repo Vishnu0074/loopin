@@ -36,6 +36,16 @@ def _recommendation_response(request):
     })
 
 
+class DiscoverView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        # An empty seed asks the engine to build a feed from the listener's
+        # aggregate taste signals rather than from one currently playing song.
+        request.data._mutable = True if hasattr(request.data, '_mutable') else None
+        return _recommendation_response(request)
+
+
 class RecommendationView(APIView):
     permission_classes = [IsAuthenticated]
 

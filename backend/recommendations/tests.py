@@ -62,7 +62,7 @@ class RecommendationEngineTests(TestCase):
         self.current['album'] = 'Top Trending Love Songs'
         self.assertEqual(self.recommend([self.song('allowed-2', 'Current Artist')]), [])
 
-    def test_exact_liked_track_is_not_recommended(self):
+    def test_liked_track_can_return_as_a_familiar_recommendation(self):
         LikedSong.objects.create(
             user=self.user,
             song_id="liked-1",
@@ -80,7 +80,7 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["fresh-1"])
 
-    def test_recently_played_track_is_blocked(self):
+    def test_recently_played_track_is_soft_penalized_not_blocked(self):
         now = timezone.now()
         ListeningHistory.objects.create(
             user=self.user,

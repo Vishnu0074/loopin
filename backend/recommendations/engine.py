@@ -553,10 +553,14 @@ def _rank(user, candidates, current, limit):
         # A small same-album preference keeps a little soundtrack continuity,
         # without allowing the queue to become an album dump.
         album_continuity = 0.08 if current_album and album == current_album else 0.0
+        language_adjustment = (
+            -0.22 if current_language and language and language != current_language
+            else 0.0
+        )
         score = (
             0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
             + 0.12 * discovery_score + 0.03 * trending_score
-            + category_adjustment + album_continuity + familiar_bonus
+            + category_adjustment + album_continuity + language_adjustment + familiar_bonus
             - recent_play_penalty - frequency_penalty
         )
         ranked.append((score, song))

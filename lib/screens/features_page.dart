@@ -76,7 +76,6 @@ class FeaturesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).extension<_UnusedPalette>();
     return Scaffold(
       appBar: AppBar(title: const Text('Explore Loopin')),
       body: Center(

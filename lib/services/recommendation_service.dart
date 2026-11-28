@@ -41,6 +41,11 @@ class RecommendationService {
     _recommendationLog.info('Recorded generated queue songs for backend filtering');
   }
 
+  Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(
+    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
+    limit: limit,
+  );
+
   Future<List<Song>> buildRecommendations(
     Song current, {
     int limit = 30,

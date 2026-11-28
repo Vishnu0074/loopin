@@ -67,6 +67,8 @@ class ListeningHistory(models.Model):
     play_count = models.PositiveIntegerField(default=0)
     completion_count = models.PositiveIntegerField(default=0)
     skip_count = models.PositiveIntegerField(default=0)
+    early_skip_count = models.PositiveIntegerField(default=0)
+    late_skip_count = models.PositiveIntegerField(default=0)
     first_played_at = models.DateTimeField()
     last_played_at = models.DateTimeField()
 

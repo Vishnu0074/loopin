@@ -224,7 +224,11 @@ def _discover(user, current, supplied):
         queries = _taste_queries(user, current)
         # Include a small familiar pool so liked tracks can reappear without
         # depending on a provider text search to rediscover their exact IDs.
-        liked_rows = LikedSong.objects.filter(user=user).order_by("-liked_at")[:20]
+        liked_rows_qs = LikedSong.objects.filter(user=user)
+        reset_at = _recommendation_reset_at(user)
+        if reset_at:
+            liked_rows_qs = liked_rows_qs.filter(liked_at__gt=reset_at)
+        liked_rows = liked_rows_qs.order_by("-liked_at")[:20]
         for row in liked_rows:
             metadata = row.metadata if isinstance(row.metadata, dict) else {}
             song = {

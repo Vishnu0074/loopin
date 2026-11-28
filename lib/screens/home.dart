@@ -222,12 +222,12 @@ class _HomePageState extends State<HomePage> {
                         const SliverToBoxAdapter(child: SizedBox(height: 8)),
                         SliverToBoxAdapter(
                           child: _sectionTitle(
-                            'Made for you',
+                            'Malayalam hits',
                             'See all',
                             () => _openCategory(
-                              'Made for you',
                               'Malayalam hits',
-                              subtitle: 'Personalized Mix',
+                              'Malayalam hits',
+                              subtitle: 'Popular Malayalam tracks',
                             ),
                           ),
                         ),

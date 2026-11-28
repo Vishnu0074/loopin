@@ -8,6 +8,7 @@ import 'admin_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
 import 'debug_console_page.dart';
+import 'about_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -231,13 +232,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             leading: Icon(Icons.info_outline_rounded),
             title: Text('About Loopin'),
-            subtitle: Text('A simple place for music you want to repeat.'),
-          ),
-          ListTile(
-            leading: Icon(Icons.shield_outlined),
-            title: Text('Privacy'),
-            subtitle: Text(
-              'Your account data and listening settings are stored securely.',
+            subtitle: Text('App details, credits and open-source licences'),
+            trailing: Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AboutPage()),
             ),
           ),
         ],

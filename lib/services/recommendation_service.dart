@@ -34,11 +34,20 @@ class RecommendationService {
   /// songs are currently in the local playback queue and consumes the already
   /// filtered queue returned by Django.
   void recordQueueGenerated(Iterable<Song> songs) {
-    for (final song in songs) {
-      if (song.id.isEmpty) continue;
+    final batch = songs.where((song) => song.id.isNotEmpty).toList();
+    for (final song in batch) {
       _sendEvent(song, 'queue_generate');
     }
-    _recommendationLog.info('Recorded generated queue songs for backend filtering');
+    _recommendationLog.record('recommendation.generated_batch', {
+      'count': batch.length,
+      'tracks': batch.take(50).map((song) => {
+        'id': song.id,
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+      }).toList(),
+    });
+    _recommendationLog.info('Recorded generated queue songs for backend filtering (${batch.length})');
   }
 
   Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(
@@ -81,6 +90,13 @@ class RecommendationService {
       'candidates': candidates.map(_songPayload).toList(),
       'limit': limit.clamp(1, 50).toInt(),
     };
+    _recommendationLog.record('recommendation.request', {
+      'endpoint': endpoint,
+      'current_track': _songPayload(current),
+      'current_queue_count': queue.length,
+      'supplied_candidate_count': candidates.length,
+      'requested_limit': limit.clamp(1, 50).toInt(),
+    });
 
     Map<String, dynamic> response;
     try {
@@ -122,6 +138,19 @@ class RecommendationService {
       }
     }
 
+    _recommendationLog.record('recommendation.response', {
+      'endpoint': endpoint,
+      'response_count': result.length,
+      'requested_limit': limit.clamp(1, 50).toInt(),
+      'response_tracks': result.take(50).map((song) => {
+        'id': song.id,
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+        'language': song.language,
+        'genre': song.genre,
+      }).toList(),
+    });
     _recommendationLog.success('Backend filtered queue: ${result.length} songs');
     return result;
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_palette.dart';
+import '../theme/theme_controller.dart';
 import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
@@ -180,6 +182,57 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     ];
+    children.addAll([
+      const SizedBox(height: 24),
+      AnimatedBuilder(
+        animation: themeController,
+        builder: (context, _) {
+          final selected = themeController.palette;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Appearance', style: TextStyle(fontSize: 14, color: selected.muted, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Material(
+                color: selected.surface,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (final palette in AppPalette.all)
+                      RadioListTile<LoopinThemeId>(
+                        value: palette.id,
+                        groupValue: selected.id,
+                        activeColor: selected.accent,
+                        onChanged: (value) {
+                          if (value != null) themeController.select(value);
+                        },
+                        title: Row(
+                          children: [
+                            Expanded(child: Text(palette.name, style: TextStyle(color: selected.text, fontWeight: FontWeight.w600))),
+                            Container(
+                              width: 54,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: palette.background,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: palette.divider),
+                              ),
+                              alignment: Alignment.center,
+                              child: Container(width: 28, height: 5, decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(8))),
+                            ),
+                          ],
+                        ),
+                        subtitle: Text(palette.description, style: TextStyle(color: selected.muted, fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ]);
     // Temporarily expose diagnostics to all users while QA is in progress.
     // Upload authorization is still enforced by QaUploadService/backend.
     children.addAll([

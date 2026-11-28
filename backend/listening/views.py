@@ -76,6 +76,12 @@ class EventView(APIView):
                 updates['completion_count'] = F('completion_count') + 1
             elif event.event_type == 'skip':
                 updates['skip_count'] = F('skip_count') + 1
+                listened = max(0.0, event.position_seconds or 0.0)
+                duration = max(0.0, event.duration_seconds or 0.0)
+                if listened < 30:
+                    updates['early_skip_count'] = F('early_skip_count') + 1
+                elif duration > 0 and listened / duration >= 0.8:
+                    updates['late_skip_count'] = F('late_skip_count') + 1
             ListeningHistory.objects.filter(pk=history.pk).update(**updates)
         return Response({'ok':True},status=201)
 

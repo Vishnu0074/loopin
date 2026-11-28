@@ -281,12 +281,12 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       const SizedBox(height: 8),
       _card(
-        children: const [
+        children: [
           ListTile(
-            leading: Icon(Icons.info_outline_rounded),
-            title: Text('About Loopin'),
-            subtitle: Text('App details, credits and open-source licences'),
-            trailing: Icon(Icons.chevron_right_rounded),
+            leading: const Icon(Icons.info_outline_rounded),
+            title: const Text('About Loopin'),
+            subtitle: const Text('App details, credits and open-source licences'),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const AboutPage()),

@@ -116,6 +116,20 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
             icon: const Icon(Icons.copy_rounded),
           ),
           IconButton(
+            tooltip: 'Copy full diagnostic session',
+            onPressed: () async {
+              final fullSession = await _logs.exportFullSessionText();
+              if (!mounted) return;
+              if (fullSession.isEmpty) {
+                _show('No persistent session log is available yet.', error: true);
+                return;
+              }
+              await Clipboard.setData(ClipboardData(text: fullSession));
+              if (mounted) _show('Full diagnostic session copied');
+            },
+            icon: const Icon(Icons.article_outlined),
+          ),
+          IconButton(
             tooltip: 'Clear visible logs',
             onPressed: _logs.clear,
             icon: const Icon(Icons.delete_outline_rounded),

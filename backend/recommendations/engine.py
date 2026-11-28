@@ -9,7 +9,6 @@ from datetime import timedelta
 import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
-import random
 import logging
 from difflib import SequenceMatcher
 
@@ -24,7 +23,7 @@ JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
 REQUEST_TIMEOUT = 8
 MAX_DISCOVERY_QUERIES = 10
 RESULTS_PER_QUERY = 40
-RECENTLY_GENERATED_HOURS = 2
+RECENTLY_GENERATED_HOURS = 0.5
 RECENTLY_PLAYED_DAYS = 14
 logger = logging.getLogger(__name__)
 
@@ -146,8 +145,10 @@ def _taste_queries(user, current):
         # Repeated plays express taste, but must have diminishing returns.
         weight = max(0.0, 1.0 - recency_days / 60) * (
             min(math.log1p(row.play_count), 3.0)
-            + min(row.completion_count, 5) * 0.25
-            - min(row.skip_count, 8) * 0.35
+            + min(row.completion_count, 5) * 0.30
+            - min(getattr(row, 'early_skip_count', 0), 8) * 0.80
+            - max(0, row.skip_count - getattr(row, 'early_skip_count', 0) - getattr(row, 'late_skip_count', 0)) * 0.25
+            + min(getattr(row, 'late_skip_count', 0), 5) * 0.05
         )
         # Skipped-heavy tracks should not become discovery queries merely
         # because they are recent. Keep only positive listening affinity.
@@ -292,43 +293,10 @@ def _is_same_track(left, right):
 
 
 def _blocked_songs(user, queue, current):
+    # Recently played and liked songs are ranking signals, not hard exclusions.
     blocked = [item for item in queue if isinstance(item, dict)]
     if isinstance(current, dict) and current.get("id"):
         blocked.append(current)
-    if user and user.is_authenticated:
-        # Do not recommend tracks the listener has heard recently, even when
-        # they are popular or heavily liked. Likes remain a taste signal, not
-        # an instruction to replay that exact track.
-        recent_cutoff = timezone.now() - timedelta(days=RECENTLY_PLAYED_DAYS)
-        reset_at = _recommendation_reset_at(user)
-        recent_filter = ListeningHistory.objects.filter(
-            user=user, last_played_at__gte=recent_cutoff
-        )
-        if reset_at:
-            recent_filter = recent_filter.filter(last_played_at__gt=reset_at)
-        recent_history = recent_filter.only("song_id", "title", "artist")
-        blocked.extend({
-            "id": row.song_id, "title": row.title, "artist": row.artist
-        } for row in recent_history if row.song_id)
-
-        liked_qs = LikedSong.objects.filter(user=user)
-        if reset_at:
-            liked_qs = liked_qs.filter(liked_at__gt=reset_at)
-        liked = liked_qs.only("song_id", "title", "artist")
-        blocked.extend({
-            "id": row.song_id, "title": row.title, "artist": row.artist
-        } for row in liked if row.song_id)
-
-        generated_cutoff = timezone.now() - timedelta(hours=RECENTLY_GENERATED_HOURS)
-        generated_qs = ListeningEvent.objects.filter(
-            user=user, event_type="queue_generate", created_at__gte=generated_cutoff
-        )
-        if reset_at:
-            generated_qs = generated_qs.filter(created_at__gt=reset_at)
-        generated = generated_qs.only("song_id", "title", "artist")
-        blocked.extend({
-            "id": row.song_id, "title": row.title, "artist": row.artist
-        } for row in generated if row.song_id)
     unique = []
     for song in blocked:
         if not any(_is_same_track(song, existing) for existing in unique):
@@ -351,25 +319,31 @@ def _rank(user, candidates, current, limit):
             dislikes_qs = dislikes_qs.filter(created_at__gt=reset_at)
         history = list(
             history_qs.only("song_id", "artist", "play_count", "completion_count", "skip_count",
-                            "metadata", "last_played_at").order_by("-last_played_at")[:300]
+                            "early_skip_count", "late_skip_count", "metadata", "last_played_at")
+            .order_by("-last_played_at")[:300]
         )
         likes = list(likes_qs.only("song_id", "artist", "metadata")[:150])
         dislikes = set(dislikes_qs.values_list("song_id", flat=True).distinct())
 
     artist_score, genre_score, language_score = Counter(), Counter(), Counter()
+    short_artist_score, short_genre_score, short_language_score = Counter(), Counter(), Counter()
     seen = Counter()
+    last_played = {}
     now = timezone.now()
     for row in history:
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
         age = max(0.0, (now - row.last_played_at).total_seconds() / 86400)
-        recency = max(0.2, 1.0 - age / 60)
-        # Cap the influence of repeat-heavy tracks; completion is a mild
-        # positive signal and skips are a strong negative signal.
-        weight = (
-            min(math.log1p(row.play_count), 3.0)
-            + min(row.completion_count, 5) * 0.25
-            - min(row.skip_count, 8) * 0.5
-        ) * recency
+        recency = 0.5 ** (age / 45.0)
+        early_skips = getattr(row, 'early_skip_count', 0)
+        late_skips = getattr(row, 'late_skip_count', 0)
+        middle_skips = max(0, row.skip_count - early_skips - late_skips)
+        signal = (min(math.log1p(row.play_count), 3.0)
+                  + min(row.completion_count, 5) * 0.30
+                  - min(early_skips, 8) * 0.80
+                  - min(middle_skips, 8) * 0.25
+                  + min(late_skips, 5) * 0.05)
+        weight = signal * recency
+        short_weight = signal * (0.5 ** (age / 1.5))
         artist = _normalize(row.artist)
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
@@ -379,7 +353,14 @@ def _rank(user, candidates, current, limit):
             genre_score[genre] += weight
         if language:
             language_score[language] += weight
+        if artist:
+            short_artist_score[artist] += short_weight
+        if genre:
+            short_genre_score[genre] += short_weight
+        if language:
+            short_language_score[language] += short_weight
         seen[row.song_id] += row.play_count
+        last_played[row.song_id] = age
 
     liked_ids = {row.song_id for row in likes}
     for row in likes:
@@ -405,7 +386,7 @@ def _rank(user, candidates, current, limit):
     seen_ids = set()
     for song in candidates:
         song_id = _text(song.get("id"))
-        if not song_id or song_id in seen_ids or song_id in dislikes or song_id in liked_ids:
+        if not song_id or song_id in seen_ids or song_id in dislikes:
             continue
         seen_ids.add(song_id)
         artist = _normalize(song.get("artist"))
@@ -490,6 +471,11 @@ def _rank(user, candidates, current, limit):
             + 0.30 * (1.0 - math.exp(-genre_affinity / 6.0))
             + 0.20 * (1.0 - math.exp(-language_affinity / 5.0))
         )
+        short_affinity = (
+            0.50 * (1.0 - math.exp(-max(0.0, short_artist_score[artist]) / 3.0))
+            + 0.30 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
+            + 0.20 * (1.0 - math.exp(-max(0.0, short_language_score[language]) / 3.0))
+        )
 
         context_score = 0.0
         context_weight = 0.0
@@ -516,7 +502,14 @@ def _rank(user, candidates, current, limit):
             discovery_score = min(1.0, discovery_score + 0.25)
 
         popularity = max(0.0, _number(song.get("popularity")))
-        trending_score = min(1.0, math.log1p(popularity) / math.log1p(1_000_000))
+        language_max = max((_number(item.get("popularity")) for item in candidates
+                            if _normalize(item.get("language")) == language), default=0.0)
+        popularity_reference = language_max or max((_number(item.get("popularity")) for item in candidates), default=0.0)
+        trending_score = (min(1.0, math.log1p(popularity) / math.log1p(popularity_reference))
+                          if popularity > 0 and popularity_reference > 0 else 0.3)
+        age_days = last_played.get(song_id)
+        recent_play_penalty = 0.16 * math.exp(-age_days / 7.0) if age_days is not None and age_days <= RECENTLY_PLAYED_DAYS else 0.0
+        familiar_bonus = 0.07 if song_id in liked_ids else (0.025 if age_days is not None and age_days > RECENTLY_PLAYED_DAYS else 0.0)
 
         current_devotional = _is_devotional(current)
         candidate_devotional = _is_devotional(song)
@@ -532,14 +525,10 @@ def _rank(user, candidates, current, limit):
         # without allowing the queue to become an album dump.
         album_continuity = 0.08 if current_album and album == current_album else 0.0
         score = (
-            0.40 * taste_score
-            + 0.30 * context_score
-            + 0.10 * discovery_score
-            + 0.20 * trending_score
-            + category_adjustment
-            + album_continuity
-            - min(math.log1p(seen[song_id]), 3.0) * 0.025
-            + random.random() * 0.025
+            0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
+            + 0.10 * discovery_score + 0.10 * trending_score
+            + category_adjustment + album_continuity + familiar_bonus
+            - recent_play_penalty - min(math.log1p(seen[song_id]), 3.0) * 0.015
         )
         ranked.append((score, song))
 
@@ -562,8 +551,7 @@ def _rank(user, candidates, current, limit):
             break
 
     # If strict diversity still leaves a short queue, relax artist diversity
-    # only. Never exceed two tracks from the same album, and never bypass the
-    # relevance, recent-play, liked, or disliked filters.
+    # only. Never exceed two tracks from the same album; dislikes remain blocked.
     if len(selected) < limit:
         selected_ids = {_text(song.get("id")) for song in selected}
         for _, song in ranked:

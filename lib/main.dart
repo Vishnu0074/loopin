@@ -8,6 +8,7 @@ import 'screens/splash.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_controller.dart';
 import 'bloc/auth_bloc.dart';
 
 final GlobalKey<ScaffoldMessengerState> loopinScaffoldMessengerKey =
@@ -26,11 +27,13 @@ class LoopinApp extends StatelessWidget {
             context.read<AuthBloc>().add(const SessionExpiredRequested());
           };
 
-          return MaterialApp(
+          return AnimatedBuilder(
+            animation: themeController,
+            builder: (context, _) => MaterialApp(
             scaffoldMessengerKey: loopinScaffoldMessengerKey,
             debugShowCheckedModeBanner: false,
             title: 'Loopin',
-            theme: AppTheme.dark(),
+            theme: AppTheme.build(themeController.palette),
             home: BlocListener<AuthBloc, AuthState>(
               listenWhen: (previous, current) =>
                   current is AuthUnauthenticated &&
@@ -50,6 +53,7 @@ class LoopinApp extends StatelessWidget {
               },
               child: const _AuthGate(),
             ),
+          ),
           );
         },
       ),
@@ -78,6 +82,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final diagnostics = LoopinDebugLogService.instance;
   await diagnostics.initialize();
+  await themeController.load();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     diagnostics.exception(details.exception, details.stack ?? StackTrace.current, source: 'flutter.framework');

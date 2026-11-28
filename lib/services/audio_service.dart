@@ -1126,7 +1126,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _currentIndex = player.currentIndex;
     _currentIndexController.add(_currentIndex);
     unawaited(_syncRealtime(force: true));
-    await _syncOriginIsland(force: true);
+    await _syncNowPlayingWidget();
   }
 
   /// Reorders only upcoming tracks. The currently playing source is anchored

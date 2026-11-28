@@ -44,6 +44,7 @@ class RecommendationService {
   Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(
     const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
     limit: limit,
+    endpoint: '/recommendations/discover/',
   );
 
   Future<List<Song>> buildRecommendations(
@@ -51,6 +52,7 @@ class RecommendationService {
     int limit = 30,
     Iterable<Song> currentQueue = const [],
     Iterable<Song> candidates = const [],
+    String endpoint = '/recommendations/next/',
   }) async {
     if (!await _services.enabled('recommendations')) return const [];
 
@@ -82,7 +84,7 @@ class RecommendationService {
 
     Map<String, dynamic> response;
     try {
-      response = await _backend.post('/recommendations/next/', payload);
+      response = await _backend.post(endpoint, payload);
     } on AuthException catch (error) {
       // A stale/expired access token must not leave guest playback with an
       // empty queue. Retry this public endpoint without credentials; valid
@@ -92,7 +94,7 @@ class RecommendationService {
         'Recommendation auth expired; retrying public discovery without credentials.',
       );
       response = await _backend.post(
-        '/recommendations/next/',
+        endpoint,
         payload,
         authenticated: false,
       );

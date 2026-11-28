@@ -23,7 +23,7 @@ class RecommendationService {
   }
 
   void recordCompletion(Song song) {
-    _sendEvent(song, 'complete');
+    _sendEvent(song, 'complete', position: song.durationSeconds?.toDouble() ?? 0);
   }
 
   void recordSkip(Song song, {required Duration listened}) {

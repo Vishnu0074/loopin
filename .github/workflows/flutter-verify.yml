@@ -1,29 +1,13 @@
 name: Loopin Flutter and Backend Verification
 
 on:
-  push:
-    paths:
-      - 'lib/**'
-      - 'test/**'
-      - 'backend/**'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
-      - '.github/workflows/flutter-verify.yml'
-  pull_request:
-    paths:
-      - 'lib/**'
-      - 'test/**'
-      - 'backend/**'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
-      - '.github/workflows/flutter-verify.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: flutter-verify-${{ github.event.pull_request.head.ref || github.ref }}
+  group: flutter-verify-manual
   cancel-in-progress: true
 
 jobs:

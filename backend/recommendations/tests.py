@@ -51,6 +51,41 @@ class RecommendationEngineTests(TestCase):
         }
         self.assertIsNone(catalog_song(raw))
 
+    def test_non_devotional_seed_never_returns_devotional_candidates(self):
+        candidates = [
+            self.song(
+                "ayyappa-1", "Current Artist",
+                title="Samavedam Navilunarthiya",
+                album="Top 10 Ayyappa Devotional",
+            ),
+            self.song("normal-1", "Current Artist", album="Malayalam Film Songs"),
+        ]
+        result = self.recommend(candidates)
+        self.assertEqual([item["id"] for item in result], ["normal-1"])
+
+    def test_devotional_seed_keeps_devotional_recommendations(self):
+        self.current.update({
+            "title": "Harivarasanam",
+            "album": "Ayyappa Devotional",
+            "genre": "Devotional",
+        })
+        candidates = [
+            self.song(
+                "devotional-1", "M G Sreekumar",
+                title="Ponnu Pambayil",
+                album="Top 10 Ayyappa Devotional",
+                genre="Devotional",
+            ),
+            self.song(
+                "film-1", "Current Artist",
+                title="Ordinary Film Song",
+                album="Malayalam Film Songs",
+                genre="Pop",
+            ),
+        ]
+        result = self.recommend(candidates)
+        self.assertEqual([item["id"] for item in result], ["devotional-1"])
+
     def test_recommendations_never_return_blocked_album(self):
         result = self.recommend([
             self.song('blocked-2', 'Current Artist', album='Top Trending Love Songs'),

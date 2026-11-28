@@ -410,11 +410,22 @@ def _rank(user, candidates, current, limit):
 
     ranked = []
     seen_ids = set()
+    current_devotional = _is_devotional(current)
+    rejected_category_mismatch = 0
     for song in candidates:
         song_id = _text(song.get("id"))
         if not song_id or song_id in seen_ids or song_id in dislikes:
             continue
         seen_ids.add(song_id)
+
+        # Keep devotional and non-devotional listening sessions separate.
+        # A negative score penalty is not sufficient: strong artist/taste
+        # signals could otherwise allow devotional tracks into ordinary queues.
+        candidate_devotional = _is_devotional(song)
+        if candidate_devotional != current_devotional:
+            rejected_category_mismatch += 1
+            continue
+
         artist = _normalize(song.get("artist"))
         album = _normalize(song.get("album"))
         genre = _normalize(song.get("genre") or song.get("category"))
@@ -540,15 +551,8 @@ def _rank(user, candidates, current, limit):
         frequency_penalty = min(math.log1p(seen[song_id]), 4.0) * 0.045
         familiar_bonus = 0.035 if song_id in liked_ids else 0.0
 
-        current_devotional = _is_devotional(current)
-        candidate_devotional = _is_devotional(song)
+        # Category compatibility is enforced above as a hard filter.
         category_adjustment = 0.0
-        if current_devotional and candidate_devotional:
-            category_adjustment = 0.12
-        elif current_devotional and not candidate_devotional:
-            category_adjustment = -0.30
-        elif not current_devotional and candidate_devotional:
-            category_adjustment = -0.18
 
         # A small same-album preference keeps a little soundtrack continuity,
         # without allowing the queue to become an album dump.
@@ -564,6 +568,12 @@ def _rank(user, candidates, current, limit):
             - recent_play_penalty - frequency_penalty
         )
         ranked.append((score, song))
+
+    if rejected_category_mismatch:
+        logger.info(
+            "Recommendation category filter rejected %d mismatched candidates (current_devotional=%s)",
+            rejected_category_mismatch, current_devotional,
+        )
 
     ranked.sort(key=lambda item: item[0], reverse=True)
 

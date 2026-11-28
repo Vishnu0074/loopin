@@ -463,7 +463,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
     final opening = _openingId == song.id;
     // Alternating image proportions create a balanced masonry rhythm.
     const heights = [1.18, 0.88, 1.02, 1.30, 0.94, 1.12];
-    final imageHeight = 148.0 * heights[index % heights.length];
 
     return Material(
       color: AppColors.surface,

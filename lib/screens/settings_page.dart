@@ -11,6 +11,7 @@ import 'login_page.dart';
 import 'profile_page.dart';
 import 'debug_console_page.dart';
 import 'about_page.dart';
+import '../widgets/features_entry_card.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -294,6 +295,10 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
       ),
+    ]);
+    children.addAll([
+      const SizedBox(height: 24),
+      const FeaturesEntryCard(),
     ]);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),

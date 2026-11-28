@@ -14,6 +14,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.LruCache
+import android.util.Log
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -95,7 +96,10 @@ object OriginIsland {
             if (artwork != null) latestArtwork = artwork
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(manager)
-            registerScene(manager, context)
+            val sceneRegistered = registerScene(manager, context)
+            if (!sceneRegistered) {
+                Log.w("LoopinOriginIsland", "OriginOS SuperX scene registration was rejected; posting the standard notification payload anyway.")
+            }
 
             val resolvedArtwork = artwork ?: artworkUrl.takeIf { it.isNotBlank() }?.let {
                 artworkCache.get(it)
@@ -149,7 +153,8 @@ object OriginIsland {
                 .setOnlyAlertOnce(true)
                 .setExtras(Bundle().apply {
                     putInt("notification.superx.operation", OP_END)
-                    putBoolean("notification.superx.showNotify", false)
+                    // Keep the carrier notification visible to OriginOS notification processing.
+            putBoolean("notification.superx.showNotify", true)
                     putString("notification.superx.scene", SCENE)
                     putInt("notification.superx.changedRecord", Int.MAX_VALUE)
                 })
@@ -451,14 +456,23 @@ object OriginIsland {
      * System properties are vendor-private, so read them defensively.
      */
     private fun isOriginOsDevice(): Boolean {
-        val properties = listOf("ro.vivo.os.version", "ro.vivo.os.build.display.id", "ro.vivo.os.name")
+        // ro.vivo.os.version is numeric on some releases (for example 7.0).
+        // The display ID is the property that normally contains "OriginOS 6".
+        val properties = listOf(
+            "ro.vivo.os.build.display.id",
+            "ro.vivo.os.name",
+            "ro.vivo.os.version",
+        )
         val values = properties.mapNotNull { key ->
             runCatching {
                 val systemProperties = Class.forName("android.os.SystemProperties")
-                systemProperties.getMethod("get", String::class.java).invoke(null, key) as? String
-            }.getOrNull()
+                systemProperties.getMethod("get", String::class.java)
+                    .invoke(null, key) as? String
+            }.getOrNull()?.takeIf { it.isNotBlank() }
         }
-        return values.any { it.contains("originos", ignoreCase = true) }
+        val detected = values.any { it.contains("originos", ignoreCase = true) }
+        Log.i("LoopinOriginIsland", "OriginOS detection: detected=$detected properties=$values")
+        return detected
     }
 
     private fun ensureChannel(manager: NotificationManager) {
@@ -476,8 +490,8 @@ object OriginIsland {
         )
     }
 
-    private fun registerScene(manager: NotificationManager, context: Context) {
-        runCatching {
+    private fun registerScene(manager: NotificationManager, context: Context): Boolean {
+        return runCatching {
             val method = NotificationManager::class.java.getMethod(
                 "setSuperXInfosSceneList",
                 MutableList::class.java,
@@ -492,6 +506,11 @@ object OriginIsland {
                 arrayListOf(context.packageName),
                 arrayListOf("true"),
             )
-        }
+            Log.i("LoopinOriginIsland", "Requested SuperX scene registration for " + context.packageName)
+            true
+        }.onFailure { error ->
+            // Some OriginOS builds restrict this hidden API by package allow-list.
+            Log.w("LoopinOriginIsland", "SuperX scene registration unavailable for " + context.packageName, error)
+        }.getOrDefault(false)
     }
 }

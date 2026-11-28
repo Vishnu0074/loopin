@@ -7,7 +7,6 @@ import '../models/song.dart';
 import 'home_widget_service.dart';
 import 'lyrics_service.dart';
 import 'monochrome_api.dart';
-import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
 import '../models/audio_settings.dart';
@@ -46,8 +45,6 @@ class GlobalAudioService with WidgetsBindingObserver {
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<PlaybackEvent>? _playbackEventSubscription;
   StreamSubscription<Duration>? _positionSubscription;
-  DateTime? _lastOriginIslandUpdate;
-  bool _originPermissionRequested = false;
   AudioSettings _audioSettings = const AudioSettings();
   StreamSubscription<int?>? _audioSessionSubscription;
   List<Song> _queue = const [];
@@ -163,7 +160,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
       // Track transitions must bypass the normal realtime throttle.
       unawaited(_syncRealtime(force: true));
-      unawaited(_syncOriginIsland(force: true));
+      unawaited(_syncNowPlayingWidget());
     });
     _playbackEventSubscription = _player!.playbackEventStream.listen((_) {}, onError: (Object error, StackTrace stack) {
       _audioLog.error('AUDIO playback error: $error');
@@ -183,9 +180,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
       if (state.processingState == ProcessingState.completed) {
         unawaited(_handlePlaybackCompleted());
-        unawaited(OriginIslandService.clear());
+        
       } else {
-        unawaited(_syncOriginIsland(force: true));
+        unawaited(_syncNowPlayingWidget());
       }
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
@@ -193,7 +190,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _syncWebMediaSession();
       // Position ticks are local UI/lyrics updates. Explicit events and periodic
       // snapshots keep remote clients synchronized without flooding the socket.
-      unawaited(_syncOriginIsland());
+      unawaited(_syncNowPlayingWidget());
       _updateWidgetLyricsLine();
       final index = _currentIndex;
       if (_realtime.isPlaybackOwner &&
@@ -420,7 +417,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _replacingQueue = false;
       mutationDone.complete();
     }
-    unawaited(_syncOriginIsland(force: true));
+    unawaited(_syncNowPlayingWidget());
     // Queue replacement is a track-selection event; publish the new track
     // and ordered queue immediately instead of waiting for the 20s snapshot.
     unawaited(_syncRealtime(force: true));
@@ -601,11 +598,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     );
 
     // Permission prompts and now-playing metadata must not delay audio start.
-    if (!_originPermissionRequested) {
-      _originPermissionRequested = true;
-      unawaited(OriginIslandService.requestNotificationPermission());
-    }
-    unawaited(_syncOriginIsland(force: true));
+    unawaited(_syncNowPlayingWidget());
 
     // Start personalized discovery alongside playback. A context/playlist
     // queue is preserved, while backend recommendations fill the rolling queue.
@@ -1679,28 +1672,16 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _syncOriginIsland({bool force = false}) async {
+  /// Keep the home-screen widget in sync. OriginOS island rendering is handled
+  /// by the system's active MediaSession notification and companion integrations
+  /// such as Origin Isle; Loopin must not spoof a whitelisted Vivo package.
+  Future<void> _syncNowPlayingWidget() async {
     if (_queue.isEmpty || _currentIndex == null) return;
-    final now = DateTime.now();
-    if (!force && _lastOriginIslandUpdate != null &&
-        now.difference(_lastOriginIslandUpdate!) < const Duration(seconds: 2)) {
-      return;
-    }
     final index = _currentIndex!;
     if (index < 0 || index >= _queue.length) return;
     final player = _player;
     if (player == null) return;
-    _lastOriginIslandUpdate = now;
     final song = _queue[index];
-    await OriginIslandService.update(
-      mediaId: song.id,
-      title: song.title,
-      artist: song.artist,
-      position: player.position,
-      duration: player.duration,
-      isPlaying: player.playing,
-      artworkUrl: song.imageUrl,
-    );
     await HomeWidgetService.updateNowPlaying(
       title: song.title,
       artist: song.artist,
@@ -1847,7 +1828,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _playbackEventSubscription?.cancel();
     _positionSubscription?.cancel();
     _audioSessionSubscription?.cancel();
-    unawaited(OriginIslandService.clear());
+    
     unawaited(HomeWidgetService.updateNowPlaying(
       title: 'Nothing Playing',
       artist: 'Tap to open Loopin',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/features_entry_card.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -120,6 +121,9 @@ class AboutPage extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 24),
+              _sectionTitle('Explore features'),
+              const FeaturesEntryCard(),
               const SizedBox(height: 24),
               _sectionTitle('Made with care'),
               _panel(

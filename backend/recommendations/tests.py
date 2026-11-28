@@ -184,7 +184,7 @@ class RecommendationEngineTests(TestCase):
     @patch("recommendations.engine._taste_queries", return_value=["Current Artist", "Pop music"])
     def test_discovery_preserves_all_queries_for_duplicate_candidates(self, _taste_queries, fetch):
         shared = self.song("shared-1", "Different Artist", genre="", language="")
-        fetch.side_effect = lambda query: [dict(shared)] if query in {
+        fetch.side_effect = lambda query, page=1: [dict(shared)] if query in {
             "Current Artist", "Pop music"
         } else []
         from .engine import _discover
@@ -195,6 +195,27 @@ class RecommendationEngineTests(TestCase):
             discovered[0]["_discovery_queries"],
             ["Current Artist", "Pop music"],
         )
+
+
+    def test_language_only_candidates_are_not_personal_recommendations(self):
+        candidate = self.song(
+            "language-only-1", "Unrelated Artist", genre="",
+            _discovery_queries=["Malayalam songs"],
+        )
+        self.assertEqual(self.recommend([candidate]), [])
+
+    @patch("recommendations.engine._fetch_candidates", return_value=[])
+    @patch("recommendations.engine._taste_queries", return_value=["Current Artist", "Pop music"])
+    def test_discovery_rotates_provider_pages_between_queue_generations(self, _taste, fetch):
+        from .engine import _discover
+
+        ListeningEvent.objects.create(
+            user=self.user, song_id="played-before", title="Played",
+            artist="Current Artist", event_type="queue_generate",
+        )
+        _discover(self.user, self.current, [])
+        pages = [call.args[1] for call in fetch.call_args_list]
+        self.assertEqual(pages, [2, 3])
 
     def test_old_generated_queue_event_does_not_block_candidate(self):
         event = ListeningEvent.objects.create(

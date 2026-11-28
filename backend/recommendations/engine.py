@@ -189,7 +189,7 @@ def _taste_queries(user, current):
     current_language = _text(current.get("language"))
     if current_genre:
         add(current_genre + " music")
-     if current_artist and current_language:
+    if current_artist and current_language:
         add(current_artist + " " + current_language + " songs")
     for value, _ in artists.most_common(3):
         add(value)

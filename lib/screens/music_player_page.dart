@@ -38,7 +38,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final player = await _audio.player;
     final ids = await _recommendations.loadLikedIds();
     final savedMode = await _storage.read(key: 'music_player_mode');
-    final restoredMode = PlayerMode.values.where((mode) => mode.name == savedMode).firstOrNull ?? PlayerMode.classic;
+    final matchingModes = PlayerMode.values.where((mode) => mode.name == savedMode).toList();
+    final restoredMode = matchingModes.isNotEmpty ? matchingModes.first : PlayerMode.classic;
     if (!mounted) return;
     _player = player;
     _likedIds = ids;

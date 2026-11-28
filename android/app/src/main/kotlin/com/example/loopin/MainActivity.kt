@@ -24,11 +24,9 @@ import com.ryanheise.audioservice.AudioServiceActivity
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
     private val audioOutputChannel = "com.example.loopin/audio_output"
-    private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private var syncMulticastLock: WifiManager.MulticastLock? = null
-    private val notificationRequestCode = 4102
     private val qaMediaChannel = "com.example.loopin/qa_media"
     private val systemAudioChannel = "com.example.loopin/system_audio"
     private val systemAudioEvents = "com.example.loopin/system_audio_events"
@@ -182,27 +180,6 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioEffectsChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "apply" -> applyAudioEffects(call, result)
-                else -> result.notImplemented()
-            }
-        }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, originIslandChannel).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "requestNotificationPermission" -> { requestOriginIslandNotificationPermission(); result.success(null) }
-                "update" -> {
-                    OriginIsland.update(
-                        this,
-                        call.argument<String>("mediaId").orEmpty(),
-                        call.argument<String>("title").orEmpty(),
-                        call.argument<String>("artist").orEmpty(),
-                        null,
-                        call.argument<Number>("positionMs")?.toLong() ?: 0L,
-                        call.argument<Number>("durationMs")?.toLong() ?: 0L,
-                        call.argument<Boolean>("isPlaying") ?: false,
-                        call.argument<String>("artworkUrl").orEmpty(),
-                    )
-                    result.success(null)
-                }
-                "clear" -> { OriginIsland.clear(this); result.success(null) }
                 else -> result.notImplemented()
             }
         }
@@ -445,13 +422,6 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun requestOriginIslandNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (!isVivoDevice()) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
-    }
-
     override fun onDestroy() {
         equalizer?.release()
         dynamics?.release()
@@ -462,11 +432,4 @@ class MainActivity : AudioServiceActivity() {
         super.onDestroy()
     }
 
-    private fun isVivoDevice(): Boolean {
-        val brand = Build.BRAND.orEmpty()
-        val manufacturer = Build.MANUFACTURER.orEmpty()
-        return brand.contains("vivo", ignoreCase = true) ||
-            brand.contains("iqoo", ignoreCase = true) ||
-            manufacturer.contains("vivo", ignoreCase = true)
-    }
 }

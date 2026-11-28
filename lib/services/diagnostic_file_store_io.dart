@@ -33,4 +33,11 @@ class DiagnosticFileStore {
   }
 
   Future<void> flush() => _pendingWrites;
+
+  Future<String> readAll() async {
+    await flush();
+    final file = _file;
+    if (file == null || !await file.exists()) return '';
+    return file.readAsString();
+  }
 }

@@ -24,7 +24,7 @@ class LoopinDebugLogService extends ChangeNotifier {
   LoopinDebugLogService._();
 
   static final instance = LoopinDebugLogService._();
-  static const _maxEntries = 500;
+  static const _maxEntries = 5000;
   static const _maxResponseCharacters = 100000;
   static const _redacted = '[REDACTED]';
 
@@ -209,6 +209,12 @@ class LoopinDebugLogService extends ChangeNotifier {
       .map((e) =>
           '[${e.time.toIso8601String()}] [${e.level}] ${e.message}')
       .join('\n');
+
+  /// Export the complete persistent JSONL session, not only the in-memory view.
+  Future<String> exportFullSessionText() async {
+    await flush();
+    return _store.readAll();
+  }
 
   Uri _sanitizeUri(Uri uri) {
     const sensitive = {

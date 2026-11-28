@@ -78,7 +78,10 @@ class RecommendationEngineTests(TestCase):
             },
             self.song("fresh-1", "Different Artist"),
         ])
-        self.assertEqual([item["id"] for item in result], ["fresh-1"])
+        result_ids = [item["id"] for item in result]
+        self.assertIn("liked-1", result_ids)
+        self.assertIn("fresh-1", result_ids)
+        self.assertNotIn("liked-alias", result_ids)
 
     def test_recently_played_track_is_soft_penalized_not_blocked(self):
         now = timezone.now()
@@ -96,7 +99,9 @@ class RecommendationEngineTests(TestCase):
             self.song("recent-1", "Current Artist"),
             self.song("fresh-2", "Different Artist"),
         ])
-        self.assertEqual([item["id"] for item in result], ["fresh-2"])
+        result_ids = [item["id"] for item in result]
+        self.assertIn("recent-1", result_ids)
+        self.assertIn("fresh-2", result_ids)
 
     def test_disliked_track_is_never_recommended(self):
         ListeningEvent.objects.create(

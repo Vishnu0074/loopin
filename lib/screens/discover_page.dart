@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
@@ -222,10 +223,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth >= 900;
-          final isWide = constraints.maxWidth >= 1350;
-          final columns = isWide ? 3 : (constraints.maxWidth >= 720 ? 2 : 1);
-          final horizontalPadding = isDesktop ? 32.0 : 20.0;
+          final width = constraints.maxWidth;
+          final isDesktop = width >= 900;
+          final columns = width >= 1350 ? 4 : (width >= 900 ? 3 : (width >= 560 ? 3 : 2));
+          final horizontalPadding = isDesktop ? 32.0 : 16.0;
 
           return RefreshIndicator(
             onRefresh: () => _load(_controller.text),
@@ -268,29 +269,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           'Search for a song, artist or album and build your listening queue.',
                     ),
                   )
-                else if (_songs.isNotEmpty && columns > 1)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
-                    sliver: SliverGrid(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        mainAxisExtent: 84,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 12,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => _songTile(_songs[index], index),
-                        childCount: _songs.length,
-                      ),
-                    ),
-                  )
                 else if (_songs.isNotEmpty)
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 20),
-                    sliver: SliverList.separated(
-                      itemCount: _songs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, index) => _songTile(_songs[index], index),
+                    padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 20),
+                    sliver: SliverMasonryGrid.count(
+                      crossAxisCount: columns,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childCount: _songs.length,
+                      itemBuilder: (context, index) => _songCard(_songs[index], index),
                     ),
                   ),
                 if (_hasMore)
@@ -394,43 +381,50 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Widget _personalizedSection(double horizontalPadding) {
-    final first = _suggestedSongs.take(12).toList();
-    final more = _suggestedSongs.skip(12).toList();
+    final songs = _suggestedSongs;
+    final width = MediaQuery.sizeOf(context).width;
+    final columns = width >= 1350 ? 4 : (width >= 900 ? 3 : (width >= 560 ? 3 : 2));
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Picked for you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            SizedBox(height: 4),
-            Text('Based on what you listen to', style: TextStyle(color: AppColors.muted, fontSize: 13)),
-          ])),
-          IconButton(tooltip: 'Refresh suggestions', onPressed: _loadingSuggestions ? null : () {
-            setState(() { _suggestedSongs = const []; });
-            _loadSuggestions();
-          }, icon: const Icon(Icons.refresh_rounded)),
-        ]),
-        if (_loadingSuggestions && _suggestedSongs.isEmpty)
-          const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
-        else if (_suggestionError != null && _suggestedSongs.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(_suggestionError!, style: const TextStyle(color: AppColors.muted)))
-        else if (first.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          ...first.asMap().entries.map((entry) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _songTile(entry.value, entry.key),
-          )),
-          if (more.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            const Text('Keep exploring', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 10),
-            ...more.asMap().entries.map((entry) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _songTile(entry.value, entry.key + 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Picked for you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                SizedBox(height: 4),
+                Text('Based on what you listen to', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+              ],
             )),
+            IconButton(
+              tooltip: 'Refresh suggestions',
+              onPressed: _loadingSuggestions ? null : () {
+                setState(() { _suggestedSongs = const []; });
+                _loadSuggestions();
+              },
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ]),
+          if (_loadingSuggestions && songs.isEmpty)
+            const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
+          else if (_suggestionError != null && songs.isEmpty)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(_suggestionError!, style: const TextStyle(color: AppColors.muted)))
+          else if (songs.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            MasonryGridView.count(
+              crossAxisCount: columns,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: songs.length,
+              itemBuilder: (context, index) => _songCard(songs[index], index),
+            ),
           ],
         ],
-      ]),
+      ),
     );
   }
 
@@ -465,8 +459,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
     );
   }
 
-  Widget _songTile(Song song, int index) {
+  Widget _songCard(Song song, int index) {
     final opening = _openingId == song.id;
+    // Alternating image proportions create a balanced masonry rhythm.
+    const heights = [1.18, 0.88, 1.02, 1.30, 0.94, 1.12];
+    final imageHeight = 148.0 * heights[index % heights.length];
 
     return Material(
       color: AppColors.surface,
@@ -474,83 +471,75 @@ class _DiscoverPageState extends State<DiscoverPage> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _play(song),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            children: [
-              Stack(
-                alignment: Alignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1 / heights[index % heights.length],
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      song.imageUrl,
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 64,
-                        height: 64,
-                        color: AppColors.surfaceElevated,
-                        child: const Icon(
-                          Icons.music_note_rounded,
-                          color: AppColors.muted,
-                        ),
+                  Image.network(
+                    song.imageUrl,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: AppColors.surfaceElevated,
+                      child: const Center(child: Icon(Icons.music_note_rounded, color: AppColors.muted, size: 34)),
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black.withValues(alpha: 0.20), Colors.transparent, Colors.black.withValues(alpha: 0.62)],
+                        stops: const [0, 0.42, 1],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 7,
+                    right: 7,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.42),
+                      shape: const CircleBorder(),
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Center(child: SongQueueMenu(song: song)),
                       ),
                     ),
                   ),
                   if (opening)
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+                    const Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2))),
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: Icon(Icons.play_circle_fill_rounded, color: opening ? Colors.white54 : Colors.white, size: 34),
+                  ),
                 ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      song.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 13,
-                      ),
-                    ),
-                    if (song.album != null && song.album!.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        song.album!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white38,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 10, 11, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700, height: 1.2, fontSize: 13)),
+                  const SizedBox(height: 5),
+                  Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                  if (song.album != null && song.album!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(song.album!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white38, fontSize: 10)),
                   ],
-                ),
+                ],
               ),
-              SongQueueMenu(song: song),
-              Icon(
-                Icons.play_circle_fill_rounded,
-                color: opening ? Colors.white24 : AppColors.accent,
-                size: 34,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

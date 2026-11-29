@@ -79,22 +79,31 @@ class _AuthGate extends StatelessWidget {
   }
 }
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() {
   final diagnostics = LoopinDebugLogService.instance;
-  await diagnostics.initialize();
-  await themeController.load();
-  await MusicPlayerPage.preloadMode();
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-    diagnostics.exception(details.exception, details.stack ?? StackTrace.current, source: 'flutter.framework');
-  };
-  PlatformDispatcher.instance.onError = (error, stack) {
-    diagnostics.exception(error, stack, source: 'platform.dispatcher');
-    return true;
-  };
-  runZonedGuarded(() {
-    diagnostics.record('app.start', {'platform': defaultTargetPlatform.name, 'is_web': kIsWeb});
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    await diagnostics.initialize();
+    await themeController.load();
+    await MusicPlayerPage.preloadMode();
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      diagnostics.exception(
+        details.exception,
+        details.stack ?? StackTrace.current,
+        source: 'flutter.framework',
+      );
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      diagnostics.exception(error, stack, source: 'platform.dispatcher');
+      return true;
+    };
+    diagnostics.record('app.start', {
+      'platform': defaultTargetPlatform.name,
+      'is_web': kIsWeb,
+    });
     runApp(const LoopinApp());
-  }, (error, stack) { diagnostics.exception(error, stack, source: 'dart.zone'); });
+  }, (error, stack) {
+    diagnostics.exception(error, stack, source: 'dart.zone');
+  });
 }

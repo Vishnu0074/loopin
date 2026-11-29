@@ -8,14 +8,17 @@ import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
+import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 import 'listening_history_page.dart';
 import 'discover_page.dart';
 import 'category_grid_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
+import 'sync_page.dart';
 import '../widgets/listening_streak_heatmap.dart';
 
 class HomePage extends StatefulWidget {
@@ -28,9 +31,11 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
   final _playlistService = PlaylistService();
+  final _recommendations = RecommendationService();
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
+  String? _loadingHeroCard;
 
   bool _isSearchOpen = false;
   final _searchController = TextEditingController();
@@ -223,7 +228,9 @@ class _HomePageState extends State<HomePage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         SliverToBoxAdapter(child: _header(context)),
-                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                        const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                        SliverToBoxAdapter(child: _homeHeroCards()),
+                        const SliverToBoxAdapter(child: SizedBox(height: 10)),
                         SliverToBoxAdapter(
                           child: _sectionTitle(
                             'Malayalam hits',
@@ -1548,6 +1555,275 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _playCollectionCard({
+    required String cardKey,
+    required Future<List<Song>> Function() loader,
+    required String emptyMessage,
+  }) async {
+    if (_loadingHeroCard != null) return;
+    setState(() => _loadingHeroCard = cardKey);
+    try {
+      final songs = await loader();
+      if (!mounted) return;
+      if (songs.isEmpty) {
+        CustomSnackBar.show(context, message: emptyMessage);
+        return;
+      }
+      await _play(songs.first, songs);
+    } catch (error) {
+      if (!mounted) return;
+      CustomSnackBar.show(
+        context,
+        message: 'Could not load playlist: $error',
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _loadingHeroCard = null);
+    }
+  }
+
+  Widget _homeHeroCards() {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
+    final cards = [
+      _heroActionCard(
+        cardKey: 'mix',
+        badge: 'FOR YOU',
+        title: 'Loopin Mix',
+        subtitle: 'Personalized collection tuned to your vibe',
+        actionLabel: 'Play mix',
+        icon: Icons.auto_awesome_rounded,
+        leadingWidget: AnimatedMorphingEq(size: 16, color: AppColors.accent),
+        gradientColors: [
+          AppColors.accent.withValues(alpha: 0.24),
+          AppColors.surfaceElevated,
+        ],
+        onTap: () => _playCollectionCard(
+          cardKey: 'mix',
+          loader: () => _recommendations.loadPersonalMix(limit: 25),
+          emptyMessage: 'Play a few tracks first to build your Loopin Mix.',
+        ),
+      ),
+      _heroActionCard(
+        cardKey: 'repeat',
+        badge: 'SHUFFLED',
+        title: 'Loopin Repeat',
+        subtitle: 'Songs you heard & loved, freshly shuffled',
+        actionLabel: 'Shuffle & play',
+        icon: Icons.repeat_rounded,
+        gradientColors: [
+          AppColors.surfaceElevated,
+          AppColors.accent.withValues(alpha: 0.16),
+        ],
+        onTap: () => _playCollectionCard(
+          cardKey: 'repeat',
+          loader: () => _recommendations.loadRepeatPlaylist(limit: 25),
+          emptyMessage:
+              'Listen to or like a few songs to unlock Loopin Repeat.',
+        ),
+      ),
+      _heroActionCard(
+        cardKey: 'connect',
+        badge: 'MULTI-DEVICE',
+        title: 'Loopin Connect',
+        subtitle: 'Sync playback live across nearby devices',
+        actionLabel: 'Open Connect',
+        icon: Icons.sensors_rounded,
+        isPlayAction: false,
+        gradientColors: [
+          AppColors.surface,
+          AppColors.surfaceElevated,
+        ],
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SyncPage()),
+        ),
+      ),
+    ];
+
+    if (isDesktop) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        child: SizedBox(
+          height: 158,
+          child: Row(
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(width: 14),
+                Expanded(child: cards[i]),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 158,
+      child: ListView.separated(
+        padding: EdgeInsets.symmetric(horizontal: hPad),
+        scrollDirection: Axis.horizontal,
+        itemCount: cards.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, index) => SizedBox(width: 248, child: cards[index]),
+      ),
+    );
+  }
+
+  Widget _heroActionCard({
+    required String cardKey,
+    required String badge,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required IconData icon,
+    required List<Color> gradientColors,
+    required VoidCallback onTap,
+    Widget? leadingWidget,
+    bool isPlayAction = true,
+  }) {
+    final loading = _loadingHeroCard == cardKey;
+    final accentContrast =
+        ThemeData.estimateBrightnessForColor(AppColors.accent) == Brightness.dark
+            ? Colors.white
+            : Colors.black;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: loading ? null : onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: AppColors.accent.withValues(alpha: 0.24),
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: gradientColors,
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -14,
+                top: -14,
+                child: Icon(
+                  icon,
+                  size: 96,
+                  color: AppColors.accent.withValues(alpha: 0.11),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          leadingWidget ??
+                              Icon(icon, size: 12, color: AppColors.accent),
+                          const SizedBox(width: 5),
+                          Text(
+                            badge,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.muted,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Text(
+                          loading ? 'Loading...' : actionLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: AppColors.accent,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: loading
+                              ? SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: accentContrast,
+                                  ),
+                                )
+                              : Icon(
+                                  isPlayAction
+                                      ? Icons.play_arrow_rounded
+                                      : Icons.arrow_forward_rounded,
+                                  size: 19,
+                                  color: accentContrast,
+                                ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

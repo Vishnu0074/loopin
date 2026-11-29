@@ -15,7 +15,7 @@ import 'lyrics_page.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../services/app_storage.dart';
 
-enum PlayerMode { classic, pulse, vinyl, echo }
+enum PlayerMode { classic, pulse, vinyl, echo, sleeve }
 
 class MusicPlayerPage extends StatefulWidget {
   final Song? initialSong;
@@ -338,6 +338,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     'Artist-focused listening view',
                     Icons.graphic_eq_rounded,
                   ),
+                  PlayerMode.sleeve => (
+                    'Sleeve',
+                    'Album sleeve with peeking disc and tracklist',
+                    Icons.library_music_rounded,
+                  ),
                 };
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -431,6 +436,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     final content = switch (_mode) {
       PlayerMode.pulse => _pulseLayout(song, player, wide),
       PlayerMode.echo => _echoLayout(song, player, wide),
+      PlayerMode.sleeve => _sleeveLayout(song, player, wide),
       PlayerMode.vinyl || PlayerMode.classic => const SizedBox.shrink(),
     };
     return Column(
@@ -982,6 +988,319 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             final index = _audio.queue.indexOf(track);
             return _nextTile(index + 1, track);
           }),
+      ],
+    );
+  }
+
+  Widget _sleeveLayout(Song song, AudioPlayer? player, bool wide) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final queue = _audio.queue;
+    final currentIndex = _audio.currentIndex ?? -1;
+    final sleeveSize = wide ? 196.0 : 168.0;
+    final discSize = sleeveSize * 0.86;
+    final subtitleLabel = song.album?.isNotEmpty == true
+        ? song.album!
+        : song.artist;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.topCenter,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.fromLTRB(20, 14, 20, sleeveSize * 0.56),
+              margin: EdgeInsets.only(bottom: sleeveSize * 0.48),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accent.withValues(alpha: 0.16),
+                    AppColors.surfaceElevated,
+                    AppColors.surface,
+                  ],
+                ),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+              ),
+              child: Text(
+                song.artist,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.display(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white.withValues(alpha: 0.9),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 0,
+              child: SizedBox(
+                width: sleeveSize + discSize * 0.52,
+                height: sleeveSize,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Peeking vinyl disc on the right
+                    Positioned(
+                      left: sleeveSize * 0.50,
+                      child: Container(
+                        width: discSize,
+                        height: discSize,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const RadialGradient(
+                            colors: [
+                              Color(0xFF282830),
+                              Color(0xFF0A0A0E),
+                              Color(0xFF1F1F26),
+                              Color(0xFF09090C),
+                            ],
+                            stops: [0.35, 0.62, 0.82, 1.0],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              blurRadius: 20,
+                              offset: const Offset(4, 8),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: ClipOval(
+                            child: Image.network(
+                              song.imageUrl,
+                              width: discSize * 0.42,
+                              height: discSize * 0.42,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Vertical tag on the left edge of the sleeve
+                    Positioned(
+                      left: -20,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: RotatedBox(
+                          quarterTurns: 3,
+                          child: Text(
+                            'LOOPIN',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.4,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Main rounded square album sleeve
+                    Container(
+                      width: sleeveSize,
+                      height: sleeveSize,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            blurRadius: 24,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.network(
+                          song.imageUrl,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.high,
+                          errorBuilder: (_, __, ___) => const ColoredBox(
+                            color: AppColors.surfaceElevated,
+                            child: Icon(Icons.music_note_rounded, size: 56),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Center(
+          child: Text(
+            song.title,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            _modeButton(
+              Icons.shuffle_rounded,
+              player?.shuffleModeEnabled == true,
+              player == null ? null : _audio.toggleShuffle,
+            ),
+            Expanded(
+              child: RichText(
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                text: TextSpan(
+                  style: const TextStyle(fontSize: 13),
+                  children: [
+                    const TextSpan(
+                      text: 'Album, ',
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                    TextSpan(
+                      text: subtitleLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 48),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ...queue.asMap().entries.take(30).map((entry) {
+          final active = entry.key == currentIndex;
+          final track = entry.value;
+          final liked = _likedIds.contains(track.id);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => active
+                  ? _audio.togglePlayback()
+                  : _audio.playAtIndex(entry.key),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: active
+                          ? CustomPaint(
+                              painter: _ScallopedCirclePainter(
+                                color: accent,
+                                progress: 0.5,
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.graphic_eq_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                              ),
+                            )
+                          : Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.surfaceElevated,
+                                border: Border.all(color: Colors.white12),
+                              ),
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Colors.white70,
+                                size: 20,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w500,
+                              color: active ? accent : Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            track.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        liked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: liked ? accent : Colors.white38,
+                        size: 20,
+                      ),
+                      onPressed: () async {
+                        final nextLiked = !liked;
+                        _recommendations.setLikeLocally(track.id, nextLiked);
+                        if (mounted) {
+                          setState(() {
+                            if (nextLiked) {
+                              _likedIds.add(track.id);
+                              _dislikedIds.remove(track.id);
+                            } else {
+                              _likedIds.remove(track.id);
+                            }
+                          });
+                        }
+                        try {
+                          await _recommendations.syncLike(track, nextLiked);
+                        } catch (_) {}
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 18),
+        _progress(player),
+        const SizedBox(height: 10),
+        _secondaryActions(),
       ],
     );
   }

@@ -25,7 +25,7 @@ class MusicPlayerPage extends StatefulWidget {
 }
 
 class _MusicPlayerPageState extends State<MusicPlayerPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _audio = GlobalAudioService();
   final _audioOutput = AudioOutputService();
   final _recommendations = RecommendationService();
@@ -38,12 +38,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   final Set<String> _dislikedIds = {};
   bool _changingTrack = false;
   late final AnimationController _waveController;
+  late final AnimationController _shapeController;
   @override
   void initState() {
     super.initState();
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
+    )..repeat();
+    _shapeController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
     )..repeat();
     _init();
   }
@@ -83,6 +88,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   @override
   void dispose() {
     _waveController.dispose();
+    _shapeController.dispose();
     _indexSub?.cancel();
     _queueSub?.cancel();
     super.dispose();
@@ -823,8 +829,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         child: SizedBox(
           width: 76,
           height: 76,
-          child: CustomPaint(
-            painter: _ScallopedCirclePainter(color: accent),
+          child: AnimatedBuilder(
+            animation: _shapeController,
+            builder: (context, child) => CustomPaint(
+              painter: _ScallopedCirclePainter(
+                color: accent,
+                progress: _shapeController.value,
+              ),
+              child: child,
+            ),
             child: StreamBuilder<PlayerState>(
               stream: player?.playerStateStream,
               builder: (context, snapshot) {
@@ -1958,20 +1971,45 @@ class _EchoWavePainter extends CustomPainter {
 }
 
 class _ScallopedCirclePainter extends CustomPainter {
-  const _ScallopedCirclePainter({required this.color});
+  const _ScallopedCirclePainter({required this.color, required this.progress});
   final Color color;
+  final double progress;
+
+  double _shapeRadius(int shapeIndex, double theta, double baseRadius) {
+    switch (shapeIndex % 4) {
+      case 0: // Circle
+        return baseRadius * 0.94;
+      case 1: // Rounded square (squircle)
+        final c = math.cos(theta).abs();
+        final s = math.sin(theta).abs();
+        final superEllipse = math.pow(math.pow(c, 4) + math.pow(s, 4), -0.25);
+        return baseRadius * 0.84 * superEllipse;
+      case 2: // 8-lobe scallop
+        return baseRadius * (0.93 + 0.08 * math.cos(8 * theta));
+      default: // 4-pointed soft star
+        return baseRadius * (0.86 + 0.16 * math.cos(4 * theta));
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final baseRadius = (math.min(size.width, size.height) / 2) - 4;
-    const lobes = 8;
-    const amplitude = 3.2;
-    const steps = 160;
+    const shapeCount = 4;
+    final scaled = progress * shapeCount;
+    final fromIndex = scaled.floor() % shapeCount;
+    final toIndex = (fromIndex + 1) % shapeCount;
+    final t = Curves.easeInOutCubic.transform(scaled - scaled.floor());
+    final rotation = progress * 2 * math.pi;
+
+    const steps = 180;
     final path = Path();
     for (var i = 0; i <= steps; i++) {
-      final angle = (i / steps) * 2 * math.pi;
-      final r = baseRadius + amplitude * math.cos(lobes * angle);
+      final theta = (i / steps) * 2 * math.pi;
+      final r1 = _shapeRadius(fromIndex, theta, baseRadius);
+      final r2 = _shapeRadius(toIndex, theta, baseRadius);
+      final r = lerpDouble(r1, r2, t)!;
+      final angle = theta + rotation;
       final point = Offset(
         center.dx + r * math.cos(angle),
         center.dy + r * math.sin(angle),
@@ -1990,7 +2028,7 @@ class _ScallopedCirclePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ScallopedCirclePainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 class _EchoSeekerPainter extends CustomPainter {

@@ -37,6 +37,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Set<String> _likedIds = {};
   final Set<String> _dislikedIds = {};
   bool _changingTrack = false;
+  bool _sleeveOptionsOpen = false;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
   @override
@@ -1157,40 +1158,35 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
         ),
         const SizedBox(height: 4),
-        Row(
-          children: [
-            _modeButton(
-              Icons.shuffle_rounded,
-              player?.shuffleModeEnabled == true,
-              player == null ? null : _audio.toggleShuffle,
-            ),
-            Expanded(
-              child: RichText(
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                text: TextSpan(
-                  style: const TextStyle(fontSize: 13),
-                  children: [
-                    const TextSpan(
-                      text: 'Album, ',
-                      style: TextStyle(color: AppColors.muted),
-                    ),
-                    TextSpan(
-                      text: subtitleLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+        Center(
+          child: RichText(
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            text: TextSpan(
+              style: const TextStyle(fontSize: 13),
+              children: [
+                const TextSpan(
+                  text: 'Album, ',
+                  style: TextStyle(color: AppColors.muted),
                 ),
-              ),
+                TextSpan(
+                  text: subtitleLabel,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 48),
-          ],
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        _progress(player),
+        const SizedBox(height: 10),
+        _sleeveControls(player, accent),
+        _sleeveGlassOptions(accent),
+        const SizedBox(height: 16),
         ...queue.asMap().entries.take(30).map((entry) {
           final active = entry.key == currentIndex;
           final track = entry.value;
@@ -1297,13 +1293,179 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
           );
         }),
-        const SizedBox(height: 18),
-        _progress(player),
-        const SizedBox(height: 10),
-        _secondaryActions(),
       ],
     );
   }
+
+  Widget _sleeveControls(AudioPlayer? player, Color accent) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      _modeButton(
+        Icons.shuffle_rounded,
+        player?.shuffleModeEnabled == true,
+        player == null ? null : _audio.toggleShuffle,
+      ),
+      IconButton(
+        iconSize: 30,
+        onPressed: player == null
+            ? null
+            : () {
+                _audio.previous();
+                _preloadLyrics();
+              },
+        icon: const Icon(Icons.skip_previous_rounded),
+      ),
+      GestureDetector(
+        onTap: player == null ? null : () async => _audio.togglePlayback(),
+        child: Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            color: accent,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: StreamBuilder<PlayerState>(
+            stream: player?.playerStateStream,
+            builder: (context, snapshot) {
+              final state = snapshot.data;
+              final loading =
+                  state?.processingState == ProcessingState.loading ||
+                  state?.processingState == ProcessingState.buffering;
+              return Center(
+                child: loading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.3,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        state?.playing == true
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 32,
+                      ),
+              );
+            },
+          ),
+        ),
+      ),
+      IconButton(
+        iconSize: 30,
+        onPressed: player == null || _changingTrack
+            ? null
+            : () async {
+                setState(() => _changingTrack = true);
+                try {
+                  await _audio.next();
+                  _preloadLyrics();
+                } finally {
+                  if (mounted) setState(() => _changingTrack = false);
+                }
+              },
+        icon: const Icon(Icons.skip_next_rounded),
+      ),
+      _modeButton(
+        Icons.repeat_rounded,
+        player?.loopMode == LoopMode.one,
+        player == null ? null : _audio.toggleRepeat,
+      ),
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _sleeveOptionsOpen
+              ? accent.withValues(alpha: 0.22)
+              : AppColors.surfaceElevated,
+          border: Border.all(
+            color: _sleeveOptionsOpen
+                ? accent.withValues(alpha: 0.55)
+                : Colors.white12,
+          ),
+        ),
+        child: IconButton(
+          tooltip: 'More options',
+          icon: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            transitionBuilder: (child, anim) =>
+                RotationTransition(turns: anim, child: FadeTransition(opacity: anim, child: child)),
+            child: Icon(
+              _sleeveOptionsOpen ? Icons.close_rounded : Icons.tune_rounded,
+              key: ValueKey(_sleeveOptionsOpen),
+              color: _sleeveOptionsOpen ? accent : Colors.white70,
+              size: 20,
+            ),
+          ),
+          onPressed: () => setState(() => _sleeveOptionsOpen = !_sleeveOptionsOpen),
+        ),
+      ),
+    ],
+  );
+
+  Widget _sleeveGlassOptions(Color accent) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 260),
+    switchInCurve: Curves.easeOutBack,
+    switchOutCurve: Curves.easeInCubic,
+    transitionBuilder: (child, animation) => SizeTransition(
+      sizeFactor: animation,
+      child: FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(animation),
+          child: child,
+        ),
+      ),
+    ),
+    child: !_sleeveOptionsOpen
+        ? const SizedBox.shrink()
+        : Padding(
+            key: const ValueKey('sleeve-glass-options'),
+            padding: const EdgeInsets.only(top: 14),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.12),
+                        accent.withValues(alpha: 0.08),
+                        AppColors.surfaceElevated.withValues(alpha: 0.58),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: _secondaryActions(),
+                ),
+              ),
+            ),
+          ),
+  );
 
   Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
     final labelSize = discSize * 0.44;

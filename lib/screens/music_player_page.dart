@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
@@ -23,7 +24,8 @@ class MusicPlayerPage extends StatefulWidget {
   State<MusicPlayerPage> createState() => _MusicPlayerPageState();
 }
 
-class _MusicPlayerPageState extends State<MusicPlayerPage> {
+class _MusicPlayerPageState extends State<MusicPlayerPage>
+    with TickerProviderStateMixin {
   final _audio = GlobalAudioService();
   final _audioOutput = AudioOutputService();
   final _recommendations = RecommendationService();
@@ -35,9 +37,19 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Set<String> _likedIds = {};
   final Set<String> _dislikedIds = {};
   bool _changingTrack = false;
+  late final AnimationController _waveController;
+  late final AnimationController _shapeController;
   @override
   void initState() {
     super.initState();
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    )..repeat();
+    _shapeController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    )..repeat();
     _init();
   }
 
@@ -75,6 +87,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   @override
   void dispose() {
+    _waveController.dispose();
+    _shapeController.dispose();
     _indexSub?.cancel();
     _queueSub?.cancel();
     super.dispose();
@@ -897,6 +911,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   }
 
   Widget _echoLayout(Song song, AudioPlayer? player, bool wide) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final discSize = wide ? 320.0 : 276.0;
     final artistTracks = _audio.queue
         .where(
           (track) =>
@@ -908,45 +924,42 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: Image.network(
-              song.imageUrl,
-              width: wide ? 330 : 270,
-              height: wide ? 330 : 270,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox(
-                width: 270,
-                height: 270,
-                child: Icon(Icons.music_note_rounded, size: 80),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 18),
+        _echoDiscWithWave(song, discSize, accent),
+        const SizedBox(height: 28),
         Center(
           child: Text(
             song.title,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+            ),
           ),
         ),
+        const SizedBox(height: 6),
         Center(
           child: Text(
             song.artist,
-            style: const TextStyle(color: AppColors.accent, fontSize: 15),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: accent,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-        const SizedBox(height: 18),
-        _waveform(),
-        const SizedBox(height: 8),
-        _progress(player),
-        const SizedBox(height: 8),
-        _mainControls(player),
+        const SizedBox(height: 26),
+        _echoTimelineSeeker(player, accent),
         const SizedBox(height: 14),
+        _echoControls(player, accent),
+        const SizedBox(height: 20),
         _secondaryActions(),
-        const SizedBox(height: 24),
+        const SizedBox(height: 26),
         const Text(
           'MORE FROM THIS ARTIST',
           style: TextStyle(
@@ -973,23 +986,263 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     );
   }
 
-  Widget _waveform() => SizedBox(
-    height: 64,
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: List.generate(39, (index) {
-        final height = 8.0 + ((index * 17 + 11) % 43);
-        return Container(
-          width: 3,
-          height: height,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(
-            color: index % 5 == 0 ? AppColors.accent : Colors.white24,
-            borderRadius: BorderRadius.circular(4),
+  Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
+    final labelSize = discSize * 0.44;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    return SizedBox(
+      width: double.infinity,
+      height: discSize + 16,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          OverflowBox(
+            maxWidth: screenWidth,
+            minWidth: screenWidth,
+            maxHeight: 80,
+            child: AnimatedBuilder(
+              animation: _waveController,
+              builder: (context, _) => CustomPaint(
+                size: Size(screenWidth, 80),
+                painter: _EchoWavePainter(
+                  color: accent,
+                  phase: _waveController.value * 2 * math.pi,
+                ),
+              ),
+            ),
           ),
+          Container(
+            width: discSize,
+            height: discSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                colors: [
+                  Color(0xFF282830),
+                  Color(0xFF0A0A0E),
+                  Color(0xFF1F1F26),
+                  Color(0xFF09090C),
+                ],
+                stops: [0.35, 0.62, 0.82, 1.0],
+              ),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.08),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  blurRadius: 32,
+                  offset: const Offset(0, 14),
+                ),
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.16),
+                  blurRadius: 38,
+                ),
+              ],
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: discSize * 0.72,
+                  height: discSize * 0.72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      width: 1,
+                    ),
+                  ),
+                ),
+                ClipOval(
+                  child: Image.network(
+                    song.imageUrl,
+                    width: labelSize,
+                    height: labelSize,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: labelSize,
+                      height: labelSize,
+                      color: AppColors.surfaceElevated,
+                      child: const Icon(Icons.music_note_rounded, size: 36),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.background,
+                    border: Border.all(color: Colors.white24, width: 1),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _echoControls(AudioPlayer? player, Color accent) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      _modeButton(
+        Icons.shuffle_rounded,
+        player?.shuffleModeEnabled == true,
+        player == null ? null : _audio.toggleShuffle,
+      ),
+      IconButton(
+        iconSize: 34,
+        onPressed: player == null
+            ? null
+            : () {
+                _audio.previous();
+                _preloadLyrics();
+              },
+        icon: const Icon(Icons.skip_previous_rounded),
+      ),
+      GestureDetector(
+        onTap: player == null ? null : () async => _audio.togglePlayback(),
+        child: SizedBox(
+          width: 76,
+          height: 76,
+          child: AnimatedBuilder(
+            animation: _shapeController,
+            builder: (context, child) => CustomPaint(
+              painter: _ScallopedCirclePainter(
+                color: accent,
+                progress: _shapeController.value,
+              ),
+              child: child,
+            ),
+            child: StreamBuilder<PlayerState>(
+              stream: player?.playerStateStream,
+              builder: (context, snapshot) {
+                final state = snapshot.data;
+                final loading =
+                    state?.processingState == ProcessingState.loading ||
+                    state?.processingState == ProcessingState.buffering;
+                return Center(
+                  child: loading
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          state?.playing == true
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 36,
+                        ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+      IconButton(
+        iconSize: 34,
+        onPressed: player == null || _changingTrack
+            ? null
+            : () async {
+                setState(() => _changingTrack = true);
+                try {
+                  await _audio.next();
+                  _preloadLyrics();
+                } finally {
+                  if (mounted) setState(() => _changingTrack = false);
+                }
+              },
+        icon: const Icon(Icons.skip_next_rounded),
+      ),
+      _modeButton(
+        Icons.repeat_rounded,
+        player?.loopMode == LoopMode.one,
+        player == null ? null : _audio.toggleRepeat,
+      ),
+    ],
+  );
+
+  Widget _echoTimelineSeeker(
+    AudioPlayer? player,
+    Color accent,
+  ) => StreamBuilder<Duration>(
+    stream: player?.positionStream,
+    initialData: Duration.zero,
+    builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+      stream: player?.durationStream,
+      builder: (context, durationSnapshot) {
+        final position = positionSnapshot.data ?? Duration.zero;
+        final duration = durationSnapshot.data ?? Duration.zero;
+        final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+        final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+
+        void seekTo(double dx, double width) {
+          if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
+            return;
+          }
+          final fraction = (dx / width).clamp(0.0, 1.0);
+          _audio.seek(
+            Duration(
+              milliseconds: (fraction * duration.inMilliseconds).round(),
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => seekTo(d.localPosition.dx, width),
+                  onHorizontalDragUpdate: (d) =>
+                      seekTo(d.localPosition.dx, width),
+                  child: SizedBox(
+                    height: 32,
+                    width: width,
+                    child: AnimatedBuilder(
+                      animation: _waveController,
+                      builder: (context, _) => CustomPaint(
+                        painter: _EchoSeekerPainter(
+                          progress: progress,
+                          phase: _waveController.value * 2 * math.pi,
+                          activeColor: accent,
+                          inactiveColor: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _duration(position),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                ),
+                Text(
+                  _duration(duration),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ],
         );
-      }),
+      },
     ),
   );
 
@@ -1956,6 +2209,182 @@ class _QueueSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EchoWavePainter extends CustomPainter {
+  const _EchoWavePainter({required this.color, required this.phase});
+  final Color color;
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    final path = Path()..moveTo(0, midY);
+    for (double x = 0; x <= size.width; x += 2) {
+      final norm = (x / size.width) * 2 - 1;
+      final envelope = math.exp(-norm * norm * 1.4);
+      final wave =
+          math.sin(x * 0.055 - phase) * 20 + math.sin(x * 0.028 + phase) * 6;
+      final y = midY + wave * envelope;
+      path.lineTo(x, y);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EchoWavePainter oldDelegate) =>
+      oldDelegate.phase != phase || oldDelegate.color != color;
+}
+
+class _ScallopedCirclePainter extends CustomPainter {
+  const _ScallopedCirclePainter({required this.color, required this.progress});
+  final Color color;
+  final double progress;
+
+  double _shapeRadius(int shapeIndex, double theta, double baseRadius) {
+    switch (shapeIndex % 4) {
+      case 0: // Circle
+        return baseRadius * 0.94;
+      case 1: // Rounded square (squircle)
+        final c = math.cos(theta).abs();
+        final s = math.sin(theta).abs();
+        final superEllipse = math.pow(math.pow(c, 4) + math.pow(s, 4), -0.25);
+        return baseRadius * 0.84 * superEllipse;
+      case 2: // 8-lobe scallop
+        return baseRadius * (0.93 + 0.08 * math.cos(8 * theta));
+      default: // 4-pointed soft star
+        return baseRadius * (0.86 + 0.16 * math.cos(4 * theta));
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseRadius = (math.min(size.width, size.height) / 2) - 4;
+    const shapeCount = 4;
+    final scaled = progress * shapeCount;
+    final fromIndex = scaled.floor() % shapeCount;
+    final toIndex = (fromIndex + 1) % shapeCount;
+    final t = Curves.easeInOutCubic.transform(scaled - scaled.floor());
+    final rotation = progress * 2 * math.pi;
+
+    const steps = 180;
+    final path = Path();
+    for (var i = 0; i <= steps; i++) {
+      final theta = (i / steps) * 2 * math.pi;
+      final r1 = _shapeRadius(fromIndex, theta, baseRadius);
+      final r2 = _shapeRadius(toIndex, theta, baseRadius);
+      final r = lerpDouble(r1, r2, t)!;
+      final angle = theta + rotation;
+      final point = Offset(
+        center.dx + r * math.cos(angle),
+        center.dy + r * math.sin(angle),
+      );
+      if (i == 0) {
+        path.moveTo(point.dx, point.dy);
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    path.close();
+
+    canvas.drawShadow(path, color.withValues(alpha: 0.45), 14, false);
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScallopedCirclePainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+class _EchoSeekerPainter extends CustomPainter {
+  const _EchoSeekerPainter({
+    required this.progress,
+    required this.phase,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double progress;
+  final double phase;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    final splitX = (progress * size.width).clamp(0.0, size.width);
+
+    // Unplayed straight track
+    canvas.drawLine(
+      Offset(splitX, midY),
+      Offset(size.width, midY),
+      Paint()
+        ..color = inactiveColor
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Played animated squiggly wave track
+    if (splitX > 1) {
+      final path = Path()..moveTo(0, midY);
+      for (double x = 0; x <= splitX; x += 2) {
+        final y = midY + math.sin(x * 0.18 - phase * 2) * 3.2;
+        path.lineTo(x, y);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = activeColor.withValues(alpha: 0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = activeColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Pill playhead thumb
+    final thumbRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(splitX, midY), width: 4.5, height: 18),
+      const Radius.circular(3),
+    );
+    canvas.drawShadow(
+      Path()..addRRect(thumbRect),
+      activeColor.withValues(alpha: 0.6),
+      6,
+      false,
+    );
+    canvas.drawRRect(thumbRect, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _EchoSeekerPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.phase != phase ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
 }
 
 class _VinylWaveformPainter extends CustomPainter {

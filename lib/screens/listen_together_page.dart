@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -34,12 +35,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _messages;
   StreamSubscription? _playerStates;
   StreamSubscription? _indices;
+  StreamSubscription? _seeks;
+  StreamSubscription? _queues;
   StreamSubscription? _systemAudioFrames;
   static const MethodChannel _systemAudio = MethodChannel("com.example.loopin/system_audio");
   static const EventChannel _systemAudioEvents = EventChannel("com.example.loopin/system_audio_events");
   bool _sharingSystemAudio = false;
   AudioPlayer? _listener;
-  Timer? _heartbeat;
   Timer? _clockSyncTimer;
   Timer? _controlTimer;
   Timer? _presenceTimer;
@@ -49,6 +51,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
   final Map<String, String> _resolvedStreams = {};
+  bool? _lastSentPlaying;
+  String _lastSentQueueKey = '';
+  String? _loadingTrackId;
+  Future<void>? _loadingTrackFuture;
 
   String? _code;
   String? _error;
@@ -79,27 +85,41 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       }
     }, onError: (Object error) { if (mounted) setState(() => _error = "System audio capture failed: $error"); });
     _playerStates = _audio.playerStateStream.listen((s) {
-      if (_host && mounted) {
+      if (_host && _connected && mounted) {
         setState(() => _playing = s.playing);
-        _publishSnapshot();
+        if (_lastSentPlaying != s.playing) {
+          _lastSentPlaying = s.playing;
+          unawaited(_publishPlayPause(s.playing));
+        }
       }
     });
     _indices = _audio.currentIndexStream.listen((_) {
-      if (_host) {
-        _publishSnapshot(trackChanged: true);
+      if (_host && _connected) {
+        unawaited(_publishTrackChanged());
+      }
+    });
+    _seeks = _audio.seekEventStream.listen((position) {
+      if (_host && _connected) {
+        _publishSeek(position);
+      }
+    });
+    _queues = _audio.queueStream.listen((queue) {
+      if (_host && _connected) {
+        _publishQueueIfChanged(queue);
       }
     });
   }
 
   @override
   void dispose() {
-    _heartbeat?.cancel();
     _clockSyncTimer?.cancel();
     _controlTimer?.cancel();
     _messages?.cancel();
     _socket?.sink.close();
     _playerStates?.cancel();
     _indices?.cancel();
+    _seeks?.cancel();
+    _queues?.cancel();
     _systemAudioFrames?.cancel();
     _presenceTimer?.cancel();
     _systemAudio.invokeMethod<void>("stopCapture");
@@ -293,12 +313,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       });
       CustomSnackBar.show(context, message: 'Connected to room $code');
     }
-    _heartbeat?.cancel();
-    _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (_host) {
-        _publishSnapshot();
-      }
-    });
+    if (_host) {
+      unawaited(_publishInitialState());
+    }
     _sendClockPing();
     _clockSyncTimer?.cancel();
     _clockSyncTimer = Timer.periodic(
@@ -452,27 +469,70 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
+  Future<String?> _resolveListenerStreamUrl(Song song) async {
+    final direct = _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
+    if (direct == null || direct.isEmpty) return null;
+    if (!kIsWeb) return direct;
+    final token = await _auth.accessToken();
+    if (token == null || token.isEmpty) return direct;
+    return Uri.parse(
+      '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
+    ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
+  }
+
   Future<void> _applyState(
     Map<String, dynamic> state,
     int targetEpochMs,
   ) async {
+    if (_host) return;
     final song = _song(state['track']);
     if (song == null) return;
     final generation = ++_stateApplyGeneration;
-    final player = _host ? await _audio.player : (_listener ??= AudioPlayer());
-    final trackChanged = _host
-        ? false
-        : (_listenerTrackId != song.id || player.audioSource == null);
-    if (trackChanged) {
-      final url =
-          _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
-      if (url == null || url.isEmpty) {
-        throw StateError('Could not resolve ${song.title}');
-      }
+    final player = _listener ??= AudioPlayer();
+
+    // Wait for any in-flight load of the same track instead of aborting it.
+    if (_loadingTrackFuture != null && _loadingTrackId == song.id) {
+      try {
+        await _loadingTrackFuture;
+      } catch (_) {}
       if (generation != _stateApplyGeneration) return;
-      await player.setUrl(url, preload: true);
-      _listenerTrackId = song.id;
     }
+
+    final trackChanged = _listenerTrackId != song.id || player.audioSource == null;
+    if (trackChanged) {
+      final loadCompleter = Completer<void>();
+      _loadingTrackId = song.id;
+      _loadingTrackFuture = loadCompleter.future;
+      try {
+        final url = await _resolveListenerStreamUrl(song);
+        if (url == null || url.isEmpty) {
+          throw StateError('Could not resolve ${song.title}');
+        }
+        if (generation != _stateApplyGeneration && _current?.id != song.id) {
+          return;
+        }
+        await player.setUrl(url, preload: true);
+        _listenerTrackId = song.id;
+      } catch (error) {
+        if (mounted) {
+          CustomSnackBar.show(
+            context,
+            message: 'Could not play "${song.title}": $error',
+            isError: true,
+          );
+        }
+        return;
+      } finally {
+        if (!loadCompleter.isCompleted) loadCompleter.complete();
+        if (identical(_loadingTrackFuture, loadCompleter.future)) {
+          _loadingTrackFuture = null;
+          _loadingTrackId = null;
+        }
+      }
+    }
+
+    if (generation != _stateApplyGeneration) return;
+
     final now = DateTime.now().millisecondsSinceEpoch;
     final targetServer = targetEpochMs > 0
         ? targetEpochMs
@@ -481,23 +541,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         ? targetServer - _serverClockOffsetMs
         : now;
     final elapsed = targetServer > 0
-        ? (now + _serverClockOffsetMs - targetServer).clamp(0, 10000).toInt()
+        ? (now + _serverClockOffsetMs - targetServer).clamp(0, 600000).toInt()
         : 0;
     final position =
         _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
-    final signedDrift = player.position.inMilliseconds - position;
-    final drift = signedDrift.abs();
-    if (generation != _stateApplyGeneration) return;
-    if (trackChanged || drift > 180) {
+    final drift = (player.position.inMilliseconds - position).abs();
+    if (trackChanged || drift > 250) {
       await player.seek(Duration(milliseconds: position));
-      await player.setSpeed(1.0);
-    } else if (state['playing'] == true && drift >= 45) {
-      final correction = (1.0 - signedDrift / 12000)
-          .clamp(0.985, 1.015)
-          .toDouble();
-      await player.setSpeed(correction);
-    } else if (player.speed != 1.0) {
-      await player.setSpeed(1.0);
     }
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
@@ -507,6 +557,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _controlTimer = Timer(Duration(milliseconds: delay), () {
       if (generation != _stateApplyGeneration) return;
       if (state['playing'] == true) {
+        unawaited(_audio.player.then((p) {
+          if (p.playing) return p.pause();
+          return Future<void>.value();
+        }));
         if (!player.playing) unawaited(player.play());
       } else if (player.playing) {
         unawaited(player.pause());
@@ -514,36 +568,85 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     });
   }
 
-  Future<void> _publishSnapshot({bool trackChanged = false}) async {
+  Future<void> _publishInitialState() async {
     if (!_host || !_connected) return;
     try {
       final player = await _audio.player;
-      final index = _audio.currentIndex;
+      final index = _audio.currentIndex ?? 0;
       final queue = _audio.queue;
-      final song = index != null && index >= 0 && index < queue.length
-          ? queue[index]
-          : null;
-      if (song != null && (trackChanged || song.id != _current?.id)) {
+      final song = index >= 0 && index < queue.length ? queue[index] : null;
+      _lastSentPlaying = player.playing;
+      _lastSentQueueKey = queue.map((s) => s.id).join(',');
+      if (queue.isNotEmpty) {
+        _send({
+          'action': 'queue_update',
+          'queue': queue.map((s) => s.toJson()).toList(),
+          'current_index': index,
+        });
+      }
+      if (song != null) {
         _current = song;
         _send({
           'action': 'playback',
           'event': 'track',
           'track': song.toJson(),
+          'position_ms': player.position.inMilliseconds,
+          'playing': player.playing,
+          'current_index': index,
           'target_epoch_ms':
               DateTime.now().millisecondsSinceEpoch +
               _serverClockOffsetMs +
               150,
         });
       }
+      if (mounted) {
+        setState(() {
+          _queue = List<Song>.from(queue);
+          _current = song;
+          _playing = player.playing;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _publishPlayPause(bool playing) async {
+    if (!_host || !_connected) return;
+    try {
+      final player = await _audio.player;
       _send({
-        'action': 'heartbeat',
+        'action': 'playback',
+        'event': playing ? 'play' : 'pause',
         'position_ms': player.position.inMilliseconds,
-        'sampled_at_server_ms':
-            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
+        'target_epoch_ms':
+            DateTime.now().millisecondsSinceEpoch +
+            _serverClockOffsetMs +
+            150,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _publishTrackChanged() async {
+    if (!_host || !_connected) return;
+    try {
+      final player = await _audio.player;
+      final index = _audio.currentIndex ?? 0;
+      final queue = _audio.queue;
+      final song = index >= 0 && index < queue.length ? queue[index] : null;
+      if (song == null || song.id == _current?.id) return;
+      _publishQueueIfChanged(queue);
+      _current = song;
+      _lastSentPlaying = player.playing;
+      _send({
+        'action': 'playback',
+        'event': 'track',
+        'track': song.toJson(),
+        'position_ms': 0,
         'playing': player.playing,
-        'track': song?.toJson(),
-        'queue': queue.map((s) => s.toJson()).toList(),
-        'current_index': index ?? 0,
+        'current_index': index,
+        'target_epoch_ms':
+            DateTime.now().millisecondsSinceEpoch +
+            _serverClockOffsetMs +
+            150,
       });
       if (mounted) {
         setState(() {
@@ -553,6 +656,32 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         });
       }
     } catch (_) {}
+  }
+
+  void _publishSeek(Duration position) {
+    if (!_host || !_connected) return;
+    _send({
+      'action': 'playback',
+      'event': 'seek',
+      'position_ms': position.inMilliseconds,
+      'target_epoch_ms':
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
+    });
+  }
+
+  void _publishQueueIfChanged(List<Song> queue) {
+    if (!_host || !_connected) return;
+    final key = queue.map((s) => s.id).join(',');
+    if (key == _lastSentQueueKey) return;
+    _lastSentQueueKey = key;
+    _send({
+      'action': 'queue_update',
+      'queue': queue.map((s) => s.toJson()).toList(),
+      'current_index': _audio.currentIndex ?? 0,
+    });
+    if (mounted) {
+      setState(() => _queue = List<Song>.from(queue));
+    }
   }
 
   void _preloadUpcoming(List<Song> queue, int currentIndex) {
@@ -622,12 +751,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         updatedQueue.add(playable);
       }
       if (mounted) setState(() => _queue = updatedQueue);
+      _lastSentQueueKey = updatedQueue.map((s) => s.id).join(',');
       _send({
         'action': 'queue_update',
         'queue': updatedQueue.map((s) => s.toJson()).toList(),
         'current_index': _audio.currentIndex ?? 0,
       });
-      _publishSnapshot(trackChanged: false);
       if (mounted) {
         CustomSnackBar.show(context, message: 'Added "${song.title}" to queue');
       }
@@ -723,7 +852,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final index = _audio.currentIndex ?? 0;
     if (index + 1 < _audio.queue.length) {
       await _audio.playAtIndex(index + 1);
-      await _publishSnapshot(trackChanged: true);
+      await _publishTrackChanged();
     }
   }
 
@@ -799,11 +928,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (!localOnly && _host) {
       _send({'action': 'end_room'});
     }
-    _heartbeat?.cancel();
     _clockSyncTimer?.cancel();
     _controlTimer?.cancel();
     _presenceTimer?.cancel();
     _stateApplyGeneration++;
+    _loadingTrackId = null;
+    _loadingTrackFuture = null;
+    _lastSentPlaying = null;
+    _lastSentQueueKey = '';
     _resolvedStreams.clear();
     await _messages?.cancel();
     await _socket?.sink.close();

@@ -30,6 +30,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   ConcatenatingAudioSource? _playlist;
   final _queueController = StreamController<List<Song>>.broadcast();
   final _currentIndexController = StreamController<int?>.broadcast();
+  final _seekEventController = StreamController<Duration>.broadcast();
   final _recommendations = RecommendationService();
   final _lyricsService = LyricsService();
   LyricsData? _currentLyricsData;
@@ -276,6 +277,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<AudioPlayer> get player async { await ready; return _player!; }
   Stream<List<Song>> get queueStream => _queueController.stream;
   Stream<int?> get currentIndexStream => _currentIndexController.stream;
+  Stream<Duration> get seekEventStream => _seekEventController.stream;
   Stream<Duration> get positionStream => _player?.positionStream ?? const Stream.empty();
   Stream<PlayerState> get playerStateStream => _player?.playerStateStream ?? const Stream.empty();
   Duration get currentPosition => _player?.position ?? Duration.zero;
@@ -309,6 +311,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     final activeIndex = _currentIndex;
     final activeSong = activeIndex != null && activeIndex >= 0 && activeIndex < _queue.length ? _queue[activeIndex] : null;
+    _seekEventController.add(p.position);
     unawaited(_realtime.publishPlaybackEvent('seek', positionMs: p.position.inMilliseconds, trackId: activeSong?.id));
     unawaited(_syncRealtime(force: true));
   }

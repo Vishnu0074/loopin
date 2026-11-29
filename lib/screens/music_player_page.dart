@@ -92,6 +92,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           children: [
             _background(_current ?? song),
             SafeArea(
+              top: _mode != PlayerMode.vinyl,
               child: LayoutBuilder(builder: (context, constraints) {
                 if (_mode != PlayerMode.classic) {
                   return _alternateLayout(_current ?? song, player, constraints);
@@ -258,11 +259,32 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   Widget _alternateLayout(Song song, AudioPlayer? player, BoxConstraints constraints) {
     final wide = constraints.maxWidth >= 700;
+    if (_mode == PlayerMode.vinyl) {
+      return Stack(
+        children: [
+          SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(wide ? 36 : 22, 0, wide ? 36 : 22, 32),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: _vinylLayout(song, player, wide),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(bottom: false, child: _header()),
+          ),
+        ],
+      );
+    }
     final content = switch (_mode) {
       PlayerMode.pulse => _pulseLayout(song, player, wide),
-      PlayerMode.vinyl => _vinylLayout(song, player, wide),
       PlayerMode.echo => _echoLayout(song, player, wide),
-      PlayerMode.classic => const SizedBox.shrink(),
+      PlayerMode.vinyl || PlayerMode.classic => const SizedBox.shrink(),
     };
     return Column(children: [
       _header(),
@@ -294,7 +316,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final queue = _audio.queue;
     final currentIndex = _audio.currentIndex ?? -1;
     final accent = Theme.of(context).colorScheme.primary;
-    final discSize = wide ? 340.0 : 296.0;
+    final discSize = wide ? 360.0 : 320.0;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Center(child: _vinylDisc(song, discSize, accent)),
@@ -385,7 +407,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     return ClipRect(
       child: Align(
         alignment: Alignment.bottomCenter,
-        heightFactor: 0.74,
+        heightFactor: 0.78,
         child: Container(
           width: discSize,
           height: discSize,

@@ -1,4 +1,5 @@
 import base64
+import html
 import re
 
 import requests
@@ -17,7 +18,7 @@ BLOCKED_ALBUM_TITLE = 'Top Trending Love Songs'
 
 
 def _text(value):
-    return str(value or '').strip()
+    return html.unescape(str(value or '')).strip()
 
 
 def is_blocked_album(value):
@@ -45,12 +46,46 @@ def _artwork(url):
     # sharper cover without changing the source image.
     return re.sub(r'(?<!\d)(50|150|320|500)x(?:50|150|320|500)(?=\.)', '500x500', url)
 
+def _primary_artists(raw, more):
+    """Extract a clean artist credit from the provider's field hierarchy.
+
+    JioSaavn search results omit `primary_artists` / `singers` at the top
+    level and bury them inside `more_info.artistMap.primaryArtists`.  The
+    `subtitle` field also contains the artist names but always appends
+    " - <Song Title>" at the end, so it must be stripped before use.
+    """
+    # Preferred: explicit top-level artist credit fields.
+    for key in ('primary_artists', 'singers', 'artist'):
+        value = _text(raw.get(key))
+        if value:
+            return value
+    # Secondary: more_info nested artist map (search.getResults response).
+    artist_map = more.get('artistMap') if isinstance(more.get('artistMap'), dict) else {}
+    primary = artist_map.get('primaryArtists') or artist_map.get('primary_artists') or []
+    if isinstance(primary, list) and primary:
+        names = [_text(a.get('name') or a.get('id')) for a in primary if isinstance(a, dict)]
+        joined = ', '.join(n for n in names if n)
+        if joined:
+            return joined
+    if isinstance(primary, str) and primary.strip():
+        return primary.strip()
+    # Tertiary: subtitle, but strip the " - <Song Title>" suffix that JioSaavn
+    # appends.  The separator is always " - " and the title appears at the end.
+    subtitle = _text(raw.get('subtitle'))
+    if subtitle:
+        # e.g. "Artist A, Artist B - Song Title"
+        sep = ' - '
+        idx = subtitle.rfind(sep)
+        return subtitle[:idx].strip() if idx != -1 else subtitle
+    return ''
+
+
 def _song(raw):
     if not isinstance(raw, dict): return None
     more = raw.get('more_info') if isinstance(raw.get('more_info'), dict) else {}
     sid=_text(raw.get('id')); title=_text(raw.get('song') or raw.get('title') or raw.get('name'))
     if not sid or not title: return None
-    artist=_text(raw.get('primary_artists') or raw.get('singers') or raw.get('artist') or raw.get('subtitle')) or 'Unknown Artist'
+    artist = _primary_artists(raw, more) or 'Unknown Artist'
     album=_text(raw.get('album') or more.get('album'))
     # Reject this known-unplayable provider album at the catalog boundary.
     if is_blocked_album(album): return None

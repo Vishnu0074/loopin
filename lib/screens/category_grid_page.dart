@@ -7,6 +7,7 @@ import '../services/service_config_service.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/song_queue_menu.dart';
 
@@ -863,8 +864,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    Icons.graphic_eq_rounded,
+                                  const AnimatedMorphingEq(
                                     size: 11,
                                     color: Colors.white,
                                   ),

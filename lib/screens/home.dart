@@ -9,6 +9,7 @@ import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 import 'music_player_page.dart';
 import 'listening_history_page.dart';
 import 'discover_page.dart';
@@ -785,7 +786,9 @@ class _HomePageState extends State<HomePage> {
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.28),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.28,
+                                      ),
                                       blurRadius: 14,
                                       offset: const Offset(0, 5),
                                     ),
@@ -842,7 +845,7 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 92, 12, 14),
+                            padding: const EdgeInsets.fromLTRB(12, 22, 12, 14),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
@@ -850,7 +853,13 @@ class _HomePageState extends State<HomePage> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    for (final h in const [5.0, 9.0, 13.0, 8.0, 5.0])
+                                    for (final h in const [
+                                      5.0,
+                                      9.0,
+                                      13.0,
+                                      8.0,
+                                      5.0,
+                                    ])
                                       Container(
                                         width: 2,
                                         height: h,
@@ -861,7 +870,9 @@ class _HomePageState extends State<HomePage> {
                                           color: AppColors.accent.withValues(
                                             alpha: 0.85,
                                           ),
-                                          borderRadius: BorderRadius.circular(2),
+                                          borderRadius: BorderRadius.circular(
+                                            2,
+                                          ),
                                         ),
                                       ),
                                   ],
@@ -888,24 +899,6 @@ class _HomePageState extends State<HomePage> {
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.text,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  width: 30,
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.divider,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    width: 18,
-                                    height: 3,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.accent,
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -1051,7 +1044,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(width: 8),
       Expanded(
         child: _statCard(
-          icon: Icons.graphic_eq_rounded,
+          iconWidget: AnimatedMorphingEq(size: 16, color: AppColors.accent),
           label: 'Today',
           value: '$daily min',
         ),
@@ -1463,7 +1456,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _statCard({
-    required IconData icon,
+    IconData? icon,
+    Widget? iconWidget,
     required String label,
     required String value,
   }) {
@@ -1483,7 +1477,7 @@ class _HomePageState extends State<HomePage> {
               color: AppColors.accent.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: AppColors.accent, size: 16),
+            child: iconWidget ?? Icon(icon, color: AppColors.accent, size: 16),
           ),
           const SizedBox(height: 8),
           Text(
@@ -2077,8 +2071,7 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
     return Container(
       color: AppColors.surfaceElevated,
       alignment: Alignment.center,
-      child: Icon(
-        Icons.graphic_eq_rounded,
+      child: AnimatedMorphingEq(
         size: 30,
         color: AppColors.muted.withValues(alpha: 0.45),
       ),

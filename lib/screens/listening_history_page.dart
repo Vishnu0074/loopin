@@ -8,6 +8,7 @@ import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 
@@ -634,8 +635,7 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
-                              Icons.graphic_eq_rounded,
+                            AnimatedMorphingEq(
                               color: AppColors.accent,
                               size: 26,
                             ),

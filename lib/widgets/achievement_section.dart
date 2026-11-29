@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
+import 'animated_morphing_eq.dart';
 
 class AchievementData {
   const AchievementData(this.title, this.subtitle, this.plays, this.hours, this.genre, this.streak, this.unlocked, this.next);
@@ -119,7 +120,7 @@ class _ShareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(width: 360, height: 540, child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Stack(fit: StackFit.expand, children: [
     Image.asset('assets/images/Neon Rose-Gold Vinyl Music Trophy.png', width: 360, height: 540, fit: BoxFit.cover),
-    Positioned(top: 20, left: 22, child: Row(children: [Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 22), SizedBox(width: 7), Text('Loopin', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))])),
+    Positioned(top: 20, left: 22, child: Row(children: [AnimatedMorphingEq(color: AppColors.accent, size: 22), SizedBox(width: 7), Text('Loopin', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))])),
     const Positioned(top: 74, left: 0, right: 0, child: Icon(Icons.workspace_premium_rounded, color: Color(0xFFFF70CF), size: 48)),
     Positioned(top: 145, left: 18, right: 18, child: Column(children: [
       Text('YOUR ACHIEVEMENT', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 2.2, fontWeight: FontWeight.w900)), const SizedBox(height: 9),

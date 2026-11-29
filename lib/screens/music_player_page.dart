@@ -9,6 +9,7 @@ import '../services/audio_output_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/playlist_service.dart';
+import '../widgets/animated_morphing_eq.dart';
 import 'playlists_page.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
@@ -373,10 +374,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                           color: Colors.black26,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(
-                          details.$3,
-                          color: selected ? AppColors.accent : Colors.white70,
-                        ),
+                        child: mode == PlayerMode.echo
+                            ? AnimatedMorphingEq(
+                                color: selected
+                                    ? AppColors.accent
+                                    : Colors.white70,
+                              )
+                            : Icon(
+                                details.$3,
+                                color: selected
+                                    ? AppColors.accent
+                                    : Colors.white70,
+                              ),
                       ),
                       title: Text(
                         details.$1,
@@ -877,7 +886,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               style: TextStyle(color: AppColors.muted, fontSize: 11),
             ),
             trailing: active
-                ? Icon(Icons.graphic_eq_rounded, color: accent)
+                ? AnimatedMorphingEq(color: accent)
                 : const Icon(Icons.play_arrow_rounded, color: Colors.white54),
             onTap: () => _audio.playAtIndex(entry.key),
           );
@@ -1448,8 +1457,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                 progress: 0.5,
                               ),
                               child: const Center(
-                                child: Icon(
-                                  Icons.graphic_eq_rounded,
+                                child: AnimatedMorphingEq(
                                   color: Colors.white,
                                   size: 18,
                                 ),
@@ -2100,8 +2108,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               style: TextStyle(fontSize: 11, color: AppColors.muted),
             ),
             trailing: isCurrent
-                ? Icon(
-                    Icons.graphic_eq_rounded,
+                ? AnimatedMorphingEq(
                     color: AppColors.accent,
                     size: 18,
                   )
@@ -2974,8 +2981,7 @@ class _QueueSheet extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: active
-                              ? Icon(
-                                  Icons.graphic_eq_rounded,
+                              ? AnimatedMorphingEq(
                                   color: AppColors.accent,
                                 )
                               : ReorderableDelayedDragStartListener(

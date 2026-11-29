@@ -6,6 +6,7 @@ import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/lyrics_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class LyricsPage extends StatefulWidget {
@@ -376,7 +377,7 @@ class _LyricsPageState extends State<LyricsPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_data!.isSynced) ...[
-                    Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.accent),
+                    AnimatedMorphingEq(size: 13, color: AppColors.accent),
                     const SizedBox(width: 5),
                   ],
                   Text(

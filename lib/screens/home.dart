@@ -377,101 +377,156 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildSearchHeader(BuildContext context, bool isDesktop) {
+    final hasQuery = _searchController.text.trim().isNotEmpty;
+    final accentContrast =
+        ThemeData.estimateBrightnessForColor(AppColors.accent) == Brightness.dark
+            ? Colors.white
+            : Colors.black;
+
     return Row(
       key: const ValueKey('search_header'),
       children: [
         Expanded(
-          child: Container(
-            height: 46,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(23),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.14),
-                width: 1,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                height: 50,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(
+                    color: _searchFocusNode.hasFocus
+                        ? AppColors.accent.withValues(alpha: 0.65)
+                        : AppColors.divider,
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.accent.withValues(
+                        alpha: _searchFocusNode.hasFocus ? 0.14 : 0.05,
+                      ),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.24),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Material(
+                      color: AppColors.surface.withValues(alpha: 0.7),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _closeSearch,
+                        child: Tooltip(
+                          message: 'Close search',
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              size: 19,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        focusNode: _searchFocusNode,
+                        style: TextStyle(
+                          color: AppColors.text,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        cursorColor: AppColors.accent,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: 'Search songs, albums, artists...',
+                          hintStyle: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w400,
+                          ),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                        onChanged: _onSearchChanged,
+                        onSubmitted: _submitSearch,
+                      ),
+                    ),
+                    if (_suggestionsLoading)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      )
+                    else if (_searchController.text.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Clear',
+                        splashRadius: 18,
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: AppColors.muted,
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          _onSearchChanged('');
+                        },
+                      ),
+                    const SizedBox(width: 2),
+                    Material(
+                      color: hasQuery
+                          ? AppColors.accent
+                          : AppColors.accent.withValues(alpha: 0.16),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _submitSearch(_searchController.text),
+                        child: Tooltip(
+                          message: 'Search everywhere',
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Icon(
+                              hasQuery
+                                  ? Icons.arrow_forward_rounded
+                                  : Icons.search_rounded,
+                              size: 18,
+                              color: hasQuery
+                                  ? accentContrast
+                                  : AppColors.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Close search',
-                  splashRadius: 20,
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    size: 20,
-                    color: Colors.white70,
-                  ),
-                  onPressed: _closeSearch,
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    cursorColor: AppColors.accent,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search songs, albums, artists...',
-                      hintStyle: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 13.5,
-                      ),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onChanged: _onSearchChanged,
-                    onSubmitted: _submitSearch,
-                  ),
-                ),
-                if (_suggestionsLoading)
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                  )
-                else if (_searchController.text.isNotEmpty)
-                  IconButton(
-                    tooltip: 'Clear',
-                    splashRadius: 18,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: AppColors.muted,
-                    ),
-                    onPressed: () {
-                      _searchController.clear();
-                      _onSearchChanged('');
-                    },
-                  ),
-                IconButton(
-                  tooltip: 'Search everywhere',
-                  splashRadius: 20,
-                  icon: Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: AppColors.accent,
-                  ),
-                  onPressed: () => _submitSearch(_searchController.text),
-                ),
-              ],
             ),
           ),
         ),
@@ -483,22 +538,22 @@ class _HomePageState extends State<HomePage> {
     final query = _searchController.text.trim();
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xF218181B),
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.surfaceElevated.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.12),
+          color: AppColors.divider,
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.6),
+            color: Colors.black.withValues(alpha: 0.45),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: ConstrainedBox(

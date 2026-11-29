@@ -264,7 +264,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               else ...[
                 _songGrid(),
                 if (_loadingMore)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
@@ -437,7 +437,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               )
             else
               Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -513,7 +513,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                   style: const TextStyle(fontSize: 14),
                   decoration: InputDecoration(
                     hintText: 'Filter in ${widget.title}...',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.search_rounded,
                       size: 20,
                       color: AppColors.muted,
@@ -540,7 +540,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: AppColors.accent),
+                      borderSide: BorderSide(color: AppColors.accent),
                     ),
                   ),
                 ),
@@ -572,7 +572,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
             children: [
               Text(
                 '${_filteredSongs.length} Tracks',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.muted,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -915,7 +915,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                             color: Colors.black.withValues(alpha: 0.75),
                             shape: BoxShape.circle,
                           ),
-                          child: const SizedBox(
+                          child: SizedBox(
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
@@ -1004,7 +1004,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: Colors.white10),
               ),
-              child: const Center(
+              child: Center(
                 child: SizedBox(
                   width: 20,
                   height: 20,
@@ -1038,7 +1038,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Colors.white10),
             ),
-            child: const Center(
+            child: Center(
               child: SizedBox(
                 width: 24,
                 height: 24,
@@ -1091,13 +1091,13 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.music_off_rounded,
               size: 48,
               color: AppColors.muted,
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'No songs found in this category.',
               style: TextStyle(color: AppColors.muted, fontSize: 14),
             ),
@@ -1192,7 +1192,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                             currentSong.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11,
                             ),
@@ -1201,7 +1201,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.open_in_full_rounded,
                         size: 20,
                         color: AppColors.accent,

@@ -149,7 +149,7 @@ class _SearchPageState extends State<SearchPage> {
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _songs.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
                               'Search for a song, artist or album',
                               style: TextStyle(color: AppColors.muted),
@@ -239,7 +239,7 @@ class _SearchPageState extends State<SearchPage> {
                     width: 58,
                     height: 58,
                     color: AppColors.surfaceElevated,
-                    child: const Icon(
+                    child: Icon(
                       Icons.music_note_rounded,
                       color: AppColors.muted,
                     ),
@@ -263,7 +263,7 @@ class _SearchPageState extends State<SearchPage> {
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 13,
                       ),

@@ -101,7 +101,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           const SizedBox(height: 28),
                           _logoutButton(),
                           const SizedBox(height: 16),
-                          const Center(
+                          Center(
                             child: Text(
                               'MADE FOR THE LOVE OF MUSIC',
                               style: TextStyle(
@@ -169,7 +169,7 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 6),
               Text(user?.email ?? (_loading ? 'Loading your account…' : 'Your music profile'),
                 textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                style: TextStyle(color: AppColors.muted, fontSize: 13)),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -181,10 +181,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 15),
+                    Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 15),
                     const SizedBox(width: 7),
                     Text(user?.isStaff == true ? 'LOOPIN ADMIN' : 'LOOPIN LISTENER',
-                      style: const TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w800)),
+                      style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w800)),
                   ],
                 ),
               ),
@@ -198,7 +198,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _sectionHeading(String title, String subtitle) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: const TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.w800)),
+      Text(title, style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.w800)),
       const SizedBox(height: 5),
       Text(subtitle, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
     ],
@@ -246,7 +246,7 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+            Text(label, style: TextStyle(color: AppColors.muted, fontSize: 11)),
             const SizedBox(height: 4),
             Text(value.isEmpty ? 'Not provided' : value, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -263,10 +263,10 @@ class _ProfilePageState extends State<ProfilePage> {
       leading: Container(
         width: 40, height: 40,
         decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(13)),
-        child: const Icon(Icons.shield_outlined, color: AppColors.accent, size: 20),
+        child: Icon(Icons.shield_outlined, color: AppColors.accent, size: 20),
       ),
       title: const Text('Account status', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-      subtitle: Text(user.isStaff ? 'Privileged account' : 'Your Loopin account is ready', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+      subtitle: Text(user.isStaff ? 'Privileged account' : 'Your Loopin account is ready', style: TextStyle(fontSize: 11, color: AppColors.muted)),
       trailing: const Icon(Icons.check_circle_rounded, color: Color(0xFF6FCF97), size: 20),
     ),
   );
@@ -276,13 +276,13 @@ class _ProfilePageState extends State<ProfilePage> {
     decoration: _cardDecoration(),
     child: Column(
       children: [
-        const Icon(Icons.cloud_off_rounded, color: AppColors.accent, size: 30),
+        Icon(Icons.cloud_off_rounded, color: AppColors.accent, size: 30),
         const SizedBox(height: 10),
         const Text('Couldn’t load your profile', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 5),
         Text(_error ?? 'Something went wrong.', textAlign: TextAlign.center,
           maxLines: 3, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          style: TextStyle(color: AppColors.muted, fontSize: 12)),
         const SizedBox(height: 14),
         OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
         const SizedBox(height: 8),

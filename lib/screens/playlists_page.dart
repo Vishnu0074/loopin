@@ -70,7 +70,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
              const SizedBox(height: 6),
              Text(
                isPublic ? 'Anyone using Loopin can discover and play this playlist.' : 'Only you can see and edit this playlist.',
-               style: const TextStyle(color: AppColors.muted),
+               style: TextStyle(color: AppColors.muted),
              ),
              const SizedBox(height: 18),
              SizedBox(
@@ -251,12 +251,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                           : ' songs · ',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                      style: TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+              Icon(Icons.chevron_right_rounded, color: AppColors.muted),
             ],
           ),
         ),
@@ -371,9 +371,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                               children: [
                                 Text(' songs', style: const TextStyle(fontWeight: FontWeight.w700)),
                                 if (widget.playlist.isPublic)
-                                  const Text('Public playlist', style: TextStyle(fontSize: 12, color: AppColors.muted))
+                                  Text('Public playlist', style: TextStyle(fontSize: 12, color: AppColors.muted))
                                 else
-                                  const Text('Private playlist', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                                  Text('Private playlist', style: TextStyle(fontSize: 12, color: AppColors.muted)),
                               ],
                             ),
                           ),

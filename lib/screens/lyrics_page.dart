@@ -244,7 +244,7 @@ class _LyricsPageState extends State<LyricsPage> {
         ],
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -266,7 +266,7 @@ class _LyricsPageState extends State<LyricsPage> {
                         Text(
                           _error.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', ''),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.muted, fontSize: 14),
+                          style: TextStyle(color: AppColors.muted, fontSize: 14),
                         ),
                         const SizedBox(height: 20),
                         FilledButton.icon(
@@ -355,7 +355,7 @@ class _LyricsPageState extends State<LyricsPage> {
           Text(
             _currentSong.artist,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.accent,
               fontWeight: FontWeight.w600,
               fontSize: 16,
@@ -376,7 +376,7 @@ class _LyricsPageState extends State<LyricsPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_data!.isSynced) ...[
-                    const Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.accent),
+                    Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.accent),
                     const SizedBox(width: 5),
                   ],
                   Text(

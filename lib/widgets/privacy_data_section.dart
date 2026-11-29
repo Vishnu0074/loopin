@@ -85,7 +85,7 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('PRIVACY & DATA', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.w800)),
+        Text('PRIVACY & DATA', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.w800)),
         const SizedBox(height: 5),
         const Text('Manage your music data', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
@@ -135,7 +135,7 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
       child: Icon(icon, color: destructive ? const Color(0xFFFF6B81) : AppColors.accent, size: 20),
     ),
     title: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: destructive ? const Color(0xFFFF8798) : null)),
-    subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle, style: const TextStyle(fontSize: 11, color: AppColors.muted))),
+    subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle, style: TextStyle(fontSize: 11, color: AppColors.muted))),
     trailing: _workingAction != null ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.chevron_right_rounded, size: 20),
   );
 }

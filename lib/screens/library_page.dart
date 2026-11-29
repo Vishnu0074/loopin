@@ -57,7 +57,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         ],
                       ),
                     ),
-                    const VerticalDivider(width: 24, thickness: 1, color: AppColors.divider),
+                    VerticalDivider(width: 24, thickness: 1, color: AppColors.divider),
                     Expanded(
                       flex: 5,
                       child: ListView(
@@ -128,7 +128,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 color: AppColors.surfaceElevated,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.queue_music_rounded, color: AppColors.accent),
+              child: Icon(Icons.queue_music_rounded, color: AppColors.accent),
             ),
             title: const Text('Your playlists', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: const Text('Create, reorder and build playlists from search, likes and recent plays.'),
@@ -161,7 +161,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
             child: Text(
               '${_liked.length} tracks',
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.accent,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -180,7 +180,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     if (_liked.isEmpty) {
-      return const Card(
+      return Card(
         color: AppColors.surface,
         child: ListTile(
           leading: Icon(Icons.favorite_border_rounded),
@@ -200,7 +200,7 @@ class _LibraryPageState extends State<LibraryPage> {
               width: 52,
               height: 52,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox(
+              errorBuilder: (_, __, ___) => SizedBox(
                 width: 52,
                 height: 52,
                 child: ColoredBox(
@@ -216,7 +216,7 @@ class _LibraryPageState extends State<LibraryPage> {
             SongQueueMenu(song: song),
             IconButton(
             tooltip: 'Remove from liked songs',
-            icon: const Icon(Icons.favorite_rounded, color: AppColors.accent),
+            icon: Icon(Icons.favorite_rounded, color: AppColors.accent),
             onPressed: () => context.read<LibraryBloc>().add(LikeToggled(song)),
           ),
           ]),
@@ -249,7 +249,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
                 child: Text(
                   '$count queued',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.muted,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -269,7 +269,7 @@ class _LibraryPageState extends State<LibraryPage> {
       builder: (context, snapshot) {
         final songs = snapshot.data ?? const <Song>[];
         if (songs.isEmpty) {
-          return const Card(
+          return Card(
             color: AppColors.surface,
             child: ListTile(
               leading: Icon(Icons.queue_music_rounded),
@@ -298,12 +298,12 @@ class _LibraryPageState extends State<LibraryPage> {
                         width: 52,
                         height: 52,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox(
+                        errorBuilder: (_, __, ___) => SizedBox(
                           width: 52,
                           height: 52,
                           child: ColoredBox(
-                            color: AppColors.surfaceElevated,
-                            child: Icon(Icons.music_note_rounded),
+                            color: context.palette.surfaceElevated,
+                            child: const Icon(Icons.music_note_rounded),
                           ),
                         ),
                       ),
@@ -314,13 +314,13 @@ class _LibraryPageState extends State<LibraryPage> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        color: active ? AppColors.accent : Colors.white,
+                        color: active ? context.palette.accent : context.palette.text,
                       ),
                     ),
                     subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: Icon(
                       active ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
-                      color: active ? AppColors.accent : AppColors.muted,
+                      color: active ? context.palette.accent : context.palette.muted,
                     ),
                     onTap: () async {
                       await audio.playAtIndex(index);

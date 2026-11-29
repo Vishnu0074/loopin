@@ -71,17 +71,19 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final children = <Widget>[
-      const Text(
+      Text(
         'Account',
         style: TextStyle(
           fontSize: 14,
-          color: AppColors.muted,
+          color: palette.muted,
           fontWeight: FontWeight.w700,
         ),
       ),
       const SizedBox(height: 8),
       _card(
+        context,
         children: [
           ListTile(
             leading: const Icon(Icons.person_outline_rounded),
@@ -94,9 +96,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ).then((_) => _checkAuth()),
           ),
           if (!_isLoggedIn) ...[
-            const Divider(height: 1, color: AppColors.divider),
+            Divider(height: 1, color: palette.divider),
             ListTile(
-              leading: const Icon(Icons.login_rounded, color: AppColors.accent),
+              leading: Icon(Icons.login_rounded, color: palette.accent),
               title: const Text('Sign in (optional)'),
               subtitle: const Text('Log in to sync favorites and listening rooms'),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -121,8 +123,8 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.login_rounded),
             label: const Text('Sign in (optional)'),
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.accent,
-              foregroundColor: Colors.white,
+              backgroundColor: palette.accent,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -131,16 +133,17 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
       const SizedBox(height: 24),
-      const Text(
+      Text(
         'Playback',
         style: TextStyle(
           fontSize: 14,
-          color: AppColors.muted,
+          color: palette.muted,
           fontWeight: FontWeight.w700,
         ),
       ),
       const SizedBox(height: 8),
       _card(
+        context,
         children: [
           ListTile(
             leading: const Icon(Icons.graphic_eq_rounded),
@@ -152,14 +155,14 @@ class _SettingsPageState extends State<SettingsPage> {
               MaterialPageRoute(builder: (_) => const AudioSettingsPage()),
             ),
           ),
-          const Divider(height: 1, color: AppColors.divider),
+          Divider(height: 1, color: palette.divider),
           const ListTile(
             leading: Icon(Icons.notifications_none_rounded),
             title: Text('Notifications'),
             subtitle: Text('Playback controls and updates'),
             trailing: Icon(Icons.chevron_right_rounded),
           ),
-          const Divider(height: 1, color: AppColors.divider),
+          Divider(height: 1, color: palette.divider),
           SwitchListTile(
             secondary: Icon(
               _standaloneMode
@@ -237,23 +240,24 @@ class _SettingsPageState extends State<SettingsPage> {
     // Upload authorization is still enforced by QaUploadService/backend.
     children.addAll([
       const SizedBox(height: 24),
-      const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
+      Text('Developer tools', style: TextStyle(fontSize: 14, color: palette.muted, fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
-      _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
+      _card(context, children: [ListTile(leading: Icon(Icons.bug_report_outlined, color: palette.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
     ]);
     if (staff) {
       children.addAll([
         const SizedBox(height: 24),
-        const Text(
+        Text(
           'Administration',
           style: TextStyle(
             fontSize: 14,
-            color: AppColors.muted,
+            color: palette.muted,
             fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 8),
         _card(
+          context,
           children: [
             ListTile(
               leading: const Icon(Icons.admin_panel_settings_outlined),
@@ -271,16 +275,17 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     children.addAll([
       const SizedBox(height: 24),
-      const Text(
+      Text(
         'About',
         style: TextStyle(
           fontSize: 14,
-          color: AppColors.muted,
+          color: palette.muted,
           fontWeight: FontWeight.w700,
         ),
       ),
       const SizedBox(height: 8),
       _card(
+        context,
         children: [
           ListTile(
             leading: const Icon(Icons.info_outline_rounded),
@@ -309,8 +314,8 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _card({required List<Widget> children}) => Material(
-    color: AppColors.surface,
+  Widget _card(BuildContext context, {required List<Widget> children}) => Material(
+    color: context.palette.surface,
     borderRadius: BorderRadius.circular(20),
     clipBehavior: Clip.antiAlias,
     child: Column(children: children),

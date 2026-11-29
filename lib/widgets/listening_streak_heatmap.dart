@@ -117,6 +117,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
 
   @override
   Widget build(BuildContext context) {
+    context.palette;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
@@ -178,7 +179,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
               _buildAllMonthsView(startSunday, today),
 
               const SizedBox(height: 8),
-              const Divider(color: AppColors.divider, height: 1),
+              Divider(color: AppColors.divider, height: 1),
               const SizedBox(height: 6),
 
               // Tiny Footer
@@ -200,7 +201,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
             color: AppColors.accent.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(7),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.calendar_month_rounded,
             color: AppColors.accent,
             size: 14,
@@ -256,7 +257,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
           const SizedBox(width: 6),
           Text(
             '$friendly: ',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 11,
               fontWeight: FontWeight.w500,

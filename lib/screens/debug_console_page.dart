@@ -150,7 +150,7 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(children: [
+                      Row(children: [
                         Icon(Icons.cloud_upload_outlined, color: AppColors.accent),
                         SizedBox(width: 9),
                         Expanded(child: Text('Internal QA uploads',
@@ -159,7 +159,7 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                             fontSize: 10, fontWeight: FontWeight.w800)),
                       ]),
                       const SizedBox(height: 8),
-                      const Text(
+                      Text(
                         'Images are uploaded one at a time. Original gallery files are never changed or deleted.',
                         style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.4),
                       ),
@@ -183,7 +183,7 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                         const LinearProgressIndicator(),
                         const SizedBox(height: 6),
                         Text(_uploadProgress ?? 'Upload in progress. Keep Loopin open until it finishes.',
-                            style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                            style: TextStyle(color: AppColors.muted, fontSize: 11)),
                       ],
                     ],
                   ),
@@ -194,11 +194,11 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                 const Expanded(child: Text('Recent diagnostics',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
                 Text('${entries.length} entries',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    style: TextStyle(color: AppColors.muted, fontSize: 12)),
               ]),
               const SizedBox(height: 8),
               if (entries.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(24),
                   child: Text('No diagnostics recorded yet.',
                       textAlign: TextAlign.center,
@@ -219,7 +219,7 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: SelectableText.rich(TextSpan(children: [
-                      TextSpan(text: '$time ', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                      TextSpan(text: '$time ', style: TextStyle(color: AppColors.muted, fontSize: 11)),
                       TextSpan(text: '[${entry.level}] ', style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
                       TextSpan(text: entry.message, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
                     ])),

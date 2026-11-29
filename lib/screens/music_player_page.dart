@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
@@ -324,19 +325,48 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   }
 
   Widget _echoLayout(Song song, AudioPlayer? player, bool wide) {
-    final artistTracks = _audio.queue.where((track) => track.artist.trim().toLowerCase() == song.artist.trim().toLowerCase()).take(8).toList();
+    final accent = Theme.of(context).colorScheme.primary;
+    final discSize = wide ? 270.0 : 228.0;
+    final artistTracks = _audio.queue
+        .where((track) => track.artist.trim().toLowerCase() == song.artist.trim().toLowerCase())
+        .take(8)
+        .toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Center(child: ClipRRect(borderRadius: BorderRadius.circular(26), child: Image.network(song.imageUrl, width: wide ? 330 : 270, height: wide ? 330 : 270, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 270, height: 270, child: Icon(Icons.music_note_rounded, size: 80))))),
-      const SizedBox(height: 22),
-      Center(child: Text(song.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800))),
-      Center(child: Text(song.artist, style: const TextStyle(color: AppColors.accent, fontSize: 15))),
-      const SizedBox(height: 18), _waveform(), const SizedBox(height: 8),
-      _progress(player), const SizedBox(height: 8), _mainControls(player),
-      const SizedBox(height: 14), _secondaryActions(), const SizedBox(height: 24),
+      const SizedBox(height: 18),
+      _echoDiscWithWave(song, discSize, accent),
+      const SizedBox(height: 28),
+      Center(
+        child: Text(
+          song.title,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800, height: 1.15),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Center(
+        child: Text(
+          song.artist,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: accent, fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+      const SizedBox(height: 26),
+      _progress(player),
+      const SizedBox(height: 14),
+      _echoControls(player, accent),
+      const SizedBox(height: 20),
+      _secondaryActions(),
+      const SizedBox(height: 26),
       const Text('MORE FROM THIS ARTIST', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
       const SizedBox(height: 8),
       if (artistTracks.isEmpty)
-        const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('More tracks from this artist will appear here when available in your queue.', style: TextStyle(color: AppColors.muted, fontSize: 12)))
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Text('More tracks from this artist will appear here when available in your queue.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        )
       else
         ...artistTracks.map((track) {
           final index = _audio.queue.indexOf(track);
@@ -345,14 +375,126 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     ]);
   }
 
-  Widget _waveform() => SizedBox(height: 64, child: Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: List.generate(39, (index) {
-      final height = 8.0 + ((index * 17 + 11) % 43);
-      return Container(width: 3, height: height, margin: const EdgeInsets.symmetric(horizontal: 2), decoration: BoxDecoration(color: index % 5 == 0 ? AppColors.accent : Colors.white24, borderRadius: BorderRadius.circular(4)));
-    }),
-  ));
+  Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
+    final labelSize = discSize * 0.44;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    return SizedBox(
+      width: double.infinity,
+      height: discSize + 16,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          OverflowBox(
+            maxWidth: screenWidth,
+            minWidth: screenWidth,
+            maxHeight: 80,
+            child: CustomPaint(
+              size: Size(screenWidth, 80),
+              painter: _EchoWavePainter(color: accent),
+            ),
+          ),
+          Container(
+            width: discSize,
+            height: discSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                colors: [Color(0xFF282830), Color(0xFF0A0A0E), Color(0xFF1F1F26), Color(0xFF09090C)],
+                stops: [0.35, 0.62, 0.82, 1.0],
+              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1.2),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.65), blurRadius: 32, offset: const Offset(0, 14)),
+                BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 38),
+              ],
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: discSize * 0.78,
+                  height: discSize * 0.78,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.05), width: 1),
+                  ),
+                ),
+                ClipOval(
+                  child: Image.network(
+                    song.imageUrl,
+                    width: labelSize,
+                    height: labelSize,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: labelSize,
+                      height: labelSize,
+                      color: AppColors.surfaceElevated,
+                      child: const Icon(Icons.music_note_rounded, size: 36),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.background,
+                    border: Border.all(color: Colors.white24, width: 1),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _echoControls(AudioPlayer? player, Color accent) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      _modeButton(Icons.shuffle_rounded, player?.shuffleModeEnabled == true, player == null ? null : _audio.toggleShuffle),
+      IconButton(iconSize: 34, onPressed: player == null ? null : () { _audio.previous(); _preloadLyrics(); }, icon: const Icon(Icons.skip_previous_rounded)),
+      GestureDetector(
+        onTap: player == null ? null : () async => _audio.togglePlayback(),
+        child: SizedBox(
+          width: 76,
+          height: 76,
+          child: CustomPaint(
+            painter: _ScallopedCirclePainter(color: accent),
+            child: StreamBuilder<PlayerState>(
+              stream: player?.playerStateStream,
+              builder: (context, snapshot) {
+                final state = snapshot.data;
+                final loading = state?.processingState == ProcessingState.loading || state?.processingState == ProcessingState.buffering;
+                return Center(
+                  child: loading
+                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                      : Icon(state?.playing == true ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 36),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+      IconButton(
+        iconSize: 34,
+        onPressed: player == null || _changingTrack ? null : () async {
+          setState(() => _changingTrack = true);
+          try {
+            await _audio.next();
+            _preloadLyrics();
+          } finally {
+            if (mounted) setState(() => _changingTrack = false);
+          }
+        },
+        icon: const Icon(Icons.skip_next_rounded),
+      ),
+      _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
+    ],
+  );
 
   Widget _desktopQueueList() {
     final queue = _audio.queue;
@@ -949,4 +1091,72 @@ class _QueueSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EchoWavePainter extends CustomPainter {
+  const _EchoWavePainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    final path = Path()..moveTo(0, midY);
+    for (double x = 0; x <= size.width; x += 2) {
+      final norm = (x / size.width) * 2 - 1;
+      final envelope = math.exp(-norm * norm * 1.4);
+      final y = midY + math.sin(x * 0.055) * 22 * envelope;
+      path.lineTo(x, y);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EchoWavePainter oldDelegate) => oldDelegate.color != color;
+}
+
+class _ScallopedCirclePainter extends CustomPainter {
+  const _ScallopedCirclePainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseRadius = (math.min(size.width, size.height) / 2) - 4;
+    const lobes = 8;
+    const amplitude = 3.2;
+    const steps = 160;
+    final path = Path();
+    for (var i = 0; i <= steps; i++) {
+      final angle = (i / steps) * 2 * math.pi;
+      final r = baseRadius + amplitude * math.cos(lobes * angle);
+      final point = Offset(center.dx + r * math.cos(angle), center.dy + r * math.sin(angle));
+      if (i == 0) {
+        path.moveTo(point.dx, point.dy);
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    path.close();
+
+    canvas.drawShadow(path, color.withValues(alpha: 0.45), 14, false);
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScallopedCirclePainter oldDelegate) => oldDelegate.color != color;
 }

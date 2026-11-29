@@ -303,8 +303,10 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if not isinstance(track, dict) or not track.get("id"):
                 return None
             state["track"] = self._safe_track(track)
-            state["position_ms"] = 0
-            state["playing"] = True
+            state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+            state["playing"] = bool(content.get("playing", True))
+            if isinstance(content.get("current_index"), int):
+                state["current_index"] = max(0, content["current_index"])
         elif event == "seek":
             state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         elif event in {"play", "pause"}:
@@ -335,8 +337,10 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             if not isinstance(track, dict) or not track.get("id"):
                 return None
             state["track"] = self._safe_track(track)
-            state["position_ms"] = 0
-            state["playing"] = True
+            state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
+            state["playing"] = bool(content.get("playing", True))
+            if isinstance(content.get("current_index"), int):
+                state["current_index"] = max(0, content["current_index"])
         elif event == "seek":
             state["position_ms"] = max(0, min(int(content.get("position_ms", 0)), 86400000))
         elif event in {"play", "pause"}:

@@ -73,10 +73,14 @@ class MainActivity : AudioServiceActivity() {
                         val rate = 16000
                         val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
                         if (pcmTrack == null) {
-                            pcmTrack = AudioTrack.Builder()
+                            val builder = AudioTrack.Builder()
                                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                                 .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                                .setBufferSizeInBytes(maxOf(min * 4, 8192)).setTransferMode(AudioTrack.MODE_STREAM).build()
+                                .setBufferSizeInBytes(maxOf(min * 2, 2560)).setTransferMode(AudioTrack.MODE_STREAM)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                            }
+                            pcmTrack = builder.build()
                             pcmTrack?.play()
                         }
                         pcmTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING); result.success(null)

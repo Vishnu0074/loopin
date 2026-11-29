@@ -132,7 +132,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   ) {
     return Container(
       height: 78,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surfaceElevated,
         border: Border(top: BorderSide(color: Colors.white10, width: 1)),
       ),
@@ -162,7 +162,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         width: 50,
                         height: 50,
                         color: AppColors.surface,
-                        child: const Icon(
+                        child: Icon(
                           Icons.music_note_rounded,
                           color: AppColors.muted,
                         ),
@@ -190,7 +190,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                           song.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 11,
                           ),
@@ -257,7 +257,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             return Container(
                               width: 36,
                               height: 36,
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: AppColors.accent,
                               ),
@@ -344,7 +344,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                               children: [
                                 Text(
                                   _fmt(pos),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: AppColors.muted,
                                   ),
@@ -377,7 +377,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                 ),
                                 Text(
                                   _fmt(dur),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: AppColors.muted,
                                   ),
@@ -674,7 +674,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         value: progress,
                         strokeWidth: 2.2,
                         backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accent),
+                        valueColor: AlwaysStoppedAnimation<Color>(context.palette.accent),
                       );
                     },
                   );
@@ -707,7 +707,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                       width: 44,
                       height: 44,
                       color: AppColors.surface,
-                      child: const Icon(
+                      child: Icon(
                         Icons.music_note_rounded,
                         color: AppColors.muted,
                         size: 20,
@@ -767,7 +767,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             width: 44,
                             height: 44,
                             color: AppColors.surface,
-                            child: const Icon(
+                            child: Icon(
                               Icons.music_note_rounded,
                               color: AppColors.muted,
                               size: 20,
@@ -813,7 +813,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             song.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11.5,
                             ),
@@ -868,7 +868,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   onPressed: _collapse,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.unfold_less_rounded,
                     size: 18,
                     color: AppColors.muted,
@@ -905,8 +905,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         value: progress,
                         minHeight: 1.5,
                         backgroundColor: Colors.white10,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.accent,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.palette.accent,
                         ),
                       ),
                     );

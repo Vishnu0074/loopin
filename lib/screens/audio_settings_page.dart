@@ -118,7 +118,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: CircularProgressIndicator(color: AppColors.accent)),
       );
@@ -138,8 +138,8 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
           if (s.equalizerEnabled)
             TextButton.icon(
               onPressed: _resetFlat,
-              icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.muted),
-              label: const Text('Reset', style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
+              icon: Icon(Icons.refresh_rounded, size: 16, color: AppColors.muted),
+              label: Text('Reset', style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
             ),
           const SizedBox(width: 8),
         ],
@@ -289,7 +289,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
               children: [
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       'Equalizer',
                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.text),
                     ),
@@ -318,7 +318,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
                       : 'Apply acoustic tuning to the audio session',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  style: TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               ],
             ),
@@ -340,7 +340,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'EQ PROFILES & MOODS',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: AppColors.muted),
         ),
@@ -467,7 +467,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
                     // Band Frequency & Role
                     Text(
                       meta.label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: AppColors.text,
@@ -476,7 +476,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
                     const SizedBox(height: 2),
                     Text(
                       meta.role,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.5,
@@ -510,7 +510,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.spatial_audio_off_rounded, size: 18, color: AppColors.accent),
                   SizedBox(width: 8),
@@ -573,7 +573,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
           // Stereo Slider with live panning
           Row(
             children: [
-              const Text('L', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.muted)),
+              Text('L', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.muted)),
               Expanded(
                 child: SliderTheme(
                   data: SliderTheme.of(context).copyWith(
@@ -595,11 +595,11 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
                   ),
                 ),
               ),
-              const Text('R', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.muted)),
+              Text('R', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.muted)),
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(color: AppColors.divider, height: 1),
+          Divider(color: AppColors.divider, height: 1),
           const SizedBox(height: 8),
 
           // Mono switch
@@ -611,8 +611,8 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
               HapticFeedback.selectionClick();
               _save(s.copyWith(mono: v));
             },
-            title: const Text('Mono Output', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text)),
-            subtitle: const Text('Sum stereo channels for single earbud listening', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            title: Text('Mono Output', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text)),
+            subtitle: Text('Sum stereo channels for single earbud listening', style: TextStyle(fontSize: 12, color: AppColors.muted)),
           ),
         ],
       ),
@@ -637,7 +637,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(Icons.high_quality_rounded, size: 18, color: AppColors.accent),
               SizedBox(width: 8),
@@ -687,7 +687,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
                 ),
                 subtitle: Text(
                   q.subtitle,
-                  style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                  style: TextStyle(fontSize: 11, color: AppColors.muted),
                 ),
                 trailing: isSelected
                     ? Container(
@@ -696,7 +696,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
                           color: AppColors.accent.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text('ACTIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent)),
+                        child: Text('ACTIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent)),
                       )
                     : null,
               ),

@@ -36,7 +36,7 @@ class AboutPage extends StatelessWidget {
                         child: Image.asset(
                           'assets/loopin.png',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
+                          errorBuilder: (_, __, ___) => Icon(
                             Icons.graphic_eq_rounded,
                             size: 52,
                             color: AppColors.accent,
@@ -50,7 +50,7 @@ class AboutPage extends StatelessWidget {
                       style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'A simple place for music you want to repeat.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.muted, height: 1.4),
@@ -62,7 +62,7 @@ class AboutPage extends StatelessWidget {
                         color: AppColors.surfaceElevated,
                         borderRadius: BorderRadius.circular(30),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Version $_version',
                         style: TextStyle(color: AppColors.muted, fontSize: 12),
                       ),
@@ -73,7 +73,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(height: 32),
               _sectionTitle('A little about Loopin'),
               _panel(
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
                     'Loopin is a music player built around a simple idea: your music should feel personal, easy to discover, and effortless to return to. Explore tracks, build your listening queue, save favorites, follow lyrics, and pick up where you left off.\n\nWe’re continuing to improve the listening experience with thoughtful features and a focus on reliable playback.',
@@ -101,7 +101,7 @@ class AboutPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Divider(height: 1, color: AppColors.divider),
+                    Divider(height: 1, color: AppColors.divider),
                     ListTile(
                       leading: const Icon(Icons.code_outlined),
                       title: const Text('Source code'),
@@ -109,7 +109,7 @@ class AboutPage extends StatelessWidget {
                       trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                       onTap: () => _showRepository(context),
                     ),
-                    const Divider(height: 1, color: AppColors.divider),
+                    Divider(height: 1, color: AppColors.divider),
                     ListTile(
                       leading: const Icon(Icons.shield_outlined),
                       title: const Text('Privacy & data'),
@@ -123,7 +123,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(height: 24),
               _sectionTitle('Made with care'),
               _panel(
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(16),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,7 +163,7 @@ class AboutPage extends StatelessWidget {
         padding: const EdgeInsets.only(left: 4, bottom: 10),
         child: Text(
           title,
-          style: const TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700),
         ),
       );
 

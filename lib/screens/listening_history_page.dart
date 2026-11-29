@@ -89,7 +89,7 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: Colors.white10),
             ),
-            child: const Center(
+            child: Center(
               child: SizedBox(
                 width: 20,
                 height: 20,
@@ -106,7 +106,7 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
     if (_items.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
-        child: const Text(
+        child: Text(
           'Songs you play will show up here.',
           style: TextStyle(color: AppColors.muted),
         ),
@@ -382,7 +382,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                           width: 52,
                           height: 52,
                           color: AppColors.surfaceElevated,
-                          child: const Icon(Icons.music_note, color: AppColors.muted),
+                          child: Icon(Icons.music_note, color: AppColors.muted),
                         )
                       : Image.network(
                           song.imageUrl,
@@ -393,7 +393,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                             width: 52,
                             height: 52,
                             color: AppColors.surfaceElevated,
-                            child: const Icon(Icons.music_note, color: AppColors.muted),
+                            child: Icon(Icons.music_note, color: AppColors.muted),
                           ),
                         ),
                 ),
@@ -418,13 +418,13 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                         song.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.muted,
                           fontSize: 12,
                         ),
                       ),
                       if (_previewing)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(top: 2),
                           child: Text(
                             'PREVIEWING · release to stop',
@@ -633,7 +633,7 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                         color: Colors.black.withValues(alpha: 0.75),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
+                          children: [
                             Icon(
                               Icons.graphic_eq_rounded,
                               color: AppColors.accent,
@@ -676,7 +676,7 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 11,
                       ),
@@ -695,7 +695,7 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
     return Container(
       color: AppColors.surfaceElevated,
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.music_note_rounded,
         color: AppColors.muted,
         size: 32,

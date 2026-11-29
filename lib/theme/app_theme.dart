@@ -10,16 +10,16 @@ extension LoopinThemeContext on BuildContext {
   }
 }
 
-/// Legacy constants retained for older widgets. New UI should use
-/// Theme.of(context) or AppPalette via the theme controller.
+/// Legacy constants retained for older widgets. Delegates to the active
+/// [themeController.palette] so theme changes apply everywhere.
 class AppColors {
-  static const background = Color(0xFF0D0D0D);
-  static const surface = Color(0xFF151515);
-  static const surfaceElevated = Color(0xFF1C1C1C);
-  static const accent = Colors.pinkAccent;
-  static const text = Colors.white;
-  static const muted = Colors.white60;
-  static const divider = Colors.white10;
+  static Color get background => themeController.palette.background;
+  static Color get surface => themeController.palette.surface;
+  static Color get surfaceElevated => themeController.palette.surfaceElevated;
+  static Color get accent => themeController.palette.accent;
+  static Color get text => themeController.palette.text;
+  static Color get muted => themeController.palette.muted;
+  static Color get divider => themeController.palette.divider;
 }
 
 class AppFonts {

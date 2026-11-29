@@ -341,7 +341,7 @@ class _HomePageState extends State<HomePage> {
         Image.asset('assets/images/Lloopin.png', height: isDesktop ? 38 : 34),
         if (isDesktop) ...[
           const SizedBox(width: 14),
-          const Text(
+          Text(
             'Good music, endlessly looped.',
             style: TextStyle(
               color: AppColors.muted,
@@ -413,7 +413,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     cursorColor: AppColors.accent,
                     textInputAction: TextInputAction.search,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Search songs, albums, artists...',
                       hintStyle: TextStyle(
                         color: AppColors.muted,
@@ -428,7 +428,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 if (_suggestionsLoading)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 10),
                     child: SizedBox(
                       width: 16,
@@ -443,7 +443,7 @@ class _HomePageState extends State<HomePage> {
                   IconButton(
                     tooltip: 'Clear',
                     splashRadius: 18,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close_rounded,
                       size: 18,
                       color: AppColors.muted,
@@ -456,7 +456,7 @@ class _HomePageState extends State<HomePage> {
                 IconButton(
                   tooltip: 'Search everywhere',
                   splashRadius: 20,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.search_rounded,
                     size: 20,
                     color: AppColors.accent,
@@ -507,7 +507,7 @@ class _HomePageState extends State<HomePage> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const SizedBox(
+                        SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
@@ -520,7 +520,7 @@ class _HomePageState extends State<HomePage> {
                           query.isNotEmpty
                               ? 'Searching for "$query"...'
                               : 'Searching...',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 13,
                           ),
@@ -536,7 +536,7 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         Text(
                           'No instant matches for "$query"',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 13,
                           ),
@@ -595,7 +595,7 @@ class _HomePageState extends State<HomePage> {
                             song.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11.5,
                             ),
@@ -607,7 +607,7 @@ class _HomePageState extends State<HomePage> {
                               shape: BoxShape.circle,
                               color: AppColors.accent.withValues(alpha: 0.15),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.play_arrow_rounded,
                               size: 18,
                               color: AppColors.accent,
@@ -647,7 +647,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.search_rounded,
                               size: 18,
                               color: AppColors.accent,
@@ -665,7 +665,7 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.arrow_forward_rounded,
                               size: 16,
                               color: AppColors.muted,
@@ -689,7 +689,7 @@ class _HomePageState extends State<HomePage> {
       height: 42,
       color: AppColors.surfaceElevated,
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.music_note_rounded,
         color: AppColors.muted,
         size: 20,
@@ -785,7 +785,7 @@ class _HomePageState extends State<HomePage> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: AppColors.text,
@@ -798,7 +798,7 @@ class _HomePageState extends State<HomePage> {
                             artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               color: AppColors.muted,
                             ),
@@ -819,7 +819,7 @@ class _HomePageState extends State<HomePage> {
   Widget _topSongPlaceholder() => Container(
         color: AppColors.surfaceElevated,
         alignment: Alignment.center,
-        child: const Icon(Icons.music_note_rounded, size: 34, color: AppColors.muted),
+        child: Icon(Icons.music_note_rounded, size: 34, color: AppColors.muted),
       );
 
   Widget _buildTrackProgressBar(Song song) {
@@ -866,7 +866,7 @@ class _HomePageState extends State<HomePage> {
                           value: progress,
                           minHeight: 2.5,
                           backgroundColor: Colors.white12,
-                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accent),
+                          valueColor: AlwaysStoppedAnimation<Color>(context.palette.accent),
                         ),
                       ),
                     );
@@ -990,7 +990,7 @@ class _HomePageState extends State<HomePage> {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
                             color: AppColors.text,
@@ -1001,7 +1001,7 @@ class _HomePageState extends State<HomePage> {
                             artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11,
                             ),
@@ -1019,7 +1019,7 @@ class _HomePageState extends State<HomePage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.play_arrow_rounded,
                           size: 14,
                           color: AppColors.accent,
@@ -1027,7 +1027,7 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(width: 2),
                         Text(
                           '$plays plays',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                             color: AppColors.muted,
@@ -1112,7 +1112,7 @@ class _HomePageState extends State<HomePage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.local_fire_department_rounded,
                             size: 15,
                             color: AppColors.accent,
@@ -1120,7 +1120,7 @@ class _HomePageState extends State<HomePage> {
                           const SizedBox(width: 4),
                           Text(
                             '$streak d streak',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                               color: AppColors.text,
@@ -1156,7 +1156,7 @@ class _HomePageState extends State<HomePage> {
                               const SizedBox(width: 6),
                               Text(
                                 topSongs.isNotEmpty ? 'Top on Repeat' : 'Your Listening Overview',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 0.3,
@@ -1179,7 +1179,7 @@ class _HomePageState extends State<HomePage> {
                 Row(children: metricCards),
                 if (topSongs.isNotEmpty) ...[
                   const SizedBox(height: 18),
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.repeat_rounded, size: 15, color: AppColors.muted),
                       SizedBox(width: 6),
@@ -1228,7 +1228,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 10),
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                   color: AppColors.text,
@@ -1237,7 +1237,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 3),
               Text(
                 label,
-                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
               ),
             ],
           ),
@@ -1248,7 +1248,7 @@ class _HomePageState extends State<HomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Your listening habits at a glance.',
           style: TextStyle(fontSize: 12, color: AppColors.muted),
         ),
@@ -1318,7 +1318,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
               color: AppColors.text,
@@ -1328,7 +1328,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 11,
               fontWeight: FontWeight.w500,
@@ -1353,7 +1353,7 @@ class _HomePageState extends State<HomePage> {
           const Spacer(),
           TextButton(
             onPressed: onAction,
-            child: Text(action, style: const TextStyle(color: AppColors.muted)),
+            child: Text(action, style: TextStyle(color: AppColors.muted)),
           ),
         ],
       ),
@@ -1436,7 +1436,7 @@ class _HomePageState extends State<HomePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'LOOPIN',
                     style: TextStyle(
                       color: AppColors.accent,

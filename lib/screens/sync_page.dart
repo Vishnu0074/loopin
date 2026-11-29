@@ -126,7 +126,7 @@ class _SyncPageState extends State<SyncPage>
         title: Text(title, style: const TextStyle(color: Colors.white)),
         content: Text(
           content,
-          style: const TextStyle(color: AppColors.muted, fontSize: 14),
+          style: TextStyle(color: AppColors.muted, fontSize: 14),
         ),
         actions: [
           TextButton(
@@ -239,7 +239,7 @@ class _SyncPageState extends State<SyncPage>
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
+              Text(
                 'Multi-device acoustic surround synchronization',
                 style: TextStyle(
                   color: AppColors.muted,
@@ -317,14 +317,14 @@ class _SyncPageState extends State<SyncPage>
                           width: 1,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.wifi_tethering_rounded,
                         color: AppColors.accent,
                         size: 28,
                       ),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -418,7 +418,7 @@ class _SyncPageState extends State<SyncPage>
                       ),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -570,7 +570,7 @@ class _SyncPageState extends State<SyncPage>
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.radar_rounded,
                     color: AppColors.accent,
                     size: 20,
@@ -628,7 +628,7 @@ class _SyncPageState extends State<SyncPage>
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.wifi_find_rounded,
                           color: AppColors.muted,
                           size: 24,
@@ -660,7 +660,7 @@ class _SyncPageState extends State<SyncPage>
                               color: AppColors.accent.withValues(alpha: 0.18),
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.speaker_group_rounded,
                               color: AppColors.accent,
                               size: 22,
@@ -682,7 +682,7 @@ class _SyncPageState extends State<SyncPage>
                                 const SizedBox(height: 2),
                                 Text(
                                   'Host: ${group.hostName} • ${group.membersCount} device${group.membersCount == 1 ? '' : 's'}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.muted,
                                     fontSize: 12,
                                   ),
@@ -820,7 +820,7 @@ class _SyncPageState extends State<SyncPage>
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.muted,
                     fontSize: 11,
                     height: 1.3,
@@ -911,7 +911,7 @@ class _SyncPageState extends State<SyncPage>
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          const Text(
+                          Text(
                             'Join Code: ',
                             style: TextStyle(
                               color: AppColors.muted,
@@ -954,7 +954,7 @@ class _SyncPageState extends State<SyncPage>
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  const Icon(
+                                  Icon(
                                     Icons.copy_rounded,
                                     size: 14,
                                     color: AppColors.muted,
@@ -965,7 +965,7 @@ class _SyncPageState extends State<SyncPage>
                           ),
                           const SizedBox(width: 10),
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.share_rounded,
                               size: 18,
                               color: AppColors.muted,
@@ -1141,7 +1141,7 @@ class _SyncPageState extends State<SyncPage>
           Text(
             label,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 10,
             ),
@@ -1195,7 +1195,7 @@ class _SyncPageState extends State<SyncPage>
                         track?.artist ?? 'Select a song from Queue',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.muted,
                           fontSize: 12,
                         ),
@@ -1222,7 +1222,7 @@ class _SyncPageState extends State<SyncPage>
                   ),
                   const SizedBox(width: 16),
                   Container(
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: AppColors.accent,
                     ),
@@ -1258,7 +1258,7 @@ class _SyncPageState extends State<SyncPage>
               // Follower Speaker Volume
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.volume_down_rounded,
                     color: AppColors.muted,
                     size: 20,
@@ -1283,7 +1283,7 @@ class _SyncPageState extends State<SyncPage>
                       ),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.volume_up_rounded,
                     color: AppColors.muted,
                     size: 20,
@@ -1305,7 +1305,7 @@ class _SyncPageState extends State<SyncPage>
         color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+      child: Icon(Icons.music_note_rounded, color: AppColors.muted),
     );
   }
 
@@ -1330,7 +1330,7 @@ class _SyncPageState extends State<SyncPage>
                 ),
               ),
               if (isHost)
-                const Text(
+                Text(
                   'Host controls kick permissions',
                   style: TextStyle(
                     color: AppColors.muted,
@@ -1400,7 +1400,7 @@ class _SyncPageState extends State<SyncPage>
                             device.isHost
                                 ? 'Master Clock Source'
                                 : 'RTT: ${device.latencyMs}ms • Drift: ${device.driftMs}ms',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11,
                             ),
@@ -1460,7 +1460,7 @@ class _SyncPageState extends State<SyncPage>
                 ),
               ),
               if (isHost)
-                const Text(
+                Text(
                   'Tap song to schedule play',
                   style: TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
@@ -1469,7 +1469,7 @@ class _SyncPageState extends State<SyncPage>
           const SizedBox(height: 10),
           if (queue.isEmpty)
             _buildGlassCard(
-              child: const Center(
+              child: Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
                   child: Text(
@@ -1542,7 +1542,7 @@ class _SyncPageState extends State<SyncPage>
                               song.artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: 11,
                               ),
@@ -1573,7 +1573,7 @@ class _SyncPageState extends State<SyncPage>
                           },
                         ),
                         IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close_rounded,
                             color: AppColors.muted,
                             size: 18,
@@ -1597,7 +1597,7 @@ class _SyncPageState extends State<SyncPage>
       width: 40,
       height: 40,
       color: Colors.white.withValues(alpha: 0.08),
-      child: const Icon(
+      child: Icon(
         Icons.music_note_rounded,
         color: AppColors.muted,
         size: 18,

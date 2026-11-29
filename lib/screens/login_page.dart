@@ -157,7 +157,7 @@ class _LoginPageState extends State<LoginPage>
                             ),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
+                          Text(
                             'Enter your credentials to continue listening.',
                             style: TextStyle(
                               color: AppColors.muted,
@@ -175,8 +175,8 @@ class _LoginPageState extends State<LoginPage>
                             style: const TextStyle(fontSize: 14),
                             decoration: InputDecoration(
                               labelText: 'Email address',
-                              labelStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
-                              prefixIcon: const Icon(
+                              labelStyle: TextStyle(fontSize: 13, color: AppColors.muted),
+                              prefixIcon: Icon(
                                 Icons.mail_outline_rounded,
                                 size: 19,
                                 color: AppColors.muted,
@@ -194,7 +194,7 @@ class _LoginPageState extends State<LoginPage>
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+                                borderSide: BorderSide(color: AppColors.accent, width: 1.5),
                               ),
                             ),
                           ),
@@ -209,8 +209,8 @@ class _LoginPageState extends State<LoginPage>
                             style: const TextStyle(fontSize: 14),
                             decoration: InputDecoration(
                               labelText: 'Password',
-                              labelStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
-                              prefixIcon: const Icon(
+                              labelStyle: TextStyle(fontSize: 13, color: AppColors.muted),
+                              prefixIcon: Icon(
                                 Icons.lock_outline_rounded,
                                 size: 19,
                                 color: AppColors.muted,
@@ -238,7 +238,7 @@ class _LoginPageState extends State<LoginPage>
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+                                borderSide: BorderSide(color: AppColors.accent, width: 1.5),
                               ),
                             ),
                           ),
@@ -365,7 +365,7 @@ class _LoginPageState extends State<LoginPage>
                             alignment: WrapAlignment.center,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              const Text(
+                              Text(
                                 "Don't have an account?",
                                 style: TextStyle(
                                   color: AppColors.muted,

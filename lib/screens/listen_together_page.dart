@@ -754,7 +754,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         ),
         content: Text(
           content,
-          style: const TextStyle(color: AppColors.muted, fontSize: 14),
+          style: TextStyle(color: AppColors.muted, fontSize: 14),
         ),
         actions: [
           TextButton(
@@ -868,7 +868,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 width: 1,
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.sensors_rounded, color: AppColors.accent, size: 16),
@@ -898,7 +898,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
         ),
         const SizedBox(height: 6),
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(horizontal: 24),
           child: Text(
             'Share music synchronously with friends across devices with sub-second clock alignment.',
@@ -1143,7 +1143,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   letterSpacing: 4,
                 ),
                 counterText: '',
-                prefixIcon: const Padding(
+                prefixIcon: Padding(
                   padding: EdgeInsets.only(left: 14, right: 6),
                   child: Icon(Icons.tag_rounded, color: AppColors.accent, size: 22),
                 ),
@@ -1154,7 +1154,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     if (_codeInput.text.isNotEmpty)
                       IconButton(
                         tooltip: 'Clear',
-                        icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
+                        icon: Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
                         onPressed: () {
                           _codeInput.clear();
                           setState(() {});
@@ -1163,7 +1163,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     else
                       IconButton(
                         tooltip: 'Paste from clipboard',
-                        icon: const Icon(Icons.content_paste_rounded, size: 18, color: AppColors.muted),
+                        icon: Icon(Icons.content_paste_rounded, size: 18, color: AppColors.muted),
                         onPressed: () async {
                           final data = await Clipboard.getData(Clipboard.kTextPlain);
                           if (data?.text != null) {
@@ -1233,7 +1233,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     }
                   }
                 },
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.content_paste_rounded, size: 13, color: AppColors.accent),
@@ -1307,14 +1307,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   color: AppColors.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wifi_tethering_rounded,
                   color: AppColors.accent,
                   size: 22,
                 ),
               ),
               const SizedBox(width: 12),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -1408,7 +1408,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 12,
               height: 1.3,
@@ -1423,7 +1423,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(left: 4, bottom: 12),
           child: Text(
             'HOW IT WORKS',
@@ -1498,7 +1498,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.muted,
                     fontSize: 11,
                     height: 1.35,
@@ -1591,17 +1591,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
+            Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
             const SizedBox(width: 8),
             const Expanded(child: Text('People in this room', style: TextStyle(
               color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700,
             ))),
             Text('${_participants.length} connected',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+              style: TextStyle(color: AppColors.muted, fontSize: 11)),
           ]),
           const SizedBox(height: 10),
           if (_participants.isEmpty)
-            const Text('Waiting for participants…',
+            Text('Waiting for participants…',
               style: TextStyle(color: AppColors.muted, fontSize: 12))
           else ...[
             ...hosts.map((person) => _buildParticipantRow(person, isHost: true)),
@@ -1644,12 +1644,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: _sharingSystemAudio ? AppColors.accent.withValues(alpha: 0.45) : Colors.white.withValues(alpha: 0.06))),
       child: Row(children: [
-        Container(width: 38, height: 38, decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.surround_sound_rounded, color: AppColors.accent)),
+        Container(width: 38, height: 38, decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: Icon(Icons.surround_sound_rounded, color: AppColors.accent)),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text("Share device audio", style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
           const SizedBox(height: 3),
-          Text(_sharingSystemAudio ? "Broadcasting audio-only over the room connection" : "Android will ask you to allow audio capture", style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+          Text(_sharingSystemAudio ? "Broadcasting audio-only over the room connection" : "Android will ask you to allow audio capture", style: TextStyle(color: AppColors.muted, fontSize: 11)),
         ])),
         Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeThumbColor: AppColors.accent),
       ]),
@@ -1795,7 +1795,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
                     Text(
                       'ROOM CODE',
@@ -1921,7 +1921,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                         color: AppColors.accent.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
+                      child: Text(
                         'NOW STREAMING',
                         style: TextStyle(
                           color: AppColors.accent,
@@ -1947,7 +1947,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       song?.artist ?? 'Playback begins as soon as track starts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 12,
                       ),
@@ -1958,13 +1958,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             ],
           ),
           const SizedBox(height: 14),
-          const Divider(color: AppColors.divider, height: 1),
+          Divider(color: AppColors.divider, height: 1),
           const SizedBox(height: 10),
           if (_host)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
                   children: [
                     Icon(Icons.tune_rounded, color: AppColors.muted, size: 16),
                     SizedBox(width: 6),
@@ -2030,7 +2030,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   _playing
                       ? 'In sync with host playback'
                       : 'Host paused playback',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
                 const Spacer(),
                 const Text(
@@ -2175,7 +2175,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   ? 'Search and add tracks to start jamming with friends!'
                   : 'The host has not added any songs yet.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
             if (_host) ...[
               const SizedBox(height: 16),
@@ -2203,7 +2203,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             children: [
               Text(
                 'UP NEXT (${_queue.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.muted,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -2213,12 +2213,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               if (_host)
                 TextButton.icon(
                   onPressed: () => setState(() => _roomTab = 2),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.add_rounded,
                     size: 14,
                     color: AppColors.accent,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Add Song',
                     style: TextStyle(color: AppColors.accent, fontSize: 11),
                   ),
@@ -2291,7 +2291,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 song.artist,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2311,7 +2311,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     alignment: Alignment.center,
                     child: Text(
                       '${index + 1}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
@@ -2355,7 +2355,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   ? 'Listener suggestions will pop up here for your approval.'
                   : 'Suggest songs to the host using the search tab!',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
@@ -2376,7 +2376,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Text(
             'PENDING REQUESTS (${_suggestions.length})',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 11,
               fontWeight: FontWeight.bold,
@@ -2401,7 +2401,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_outline_rounded,
                       size: 14,
                       color: AppColors.accent,
@@ -2409,7 +2409,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     const SizedBox(width: 6),
                     Text(
                       'Suggested by $user',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -2452,7 +2452,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                             song.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11,
                             ),
@@ -2494,7 +2494,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                           color: Colors.white.withValues(alpha: 0.06),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Pending',
                           style: TextStyle(
                             color: AppColors.muted,
@@ -2525,7 +2525,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
           child: Row(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
                 child: Icon(
                   Icons.search_rounded,
@@ -2554,7 +2554,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     _searchInput.clear();
                     setState(() => _results = []);
                   },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
                     size: 18,
                     color: AppColors.muted,
@@ -2562,7 +2562,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 ),
               IconButton(
                 onPressed: _searching ? null : _search,
-                icon: const Icon(
+                icon: Icon(
                   Icons.arrow_forward_rounded,
                   color: AppColors.accent,
                   size: 20,
@@ -2572,7 +2572,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
         ),
         if (_searching)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8),
             child: LinearProgressIndicator(
               color: AppColors.accent,
@@ -2598,7 +2598,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   _host
                       ? 'Find songs to add to the queue'
                       : 'Search tracks to suggest to the host',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                  style: TextStyle(color: AppColors.muted, fontSize: 13),
                 ),
               ],
             ),
@@ -2644,7 +2644,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 '${song.artist} • ${_formatDuration(song.durationSeconds)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
               trailing: _host
                   ? FilledButton.tonalIcon(
@@ -2738,7 +2738,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       color: Colors.white.withValues(alpha: 0.05),
       borderRadius: BorderRadius.circular(8),
     ),
-    child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+    child: Icon(Icons.music_note_rounded, color: AppColors.muted),
   );
 }
 
@@ -2748,12 +2748,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
 class _EqualizerBars extends StatefulWidget {
   final bool isPlaying;
-  final Color color;
+  final Color? color;
   final double size;
 
   const _EqualizerBars({
     required this.isPlaying,
-    this.color = AppColors.accent,
+    this.color,
     this.size = 18,
   });
 
@@ -2839,7 +2839,7 @@ class _EqualizerBarsState extends State<_EqualizerBars>
       width: (widget.size * 1.1) / 4,
       height: widget.size * fraction,
       decoration: BoxDecoration(
-        color: widget.color,
+        color: widget.color ?? context.palette.accent,
         borderRadius: BorderRadius.circular(2),
       ),
     );

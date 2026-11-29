@@ -330,7 +330,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Explore songs, artists and albums. Tap any track to start a queue.',
             style: TextStyle(color: AppColors.muted, height: 1.4),
           ),
@@ -390,7 +390,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Expanded(child: Column(
+            Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Picked for you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
@@ -410,7 +410,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
           if (_loadingSuggestions && songs.isEmpty)
             const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
           else if (_suggestionError != null && songs.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(_suggestionError!, style: const TextStyle(color: AppColors.muted)))
+            Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(_suggestionError!, style: TextStyle(color: AppColors.muted)))
           else if (songs.isNotEmpty) ...[
             const SizedBox(height: 12),
             MasonryGridView.count(
@@ -484,7 +484,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     filterQuality: FilterQuality.medium,
                     errorBuilder: (_, __, ___) => Container(
                       color: AppColors.surfaceElevated,
-                      child: const Center(child: Icon(Icons.music_note_rounded, color: AppColors.muted, size: 34)),
+                      child: Center(child: Icon(Icons.music_note_rounded, color: AppColors.muted, size: 34)),
                     ),
                   ),
                   DecoratedBox(
@@ -529,7 +529,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     style: const TextStyle(fontWeight: FontWeight.w700, height: 1.2, fontSize: 13)),
                   const SizedBox(height: 5),
                   Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                    style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
                   if (song.album != null && song.album!.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(song.album!, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -568,7 +568,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted, height: 1.4),
+              style: TextStyle(color: AppColors.muted, height: 1.4),
             ),
             if (action != null) ...[
               const SizedBox(height: 18),

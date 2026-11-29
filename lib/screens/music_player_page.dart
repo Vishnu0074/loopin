@@ -119,7 +119,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     final song = _current;
     final player = _player;
     if (song == null)
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: Text('Nothing is playing')),
       );
@@ -199,7 +199,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                       children: [
                                         Row(
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.queue_music_rounded,
                                               color: AppColors.accent,
                                               size: 20,
@@ -216,7 +216,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                             const Spacer(),
                                             Text(
                                               '${_audio.queue.length} songs',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 12,
                                                 color: AppColors.muted,
                                               ),
@@ -311,7 +311,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 5),
-              const Text(
+              Text(
                 'Choose how your music player looks.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
@@ -380,13 +380,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       ),
                       subtitle: Text(
                         details.$2,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           color: AppColors.muted,
                         ),
                       ),
                       trailing: selected
-                          ? const Icon(
+                          ? Icon(
                               Icons.check_circle_rounded,
                               color: AppColors.accent,
                             )
@@ -542,7 +542,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       song.imageUrl,
                       fit: BoxFit.cover,
                       filterQuality: FilterQuality.high,
-                      errorBuilder: (_, __, ___) => const ColoredBox(
+                      errorBuilder: (_, __, ___) => ColoredBox(
                         color: AppColors.surfaceElevated,
                         child: Icon(Icons.music_note_rounded, size: 80),
                       ),
@@ -572,7 +572,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          style: TextStyle(color: AppColors.muted, fontSize: 13),
         ),
         const SizedBox(height: 22),
         _pulseWaveSeeker(player, accent),
@@ -586,75 +586,75 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Widget _pulseWaveSeeker(AudioPlayer? player, Color accent) =>
-      StreamBuilder<Duration>(
-        stream: player?.positionStream,
-        initialData: Duration.zero,
-        builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
-          stream: player?.durationStream,
-          builder: (context, durationSnapshot) {
-            final position = positionSnapshot.data ?? Duration.zero;
-            final duration = durationSnapshot.data ?? Duration.zero;
-            final maxMs = duration.inMilliseconds > 0
-                ? duration.inMilliseconds
-                : 1;
-            final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+  Widget _pulseWaveSeeker(
+    AudioPlayer? player,
+    Color accent,
+  ) => StreamBuilder<Duration>(
+    stream: player?.positionStream,
+    initialData: Duration.zero,
+    builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+      stream: player?.durationStream,
+      builder: (context, durationSnapshot) {
+        final position = positionSnapshot.data ?? Duration.zero;
+        final duration = durationSnapshot.data ?? Duration.zero;
+        final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+        final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
 
-            void seekTo(double dx, double width) {
-              if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
-                return;
-              }
-              final fraction = (dx / width).clamp(0.0, 1.0);
-              _audio.seek(
-                Duration(
-                  milliseconds: (fraction * duration.inMilliseconds).round(),
-                ),
-              );
-            }
+        void seekTo(double dx, double width) {
+          if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
+            return;
+          }
+          final fraction = (dx / width).clamp(0.0, 1.0);
+          _audio.seek(
+            Duration(
+              milliseconds: (fraction * duration.inMilliseconds).round(),
+            ),
+          );
+        }
 
-            return Column(
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => seekTo(d.localPosition.dx, width),
-                      onHorizontalDragUpdate: (d) =>
-                          seekTo(d.localPosition.dx, width),
-                      child: SizedBox(
-                        height: 44,
-                        width: width,
-                        child: CustomPaint(
-                          painter: _PulseCurveSeekerPainter(
-                            progress: progress,
-                            activeColor: accent,
-                            inactiveColor: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
+        return Column(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => seekTo(d.localPosition.dx, width),
+                  onHorizontalDragUpdate: (d) =>
+                      seekTo(d.localPosition.dx, width),
+                  child: SizedBox(
+                    height: 44,
+                    width: width,
+                    child: CustomPaint(
+                      painter: _PulseCurveSeekerPainter(
+                        progress: progress,
+                        activeColor: accent,
+                        inactiveColor: Colors.white.withValues(alpha: 0.22),
                       ),
-                    );
-                  },
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _duration(position),
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _duration(position),
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                    Text(
-                      _duration(duration),
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                  ],
+                Text(
+                  _duration(duration),
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
               ],
-            );
-          },
-        ),
-      );
+            ),
+          ],
+        );
+      },
+    ),
+  );
 
   Widget _pulseControls(AudioPlayer? player, Color accent) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -793,7 +793,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               text: TextSpan(
                 style: const TextStyle(fontSize: 12),
                 children: [
-                  const TextSpan(
+                  TextSpan(
                     text: 'album  ',
                     style: TextStyle(color: AppColors.muted),
                   ),
@@ -830,7 +830,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
             Text(
               '${queue.length} tracks',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(color: AppColors.muted, fontSize: 11),
             ),
           ],
         ),
@@ -867,7 +867,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               track.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(color: AppColors.muted, fontSize: 11),
             ),
             trailing: active
                 ? Icon(Icons.graphic_eq_rounded, color: accent)
@@ -1017,14 +1017,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 children: [
                   Text(
                     _duration(position),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.muted,
                       fontSize: 11,
                     ),
                   ),
                   Text(
                     _duration(duration),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.muted,
                       fontSize: 11,
                     ),
@@ -1202,7 +1202,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         ),
         const SizedBox(height: 8),
         if (artistTracks.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 18),
             child: Text(
               'More tracks from this artist will appear here when available in your queue.',
@@ -1359,7 +1359,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                           song.imageUrl,
                           fit: BoxFit.cover,
                           filterQuality: FilterQuality.high,
-                          errorBuilder: (_, __, ___) => const ColoredBox(
+                          errorBuilder: (_, __, ___) => ColoredBox(
                             color: AppColors.surfaceElevated,
                             child: Icon(Icons.music_note_rounded, size: 56),
                           ),
@@ -1395,7 +1395,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             text: TextSpan(
               style: const TextStyle(fontSize: 13),
               children: [
-                const TextSpan(
+                TextSpan(
                   text: 'Album, ',
                   style: TextStyle(color: AppColors.muted),
                 ),
@@ -1483,7 +1483,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                             track.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: AppColors.muted,
                             ),
@@ -1527,84 +1527,84 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Widget _sleeveTimelineSeeker(AudioPlayer? player, Color accent) =>
-      StreamBuilder<Duration>(
-        stream: player?.positionStream,
-        initialData: Duration.zero,
-        builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
-          stream: player?.durationStream,
-          builder: (context, durationSnapshot) {
-            final position = positionSnapshot.data ?? Duration.zero;
-            final duration = durationSnapshot.data ?? Duration.zero;
-            final maxMs = duration.inMilliseconds > 0
-                ? duration.inMilliseconds
-                : 1;
-            final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+  Widget _sleeveTimelineSeeker(
+    AudioPlayer? player,
+    Color accent,
+  ) => StreamBuilder<Duration>(
+    stream: player?.positionStream,
+    initialData: Duration.zero,
+    builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+      stream: player?.durationStream,
+      builder: (context, durationSnapshot) {
+        final position = positionSnapshot.data ?? Duration.zero;
+        final duration = durationSnapshot.data ?? Duration.zero;
+        final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+        final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
 
-            void seekTo(double dx, double width) {
-              if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
-                return;
-              }
-              final fraction = (dx / width).clamp(0.0, 1.0);
-              _audio.seek(
-                Duration(
-                  milliseconds: (fraction * duration.inMilliseconds).round(),
-                ),
-              );
-            }
+        void seekTo(double dx, double width) {
+          if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
+            return;
+          }
+          final fraction = (dx / width).clamp(0.0, 1.0);
+          _audio.seek(
+            Duration(
+              milliseconds: (fraction * duration.inMilliseconds).round(),
+            ),
+          );
+        }
 
-            return Column(
+        return Column(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => seekTo(d.localPosition.dx, width),
+                  onHorizontalDragUpdate: (d) =>
+                      seekTo(d.localPosition.dx, width),
+                  child: SizedBox(
+                    height: 30,
+                    width: width,
+                    child: CustomPaint(
+                      painter: _SleeveSeekerPainter(
+                        progress: progress,
+                        activeColor: accent,
+                        trackColor: AppColors.surfaceElevated,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => seekTo(d.localPosition.dx, width),
-                      onHorizontalDragUpdate: (d) =>
-                          seekTo(d.localPosition.dx, width),
-                      child: SizedBox(
-                        height: 30,
-                        width: width,
-                        child: CustomPaint(
-                          painter: _SleeveSeekerPainter(
-                            progress: progress,
-                            activeColor: accent,
-                            trackColor: AppColors.surfaceElevated,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                Text(
+                  _duration(position),
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _duration(position),
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    Text(
-                      _duration(duration),
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
+                Text(
+                  _duration(duration),
+                  style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
               ],
-            );
-          },
-        ),
-      );
+            ),
+          ],
+        );
+      },
+    ),
+  );
 
   Widget _sleeveControls(AudioPlayer? player, Color accent) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2020,11 +2020,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               children: [
                 Text(
                   _duration(position),
-                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                  style: TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
                 Text(
                   _duration(duration),
-                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                  style: TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
               ],
             ),
@@ -2038,7 +2038,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     final queue = _audio.queue;
     final currentIdx = _audio.currentIndex ?? 0;
     if (queue.isEmpty) {
-      return const Center(
+      return Center(
         child: Text('Queue is empty', style: TextStyle(color: AppColors.muted)),
       );
     }
@@ -2067,7 +2067,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 width: 40,
                 height: 40,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(
+                errorBuilder: (_, __, ___) => SizedBox(
                   width: 40,
                   height: 40,
                   child: ColoredBox(
@@ -2090,10 +2090,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               song.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: AppColors.muted),
+              style: TextStyle(fontSize: 11, color: AppColors.muted),
             ),
             trailing: isCurrent
-                ? const Icon(
+                ? Icon(
                     Icons.graphic_eq_rounded,
                     color: AppColors.accent,
                     size: 18,
@@ -2204,7 +2204,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             song.imageUrl,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
-            errorBuilder: (_, __, ___) => const ColoredBox(
+            errorBuilder: (_, __, ___) => ColoredBox(
               color: AppColors.surfaceElevated,
               child: Icon(Icons.music_note_rounded, size: 80),
             ),
@@ -2235,7 +2235,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               song.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.accent,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -2337,7 +2337,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         child: Container(
           width: 74,
           height: 74,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppColors.accent,
             shape: BoxShape.circle,
           ),
@@ -2513,7 +2513,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 ),
               ),
               const SizedBox(height: 20),
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.speaker_group_rounded, color: AppColors.accent),
                   SizedBox(width: 10),
@@ -2524,13 +2524,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Loopin follows Android’s media output route. Connect your Bluetooth device, then select it from Android’s media output controls.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 14),
               if (_audioOutput.isAndroid) ...[
-                const Text(
+                Text(
                   'DETECTED OUTPUTS',
                   style: TextStyle(
                     color: AppColors.muted,
@@ -2541,7 +2541,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 ),
                 const SizedBox(height: 8),
                 if (outputs.isEmpty)
-                  const ListTile(
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
                       Icons.speaker_outlined,
@@ -2567,7 +2567,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       title: Text(device['name']?.toString() ?? 'Audio device'),
                       subtitle: Text(
                         device['type']?.toString() ?? 'Available media output',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.muted,
                           fontSize: 11,
                         ),
@@ -2575,7 +2575,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     );
                   }),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Android does not expose a public API for ordinary apps to force other apps onto a different speaker. Some phone manufacturers provide a separate-app audio feature in system settings.',
                   style: TextStyle(
                     color: AppColors.muted,
@@ -2584,7 +2584,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   ),
                 ),
               ] else
-                const Text(
+                Text(
                   'Audio output routing is managed by your operating system.',
                   style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
@@ -2698,7 +2698,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           height: 42,
           fit: BoxFit.cover,
           filterQuality: FilterQuality.high,
-          errorBuilder: (_, __, ___) => const SizedBox(
+          errorBuilder: (_, __, ___) => SizedBox(
             width: 42,
             height: 42,
             child: ColoredBox(
@@ -2889,7 +2889,7 @@ class _QueueSheet extends StatelessWidget {
                   ),
                   Text(
                     '${(audio.queue.isNotEmpty ? audio.queue.length - 1 : 0)} tracks',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.muted,
                       fontSize: 12,
                     ),
@@ -2904,7 +2904,7 @@ class _QueueSheet extends StatelessWidget {
                 builder: (context, snapshot) {
                   final songs = snapshot.data ?? const <Song>[];
                   if (songs.isEmpty) {
-                    return const Center(
+                    return Center(
                       child: Text(
                         'Your queue is empty',
                         style: TextStyle(color: AppColors.muted),
@@ -2938,7 +2938,7 @@ class _QueueSheet extends StatelessWidget {
                               height: 50,
                               fit: BoxFit.cover,
                               filterQuality: FilterQuality.high,
-                              errorBuilder: (_, __, ___) => const SizedBox(
+                              errorBuilder: (_, __, ___) => SizedBox(
                                 width: 50,
                                 height: 50,
                                 child: ColoredBox(
@@ -2967,7 +2967,7 @@ class _QueueSheet extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: active
-                              ? const Icon(
+                              ? Icon(
                                   Icons.graphic_eq_rounded,
                                   color: AppColors.accent,
                                 )
@@ -3320,7 +3320,12 @@ class _SleeveSeekerPainter extends CustomPainter {
     // Active played capsule with soft glow
     if (thumbX > 2) {
       final activeRect = RRect.fromRectAndRadius(
-        Rect.fromLTRB(0, midY - trackHeight / 2, thumbX, midY + trackHeight / 2),
+        Rect.fromLTRB(
+          0,
+          midY - trackHeight / 2,
+          thumbX,
+          midY + trackHeight / 2,
+        ),
         const Radius.circular(trackHeight / 2),
       );
       canvas.drawShadow(
@@ -3347,7 +3352,11 @@ class _SleeveSeekerPainter extends CustomPainter {
         ..color = activeColor.withValues(alpha: 0.25)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
-    canvas.drawCircle(thumbCenter, 7.5, Paint()..color = const Color(0xFF141418));
+    canvas.drawCircle(
+      thumbCenter,
+      7.5,
+      Paint()..color = const Color(0xFF141418),
+    );
     canvas.drawCircle(
       thumbCenter,
       7.5,

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -527,7 +528,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         if (generation != _stateApplyGeneration && _current?.id != song.id) {
           return;
         }
-        await player.setUrl(url, preload: true);
+        await player.setAudioSource(
+          AudioSource.uri(
+            Uri.parse(url),
+            tag: MediaItem(
+              id: song.id,
+              album: song.album ?? 'Loopin',
+              title: song.title,
+              artist: song.artist,
+              artUri: Uri.tryParse(song.imageUrl),
+            ),
+          ),
+          preload: true,
+        );
         _listenerTrackId = song.id;
       } catch (error) {
         if (mounted) {
@@ -553,10 +566,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final targetServer = targetEpochMs > 0
         ? targetEpochMs
         : _int(state['server_time_ms']);
-    final targetLocal = targetServer > 0
-        ? targetServer - _serverClockOffsetMs
-        : now;
-    final elapsed = targetServer > 0
+    final elapsed = (_hasClockOffset && targetServer > 0)
         ? (now + _serverClockOffsetMs - targetServer).clamp(0, 600000).toInt()
         : 0;
     final position =
@@ -567,21 +577,15 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
-    final delay = (targetLocal - DateTime.now().millisecondsSinceEpoch)
-        .clamp(0, 3000)
-        .toInt();
-    _controlTimer = Timer(Duration(milliseconds: delay), () {
-      if (generation != _stateApplyGeneration) return;
-      if (state['playing'] == true) {
-        unawaited(_audio.player.then((p) {
-          if (p.playing) return p.pause();
-          return Future<void>.value();
-        }));
-        if (!player.playing) unawaited(player.play());
-      } else if (player.playing) {
-        unawaited(player.pause());
-      }
-    });
+    if (state['playing'] == true) {
+      unawaited(_audio.player.then((p) {
+        if (p.playing) return p.pause();
+        return Future<void>.value();
+      }));
+      if (!player.playing) unawaited(player.play());
+    } else if (player.playing) {
+      unawaited(player.pause());
+    }
   }
 
   Future<void> _publishInitialState() async {
@@ -841,26 +845,21 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Future<void> _toggle() async {
     final player = await _audio.player;
     final wasPlaying = player.playing;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    const leadMs = 220;
-    final targetLocal = now + leadMs;
-    final targetServer = targetLocal + _serverClockOffsetMs;
-    final position = player.position.inMilliseconds + (wasPlaying ? leadMs : 0);
-
+    final position = player.position.inMilliseconds;
     _controlTimer?.cancel();
-    _controlTimer = Timer(const Duration(milliseconds: leadMs), () {
-      if (wasPlaying) {
-        unawaited(player.pause());
-      } else {
-        unawaited(player.play());
-      }
-    });
+    if (wasPlaying) {
+      unawaited(player.pause());
+    } else {
+      unawaited(player.play());
+    }
+    _lastSentPlaying = !wasPlaying;
     if (mounted) setState(() => _playing = !wasPlaying);
     _send({
       'action': 'playback',
       'event': wasPlaying ? 'pause' : 'play',
       'position_ms': position,
-      'target_epoch_ms': targetServer,
+      'target_epoch_ms':
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
     });
   }
 

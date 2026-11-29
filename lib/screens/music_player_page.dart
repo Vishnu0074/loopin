@@ -529,7 +529,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             text: TextSpan(
               style: const TextStyle(fontSize: 13),
               children: [
-                
                 TextSpan(
                   text: song.artist,
                   style: TextStyle(color: accent, fontWeight: FontWeight.w600),
@@ -649,72 +648,69 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
         child: Container(
           width: discSize,
           height: discSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 30,
-                  offset: const Offset(0, 12),
-                ),
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.14),
-                  blurRadius: 36,
-                ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                ClipOval(
-                  child: Image.network(
-                    song.imageUrl,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.55),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+              BoxShadow(color: accent.withValues(alpha: 0.14), blurRadius: 36),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              ClipOval(
+                child: Image.network(
+                  song.imageUrl,
+                  width: discSize,
+                  height: discSize,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) => Container(
                     width: discSize,
                     height: discSize,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: discSize,
-                      height: discSize,
-                      color: AppColors.surfaceElevated,
-                      child: const Icon(
-                        Icons.album_rounded,
-                        size: 96,
-                        color: Colors.white38,
-                      ),
+                    color: AppColors.surfaceElevated,
+                    child: const Icon(
+                      Icons.album_rounded,
+                      size: 96,
+                      color: Colors.white38,
                     ),
                   ),
                 ),
-                // Subtle vinyl translucent inner ring
-                Container(
-                  width: ringSize,
-                  height: ringSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black.withValues(alpha: 0.28),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      width: 1.2,
-                    ),
+              ),
+              // Subtle vinyl translucent inner ring
+              Container(
+                width: ringSize,
+                height: ringSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black.withValues(alpha: 0.28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    width: 1.2,
                   ),
                 ),
-                // Center spindle hole matching Loopin dark background
-                Container(
-                  width: holeSize,
-                  height: holeSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.background,
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.35),
-                      width: 1.5,
-                    ),
+              ),
+              // Center spindle hole matching Loopin dark background
+              Container(
+                width: holeSize,
+                height: holeSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.background,
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.35),
+                    width: 1.5,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
+      ),
     );
   }
 

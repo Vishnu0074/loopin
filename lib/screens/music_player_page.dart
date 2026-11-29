@@ -396,10 +396,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       ),
                       subtitle: Text(
                         details.$2,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 11, color: AppColors.muted),
                       ),
                       trailing: selected
                           ? Icon(
@@ -799,32 +796,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
           ),
         ),
-        if ((song.album ?? '').isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Center(
-            child: RichText(
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              text: TextSpan(
-                style: const TextStyle(fontSize: 12),
-                children: [
-                  TextSpan(
-                    text: 'album  ',
-                    style: TextStyle(color: AppColors.muted),
-                  ),
-                  TextSpan(
-                    text: song.album!,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+
         const SizedBox(height: 24),
         _vinylWaveformScrubber(song, player, accent),
         const SizedBox(height: 22),
@@ -1033,17 +1005,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 children: [
                   Text(
                     _duration(position),
-                    style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
                   ),
                   Text(
                     _duration(duration),
-                    style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
                   ),
                 ],
               ),
@@ -2108,10 +2074,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               style: TextStyle(fontSize: 11, color: AppColors.muted),
             ),
             trailing: isCurrent
-                ? AnimatedMorphingEq(
-                    color: AppColors.accent,
-                    size: 18,
-                  )
+                ? AnimatedMorphingEq(color: AppColors.accent, size: 18)
                 : ReorderableDragStartListener(
                     index: index,
                     child: const Icon(
@@ -2581,10 +2544,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       title: Text(device['name']?.toString() ?? 'Audio device'),
                       subtitle: Text(
                         device['type']?.toString() ?? 'Available media output',
-                        style: TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 11,
-                        ),
+                        style: TextStyle(color: AppColors.muted, fontSize: 11),
                       ),
                     );
                   }),
@@ -2903,10 +2863,7 @@ class _QueueSheet extends StatelessWidget {
                   ),
                   Text(
                     '${(audio.queue.isNotEmpty ? audio.queue.length - 1 : 0)} tracks',
-                    style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -2981,9 +2938,7 @@ class _QueueSheet extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: active
-                              ? AnimatedMorphingEq(
-                                  color: AppColors.accent,
-                                )
+                              ? AnimatedMorphingEq(color: AppColors.accent)
                               : ReorderableDelayedDragStartListener(
                                   index: index,
                                   child: const Padding(

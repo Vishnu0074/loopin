@@ -464,56 +464,281 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Widget _pulseLayout(Song song, AudioPlayer? player, bool wide) => Column(
-    children: [
-      const SizedBox(height: 8),
-      Container(
-        constraints: BoxConstraints(maxWidth: wide ? 390 : 310),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.accent.withValues(alpha: .10),
-              blurRadius: 50,
-            ),
-          ],
-        ),
-        child: ClipOval(
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Image.network(
-              song.imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const ColoredBox(
-                color: AppColors.surfaceElevated,
-                child: Icon(Icons.music_note_rounded, size: 90),
-              ),
+  Widget _pulseLayout(Song song, AudioPlayer? player, bool wide) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final artSize = wide ? 260.0 : 226.0;
+    final discSize = artSize * 0.86;
+    final subtitle = (song.album ?? '').isNotEmpty
+        ? '${song.artist} - ${song.album}'
+        : song.artist;
+
+    return Column(
+      children: [
+        const SizedBox(height: 10),
+        Center(
+          child: SizedBox(
+            width: artSize + discSize * 0.36,
+            height: artSize,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: artSize * 0.44,
+                  child: Container(
+                    width: discSize,
+                    height: discSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const RadialGradient(
+                        colors: [
+                          Color(0xFF282830),
+                          Color(0xFF0A0A0E),
+                          Color(0xFF1F1F26),
+                          Color(0xFF09090C),
+                        ],
+                        stops: [0.35, 0.62, 0.82, 1.0],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          blurRadius: 24,
+                          offset: const Offset(4, 10),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: Container(
+                        width: discSize * 0.34,
+                        height: discSize * 0.34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: accent.withValues(alpha: 0.82),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: artSize,
+                  height: artSize,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        blurRadius: 30,
+                        offset: const Offset(0, 14),
+                      ),
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.12),
+                        blurRadius: 34,
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Image.network(
+                      song.imageUrl,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                      errorBuilder: (_, __, ___) => const ColoredBox(
+                        color: AppColors.surfaceElevated,
+                        child: Icon(Icons.music_note_rounded, size: 80),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
+        const SizedBox(height: 30),
+        Text(
+          song.title.toUpperCase(),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 2.8,
+            height: 1.25,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          subtitle,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+        ),
+        const SizedBox(height: 22),
+        _pulseWaveSeeker(player, accent),
+        const SizedBox(height: 16),
+        _pulseControls(player, accent),
+        const SizedBox(height: 22),
+        _secondaryActions(),
+        const SizedBox(height: 24),
+        _upNext(),
+      ],
+    );
+  }
+
+  Widget _pulseWaveSeeker(AudioPlayer? player, Color accent) =>
+      StreamBuilder<Duration>(
+        stream: player?.positionStream,
+        initialData: Duration.zero,
+        builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+          stream: player?.durationStream,
+          builder: (context, durationSnapshot) {
+            final position = positionSnapshot.data ?? Duration.zero;
+            final duration = durationSnapshot.data ?? Duration.zero;
+            final maxMs = duration.inMilliseconds > 0
+                ? duration.inMilliseconds
+                : 1;
+            final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+
+            void seekTo(double dx, double width) {
+              if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
+                return;
+              }
+              final fraction = (dx / width).clamp(0.0, 1.0);
+              _audio.seek(
+                Duration(
+                  milliseconds: (fraction * duration.inMilliseconds).round(),
+                ),
+              );
+            }
+
+            return Column(
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => seekTo(d.localPosition.dx, width),
+                      onHorizontalDragUpdate: (d) =>
+                          seekTo(d.localPosition.dx, width),
+                      child: SizedBox(
+                        height: 44,
+                        width: width,
+                        child: CustomPaint(
+                          painter: _PulseCurveSeekerPainter(
+                            progress: progress,
+                            activeColor: accent,
+                            inactiveColor: Colors.white.withValues(alpha: 0.22),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _duration(position),
+                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    ),
+                    Text(
+                      _duration(duration),
+                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+  Widget _pulseControls(AudioPlayer? player, Color accent) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      _modeButton(
+        Icons.repeat_rounded,
+        player?.loopMode == LoopMode.one,
+        player == null ? null : _audio.toggleRepeat,
       ),
-      const SizedBox(height: 28),
-      Text(
-        song.title,
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
+      IconButton(
+        iconSize: 32,
+        onPressed: player == null
+            ? null
+            : () {
+                _audio.previous();
+                _preloadLyrics();
+              },
+        icon: const Icon(Icons.skip_previous_rounded),
       ),
-      const SizedBox(height: 6),
-      Text(
-        song.artist,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: AppColors.accent, fontSize: 15),
+      GestureDetector(
+        onTap: player == null ? null : () async => _audio.togglePlayback(),
+        child: Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            color: accent,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.36),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: StreamBuilder<PlayerState>(
+            stream: player?.playerStateStream,
+            builder: (context, snapshot) {
+              final state = snapshot.data;
+              final loading =
+                  state?.processingState == ProcessingState.loading ||
+                  state?.processingState == ProcessingState.buffering;
+              return Center(
+                child: loading
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        state?.playing == true
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 38,
+                      ),
+              );
+            },
+          ),
+        ),
       ),
-      const SizedBox(height: 20),
-      _progress(player),
-      const SizedBox(height: 10),
-      _mainControls(player),
-      const SizedBox(height: 16),
-      _secondaryActions(),
-      const SizedBox(height: 24),
-      _upNext(),
+      IconButton(
+        iconSize: 32,
+        onPressed: player == null || _changingTrack
+            ? null
+            : () async {
+                setState(() => _changingTrack = true);
+                try {
+                  await _audio.next();
+                  _preloadLyrics();
+                } finally {
+                  if (mounted) setState(() => _changingTrack = false);
+                }
+              },
+        icon: const Icon(Icons.skip_next_rounded),
+      ),
+      _modeButton(
+        Icons.shuffle_rounded,
+        player?.shuffleModeEnabled == true,
+        player == null ? null : _audio.toggleShuffle,
+      ),
     ],
   );
 
@@ -3139,4 +3364,88 @@ class _SleeveSeekerPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.trackColor != trackColor;
+}
+
+class _PulseCurveSeekerPainter extends CustomPainter {
+  const _PulseCurveSeekerPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double progress;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    const amplitude = 13.0;
+    final splitX = (progress * size.width).clamp(0.0, size.width);
+
+    double yForX(double x) =>
+        midY + math.sin((x / size.width) * 2 * math.pi) * amplitude;
+
+    // Full unplayed S-curve
+    final inactivePath = Path()..moveTo(0, yForX(0));
+    for (double x = 2; x <= size.width; x += 2) {
+      inactivePath.lineTo(x, yForX(x));
+    }
+    canvas.drawPath(
+      inactivePath,
+      Paint()
+        ..color = inactiveColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Played S-curve with gradient fade from left
+    if (splitX > 2) {
+      final activePath = Path()..moveTo(0, yForX(0));
+      for (double x = 2; x <= splitX; x += 2) {
+        activePath.lineTo(x, yForX(x));
+      }
+      canvas.drawPath(
+        activePath,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              activeColor.withValues(alpha: 0.05),
+              activeColor.withValues(alpha: 0.7),
+              activeColor,
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ).createShader(Rect.fromLTWH(0, 0, splitX, size.height))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Playhead dot on the S-curve
+    final thumbCenter = Offset(splitX, yForX(splitX));
+    canvas.drawCircle(
+      thumbCenter,
+      9,
+      Paint()
+        ..color = activeColor.withValues(alpha: 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawCircle(thumbCenter, 6.0, Paint()..color = activeColor);
+    canvas.drawCircle(
+      thumbCenter,
+      6.0,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PulseCurveSeekerPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
 }

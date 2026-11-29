@@ -1044,13 +1044,14 @@ class _HomePageState extends State<HomePage> {
       );
     }).toList();
 
+    final palette = context.palette;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: hPad),
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: palette.divider),
         ),
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -1066,17 +1067,17 @@ class _HomePageState extends State<HomePage> {
                       Container(
                         padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.15),
+                          color: palette.accent.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.insights_rounded,
                           size: 16,
-                          color: AppColors.accent,
+                          color: palette.accent,
                         ),
                       ),
                       const SizedBox(width: 10),
-                      const Column(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -1085,7 +1086,7 @@ class _HomePageState extends State<HomePage> {
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1.2,
-                              color: AppColors.accent,
+                              color: palette.accent,
                             ),
                           ),
                           Text(
@@ -1093,7 +1094,7 @@ class _HomePageState extends State<HomePage> {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
-                              color: AppColors.muted,
+                              color: palette.muted,
                             ),
                           ),
                         ],

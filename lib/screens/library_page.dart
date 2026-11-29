@@ -298,12 +298,12 @@ class _LibraryPageState extends State<LibraryPage> {
                         width: 52,
                         height: 52,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox(
+                        errorBuilder: (_, __, ___) => SizedBox(
                           width: 52,
                           height: 52,
                           child: ColoredBox(
-                            color: AppColors.surfaceElevated,
-                            child: Icon(Icons.music_note_rounded),
+                            color: context.palette.surfaceElevated,
+                            child: const Icon(Icons.music_note_rounded),
                           ),
                         ),
                       ),
@@ -314,13 +314,13 @@ class _LibraryPageState extends State<LibraryPage> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        color: active ? AppColors.accent : Colors.white,
+                        color: active ? context.palette.accent : context.palette.text,
                       ),
                     ),
                     subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: Icon(
                       active ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
-                      color: active ? AppColors.accent : AppColors.muted,
+                      color: active ? context.palette.accent : context.palette.muted,
                     ),
                     onTap: () async {
                       await audio.playAtIndex(index);

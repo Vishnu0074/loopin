@@ -1638,12 +1638,12 @@ class _SyncPageState extends State<SyncPage>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  const Color(0xFF24242A).withValues(alpha: 0.55),
-                  const Color(0xFF141418).withValues(alpha: 0.40),
+                  context.palette.surfaceElevated.withValues(alpha: 0.72),
+                  context.palette.surface.withValues(alpha: 0.55),
                 ],
               ),
               border: Border.all(
-                color: borderColor ?? Colors.white.withValues(alpha: 0.12),
+                color: borderColor ?? context.palette.divider,
                 width: 1.2,
               ),
             ),

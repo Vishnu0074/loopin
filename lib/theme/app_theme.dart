@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
 import 'app_palette.dart';
+import 'theme_controller.dart';
+
+extension LoopinThemeContext on BuildContext {
+  /// Returns the active [AppPalette] and subscribes this context to theme changes.
+  AppPalette get palette {
+    Theme.of(this);
+    return themeController.palette;
+  }
+}
 
 /// Legacy constants retained for older widgets. New UI should use
 /// Theme.of(context) or AppPalette via the theme controller.

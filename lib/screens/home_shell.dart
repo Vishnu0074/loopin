@@ -305,6 +305,7 @@ class _PillTabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Tooltip(
       message: item.label,
       waitDuration: const Duration(milliseconds: 600),
@@ -313,8 +314,8 @@ class _PillTabItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(24),
-          splashColor: AppColors.accent.withValues(alpha: 0.18),
-          highlightColor: AppColors.accent.withValues(alpha: 0.08),
+          splashColor: palette.accent.withValues(alpha: 0.18),
+          highlightColor: palette.accent.withValues(alpha: 0.08),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
@@ -324,12 +325,12 @@ class _PillTabItem extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               color: isSelected
-                  ? AppColors.accent.withValues(alpha: 0.18)
+                  ? palette.accent.withValues(alpha: 0.18)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: isSelected
-                    ? AppColors.accent.withValues(alpha: 0.38)
+                    ? palette.accent.withValues(alpha: 0.38)
                     : Colors.transparent,
                 width: 1.2,
               ),
@@ -340,7 +341,7 @@ class _PillTabItem extends StatelessWidget {
                 Icon(
                   isSelected ? item.selectedIcon : item.icon,
                   size: 22,
-                  color: isSelected ? AppColors.accent : AppColors.muted,
+                  color: isSelected ? palette.accent : palette.muted,
                 ),
                 AnimatedSize(
                   duration: const Duration(milliseconds: 240),
@@ -350,8 +351,8 @@ class _PillTabItem extends StatelessWidget {
                           padding: const EdgeInsets.only(left: 8),
                           child: Text(
                             item.label,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: palette.text,
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.3,

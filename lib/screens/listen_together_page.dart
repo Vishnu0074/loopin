@@ -1059,13 +1059,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Widget _buildJoinCard() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
+        color: palette.surfaceElevated,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
+          color: palette.divider,
           width: 1,
         ),
       ),
@@ -1077,31 +1078,31 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.12),
+                  color: palette.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.key_rounded,
-                  color: AppColors.accent,
+                  color: palette.accent,
                   size: 22,
                 ),
               ),
               const SizedBox(width: 12),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Enter Room Code',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: palette.text,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
                     'Ask the host for their 6-character room code',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: palette.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -1112,12 +1113,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           // Clean, modern room code input
           Container(
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.35),
+              color: palette.background.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: _codeInput.text.isNotEmpty
-                    ? AppColors.accent.withValues(alpha: 0.5)
-                    : Colors.white.withValues(alpha: 0.12),
+                    ? palette.accent.withValues(alpha: 0.5)
+                    : palette.divider,
                 width: 1.2,
               ),
             ),
@@ -1127,8 +1128,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               textCapitalization: TextCapitalization.characters,
               maxLength: 6,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: palette.text,
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 8,

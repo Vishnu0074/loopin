@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
+import 'screens/music_player_page.dart';
 import 'screens/splash.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
@@ -83,6 +84,7 @@ Future<void> main() async {
   final diagnostics = LoopinDebugLogService.instance;
   await diagnostics.initialize();
   await themeController.load();
+  await MusicPlayerPage.preloadMode();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     diagnostics.exception(details.exception, details.stack ?? StackTrace.current, source: 'flutter.framework');

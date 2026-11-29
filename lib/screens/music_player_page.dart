@@ -18,6 +18,18 @@ import '../services/app_storage.dart';
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve }
 
 class MusicPlayerPage extends StatefulWidget {
+  static PlayerMode cachedMode = PlayerMode.classic;
+
+  static Future<void> preloadMode() async {
+    final savedMode = await AppStorage().read(key: 'music_player_mode');
+    final matchingModes = PlayerMode.values
+        .where((mode) => mode.name == savedMode)
+        .toList();
+    cachedMode = matchingModes.isNotEmpty
+        ? matchingModes.first
+        : PlayerMode.classic;
+  }
+
   final Song? initialSong;
   const MusicPlayerPage({super.key, this.initialSong});
   @override
@@ -30,7 +42,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   final _audioOutput = AudioOutputService();
   final _recommendations = RecommendationService();
   final _storage = AppStorage();
-  PlayerMode _mode = PlayerMode.classic;
+  PlayerMode _mode = MusicPlayerPage.cachedMode;
   AudioPlayer? _player;
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
@@ -55,19 +67,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   Future<void> _init() async {
+    await MusicPlayerPage.preloadMode();
     final player = await _audio.player;
     final ids = await _recommendations.loadLikedIds();
-    final savedMode = await _storage.read(key: 'music_player_mode');
-    final matchingModes = PlayerMode.values
-        .where((mode) => mode.name == savedMode)
-        .toList();
-    final restoredMode = matchingModes.isNotEmpty
-        ? matchingModes.first
-        : PlayerMode.classic;
     if (!mounted) return;
     _player = player;
     _likedIds = ids;
-    _mode = restoredMode;
+    _mode = MusicPlayerPage.cachedMode;
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -278,6 +284,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   Future<void> _selectMode(PlayerMode mode) async {
+    MusicPlayerPage.cachedMode = mode;
     setState(() => _mode = mode);
     await _storage.write(key: 'music_player_mode', value: mode.name);
     if (mounted) Navigator.pop(context);

@@ -47,6 +47,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Timer? _presenceTimer;
 
   int _serverClockOffsetMs = 0;
+  int _roundTripMs = 0;
+  int _pendingPcmCalls = 0;
   bool _hasClockOffset = false;
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
@@ -359,7 +361,16 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
   Future<void> _onMessage(dynamic raw) async {
     if (raw is Uint8List && !_host) {
-      try { await _systemAudio.invokeMethod<void>("playPcm", raw); } catch (e) { debugPrint("PCM playback failed: $e"); }
+      if (_pendingPcmCalls >= 2) return;
+      _pendingPcmCalls++;
+      unawaited(
+        _systemAudio
+            .invokeMethod<void>("playPcm", raw)
+            .catchError((Object e) => debugPrint("PCM playback failed: $e"))
+            .whenComplete(() {
+              if (_pendingPcmCalls > 0) _pendingPcmCalls--;
+            }),
+      );
       return;
     }
     try {
@@ -372,11 +383,16 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final received = DateTime.now().millisecondsSinceEpoch;
         final server = _int(data['server_time_ms']);
         if (sent > 0 && server > 0 && received >= sent) {
+          final rtt = received - sent;
           final estimate = server - ((sent + received) ~/ 2);
+          _roundTripMs = _hasClockOffset
+              ? ((_roundTripMs * 3) + rtt) ~/ 4
+              : rtt;
           _serverClockOffsetMs = _hasClockOffset
               ? ((_serverClockOffsetMs * 3) + estimate) ~/ 4
               : estimate;
           _hasClockOffset = true;
+          if (mounted) setState(() {});
         }
         return;
       }
@@ -1842,7 +1858,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 if (_hasClockOffset) ...[
                   const SizedBox(width: 6),
                   Text(
-                    '• ${_serverClockOffsetMs.abs()}ms',
+                    '• ${_roundTripMs}ms',
                     style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 10,

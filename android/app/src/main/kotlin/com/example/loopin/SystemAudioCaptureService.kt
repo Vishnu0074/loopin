@@ -27,7 +27,9 @@ class SystemAudioCaptureService : Service() {
     private var captureThread: Thread? = null
     private val running = AtomicBoolean(false)
     private val sampleRate = 16000
-    private val chunkBytes = 640
+    // 40ms frames at 16kHz mono 16-bit (25 msgs/sec) halve WebSocket & channel overhead.
+    private val chunkBytes = 1280
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action != ACTION_START) return START_NOT_STICKY
@@ -72,7 +74,7 @@ class SystemAudioCaptureService : Service() {
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
         recorder = AudioRecord.Builder().setAudioFormat(format)
-            .setBufferSizeInBytes(maxOf(min * 2, chunkBytes * 4))
+            .setBufferSizeInBytes(maxOf(min, chunkBytes * 2))
             .setAudioPlaybackCaptureConfig(config).build()
         if (recorder?.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Audio capture could not be initialized")
         recorder?.startRecording(); running.set(true)
@@ -83,7 +85,7 @@ class SystemAudioCaptureService : Service() {
                 val count = recorder?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
                 if (count > 0) {
                     val frame = buffer.copyOf(count)
-                    Handler(Looper.getMainLooper()).post { eventSink?.success(frame) }
+                    mainHandler.post { eventSink?.success(frame) }
                 }
                 else if (count < 0) { Log.w("LoopinAudioCapture", "AudioRecord read error: $count"); break }
             }

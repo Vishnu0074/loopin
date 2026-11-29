@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import timedelta
 import html
 import math
+import random
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import logging
@@ -697,3 +698,97 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
         _text(current.get("title"))[:80],
     )
     return ranked
+
+
+def build_personal_mix(user, limit=25):
+    """Build a personalized playable collection for the user's Loopin Mix."""
+    songs = build_recommendations(user, {}, [], [], limit)
+    if len(songs) > 1:
+        # Keep top-ranked taste anchor near the front while adding variety.
+        head = songs[:3]
+        tail = songs[3:]
+        random.shuffle(tail)
+        songs = head + tail
+    return songs[:limit]
+
+
+def build_repeat_playlist(user, limit=25):
+    """Build a shuffled collection of previously heard & loved songs."""
+    if not user or not user.is_authenticated:
+        return []
+
+    reset_at = _recommendation_reset_at(user)
+    history_qs = ListeningHistory.objects.filter(user=user, play_count__gte=1)
+    likes_qs = LikedSong.objects.filter(user=user)
+    dislikes_qs = ListeningEvent.objects.filter(user=user, event_type="dislike")
+    if reset_at:
+        history_qs = history_qs.filter(last_played_at__gt=reset_at)
+        likes_qs = likes_qs.filter(liked_at__gt=reset_at)
+        dislikes_qs = dislikes_qs.filter(created_at__gt=reset_at)
+
+    disliked_ids = set(dislikes_qs.values_list("song_id", flat=True).distinct())
+    pool = {}
+
+    for row in history_qs.order_by("-play_count", "-last_played_at")[:150]:
+        song_id = _text(row.song_id)
+        if not song_id or song_id in disliked_ids or is_blocked_album(row.album):
+            continue
+        # Skip tracks the user almost always skips early unless they also completed them.
+        early_skips = getattr(row, "early_skip_count", 0)
+        if early_skips > row.play_count and row.completion_count == 0:
+            continue
+        metadata = row.metadata if isinstance(row.metadata, dict) else {}
+        affinity = (
+            min(row.play_count, 20)
+            + min(row.completion_count, 10) * 1.5
+            - min(early_skips, 8) * 1.5
+        )
+        if affinity <= 0:
+            continue
+        pool[song_id] = {
+            "id": song_id,
+            "title": _text(row.title) or "Unknown Track",
+            "artist": _text(row.artist) or "Unknown Artist",
+            "album": _text(row.album),
+            "image_url": _text(row.image_url or metadata.get("image_url")),
+            "media_url": "",
+            "language": _text(metadata.get("language")),
+            "genre": _text(metadata.get("genre") or metadata.get("category")),
+            "tempo": _number(metadata.get("tempo")),
+            "_weight": max(0.5, affinity),
+        }
+
+    for row in likes_qs.order_by("-liked_at")[:80]:
+        song_id = _text(row.song_id)
+        if not song_id or song_id in disliked_ids or is_blocked_album(row.album):
+            continue
+        metadata = row.metadata if isinstance(row.metadata, dict) else {}
+        existing = pool.get(song_id)
+        if existing:
+            existing["_weight"] += 4.0
+        else:
+            pool[song_id] = {
+                "id": song_id,
+                "title": _text(row.title) or "Unknown Track",
+                "artist": _text(row.artist) or "Unknown Artist",
+                "album": _text(row.album),
+                "image_url": _text(row.image_url or metadata.get("image_url")),
+                "media_url": "",
+                "language": _text(metadata.get("language")),
+                "genre": _text(metadata.get("genre") or metadata.get("category")),
+                "tempo": _number(metadata.get("tempo")),
+                "_weight": 5.0,
+            }
+
+    if not pool:
+        return []
+
+    # Weighted shuffle: pick tracks with probability proportional to affinity
+    # so loved/replayed tracks surface often while every tap feels freshly shuffled.
+    items = list(pool.values())
+    scored = [
+        (random.random() ** (1.0 / max(0.5, item.pop("_weight", 1.0))), item)
+        for item in items
+    ]
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [song for _, song in scored[:limit]]

@@ -1080,7 +1080,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                               width: discSize * 0.42,
                               height: discSize * 0.42,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                              errorBuilder: (_, __, ___) =>
+                                  const SizedBox.shrink(),
                             ),
                           ),
                         ),
@@ -1090,7 +1091,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     Positioned(
                       left: -20,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceElevated,
                           borderRadius: BorderRadius.circular(8),
@@ -1243,8 +1247,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 15,
-                              fontWeight:
-                                  active ? FontWeight.w700 : FontWeight.w500,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                               color: active ? accent : Colors.white,
                             ),
                           ),
@@ -1301,9 +1306,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       _modeButton(
-        Icons.shuffle_rounded,
-        player?.shuffleModeEnabled == true,
-        player == null ? null : _audio.toggleShuffle,
+        Icons.repeat_rounded,
+        player?.loopMode == LoopMode.one,
+        player == null ? null : _audio.toggleRepeat,
       ),
       IconButton(
         iconSize: 30,
@@ -1375,11 +1380,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               },
         icon: const Icon(Icons.skip_next_rounded),
       ),
-      _modeButton(
-        Icons.repeat_rounded,
-        player?.loopMode == LoopMode.one,
-        player == null ? null : _audio.toggleRepeat,
-      ),
       AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
@@ -1398,8 +1398,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           tooltip: 'More options',
           icon: AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
-            transitionBuilder: (child, anim) =>
-                RotationTransition(turns: anim, child: FadeTransition(opacity: anim, child: child)),
+            transitionBuilder: (child, anim) => RotationTransition(
+              turns: anim,
+              child: FadeTransition(opacity: anim, child: child),
+            ),
             child: Icon(
               _sleeveOptionsOpen ? Icons.close_rounded : Icons.tune_rounded,
               key: ValueKey(_sleeveOptionsOpen),
@@ -1407,7 +1409,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               size: 20,
             ),
           ),
-          onPressed: () => setState(() => _sleeveOptionsOpen = !_sleeveOptionsOpen),
+          onPressed: () =>
+              setState(() => _sleeveOptionsOpen = !_sleeveOptionsOpen),
         ),
       ),
     ],

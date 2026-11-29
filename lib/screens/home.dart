@@ -379,9 +379,10 @@ class _HomePageState extends State<HomePage> {
   Widget _buildSearchHeader(BuildContext context, bool isDesktop) {
     final hasQuery = _searchController.text.trim().isNotEmpty;
     final accentContrast =
-        ThemeData.estimateBrightnessForColor(AppColors.accent) == Brightness.dark
-            ? Colors.white
-            : Colors.black;
+        ThemeData.estimateBrightnessForColor(AppColors.accent) ==
+            Brightness.dark
+        ? Colors.white
+        : Colors.black;
 
     return Row(
       key: const ValueKey('search_header'),
@@ -432,11 +433,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       onPressed: _closeSearch,
                     ),
-                    Container(
-                      width: 1,
-                      height: 18,
-                      color: AppColors.divider,
-                    ),
+                    Container(width: 1, height: 18, color: AppColors.divider),
                     const SizedBox(width: 12),
                     Expanded(
                       child: TextField(
@@ -540,10 +537,7 @@ class _HomePageState extends State<HomePage> {
       decoration: BoxDecoration(
         color: AppColors.surfaceElevated.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.divider,
-          width: 1,
-        ),
+        border: Border.all(color: AppColors.divider, width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.45),

@@ -878,77 +878,79 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     ],
   );
 
-  Widget _echoTimelineSeeker(AudioPlayer? player, Color accent) =>
-      StreamBuilder<Duration>(
-        stream: player?.positionStream,
-        initialData: Duration.zero,
-        builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
-          stream: player?.durationStream,
-          builder: (context, durationSnapshot) {
-            final position = positionSnapshot.data ?? Duration.zero;
-            final duration = durationSnapshot.data ?? Duration.zero;
-            final maxMs = duration.inMilliseconds > 0
-                ? duration.inMilliseconds
-                : 1;
-            final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+  Widget _echoTimelineSeeker(
+    AudioPlayer? player,
+    Color accent,
+  ) => StreamBuilder<Duration>(
+    stream: player?.positionStream,
+    initialData: Duration.zero,
+    builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+      stream: player?.durationStream,
+      builder: (context, durationSnapshot) {
+        final position = positionSnapshot.data ?? Duration.zero;
+        final duration = durationSnapshot.data ?? Duration.zero;
+        final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+        final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
 
-            void seekTo(double dx, double width) {
-              if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
-                return;
-              }
-              final fraction = (dx / width).clamp(0.0, 1.0);
-              _audio.seek(
-                Duration(milliseconds: (fraction * duration.inMilliseconds).round()),
-              );
-            }
+        void seekTo(double dx, double width) {
+          if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
+            return;
+          }
+          final fraction = (dx / width).clamp(0.0, 1.0);
+          _audio.seek(
+            Duration(
+              milliseconds: (fraction * duration.inMilliseconds).round(),
+            ),
+          );
+        }
 
-            return Column(
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => seekTo(d.localPosition.dx, width),
-                      onHorizontalDragUpdate: (d) =>
-                          seekTo(d.localPosition.dx, width),
-                      child: SizedBox(
-                        height: 32,
-                        width: width,
-                        child: AnimatedBuilder(
-                          animation: _waveController,
-                          builder: (context, _) => CustomPaint(
-                            painter: _EchoSeekerPainter(
-                              progress: progress,
-                              phase: _waveController.value * 2 * math.pi,
-                              activeColor: accent,
-                              inactiveColor: Colors.white.withValues(alpha: 0.22),
-                            ),
-                          ),
+        return Column(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => seekTo(d.localPosition.dx, width),
+                  onHorizontalDragUpdate: (d) =>
+                      seekTo(d.localPosition.dx, width),
+                  child: SizedBox(
+                    height: 32,
+                    width: width,
+                    child: AnimatedBuilder(
+                      animation: _waveController,
+                      builder: (context, _) => CustomPaint(
+                        painter: _EchoSeekerPainter(
+                          progress: progress,
+                          phase: _waveController.value * 2 * math.pi,
+                          activeColor: accent,
+                          inactiveColor: Colors.white.withValues(alpha: 0.22),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _duration(position),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _duration(position),
-                      style: const TextStyle(color: AppColors.muted, fontSize: 11),
-                    ),
-                    Text(
-                      _duration(duration),
-                      style: const TextStyle(color: AppColors.muted, fontSize: 11),
-                    ),
-                  ],
+                Text(
+                  _duration(duration),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
               ],
-            );
-          },
-        ),
-      );
+            ),
+          ],
+        );
+      },
+    ),
+  );
 
   Widget _desktopQueueList() {
     final queue = _audio.queue;

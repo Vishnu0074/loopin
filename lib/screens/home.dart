@@ -387,34 +387,33 @@ class _HomePageState extends State<HomePage> {
       key: const ValueKey('search_header'),
       children: [
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+          child: ListenableBuilder(
+            listenable: _searchFocusNode,
+            builder: (context, _) {
+              final focused = _searchFocusNode.hasFocus;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
-                height: 50,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(26),
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: _searchFocusNode.hasFocus
-                        ? AppColors.accent.withValues(alpha: 0.65)
+                    color: focused
+                        ? AppColors.accent.withValues(alpha: 0.75)
                         : AppColors.divider,
-                    width: 1.2,
+                    width: focused ? 1.4 : 1.0,
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.accent.withValues(
-                        alpha: _searchFocusNode.hasFocus ? 0.14 : 0.05,
+                        alpha: focused ? 0.14 : 0.0,
                       ),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
                     ),
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.24),
+                      color: Colors.black.withValues(alpha: 0.18),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -422,27 +421,23 @@ class _HomePageState extends State<HomePage> {
                 ),
                 child: Row(
                   children: [
-                    Material(
-                      color: AppColors.surface.withValues(alpha: 0.7),
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: _closeSearch,
-                        child: Tooltip(
-                          message: 'Close search',
-                          child: SizedBox(
-                            width: 36,
-                            height: 36,
-                            child: Icon(
-                              Icons.arrow_back_rounded,
-                              size: 19,
-                              color: AppColors.text,
-                            ),
-                          ),
-                        ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Close search',
+                      splashRadius: 18,
+                      icon: Icon(
+                        Icons.arrow_back_rounded,
+                        size: 20,
+                        color: AppColors.text,
                       ),
+                      onPressed: _closeSearch,
                     ),
-                    const SizedBox(width: 10),
+                    Container(
+                      width: 1,
+                      height: 18,
+                      color: AppColors.divider,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: TextField(
                         controller: _searchController,
@@ -455,6 +450,7 @@ class _HomePageState extends State<HomePage> {
                         cursorColor: AppColors.accent,
                         textInputAction: TextInputAction.search,
                         decoration: InputDecoration(
+                          filled: false,
                           hintText: 'Search songs, albums, artists...',
                           hintStyle: TextStyle(
                             color: AppColors.muted,
@@ -462,6 +458,8 @@ class _HomePageState extends State<HomePage> {
                             fontWeight: FontWeight.w400,
                           ),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
                             vertical: 10,
@@ -483,10 +481,10 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                       )
-                    else if (_searchController.text.isNotEmpty)
+                    else if (hasQuery)
                       IconButton(
                         tooltip: 'Clear',
-                        splashRadius: 18,
+                        splashRadius: 16,
                         icon: Icon(
                           Icons.close_rounded,
                           size: 18,
@@ -497,28 +495,30 @@ class _HomePageState extends State<HomePage> {
                           _onSearchChanged('');
                         },
                       ),
-                    const SizedBox(width: 2),
-                    Material(
-                      color: hasQuery
-                          ? AppColors.accent
-                          : AppColors.accent.withValues(alpha: 0.16),
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => _submitSearch(_searchController.text),
-                        child: Tooltip(
-                          message: 'Search everywhere',
-                          child: SizedBox(
-                            width: 36,
-                            height: 36,
-                            child: Icon(
-                              hasQuery
-                                  ? Icons.arrow_forward_rounded
-                                  : Icons.search_rounded,
-                              size: 18,
-                              color: hasQuery
-                                  ? accentContrast
-                                  : AppColors.accent,
+                    Padding(
+                      padding: const EdgeInsets.only(right: 5),
+                      child: Material(
+                        color: hasQuery
+                            ? AppColors.accent
+                            : AppColors.accent.withValues(alpha: 0.14),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _submitSearch(_searchController.text),
+                          child: Tooltip(
+                            message: 'Search everywhere',
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                hasQuery
+                                    ? Icons.arrow_forward_rounded
+                                    : Icons.search_rounded,
+                                size: 18,
+                                color: hasQuery
+                                    ? accentContrast
+                                    : AppColors.accent,
+                              ),
                             ),
                           ),
                         ),
@@ -526,8 +526,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ],

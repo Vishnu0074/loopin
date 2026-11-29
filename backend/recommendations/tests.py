@@ -341,6 +341,35 @@ class RecommendationEngineTests(TestCase):
         self.assertNotIn("Old History Genre music", queries)
         self.assertNotIn("Old Liked Genre music", queries)
 
+    def test_repeat_playlist_returns_heard_and_liked_tracks_excluding_dislikes(self):
+        from .engine import build_repeat_playlist
+
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user, song_id="heard-1", title="Heard Song",
+            artist="Artist One", play_count=8, completion_count=4,
+            first_played_at=now - timedelta(days=5), last_played_at=now - timedelta(days=1),
+        )
+        LikedSong.objects.create(
+            user=self.user, song_id="liked-2", title="Liked Song",
+            artist="Artist Two",
+        )
+        ListeningEvent.objects.create(
+            user=self.user, song_id="disliked-2", title="Disliked Song",
+            artist="Artist Three", event_type="dislike",
+        )
+        ListeningHistory.objects.create(
+            user=self.user, song_id="disliked-2", title="Disliked Song",
+            artist="Artist Three", play_count=2,
+            first_played_at=now - timedelta(days=2), last_played_at=now - timedelta(days=1),
+        )
+
+        songs = build_repeat_playlist(self.user, limit=10)
+        ids = {s["id"] for s in songs}
+        self.assertIn("heard-1", ids)
+        self.assertIn("liked-2", ids)
+        self.assertNotIn("disliked-2", ids)
+
     def test_catalog_song_extracts_artist_from_artist_map_and_unescapes_html(self):
         raw = {
             "id": "saavn-1",

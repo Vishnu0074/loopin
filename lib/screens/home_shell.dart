@@ -9,7 +9,6 @@ import 'discover_page.dart';
 import 'home.dart';
 import 'library_page.dart';
 import 'mini_player.dart';
-import 'sync_page.dart';
 import 'listen_together_page.dart';
 
 class HomeShell extends StatefulWidget {
@@ -37,14 +36,13 @@ class _HomeShellState extends State<HomeShell> {
 
   static const _pages = <Widget>[
     HomePage(),
-    SyncPage(),
     ListenTogetherPage(),
     DiscoverPage(),
     LibraryPage(),
   ];
 
   void _selectTab(int value) {
-    if (value == 4 && !_libraryLoaded) {
+    if (value == 3 && !_libraryLoaded) {
       _libraryLoaded = true;
       _libraryBloc.add(const LibraryRequested());
     }
@@ -105,11 +103,6 @@ class _HomeShellState extends State<HomeShell> {
                         icon: Icon(Icons.home_outlined),
                         selectedIcon: Icon(Icons.home_rounded),
                         label: Text('Home'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.sensors_rounded),
-                        selectedIcon: Icon(Icons.sensors_rounded),
-                        label: Text('Sync'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.headphones_outlined),
@@ -181,11 +174,6 @@ class _FloatingPillNavigationBar extends StatelessWidget {
       label: 'Home',
       icon: Icons.home_outlined,
       selectedIcon: Icons.home_rounded,
-    ),
-    _NavItem(
-      label: 'Sync',
-      icon: Icons.sensors_outlined,
-      selectedIcon: Icons.sensors_rounded,
     ),
     _NavItem(
       label: 'Together',

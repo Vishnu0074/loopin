@@ -57,6 +57,18 @@ class RecommendationService {
     endpoint: '/recommendations/discover/',
   );
 
+  Future<List<Song>> loadPersonalMix({int limit = 25}) => buildRecommendations(
+    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
+    limit: limit,
+    endpoint: '/recommendations/mix/',
+  );
+
+  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) => buildRecommendations(
+    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
+    limit: limit,
+    endpoint: '/recommendations/repeat/',
+  );
+
   Future<List<Song>> buildRecommendations(
     Song current, {
     int limit = 30,

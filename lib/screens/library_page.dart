@@ -6,6 +6,7 @@ import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'playlists_page.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/song_queue_menu.dart';
 
@@ -318,10 +319,12 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                     ),
                     subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: Icon(
-                      active ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
-                      color: active ? context.palette.accent : context.palette.muted,
-                    ),
+                    trailing: active
+                        ? AnimatedMorphingEq(color: context.palette.accent)
+                        : Icon(
+                            Icons.play_arrow_rounded,
+                            color: context.palette.muted,
+                          ),
                     onTap: () async {
                       await audio.playAtIndex(index);
                     },

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 import 'discover_page.dart';
 import 'home.dart';
 import 'library_page.dart';
@@ -80,8 +81,7 @@ class _HomeShellState extends State<HomeShell> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.graphic_eq_rounded,
+                          const AnimatedMorphingEq(
                             color: Colors.pinkAccent,
                             size: 30,
                           ),

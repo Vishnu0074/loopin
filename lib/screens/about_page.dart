@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -36,8 +37,7 @@ class AboutPage extends StatelessWidget {
                         child: Image.asset(
                           'assets/loopin.png',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.graphic_eq_rounded,
+                          errorBuilder: (_, __, ___) => AnimatedMorphingEq(
                             size: 52,
                             color: AppColors.accent,
                           ),

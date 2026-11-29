@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_palette.dart';
 import '../theme/theme_controller.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
@@ -146,7 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
         context,
         children: [
           ListTile(
-            leading: const Icon(Icons.graphic_eq_rounded),
+            leading: const AnimatedMorphingEq(),
             title: const Text('Audio quality & effects'),
             subtitle: const Text('Quality, balance, mono and equalizer'),
             trailing: const Icon(Icons.chevron_right_rounded),

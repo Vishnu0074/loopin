@@ -6,6 +6,7 @@ import '../models/auth_user.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/achievement_section.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/privacy_data_section.dart';
 import 'login_page.dart';
 
@@ -143,7 +144,7 @@ class _ProfilePageState extends State<ProfilePage> {
           Positioned(
             right: -22,
             top: -34,
-            child: Icon(Icons.graphic_eq_rounded, size: 150, color: AppColors.accent.withValues(alpha: 0.07)),
+            child: AnimatedMorphingEq(size: 150, color: AppColors.accent.withValues(alpha: 0.07)),
           ),
           Column(
             children: [
@@ -181,7 +182,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.graphic_eq_rounded, color: AppColors.accent, size: 15),
+                    AnimatedMorphingEq(color: AppColors.accent, size: 15),
                     const SizedBox(width: 7),
                     Text(user?.isStaff == true ? 'LOOPIN ADMIN' : 'LOOPIN LISTENER',
                       style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w800)),

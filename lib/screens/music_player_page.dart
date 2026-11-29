@@ -293,34 +293,274 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _vinylLayout(Song song, AudioPlayer? player, bool wide) {
     final queue = _audio.queue;
     final currentIndex = _audio.currentIndex ?? -1;
+    final accent = Theme.of(context).colorScheme.primary;
+    final discSize = wide ? 340.0 : 296.0;
+
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Center(child: Stack(alignment: Alignment.center, children: [
-        Container(width: wide ? 270 : 230, height: wide ? 270 : 230, decoration: BoxDecoration(shape: BoxShape.circle, gradient: const RadialGradient(colors: [Color(0xFF34343A), Color(0xFF09090C), Color(0xFF202027)]), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .55), blurRadius: 28)])),
-        ClipOval(child: Image.network(song.imageUrl, width: 104, height: 104, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 104, height: 104, child: Icon(Icons.music_note_rounded, size: 42)))),
-      ])),
-      const SizedBox(height: 26),
-      Center(child: Text(song.album?.isNotEmpty == true ? song.album! : 'NOW PLAYING', style: const TextStyle(color: AppColors.muted, fontSize: 10, letterSpacing: 2))),
-      const SizedBox(height: 8),
-      Center(child: Text(song.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800))),
-      Center(child: Text(song.artist, style: const TextStyle(color: AppColors.accent, fontSize: 14))),
-      const SizedBox(height: 18), _progress(player), const SizedBox(height: 8),
-      _mainControls(player), const SizedBox(height: 14), _secondaryActions(),
+      Center(child: _vinylDisc(song, discSize, accent)),
       const SizedBox(height: 24),
-      Row(children: [const Expanded(child: Text('TRACKLIST', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.8))), Text('${queue.length} tracks', style: const TextStyle(color: AppColors.muted, fontSize: 11))]),
+      Center(
+        child: Text(
+          song.title,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.15),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Center(
+        child: RichText(
+          textAlign: TextAlign.center,
+          text: TextSpan(
+            style: const TextStyle(fontSize: 13),
+            children: [
+              const TextSpan(text: 'artist  ', style: TextStyle(color: AppColors.muted)),
+              TextSpan(text: song.artist, style: TextStyle(color: accent, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ),
+      if ((song.album ?? '').isNotEmpty) ...[
+        const SizedBox(height: 4),
+        Center(
+          child: RichText(
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            text: TextSpan(
+              style: const TextStyle(fontSize: 12),
+              children: [
+                const TextSpan(text: 'album  ', style: TextStyle(color: AppColors.muted)),
+                TextSpan(text: song.album!, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: 24),
+      _vinylWaveformScrubber(song, player, accent),
+      const SizedBox(height: 22),
+      _vinylControls(player, accent),
+      const SizedBox(height: 20),
+      _secondaryActions(),
+      const SizedBox(height: 26),
+      Row(children: [
+        const Expanded(child: Text('TRACKLIST', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.8))),
+        Text('${queue.length} tracks', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+      ]),
       const SizedBox(height: 8),
       ...queue.asMap().entries.take(30).map((entry) {
         final active = entry.key == currentIndex;
         final track = entry.value;
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(track.imageUrl, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 44, height: 44, child: Icon(Icons.music_note_rounded)))),
-          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? AppColors.accent : Colors.white)),
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              track.imageUrl,
+              width: 44,
+              height: 44,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox(width: 44, height: 44, child: Icon(Icons.music_note_rounded)),
+            ),
+          ),
+          title: Text(
+            track.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? accent : Colors.white),
+          ),
           subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-          trailing: active ? const Icon(Icons.graphic_eq_rounded, color: AppColors.accent) : const Icon(Icons.play_arrow_rounded, color: Colors.white54),
+          trailing: active ? Icon(Icons.graphic_eq_rounded, color: accent) : const Icon(Icons.play_arrow_rounded, color: Colors.white54),
           onTap: () => _audio.playAtIndex(entry.key),
         );
       }),
     ]);
+  }
+
+  Widget _vinylDisc(Song song, double discSize, Color accent) {
+    final ringSize = discSize * 0.42;
+    final holeSize = discSize * 0.20;
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 0.74,
+        child: Container(
+          width: discSize,
+          height: discSize,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 30, offset: const Offset(0, 12)),
+              BoxShadow(color: accent.withValues(alpha: 0.14), blurRadius: 36),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              ClipOval(
+                child: Image.network(
+                  song.imageUrl,
+                  width: discSize,
+                  height: discSize,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: discSize,
+                    height: discSize,
+                    color: AppColors.surfaceElevated,
+                    child: const Icon(Icons.album_rounded, size: 96, color: Colors.white38),
+                  ),
+                ),
+              ),
+              // Subtle vinyl translucent inner ring
+              Container(
+                width: ringSize,
+                height: ringSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black.withValues(alpha: 0.28),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1.2),
+                ),
+              ),
+              // Center spindle hole matching Loopin dark background
+              Container(
+                width: holeSize,
+                height: holeSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.background,
+                  border: Border.all(color: accent.withValues(alpha: 0.35), width: 1.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _vinylWaveformScrubber(Song song, AudioPlayer? player, Color accent) {
+    return StreamBuilder<Duration>(
+      stream: player?.positionStream,
+      initialData: Duration.zero,
+      builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+        stream: player?.durationStream,
+        builder: (context, durationSnapshot) {
+          final position = positionSnapshot.data ?? Duration.zero;
+          final duration = durationSnapshot.data ?? Duration.zero;
+          final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+          final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+
+          void seekToLocalX(double dx, double width) {
+            if (player == null || width <= 0 || duration.inMilliseconds <= 0) return;
+            final fraction = (dx / width).clamp(0.0, 1.0);
+            _audio.seek(Duration(milliseconds: (fraction * duration.inMilliseconds).round()));
+          }
+
+          return Column(
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) => seekToLocalX(details.localPosition.dx, width),
+                    onHorizontalDragUpdate: (details) => seekToLocalX(details.localPosition.dx, width),
+                    child: SizedBox(
+                      height: 68,
+                      width: width,
+                      child: CustomPaint(
+                        painter: _VinylWaveformPainter(
+                          progress: progress,
+                          seed: song.id.hashCode,
+                          activeColor: accent,
+                          inactiveColor: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(_duration(position), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                  Text(_duration(duration), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _vinylControls(AudioPlayer? player, Color accent) {
+    Widget navButton(IconData icon, VoidCallback? onTap) => Material(
+      color: AppColors.surfaceElevated,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Icon(icon, color: Colors.white, size: 24),
+        ),
+      ),
+    );
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _modeButton(Icons.shuffle_rounded, player?.shuffleModeEnabled == true, player == null ? null : _audio.toggleShuffle),
+        navButton(Icons.skip_previous_rounded, player == null ? null : () { _audio.previous(); _preloadLyrics(); }),
+        GestureDetector(
+          onTap: player == null ? null : () async => _audio.togglePlayback(),
+          child: Container(
+            width: 74,
+            height: 74,
+            decoration: BoxDecoration(
+              color: accent,
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.32), blurRadius: 24, offset: const Offset(0, 6))],
+            ),
+            child: StreamBuilder<PlayerState>(
+              stream: player?.playerStateStream,
+              builder: (context, snapshot) {
+                final state = snapshot.data;
+                final loading = state?.processingState == ProcessingState.loading || state?.processingState == ProcessingState.buffering;
+                return Center(
+                  child: loading
+                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                      : Icon(state?.playing == true ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 38),
+                );
+              },
+            ),
+          ),
+        ),
+        navButton(
+          Icons.skip_next_rounded,
+          player == null || _changingTrack ? null : () async {
+            setState(() => _changingTrack = true);
+            try {
+              await _audio.next();
+              _preloadLyrics();
+            } finally {
+              if (mounted) setState(() => _changingTrack = false);
+            }
+          },
+        ),
+        _modeButton(Icons.repeat_rounded, player?.loopMode == LoopMode.one, player == null ? null : _audio.toggleRepeat),
+      ],
+    );
   }
 
   Widget _echoLayout(Song song, AudioPlayer? player, bool wide) {
@@ -949,4 +1189,74 @@ class _QueueSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _VinylWaveformPainter extends CustomPainter {
+  const _VinylWaveformPainter({
+    required this.progress,
+    required this.seed,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double progress;
+  final int seed;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const barCount = 44;
+    final midY = size.height / 2;
+    final playheadX = (progress * size.width).clamp(0.0, size.width);
+    final step = size.width / (barCount - 1);
+
+    // Center baseline (active left of playhead, inactive right)
+    final activeLinePaint = Paint()
+      ..color = activeColor.withValues(alpha: 0.75)
+      ..strokeWidth = 1.4;
+    final inactiveLinePaint = Paint()
+      ..color = inactiveColor
+      ..strokeWidth = 1.2;
+    canvas.drawLine(Offset(0, midY), Offset(playheadX, midY), activeLinePaint);
+    canvas.drawLine(Offset(playheadX, midY), Offset(size.width, midY), inactiveLinePaint);
+
+    final activeBarPaint = Paint()
+      ..color = activeColor.withValues(alpha: 0.85)
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round;
+    final inactiveBarPaint = Paint()
+      ..color = inactiveColor
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < barCount; i++) {
+      final x = i * step;
+      final hash = ((seed * 31 + i * 17) ^ (i * 131)) & 0xFF;
+      final halfHeight = 6.0 + (hash % 24);
+      final isPlayed = x <= playheadX;
+      final paint = isPlayed ? activeBarPaint : inactiveBarPaint;
+
+      canvas.drawLine(Offset(x, midY - halfHeight), Offset(x, midY + halfHeight), paint);
+      canvas.drawCircle(Offset(x, midY - halfHeight), 1.6, paint);
+      canvas.drawCircle(Offset(x, midY + halfHeight), 1.6, paint);
+    }
+
+    // Playhead vertical line + center thumb
+    final playheadLine = Paint()
+      ..color = Colors.white.withValues(alpha: 0.9)
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(playheadX, 6), Offset(playheadX, size.height - 6), playheadLine);
+
+    canvas.drawCircle(Offset(playheadX, midY), 5.5, Paint()..color = activeColor);
+    canvas.drawCircle(Offset(playheadX, midY), 2.5, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _VinylWaveformPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.seed != seed ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
 }

@@ -500,12 +500,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     final queue = _audio.queue;
     final currentIndex = _audio.currentIndex ?? -1;
     final accent = Theme.of(context).colorScheme.primary;
-    final discSize = wide ? 400.0 : 356.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final discSize = wide ? 460.0 : (screenWidth * 1.12).clamp(380.0, 460.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
         Center(child: _vinylDisc(song, discSize, accent)),
         const SizedBox(height: 24),
         Center(
@@ -528,10 +529,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             text: TextSpan(
               style: const TextStyle(fontSize: 13),
               children: [
-                const TextSpan(
-                  text: 'artist  ',
-                  style: TextStyle(color: AppColors.muted),
-                ),
+                
                 TextSpan(
                   text: song.artist,
                   style: TextStyle(color: accent, fontWeight: FontWeight.w600),
@@ -639,15 +637,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget _vinylDisc(Song song, double discSize, Color accent) {
     final ringSize = discSize * 0.42;
     final holeSize = discSize * 0.20;
-    return ClipRect(
-      child: Align(
+    return SizedBox(
+      width: double.infinity,
+      height: discSize * 0.78,
+      child: OverflowBox(
+        maxWidth: discSize,
+        minWidth: discSize,
+        maxHeight: discSize,
+        minHeight: discSize,
         alignment: Alignment.bottomCenter,
-        heightFactor: 0.82,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Container(
-            width: discSize,
-            height: discSize,
+        child: Container(
+          width: discSize,
+          height: discSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               boxShadow: [
@@ -714,7 +715,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             ),
           ),
         ),
-      ),
     );
   }
 

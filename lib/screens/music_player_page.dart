@@ -1186,7 +1186,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
         ),
         const SizedBox(height: 18),
-        _progress(player),
+        _sleeveTimelineSeeker(player, accent),
         const SizedBox(height: 10),
         _sleeveControls(player, accent),
         _sleeveGlassOptions(accent),
@@ -1301,6 +1301,85 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ],
     );
   }
+
+  Widget _sleeveTimelineSeeker(AudioPlayer? player, Color accent) =>
+      StreamBuilder<Duration>(
+        stream: player?.positionStream,
+        initialData: Duration.zero,
+        builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
+          stream: player?.durationStream,
+          builder: (context, durationSnapshot) {
+            final position = positionSnapshot.data ?? Duration.zero;
+            final duration = durationSnapshot.data ?? Duration.zero;
+            final maxMs = duration.inMilliseconds > 0
+                ? duration.inMilliseconds
+                : 1;
+            final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
+
+            void seekTo(double dx, double width) {
+              if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
+                return;
+              }
+              final fraction = (dx / width).clamp(0.0, 1.0);
+              _audio.seek(
+                Duration(
+                  milliseconds: (fraction * duration.inMilliseconds).round(),
+                ),
+              );
+            }
+
+            return Column(
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => seekTo(d.localPosition.dx, width),
+                      onHorizontalDragUpdate: (d) =>
+                          seekTo(d.localPosition.dx, width),
+                      child: SizedBox(
+                        height: 30,
+                        width: width,
+                        child: CustomPaint(
+                          painter: _SleeveSeekerPainter(
+                            progress: progress,
+                            activeColor: accent,
+                            trackColor: AppColors.surfaceElevated,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _duration(position),
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      _duration(duration),
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 11,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      );
 
   Widget _sleeveControls(AudioPlayer? player, Color accent) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2959,4 +3038,105 @@ class _VinylWaveformPainter extends CustomPainter {
       oldDelegate.seed != seed ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.inactiveColor != inactiveColor;
+}
+
+class _SleeveSeekerPainter extends CustomPainter {
+  const _SleeveSeekerPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color activeColor;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    final thumbX = (progress * size.width).clamp(8.0, size.width - 8.0);
+    const trackHeight = 6.0;
+
+    // Outer recessed groove capsule
+    final bgRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(size.width / 2, midY),
+        width: size.width,
+        height: trackHeight,
+      ),
+      const Radius.circular(trackHeight / 2),
+    );
+    canvas.drawRRect(bgRect, Paint()..color = trackColor);
+    canvas.drawRRect(
+      bgRect,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.08)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+
+    // Subtle vinyl groove tick marks along the track
+    const tickCount = 28;
+    for (var i = 1; i < tickCount; i++) {
+      final tx = (i / tickCount) * size.width;
+      final isMajor = i % 7 == 0;
+      canvas.drawLine(
+        Offset(tx, midY - (isMajor ? 6.5 : 4.0)),
+        Offset(tx, midY + (isMajor ? 6.5 : 4.0)),
+        Paint()
+          ..color = tx <= thumbX
+              ? activeColor.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.12)
+          ..strokeWidth = isMajor ? 1.4 : 1.0
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Active played capsule with soft glow
+    if (thumbX > 2) {
+      final activeRect = RRect.fromRectAndRadius(
+        Rect.fromLTRB(0, midY - trackHeight / 2, thumbX, midY + trackHeight / 2),
+        const Radius.circular(trackHeight / 2),
+      );
+      canvas.drawShadow(
+        Path()..addRRect(activeRect),
+        activeColor.withValues(alpha: 0.45),
+        6,
+        false,
+      );
+      canvas.drawRRect(
+        activeRect,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [activeColor.withValues(alpha: 0.7), activeColor],
+          ).createShader(activeRect.outerRect),
+      );
+    }
+
+    // Mini vinyl-spindle thumb
+    final thumbCenter = Offset(thumbX, midY);
+    canvas.drawCircle(
+      thumbCenter,
+      9.5,
+      Paint()
+        ..color = activeColor.withValues(alpha: 0.25)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawCircle(thumbCenter, 7.5, Paint()..color = const Color(0xFF141418));
+    canvas.drawCircle(
+      thumbCenter,
+      7.5,
+      Paint()
+        ..color = activeColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+    canvas.drawCircle(thumbCenter, 2.4, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SleeveSeekerPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.trackColor != trackColor;
 }

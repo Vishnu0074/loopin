@@ -340,3 +340,47 @@ class RecommendationEngineTests(TestCase):
         self.assertNotIn("Old Liked Artist", queries)
         self.assertNotIn("Old History Genre music", queries)
         self.assertNotIn("Old Liked Genre music", queries)
+
+    def test_catalog_song_extracts_artist_from_artist_map_and_unescapes_html(self):
+        raw = {
+            "id": "saavn-1",
+            "title": "Tu Mil Jaaye (From &quot;KING&quot;)",
+            "subtitle": "Sachin-Jigar, Arijit Singh - Tu Mil Jaaye (From &quot;KING&quot;)",
+            "more_info": {
+                "album": "KING &amp; Co",
+                "artistMap": {
+                    "primary_artists": [
+                        {"id": "1", "name": "Sachin-Jigar"},
+                        {"id": "2", "name": "Arijit Singh"},
+                    ]
+                },
+            },
+        }
+        song = catalog_song(raw)
+        self.assertIsNotNone(song)
+        self.assertEqual(song["title"], 'Tu Mil Jaaye (From "KING")')
+        self.assertEqual(song["artist"], "Sachin-Jigar, Arijit Singh")
+        self.assertEqual(song["album"], "KING & Co")
+
+    def test_compilation_reuploads_of_same_song_are_deduplicated(self):
+        result = self.recommend([
+            self.song("comp-1", "Current Artist", title="Zaalima", album="Best of 2025"),
+            self.song("comp-2", "Current Artist", title='Zaalima (From "Raees")', album="Raees"),
+            self.song("comp-3", "Current Artist", title="Zaalima", album="Dil Se Dance"),
+            self.song("unique-1", "Current Artist", title="Kesariya", album="Brahmastra"),
+        ])
+        result_ids = [item["id"] for item in result]
+        self.assertEqual(result_ids, ["comp-1", "unique-1"])
+
+    def test_multi_artist_history_boosts_individual_artist_collaborations(self):
+        LikedSong.objects.create(
+            user=self.user,
+            song_id="liked-solo",
+            title="Solo Hit",
+            artist="Preferred Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+        )
+        result = self.recommend([
+            self.song("collab-taste-1", "Other Artist, Preferred Artist", genre="", language=""),
+        ])
+        self.assertEqual([item["id"] for item in result], ["collab-taste-1"])

@@ -6,6 +6,7 @@ concurrently so queue refills cannot block playback for dozens of seconds.
 """
 from collections import Counter
 from datetime import timedelta
+import html
 import math
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
@@ -29,11 +30,32 @@ logger = logging.getLogger(__name__)
 
 
 def _text(value):
-    return str(value or "").strip()
+    return html.unescape(str(value or "")).strip()
 
 
 def _normalize(value):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", _text(value).lower())).strip()
+
+
+def _split_artists(value):
+    """Split a collaboration credit string into individual artist names."""
+    cleaned = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value), flags=re.IGNORECASE)
+    parts = [part.strip() for part in re.split(r"[,&]+", cleaned)]
+    seen = []
+    seen_keys = set()
+    for part in parts:
+        key = _normalize(part)
+        if key and key not in seen_keys:
+            seen_keys.add(key)
+            seen.append(part)
+    return seen
+
+
+def _core_title(value):
+    """Normalize a title while stripping parenthetical edition/film tags."""
+    stripped = re.sub(r"[\(\[].*?[\)\]]", " ", _text(value))
+    core = _normalize(stripped)
+    return core or _normalize(value)
 
 
 def _artist_tokens(value):
@@ -153,8 +175,8 @@ def _taste_queries(user, current):
         # Skipped-heavy tracks should not become discovery queries merely
         # because they are recent. Keep only positive listening affinity.
         if weight > 0:
-            if row.artist:
-                artists[_text(row.artist)] += weight
+            for artist_name in _split_artists(row.artist):
+                artists[artist_name] += weight
             genre = _text(metadata.get("genre") or metadata.get("category"))
             language = _text(metadata.get("language"))
             if genre:
@@ -164,8 +186,8 @@ def _taste_queries(user, current):
 
     for row in likes:
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
-        if row.artist:
-            artists[_text(row.artist)] += 2.5
+        for artist_name in _split_artists(row.artist):
+            artists[artist_name] += 2.5
         genre = _text(metadata.get("genre") or metadata.get("category"))
         language = _text(metadata.get("language"))
         if genre:
@@ -181,16 +203,21 @@ def _taste_queries(user, current):
             queries.append(value)
 
     current_artist = _text(current.get("artist"))
+    current_artists = _split_artists(current_artist)
     # Discovery is deliberately anchored to artist, genre and language.
     # Searching the active title causes covers/renditions and unrelated songs
     # with similar names to dominate the queue.
-    add(current_artist)
+    for artist_name in current_artists[:2]:
+        add(artist_name)
+    if len(current_artists) <= 1:
+        add(current_artist)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
         add(current_genre + " music")
-    if current_artist and current_language:
-        add(current_artist + " " + current_language + " songs")
+    primary_artist = current_artists[0] if current_artists else current_artist
+    if primary_artist and current_language:
+        add(primary_artist + " " + current_language + " songs")
     for value, _ in artists.most_common(3):
         add(value)
     for value, _ in genres.most_common(2):
@@ -231,16 +258,20 @@ def _discover(user, current, supplied):
         # guests searched only generic trending music, which the strict
         # current-track filter then rejected almost entirely.
         queries = []
-        current_artist = _text(current.get("artist"))
-        for value in (
-            current.get("artist"),
+        for artist_name in _split_artists(current.get("artist"))[:2]:
+            if _normalize(artist_name) not in {_normalize(item) for item in queries}:
+                queries.append(artist_name)
+        genre_query = (
             (str(current.get("genre") or current.get("category")).strip() + " music")
-                if current.get("genre") or current.get("category") else "",
-        ):
-            value = _text(value)
-            if value and _normalize(value) not in {_normalize(item) for item in queries}:
-                queries.append(value)
+            if current.get("genre") or current.get("category") else ""
+        )
+        if genre_query and _normalize(genre_query) not in {_normalize(item) for item in queries}:
+            queries.append(genre_query)
         queries = queries[:MAX_DISCOVERY_QUERIES]
+    # When Discover is opened with an empty seed and no taste signals yet
+    # (guests or brand-new accounts), fall back to general discovery queries.
+    if not queries and not any(_text(current.get(k)) for k in ("id", "title", "artist", "genre", "category")):
+        queries = ["top hits", "trending songs"]
     # JioSaavn's first page is stable and chart-heavy. Rotate pages by queue
     # generation so repeated refills explore different candidates predictably.
     generation_index = (
@@ -371,19 +402,17 @@ def _rank(user, candidates, current, limit):
         weight = signal * recency
         short_weight = signal * (0.5 ** (age / 1.5))
         artist = _normalize(row.artist)
+        artist_parts = [_normalize(a) for a in _split_artists(row.artist) if _normalize(a)]
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
-        if artist:
-            artist_score[artist] += weight
+        for part in artist_parts or ([artist] if artist else []):
+            artist_score[part] += weight
+            short_artist_score[part] += short_weight
         if genre:
             genre_score[genre] += weight
-        if language:
-            language_score[language] += weight
-        if artist:
-            short_artist_score[artist] += short_weight
-        if genre:
             short_genre_score[genre] += short_weight
         if language:
+            language_score[language] += weight
             short_language_score[language] += short_weight
         seen[row.song_id] += row.play_count
         last_played[row.song_id] = age
@@ -393,8 +422,9 @@ def _rank(user, candidates, current, limit):
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
         # A like indicates a broad preference for an artist/style; it should
         # never make the exact liked track dominate the next-up queue.
-        if row.artist:
-            artist_score[_normalize(row.artist)] += 2.5
+        for part in (_normalize(a) for a in _split_artists(row.artist)):
+            if part:
+                artist_score[part] += 2.5
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
         if genre:
@@ -410,6 +440,7 @@ def _rank(user, candidates, current, limit):
 
     ranked = []
     seen_ids = set()
+    seen_tracks = {}
     current_devotional = _is_devotional(current)
     rejected_category_mismatch = 0
     for song in candidates:
@@ -417,6 +448,20 @@ def _rank(user, candidates, current, limit):
         if not song_id or song_id in seen_ids or song_id in dislikes:
             continue
         seen_ids.add(song_id)
+
+        # Deduplicate compilation re-uploads / alternate editions of the same
+        # recording (different JioSaavn song_id and album, same song & artist).
+        core_title = _core_title(song.get("title"))
+        candidate_artist_tokens = _artist_tokens(song.get("artist"))
+        if core_title:
+            prior_artists = seen_tracks.get(core_title, [])
+            if any(
+                (candidate_artist_tokens and prior and bool(candidate_artist_tokens & prior))
+                or (not candidate_artist_tokens and not prior)
+                for prior in prior_artists
+            ):
+                continue
+            seen_tracks.setdefault(core_title, []).append(candidate_artist_tokens)
 
         # Keep devotional and non-devotional listening sessions separate.
         # A negative score penalty is not sufficient: strong artist/taste
@@ -488,8 +533,10 @@ def _rank(user, candidates, current, limit):
         # allow a candidate supported by the listener's established taste to
         # act as a fallback when provider metadata is incomplete. A fresh
         # account still requires a real current-track connection.
+        artist_parts = [_normalize(a) for a in _split_artists(song.get("artist")) if _normalize(a)]
         taste_match = bool(
-            (artist and artist_score[artist] > 0)
+            any(artist_score[part] > 0 for part in artist_parts)
+            or (artist and artist_score[artist] > 0)
             or (genre and genre_score[genre] > 0)
         )
         # Language is a compatibility filter, not a relevance signal by
@@ -499,7 +546,12 @@ def _rank(user, candidates, current, limit):
             continue
 
         # Normalised 40/30/10/20 blend: taste, current context, discovery, trending.
-        artist_affinity = max(0.0, artist_score[artist])
+        artist_affinity = max(
+            [0.0, artist_score[artist], *(artist_score[part] for part in artist_parts)]
+        )
+        short_artist_affinity = max(
+            [0.0, short_artist_score[artist], *(short_artist_score[part] for part in artist_parts)]
+        )
         genre_affinity = max(0.0, genre_score[genre])
         language_affinity = max(0.0, language_score[language])
         # Language is compatibility metadata, not personal taste evidence.
@@ -508,7 +560,7 @@ def _rank(user, candidates, current, limit):
             + 0.35 * (1.0 - math.exp(-genre_affinity / 6.0))
         )
         short_affinity = (
-            0.65 * (1.0 - math.exp(-max(0.0, short_artist_score[artist]) / 3.0))
+            0.65 * (1.0 - math.exp(-short_artist_affinity / 3.0))
             + 0.35 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
         )
 

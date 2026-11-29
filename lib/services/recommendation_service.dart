@@ -2,6 +2,7 @@ import '../models/song.dart';
 import 'debug_log_service.dart';
 import 'auth_service.dart';
 import 'service_config_service.dart';
+import 'track_normalizer.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
@@ -120,11 +121,14 @@ class RecommendationService {
     final result = <Song>[];
 
     for (final item in raw.whereType<Map>()) {
+      final rawAlbum = item['album']?.toString();
       final song = Song(
         id: item['id']?.toString() ?? '',
-        title: item['title']?.toString() ?? '',
-        artist: item['artist']?.toString() ?? 'Unknown Artist',
-        album: item['album']?.toString(),
+        title: TrackNormalizer.unescapeHtml(item['title']?.toString() ?? ''),
+        artist: TrackNormalizer.unescapeHtml(
+          item['artist']?.toString() ?? 'Unknown Artist',
+        ),
+        album: rawAlbum != null ? TrackNormalizer.unescapeHtml(rawAlbum) : null,
         imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
         mediaUrl: item['media_url']?.toString() ?? '',
         language: item['language']?.toString(),

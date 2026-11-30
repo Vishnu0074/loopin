@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
+from accounts.models import UserProfile
 from .engine import build_recommendations
 from catalog.music_api import _song as catalog_song
 
@@ -17,6 +18,7 @@ class RecommendationEngineTests(TestCase):
             email="recommendation@example.com",
             password="test-password",
         )
+        UserProfile.objects.create(user=self.user, phone_number="+15550000001")
         self.current = {
             "id": "current-1",
             "title": "Current Track",

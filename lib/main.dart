@@ -71,9 +71,8 @@ class _AuthGate extends StatelessWidget {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
         if (state is AuthChecking) return const SplashScreen();
-        if (state is AuthAuthenticated || state is AuthGuest) {
-          return const _PreferenceGate();
-        }
+        if (state is AuthAuthenticated) return const _PreferenceGate();
+        if (state is AuthGuest) return const HomeShell();
         return const LoginPage();
       },
     );

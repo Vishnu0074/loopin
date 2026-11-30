@@ -31,6 +31,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   final _queueController = StreamController<List<Song>>.broadcast();
   final _currentIndexController = StreamController<int?>.broadcast();
   final _seekEventController = StreamController<Duration>.broadcast();
+  final _repeatEventController = StreamController<void>.broadcast();
   final _recommendations = RecommendationService();
   final _lyricsService = LyricsService();
   LyricsData? _currentLyricsData;
@@ -47,6 +48,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   StreamSubscription<PlayerState>? _playerStateSubscription;
   StreamSubscription<PlaybackEvent>? _playbackEventSubscription;
   StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<PositionDiscontinuity>? _positionDiscontinuitySubscription;
   DateTime? _lastOriginIslandUpdate;
   bool _originPermissionRequested = false;
   AudioSettings _audioSettings = const AudioSettings();
@@ -65,8 +67,6 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _realtimeSyncForcePending = false;
   bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
-  Duration? _lastObservedPlaybackPosition;
-  String? _lastObservedPlaybackSongId;
 
   // Maintain a substantial rolling queue without resolving every stream URL
   // up front. Django returns a ranked candidate batch; Flutter keeps the
@@ -148,8 +148,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
-      _lastObservedPlaybackPosition = null;
-      _lastObservedPlaybackSongId = null;
       if (_replacingQueue) return;
       _currentIndexController.add(index);
 
@@ -195,7 +193,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
       if (_replacingQueue) return;
-      _recordRepeatedPlaybackIfNeeded(pos);
       _syncWebMediaSession();
       // Position ticks are local UI/lyrics updates. Explicit events and periodic
       // snapshots keep remote clients synchronized without flooding the socket.
@@ -217,51 +214,52 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       // Keep output volume constant during automatic transitions.
     });
+    _positionDiscontinuitySubscription =
+        _player!.positionDiscontinuityStream.listen(
+      _recordRepeatedPlaybackIfNeeded,
+    );
     // If the WebSocket ownership handshake completed before the player was
     // initialized, publish the now-ready local state once initialization ends.
     unawaited(_syncRealtime(force: true));
   }
 
 
-  /// just_audio does not emit a current-index change for LoopMode.one.
-  /// Detect the end-to-start position wrap so each completed repeat is counted
-  /// as another play, not merely the original user tap.
-  void _recordRepeatedPlaybackIfNeeded(Duration position) {
+  /// Count a LoopMode.one replay from just_audio's semantic discontinuity
+  /// event. Unlike position polling, this cannot mistake a user seek back to
+  /// the beginning for a completed listen.
+  void _recordRepeatedPlaybackIfNeeded(PositionDiscontinuity discontinuity) {
     final player = _player;
-    final index = _currentIndex;
-    if (player == null || !player.playing ||
+    if (player == null ||
+        !player.playing ||
         player.loopMode != LoopMode.one ||
-        index == null || index < 0 || index >= _queue.length) {
-      _lastObservedPlaybackPosition = position;
+        !_realtime.isPlaybackOwner ||
+        _replacingQueue ||
+        discontinuity.reason != PositionDiscontinuityReason.autoAdvance) {
       return;
     }
 
+    final previous = discontinuity.previousEvent;
+    final current = discontinuity.event;
+    // autoAdvance is also used for normal next-track transitions. A repeat-one
+    // loop keeps the same sequence index and restarts close to position zero.
+    if (previous.currentIndex == null ||
+        previous.currentIndex != current.currentIndex ||
+        current.updatePosition > const Duration(milliseconds: 300)) {
+      return;
+    }
+
+    final index = current.currentIndex ?? _currentIndex;
+    if (index == null || index < 0 || index >= _queue.length) return;
     final song = _queue[index];
-    final previous = _lastObservedPlaybackPosition;
-    final sameSong = _lastObservedPlaybackSongId == song.id;
-    final duration = player.duration ??
-        (song.durationSeconds != null
-            ? Duration(seconds: song.durationSeconds!)
-            : null);
-    _lastObservedPlaybackPosition = position;
-    _lastObservedPlaybackSongId = song.id;
-
-    if (!sameSong || previous == null || duration == null ||
-        duration <= const Duration(seconds: 4)) {
-      return;
-    }
-
-    final endThreshold = duration - const Duration(seconds: 3);
-    final wrappedToStart = previous >= endThreshold &&
-        position <= const Duration(seconds: 2);
-    if (!wrappedToStart) return;
 
     _audioLog.info('AUDIO repeat-one completed: ${song.id}; recording another play');
-    if (_realtime.isPlaybackOwner) {
-      _recommendations.recordPlay(song);
-      unawaited(StatsService().recordSongPlayed(song));
-      _recommendations.recordCompletion(song);
-    }
+    _recommendations.recordPlay(song);
+    unawaited(StatsService().recordSongPlayed(song));
+    _recommendations.recordCompletion(song);
+
+    // Listen Together uses this event to restart listener playback at the same
+    // point in the track without relying on a queue-index change.
+    _repeatEventController.add(null);
   }
 
   Future<void> _loadAudioSettings() async {
@@ -325,6 +323,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Stream<List<Song>> get queueStream => _queueController.stream;
   Stream<int?> get currentIndexStream => _currentIndexController.stream;
   Stream<Duration> get seekEventStream => _seekEventController.stream;
+  Stream<void> get repeatEventStream => _repeatEventController.stream;
   Stream<Duration> get positionStream => _player?.positionStream ?? const Stream.empty();
   Stream<PlayerState> get playerStateStream => _player?.playerStateStream ?? const Stream.empty();
   Duration get currentPosition => _player?.position ?? Duration.zero;
@@ -1243,9 +1242,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
 
-    var targetIndex = newIndex;
-    if (targetIndex > oldIndex) targetIndex--;
-    targetIndex = targetIndex.clamp(currentIndex + 1, _queue.length - 1);
+    // ReorderableListView.onReorderItem (Flutter 3.44+) already adjusts
+    // newIndex for the removed item. Do not decrement it a second time.
+    final targetIndex = newIndex.clamp(currentIndex + 1, _queue.length - 1);
     if (targetIndex == oldIndex) return;
 
     final reordered = List<Song>.of(_queue);
@@ -1942,6 +1941,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _playerStateSubscription?.cancel();
     _playbackEventSubscription?.cancel();
     _positionSubscription?.cancel();
+    _positionDiscontinuitySubscription?.cancel();
     _audioSessionSubscription?.cancel();
     unawaited(OriginIslandService.clear());
     unawaited(HomeWidgetService.updateNowPlaying(
@@ -1955,6 +1955,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     ));
     _queueController.close();
     _currentIndexController.close();
+    _seekEventController.close();
+    _repeatEventController.close();
     _player?.dispose();
   }
 }

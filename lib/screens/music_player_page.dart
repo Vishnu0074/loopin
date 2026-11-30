@@ -3015,8 +3015,7 @@ class _EchoWavePainter extends CustomPainter {
       Paint()
         ..color = color.withValues(alpha: 0.25)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..strokeWidth = 3,
     );
     canvas.drawPath(
       path,

@@ -5,6 +5,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 
+from accounts.models import UserProfile
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 from .engine import build_recommendations
 from catalog.music_api import _song as catalog_song
@@ -17,6 +18,7 @@ class RecommendationEngineTests(TestCase):
             email="recommendation@example.com",
             password="test-password",
         )
+        UserProfile.objects.create(user=self.user, phone_number=None)
         self.current = {
             "id": "current-1",
             "title": "Current Track",
@@ -151,6 +153,44 @@ class RecommendationEngineTests(TestCase):
             self.song("fresh-3", "Different Artist"),
         ])
         self.assertEqual([item["id"] for item in result], ["fresh-3"])
+
+    def test_later_like_clears_an_earlier_dislike(self):
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="feedback-1",
+            title="Feedback Track",
+            artist="Current Artist",
+            event_type="dislike",
+        )
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="feedback-1",
+            title="Feedback Track",
+            artist="Current Artist",
+            event_type="like",
+        )
+        result = self.recommend([self.song("feedback-1", "Current Artist")])
+        self.assertEqual([item["id"] for item in result], ["feedback-1"])
+
+    def test_preferred_language_order_boosts_first_saved_language(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Hindi", "Malayalam", "Tamil"]
+        profile.save(update_fields=["preferred_languages"])
+        result = self.recommend([
+            self.song("ml-track", "Different Artist", language="Malayalam"),
+            self.song("hi-track", "Different Artist", language="Hindi"),
+        ])
+        self.assertEqual(result[0]["id"], "hi-track")
+
+    def test_preferred_artist_boost_matches_collaboration_credits(self):
+        profile = self.user.profile
+        profile.preferred_artists = ["Preferred Artist"]
+        profile.save(update_fields=["preferred_artists"])
+        result = self.recommend([
+            self.song("other-artist", "Other Artist"),
+            self.song("preferred-collab", "Other Artist, Preferred Artist"),
+        ])
+        self.assertEqual(result[0]["id"], "preferred-collab")
 
     def test_current_track_language_and_genre_filter_unrelated_candidates(self):
         result = self.recommend([
@@ -369,6 +409,37 @@ class RecommendationEngineTests(TestCase):
         self.assertIn("heard-1", ids)
         self.assertIn("liked-2", ids)
         self.assertNotIn("disliked-2", ids)
+
+    def test_repeat_playlist_uses_latest_like_or_dislike_feedback(self):
+        from .engine import build_repeat_playlist
+
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user,
+            song_id="feedback-repeat-1",
+            title="Feedback Repeat",
+            artist="Artist One",
+            play_count=4,
+            completion_count=2,
+            first_played_at=now - timedelta(days=2),
+            last_played_at=now - timedelta(days=1),
+        )
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="feedback-repeat-1",
+            title="Feedback Repeat",
+            artist="Artist One",
+            event_type="dislike",
+        )
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="feedback-repeat-1",
+            title="Feedback Repeat",
+            artist="Artist One",
+            event_type="like",
+        )
+        songs = build_repeat_playlist(self.user, limit=10)
+        self.assertIn("feedback-repeat-1", {song["id"] for song in songs})
 
     def test_catalog_song_extracts_artist_from_artist_map_and_unescapes_html(self):
         raw = {

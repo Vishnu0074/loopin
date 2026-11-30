@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
@@ -59,12 +60,26 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
-    )..repeat();
+    );
     _shapeController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 8),
-    )..repeat();
+    );
+    _syncAnimations();
     _init();
+  }
+
+  void _syncAnimations() {
+    if (_mode == PlayerMode.echo) {
+      if (!_waveController.isAnimating) _waveController.repeat();
+    } else {
+      _waveController.stop();
+    }
+    if (_mode == PlayerMode.pulse || _mode == PlayerMode.echo) {
+      if (!_shapeController.isAnimating) _shapeController.repeat();
+    } else {
+      _shapeController.stop();
+    }
   }
 
   Future<void> _init() async {
@@ -75,6 +90,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     _player = player;
     _likedIds = ids;
     _mode = MusicPlayerPage.cachedMode;
+    _syncAnimations();
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -286,7 +302,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Future<void> _selectMode(PlayerMode mode) async {
     MusicPlayerPage.cachedMode = mode;
-    setState(() => _mode = mode);
+    setState(() {
+      _mode = mode;
+      _syncAnimations();
+    });
     await _storage.write(key: 'music_player_mode', value: mode.name);
     if (mounted) Navigator.pop(context);
   }
@@ -823,7 +842,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ],
         ),
         const SizedBox(height: 8),
-        ...queue.asMap().entries.take(30).map((entry) {
+        ...queue.asMap().entries.take(12).map((entry) {
           final active = entry.key == currentIndex;
           final track = entry.value;
           return ListTile(
@@ -1757,101 +1776,103 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
     final labelSize = discSize * 0.44;
-    final screenWidth = MediaQuery.sizeOf(context).width;
     return SizedBox(
       width: double.infinity,
       height: discSize + 16,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          OverflowBox(
-            maxWidth: screenWidth,
-            minWidth: screenWidth,
-            maxHeight: 80,
-            child: AnimatedBuilder(
-              animation: _waveController,
-              builder: (context, _) => CustomPaint(
-                size: Size(screenWidth, 80),
-                painter: _EchoWavePainter(
-                  color: accent,
-                  phase: _waveController.value * 2 * math.pi,
-                ),
-              ),
-            ),
-          ),
-          Container(
-            width: discSize,
-            height: discSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xFF282830),
-                  Color(0xFF0A0A0E),
-                  Color(0xFF1F1F26),
-                  Color(0xFF09090C),
-                ],
-                stops: [0.35, 0.62, 0.82, 1.0],
-              ),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.08),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.65),
-                  blurRadius: 32,
-                  offset: const Offset(0, 14),
-                ),
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.16),
-                  blurRadius: 38,
-                ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: discSize * 0.72,
-                  height: discSize * 0.72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.05),
-                      width: 1,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final waveWidth = constraints.maxWidth;
+          return Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _waveController,
+                  builder: (context, _) => CustomPaint(
+                    size: Size(waveWidth, 80),
+                    painter: _EchoWavePainter(
+                      color: accent,
+                      phase: _waveController.value * 2 * math.pi,
                     ),
                   ),
                 ),
-                ClipOval(
-                  child: Image.network(
-                    song.imageUrl,
-                    width: labelSize,
-                    height: labelSize,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: labelSize,
-                      height: labelSize,
-                      color: AppColors.surfaceElevated,
-                      child: const Icon(Icons.music_note_rounded, size: 36),
+              ),
+              Container(
+                width: discSize,
+                height: discSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const RadialGradient(
+                    colors: [
+                      Color(0xFF282830),
+                      Color(0xFF0A0A0E),
+                      Color(0xFF1F1F26),
+                      Color(0xFF09090C),
+                    ],
+                    stops: [0.35, 0.62, 0.82, 1.0],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      blurRadius: 32,
+                      offset: const Offset(0, 14),
                     ),
-                  ),
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.16),
+                      blurRadius: 38,
+                    ),
+                  ],
                 ),
-                Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.background,
-                    border: Border.all(color: Colors.white24, width: 1),
-                  ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: discSize * 0.72,
+                      height: discSize * 0.72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    ClipOval(
+                      child: Image.network(
+                        song.imageUrl,
+                        width: labelSize,
+                        height: labelSize,
+                        fit: BoxFit.cover,
+                        filterQuality:
+                            kIsWeb ? FilterQuality.low : FilterQuality.medium,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: labelSize,
+                          height: labelSize,
+                          color: AppColors.surfaceElevated,
+                          child: const Icon(Icons.music_note_rounded, size: 36),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.background,
+                        border: Border.all(color: Colors.white24, width: 1),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -2097,12 +2118,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       Image.network(
         song.imageUrl,
         fit: BoxFit.cover,
-        filterQuality: FilterQuality.high,
+        filterQuality: kIsWeb ? FilterQuality.low : FilterQuality.medium,
+        errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
       ),
-      BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45),
-        child: Container(color: Colors.black.withValues(alpha: .76)),
-      ),
+      if (kIsWeb)
+        // Large backdrop blurs are expensive in browser renderers.
+        ColoredBox(color: Colors.black.withValues(alpha: .82))
+      else
+        BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: ColoredBox(color: Colors.black.withValues(alpha: .76)),
+        ),
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -2989,8 +3015,7 @@ class _EchoWavePainter extends CustomPainter {
       Paint()
         ..color = color.withValues(alpha: 0.25)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..strokeWidth = 3,
     );
     canvas.drawPath(
       path,

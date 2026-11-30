@@ -1894,7 +1894,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
 
   Widget _reorderableTracklist({required Color accent, bool sleeve = false}) {
-    final songs = _audio.queue.take(30).toList();
+    final songs = _audio.queue.take(kIsWeb ? 12 : 30).toList();
     final currentIndex = _audio.currentIndex ?? -1;
     return ReorderableListView.builder(
       shrinkWrap: true,

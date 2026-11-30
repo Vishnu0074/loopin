@@ -2829,8 +2829,25 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 }
 
-class _QueueSheet extends StatelessWidget {
+class _QueueSheet extends StatefulWidget {
   const _QueueSheet();
+  @override
+  State<_QueueSheet> createState() => _QueueSheetState();
+}
+
+class _QueueSheetState extends State<_QueueSheet> {
+  final Set<int> _selectedIndices = {};
+  bool _selectionMode = false;
+
+  Future<void> _replaceSelected(BuildContext context, GlobalAudioService audio) async {
+    final indices = _selectedIndices.toList()..sort();
+    if (indices.isEmpty) return;
+    for (final index in indices) {
+      if (!context.mounted) return;
+      await _replaceTrack(context, audio, index);
+    }
+    if (mounted) setState(() { _selectedIndices.clear(); _selectionMode = false; });
+  }
 
   Future<void> _replaceTrack(BuildContext context, GlobalAudioService audio, int index) async {
     final controller = TextEditingController();
@@ -2928,14 +2945,23 @@ class _QueueSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Up next',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      _selectionMode ? '${_selectedIndices.length} selected' : 'Up next',
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
                     ),
+                  ),
+                  if (_selectionMode)
+                    TextButton(
+                      onPressed: _selectedIndices.isEmpty ? null : () => _replaceSelected(context, audio),
+                      child: const Text('Replace selected'),
+                    ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _selectionMode = !_selectionMode;
+                      _selectedIndices.clear();
+                    }),
+                    child: Text(_selectionMode ? 'Cancel' : 'Select'),
                   ),
                   Text(
                     '${(audio.queue.isNotEmpty ? audio.queue.length - 1 : 0)} tracks',
@@ -2972,28 +2998,41 @@ class _QueueSheet extends StatelessWidget {
                         key: ValueKey(song.id),
                         type: MaterialType.transparency,
                         child: ListTile(
-                          selected: active,
+                          selected: active || _selectedIndices.contains(index),
                           selectedTileColor: AppColors.surfaceElevated,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: Image.network(
-                              song.imageUrl,
-                              width: 50,
-                              height: 50,
-                              fit: BoxFit.cover,
-                              filterQuality: FilterQuality.high,
-                              errorBuilder: (_, __, ___) => SizedBox(
-                                width: 50,
-                                height: 50,
-                                child: ColoredBox(
-                                  color: AppColors.surfaceElevated,
-                                  child: Icon(Icons.music_note_rounded),
+                          leading: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_selectionMode)
+                                Checkbox(
+                                  value: _selectedIndices.contains(index),
+                                  onChanged: (value) => setState(() {
+                                    if (value == true) _selectedIndices.add(index);
+                                    else _selectedIndices.remove(index);
+                                  }),
+                                ),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(9),
+                                child: Image.network(
+                                  song.imageUrl,
+                                  width: 50,
+                                  height: 50,
+                                  fit: BoxFit.cover,
+                                  filterQuality: FilterQuality.high,
+                                  errorBuilder: (_, __, ___) => SizedBox(
+                                    width: 50,
+                                    height: 50,
+                                    child: ColoredBox(
+                                      color: AppColors.surfaceElevated,
+                                      child: Icon(Icons.music_note_rounded),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
                           title: Text(
                             song.title,
@@ -3016,14 +3055,15 @@ class _QueueSheet extends StatelessWidget {
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              IconButton(
-                                tooltip: 'Replace track',
-                                onPressed: () => _replaceTrack(context, audio, index),
-                                icon: const Icon(Icons.find_replace_rounded, color: Colors.white70),
-                              ),
+                              if (!_selectionMode)
+                                IconButton(
+                                  tooltip: 'Replace track',
+                                  onPressed: () => _replaceTrack(context, audio, index),
+                                  icon: const Icon(Icons.find_replace_rounded, color: Colors.white70),
+                                ),
                               if (active)
                                 AnimatedMorphingEq(color: AppColors.accent)
-                              else
+                              else if (!_selectionMode)
                                 ReorderableDelayedDragStartListener(
                                   index: index,
                                   child: const Padding(
@@ -3034,6 +3074,13 @@ class _QueueSheet extends StatelessWidget {
                             ],
                           ),
                           onTap: () async {
+                            if (_selectionMode) {
+                              setState(() {
+                                if (_selectedIndices.contains(index)) _selectedIndices.remove(index);
+                                else _selectedIndices.add(index);
+                              });
+                              return;
+                            }
                             await audio.playAtIndex(index);
                             if (context.mounted) Navigator.pop(context);
                           },

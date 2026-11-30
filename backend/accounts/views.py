@@ -39,10 +39,10 @@ class MusicPreferencesView(APIView):
 
     def _profile(self, user):
         from .models import UserProfile
-        profile = getattr(user, 'profile', None)
-        if profile is None:
-            return UserProfile.objects.create(user=user, phone_number='')
-        return profile
+        try:
+            return user.profile
+        except UserProfile.DoesNotExist:
+            return UserProfile.objects.create(user=user, phone_number=None)
 
     def get(self, request):
         profile = self._profile(request.user)

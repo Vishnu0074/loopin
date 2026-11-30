@@ -205,6 +205,12 @@ def _taste_queries(user, current):
 
     current_artist = _text(current.get("artist"))
     current_artists = _split_artists(current_artist)
+    preferred_artists = []
+    if user and user.is_authenticated:
+        try:
+            preferred_artists = list(user.profile.preferred_artists or [])
+        except Exception:
+            preferred_artists = []
     # Discovery is deliberately anchored to artist, genre and language.
     # Searching the active title causes covers/renditions and unrelated songs
     # with similar names to dominate the queue.
@@ -212,6 +218,8 @@ def _taste_queries(user, current):
         add(artist_name)
     if len(current_artists) <= 1:
         add(current_artist)
+    for artist_name in preferred_artists[:4]:
+        add(artist_name)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
@@ -438,6 +446,21 @@ def _rank(user, candidates, current, limit):
     current_genre = _normalize(current.get("genre") or current.get("category"))
     current_language = _normalize(current.get("language"))
     current_tempo = _number(current.get("tempo"))
+    preferred_languages = []
+    preferred_artists = set()
+    if user and user.is_authenticated:
+        try:
+            profile = user.profile
+            preferred_languages = [
+                _normalize(value) for value in (profile.preferred_languages or [])
+                if _normalize(value)
+            ]
+            preferred_artists = {
+                _normalize(value) for value in (profile.preferred_artists or [])
+                if _normalize(value)
+            }
+        except Exception:
+            pass
 
     ranked = []
     seen_ids = set()
@@ -614,10 +637,18 @@ def _rank(user, candidates, current, limit):
             -0.22 if current_language and language and language != current_language
             else 0.0
         )
+        language_preference_adjustment = 0.0
+        if language in preferred_languages:
+            language_preference_adjustment = max(0.05, 0.9 - preferred_languages.index(language) * 0.4)
+        artist_preference_adjustment = 0.18 if (
+            artist in preferred_artists
+            or any(part in preferred_artists for part in artist_parts)
+        ) else 0.0
         score = (
             0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
             + 0.12 * discovery_score + 0.03 * trending_score
-            + category_adjustment + album_continuity + language_adjustment + familiar_bonus
+            + category_adjustment + album_continuity + language_adjustment
+            + language_preference_adjustment + artist_preference_adjustment + familiar_bonus
             - recent_play_penalty - frequency_penalty
         )
         ranked.append((score, song))

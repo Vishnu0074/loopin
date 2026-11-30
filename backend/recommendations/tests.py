@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
+from accounts.models import UserProfile
 from .engine import build_recommendations
 from catalog.music_api import _song as catalog_song
 
@@ -17,6 +18,7 @@ class RecommendationEngineTests(TestCase):
             email="recommendation@example.com",
             password="test-password",
         )
+        UserProfile.objects.create(user=self.user, phone_number="+15550000001")
         self.current = {
             "id": "current-1",
             "title": "Current Track",
@@ -43,6 +45,39 @@ class RecommendationEngineTests(TestCase):
             return build_recommendations(
                 self.user, self.current, [], [], limit
             )
+
+
+    def test_saved_language_order_boosts_first_preference(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Hindi", "Malayalam", "Tamil"]
+        profile.preferred_artists = []
+        profile.save()
+        result = self.recommend([
+            self.song("ml-track", "Different Artist", language="Malayalam"),
+            self.song("hi-track", "Different Artist", language="Hindi"),
+        ])
+        self.assertEqual(result[0]["id"], "hi-track")
+
+    def test_saved_artist_preference_boosts_artist_in_collaboration(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Malayalam", "Hindi", "Tamil"]
+        profile.preferred_artists = ["Preferred Artist"]
+        profile.save()
+        result = self.recommend([
+            self.song("other-artist", "Other Artist"),
+            self.song("preferred-collab", "Other Artist, Preferred Artist"),
+        ])
+        self.assertEqual(result[0]["id"], "preferred-collab")
+
+
+    def test_selected_artists_are_included_in_discovery_queries(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Malayalam", "English", "Hindi"]
+        profile.preferred_artists = ["Favourite Singer"]
+        profile.save()
+        from .engine import _taste_queries
+        queries = _taste_queries(self.user, self.current)
+        self.assertIn("Favourite Singer", queries)
 
     def test_catalog_rejects_unplayable_album(self):
         raw = {

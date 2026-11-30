@@ -1182,8 +1182,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _sleeveLayout(Song song, AudioPlayer? player, bool wide) {
     final accent = Theme.of(context).colorScheme.primary;
-    final queue = _audio.queue;
-    final currentIndex = _audio.currentIndex ?? -1;
     final sleeveSize = wide ? 196.0 : 168.0;
     final discSize = sleeveSize * 0.86;
     final subtitleLabel = song.album?.isNotEmpty == true

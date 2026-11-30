@@ -38,6 +38,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _indices;
   StreamSubscription? _seeks;
   StreamSubscription? _queues;
+  StreamSubscription? _repeats;
   StreamSubscription? _systemAudioFrames;
   static const MethodChannel _systemAudio = MethodChannel("com.example.loopin/system_audio");
   static const EventChannel _systemAudioEvents = EventChannel("com.example.loopin/system_audio_events");
@@ -111,6 +112,11 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _publishQueueIfChanged(queue);
       }
     });
+    _repeats = _audio.repeatEventStream.listen((_) {
+      if (_host && _connected) {
+        _publishSeek(Duration.zero);
+      }
+    });
   }
 
   @override
@@ -123,6 +129,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _indices?.cancel();
     _seeks?.cancel();
     _queues?.cancel();
+    _repeats?.cancel();
     _systemAudioFrames?.cancel();
     _presenceTimer?.cancel();
     _systemAudio.invokeMethod<void>("stopCapture");

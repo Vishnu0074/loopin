@@ -11,14 +11,19 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id','username','email','first_name','last_name','phone_number','is_staff','preferred_languages','preferred_artists','onboarding_completed')
+    def _profile(self, obj):
+        try:
+            return obj.profile
+        except UserProfile.DoesNotExist:
+            return None
     def get_phone_number(self,obj):
-        return getattr(getattr(obj,'profile',None),'phone_number','')
+        return getattr(self._profile(obj), 'phone_number', '') or ''
     def get_preferred_languages(self,obj):
-        return list(getattr(getattr(obj,'profile',None),'preferred_languages',[]) or [])
+        return list(getattr(self._profile(obj), 'preferred_languages', []) or [])
     def get_preferred_artists(self,obj):
-        return list(getattr(getattr(obj,'profile',None),'preferred_artists',[]) or [])
+        return list(getattr(self._profile(obj), 'preferred_artists', []) or [])
     def get_onboarding_completed(self,obj):
-        return bool(getattr(getattr(obj,'profile',None),'onboarding_completed',False))
+        return bool(getattr(self._profile(obj), 'onboarding_completed', False))
 
 class RegisterSerializer(serializers.ModelSerializer):
     phone_number=serializers.CharField(write_only=True,max_length=20)

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
@@ -59,12 +60,26 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
-    )..repeat();
+    );
     _shapeController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 8),
-    )..repeat();
+    );
+    _syncAnimations();
     _init();
+  }
+
+  void _syncAnimations() {
+    if (_mode == PlayerMode.echo) {
+      if (!_waveController.isAnimating) _waveController.repeat();
+    } else {
+      _waveController.stop();
+    }
+    if (_mode == PlayerMode.pulse) {
+      if (!_shapeController.isAnimating) _shapeController.repeat();
+    } else {
+      _shapeController.stop();
+    }
   }
 
   Future<void> _init() async {
@@ -75,6 +90,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     _player = player;
     _likedIds = ids;
     _mode = MusicPlayerPage.cachedMode;
+    _syncAnimations();
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -286,7 +302,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Future<void> _selectMode(PlayerMode mode) async {
     MusicPlayerPage.cachedMode = mode;
-    setState(() => _mode = mode);
+    setState(() {
+      _mode = mode;
+      _syncAnimations();
+    });
     await _storage.write(key: 'music_player_mode', value: mode.name);
     if (mounted) Navigator.pop(context);
   }
@@ -823,7 +842,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ],
         ),
         const SizedBox(height: 8),
-        ...queue.asMap().entries.take(30).map((entry) {
+        ...queue.asMap().entries.take(12).map((entry) {
           final active = entry.key == currentIndex;
           final track = entry.value;
           return ListTile(
@@ -1757,29 +1776,28 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
     final labelSize = discSize * 0.44;
-    final screenWidth = MediaQuery.sizeOf(context).width;
     return SizedBox(
       width: double.infinity,
       height: discSize + 16,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          OverflowBox(
-            maxWidth: screenWidth,
-            minWidth: screenWidth,
-            maxHeight: 80,
-            child: AnimatedBuilder(
-              animation: _waveController,
-              builder: (context, _) => CustomPaint(
-                size: Size(screenWidth, 80),
-                painter: _EchoWavePainter(
-                  color: accent,
-                  phase: _waveController.value * 2 * math.pi,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final waveWidth = constraints.maxWidth;
+          return Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _waveController,
+                  builder: (context, _) => CustomPaint(
+                    size: Size(waveWidth, 80),
+                    painter: _EchoWavePainter(
+                      color: accent,
+                      phase: _waveController.value * 2 * math.pi,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
           Container(
             width: discSize,
             height: discSize,
@@ -1850,8 +1868,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 ),
               ],
             ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -2097,12 +2116,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       Image.network(
         song.imageUrl,
         fit: BoxFit.cover,
-        filterQuality: FilterQuality.high,
+        filterQuality: kIsWeb ? FilterQuality.low : FilterQuality.medium,
+        errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
       ),
-      BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 45, sigmaY: 45),
-        child: Container(color: Colors.black.withValues(alpha: .76)),
-      ),
+      if (kIsWeb)
+        // Large backdrop blurs are expensive in browser renderers.
+        ColoredBox(color: Colors.black.withValues(alpha: .82))
+      else
+        BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: ColoredBox(color: Colors.black.withValues(alpha: .76)),
+        ),
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

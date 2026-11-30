@@ -15,8 +15,10 @@ import logging
 from difflib import SequenceMatcher
 
 import requests
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
+from accounts.models import UserProfile
 from catalog.music_api import _song as catalog_song, is_blocked_album
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
@@ -139,6 +141,29 @@ def _recommendation_reset_at(user):
         return None
 
 
+def _current_disliked_song_ids(user, reset_at=None):
+    """Return tracks whose latest explicit feedback is still a dislike."""
+    latest_feedback = ListeningEvent.objects.filter(
+        user=user,
+        song_id=OuterRef("song_id"),
+        event_type__in=("like", "dislike"),
+    )
+    if reset_at:
+        latest_feedback = latest_feedback.filter(created_at__gt=reset_at)
+    latest_feedback = latest_feedback.order_by("-created_at", "-pk")
+    return set(
+        ListeningEvent.objects.filter(user=user, event_type="dislike")
+        .annotate(
+            latest_feedback_type=Subquery(
+                latest_feedback.values("event_type")[:1]
+            )
+        )
+        .filter(latest_feedback_type="dislike")
+        .values_list("song_id", flat=True)
+        .distinct()
+    )
+
+
 def _taste_queries(user, current):
     reset_at = _recommendation_reset_at(user)
     history_qs = ListeningHistory.objects.filter(user=user)
@@ -205,6 +230,12 @@ def _taste_queries(user, current):
 
     current_artist = _text(current.get("artist"))
     current_artists = _split_artists(current_artist)
+    preferred_artists = []
+    if user and user.is_authenticated:
+        try:
+            preferred_artists = list(user.profile.preferred_artists or [])
+        except UserProfile.DoesNotExist:
+            pass
     # Discovery is deliberately anchored to artist, genre and language.
     # Searching the active title causes covers/renditions and unrelated songs
     # with similar names to dominate the queue.
@@ -212,6 +243,8 @@ def _taste_queries(user, current):
         add(artist_name)
     if len(current_artists) <= 1:
         add(current_artist)
+    for artist_name in preferred_artists[:4]:
+        add(artist_name)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
@@ -370,18 +403,16 @@ def _rank(user, candidates, current, limit):
         reset_at = _recommendation_reset_at(user)
         history_qs = ListeningHistory.objects.filter(user=user)
         likes_qs = LikedSong.objects.filter(user=user)
-        dislikes_qs = ListeningEvent.objects.filter(user=user, event_type="dislike")
         if reset_at:
             history_qs = history_qs.filter(last_played_at__gt=reset_at)
             likes_qs = likes_qs.filter(liked_at__gt=reset_at)
-            dislikes_qs = dislikes_qs.filter(created_at__gt=reset_at)
         history = list(
             history_qs.only("song_id", "artist", "play_count", "completion_count", "skip_count",
                             "early_skip_count", "late_skip_count", "metadata", "last_played_at")
             .order_by("-last_played_at")[:300]
         )
         likes = list(likes_qs.only("song_id", "artist", "metadata")[:150])
-        dislikes = set(dislikes_qs.values_list("song_id", flat=True).distinct())
+        dislikes = _current_disliked_song_ids(user, reset_at)
 
     artist_score, genre_score, language_score = Counter(), Counter(), Counter()
     short_artist_score, short_genre_score, short_language_score = Counter(), Counter(), Counter()
@@ -438,6 +469,21 @@ def _rank(user, candidates, current, limit):
     current_genre = _normalize(current.get("genre") or current.get("category"))
     current_language = _normalize(current.get("language"))
     current_tempo = _number(current.get("tempo"))
+    preferred_languages = []
+    preferred_artists = set()
+    if user and user.is_authenticated:
+        try:
+            profile = user.profile
+            preferred_languages = [
+                _normalize(value) for value in (profile.preferred_languages or [])
+                if _normalize(value)
+            ]
+            preferred_artists = {
+                _normalize(value) for value in (profile.preferred_artists or [])
+                if _normalize(value)
+            }
+        except UserProfile.DoesNotExist:
+            pass
 
     ranked = []
     seen_ids = set()
@@ -614,10 +660,23 @@ def _rank(user, candidates, current, limit):
             -0.22 if current_language and language and language != current_language
             else 0.0
         )
+        language_preference_adjustment = 0.0
+        if language in preferred_languages:
+            language_preference_adjustment = max(
+                0.05, 0.9 - preferred_languages.index(language) * 0.4
+            )
+        artist_preference_adjustment = 0.18 if (
+            artist in preferred_artists
+            or any(
+                _normalize(part) in preferred_artists
+                for part in _split_artists(song.get("artist"))
+            )
+        ) else 0.0
         score = (
             0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
             + 0.12 * discovery_score + 0.03 * trending_score
-            + category_adjustment + album_continuity + language_adjustment + familiar_bonus
+            + category_adjustment + album_continuity + language_adjustment
+            + language_preference_adjustment + artist_preference_adjustment + familiar_bonus
             - recent_play_penalty - frequency_penalty
         )
         ranked.append((score, song))
@@ -720,13 +779,11 @@ def build_repeat_playlist(user, limit=25):
     reset_at = _recommendation_reset_at(user)
     history_qs = ListeningHistory.objects.filter(user=user, play_count__gte=1)
     likes_qs = LikedSong.objects.filter(user=user)
-    dislikes_qs = ListeningEvent.objects.filter(user=user, event_type="dislike")
     if reset_at:
         history_qs = history_qs.filter(last_played_at__gt=reset_at)
         likes_qs = likes_qs.filter(liked_at__gt=reset_at)
-        dislikes_qs = dislikes_qs.filter(created_at__gt=reset_at)
 
-    disliked_ids = set(dislikes_qs.values_list("song_id", flat=True).distinct())
+    disliked_ids = _current_disliked_song_ids(user, reset_at)
     pool = {}
 
     for row in history_qs.order_by("-play_count", "-last_played_at")[:150]:

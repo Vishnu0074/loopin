@@ -172,6 +172,24 @@ class RecommendationEngineTests(TestCase):
         result = self.recommend([self.song("feedback-1", "Current Artist")])
         self.assertEqual([item["id"] for item in result], ["feedback-1"])
 
+    def test_later_dislike_overrides_an_earlier_like(self):
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="feedback-2",
+            title="Feedback Track",
+            artist="Current Artist",
+            event_type="like",
+        )
+        ListeningEvent.objects.create(
+            user=self.user,
+            song_id="feedback-2",
+            title="Feedback Track",
+            artist="Current Artist",
+            event_type="dislike",
+        )
+        result = self.recommend([self.song("feedback-2", "Current Artist")])
+        self.assertEqual(result, [])
+
     def test_preferred_language_order_boosts_first_saved_language(self):
         profile = self.user.profile
         profile.preferred_languages = ["Hindi", "Malayalam", "Tamil"]

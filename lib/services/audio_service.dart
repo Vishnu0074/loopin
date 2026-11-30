@@ -1144,6 +1144,43 @@ class GlobalAudioService with WidgetsBindingObserver {
     unawaited(_syncRealtime(force: true));
   }
 
+
+  /// Replace one track in place, keeping its queue index stable.
+  Future<void> replaceQueueItem(int index, Song replacement) async {
+    if (!_realtime.isPlaybackOwner) {
+      throw StateError('Only the playback host can replace queue tracks.');
+    }
+    if (Song.isBlockedAlbum(replacement.album)) {
+      throw StateError('This album is unavailable on Loopin.');
+    }
+    final player = await this.player;
+    final playlist = _playlist;
+    if (playlist == null || index < 0 || index >= _queue.length) {
+      throw RangeError.index(index, _queue, 'index');
+    }
+    for (var i = 0; i < _queue.length; i++) {
+      if (i != index && TrackNormalizer.isDuplicate(_queue[i], replacement)) {
+        throw StateError('That track is already in your queue.');
+      }
+    }
+    final prepared = await _prepareQueueSong(replacement);
+    final wasPlaying = player.playing;
+    await playlist.removeAt(index);
+    await playlist.insert(index, _audioSourceFor(prepared));
+    final updated = List<Song>.of(_queue);
+    updated[index] = prepared;
+    _queue = updated;
+    _queueController.add(List.unmodifiable(_queue));
+    _currentIndex = player.currentIndex;
+    if (_currentIndex == index) {
+      await player.seek(Duration.zero, index: index);
+      if (wasPlaying && !player.playing) await player.play();
+    }
+    _currentIndexController.add(_currentIndex);
+    unawaited(_syncRealtime(force: true));
+    await _syncOriginIsland(force: true);
+  }
+
   Map<String, dynamic> _songQueuePayload(Song song) => {
     'id': song.id, 'title': song.title, 'artist': song.artist,
     'album': song.album, 'image_url': song.imageUrl,

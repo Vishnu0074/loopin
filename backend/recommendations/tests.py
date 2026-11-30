@@ -69,6 +69,16 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual(result[0]["id"], "preferred-collab")
 
+
+    def test_selected_artists_are_included_in_discovery_queries(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Malayalam", "English", "Hindi"]
+        profile.preferred_artists = ["Favourite Singer"]
+        profile.save()
+        from .engine import _taste_queries
+        queries = _taste_queries(self.user, self.current)
+        self.assertIn("Favourite Singer", queries)
+
     def test_catalog_rejects_unplayable_album(self):
         raw = {
             'id': 'blocked-1', 'song': 'Unavailable Love Song',

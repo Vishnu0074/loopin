@@ -78,7 +78,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
           Expanded(child: TextField(controller: _artistController, decoration: const InputDecoration(hintText: 'Add an artist'))),
           IconButton(onPressed: () { final value = _artistController.text.trim(); if (value.isNotEmpty && !_artists.contains(value)) setState(() { _artists.add(value); _artistController.clear(); }); }, icon: const Icon(Icons.add_circle_outline)),
         ]),
-        Wrap(spacing: 8, children: _artists.map((artist) => InputChip(label: Text(artist), onDeleted: () => setState(() => _artists.remove(artist))).toList()),
+        Wrap(spacing: 8, children: _artists.map((artist) => InputChip(label: Text(artist), onDeleted: () => setState(() => _artists.remove(artist)))).toList()),
         const SizedBox(height: 32),
         FilledButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator() : const Text('Save preferences')),
       ],

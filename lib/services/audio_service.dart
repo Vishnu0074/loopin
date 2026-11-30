@@ -1165,17 +1165,18 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     final prepared = await _prepareQueueSong(replacement);
     final wasPlaying = player.playing;
+    final currentIndexBefore = player.currentIndex ?? _currentIndex;
     await playlist.removeAt(index);
     await playlist.insert(index, _audioSourceFor(prepared));
     final updated = List<Song>.of(_queue);
     updated[index] = prepared;
     _queue = updated;
     _queueController.add(List.unmodifiable(_queue));
-    _currentIndex = player.currentIndex;
-    if (_currentIndex == index) {
+    if (currentIndexBefore == index) {
       await player.seek(Duration.zero, index: index);
       if (wasPlaying && !player.playing) await player.play();
     }
+    _currentIndex = player.currentIndex ?? currentIndexBefore;
     _currentIndexController.add(_currentIndex);
     unawaited(_syncRealtime(force: true));
     await _syncOriginIsland(force: true);

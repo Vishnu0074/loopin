@@ -631,7 +631,7 @@ def _rank(user, candidates, current, limit):
         )
         language_preference_adjustment = 0.0
         if language in preferred_languages:
-            language_preference_adjustment = 0.42 - preferred_languages.index(language) * 0.08
+            language_preference_adjustment = max(0.05, 0.75 - preferred_languages.index(language) * 0.25)
         artist_preference_adjustment = 0.18 if (
             artist in preferred_artists
             or any(part in preferred_artists for part in artist_parts)

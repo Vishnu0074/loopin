@@ -65,6 +65,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _realtimeSyncForcePending = false;
   bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
+  Duration? _lastObservedPlaybackPosition;
+  String? _lastObservedPlaybackSongId;
 
   // Maintain a substantial rolling queue without resolving every stream URL
   // up front. Django returns a ranked candidate batch; Flutter keeps the
@@ -146,6 +148,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
+      _lastObservedPlaybackPosition = null;
+      _lastObservedPlaybackSongId = null;
       if (_replacingQueue) return;
       _currentIndexController.add(index);
 
@@ -191,6 +195,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
       if (_replacingQueue) return;
+      _recordRepeatedPlaybackIfNeeded(pos);
       _syncWebMediaSession();
       // Position ticks are local UI/lyrics updates. Explicit events and periodic
       // snapshots keep remote clients synchronized without flooding the socket.
@@ -215,6 +220,35 @@ class GlobalAudioService with WidgetsBindingObserver {
     // If the WebSocket ownership handshake completed before the player was
     // initialized, publish the now-ready local state once initialization ends.
     unawaited(_syncRealtime(force: true));
+  }
+
+
+  /// LoopMode.one does not change the queue index. Detect the end-to-start
+  /// position wrap and record every completed replay as another play.
+  void _recordRepeatedPlaybackIfNeeded(Duration position) {
+    final player = _player;
+    final index = _currentIndex;
+    if (player == null || !player.playing || player.loopMode != LoopMode.one ||
+        index == null || index < 0 || index >= _queue.length) {
+      _lastObservedPlaybackPosition = position;
+      return;
+    }
+    final song = _queue[index];
+    final previous = _lastObservedPlaybackPosition;
+    final sameSong = _lastObservedPlaybackSongId == song.id;
+    final duration = player.duration ??
+        (song.durationSeconds != null ? Duration(seconds: song.durationSeconds!) : null);
+    _lastObservedPlaybackPosition = position;
+    _lastObservedPlaybackSongId = song.id;
+    if (!sameSong || previous == null || duration == null ||
+        duration <= const Duration(seconds: 4)) return;
+    final wrapped = previous >= duration - const Duration(seconds: 3) &&
+        position <= const Duration(seconds: 2);
+    if (!wrapped || !_realtime.isPlaybackOwner) return;
+    _audioLog.info('AUDIO repeat-one completed: ${song.id}; recording another play');
+    _recommendations.recordPlay(song);
+    unawaited(StatsService().recordSongPlayed(song));
+    _recommendations.recordCompletion(song);
   }
 
   Future<void> _loadAudioSettings() async {

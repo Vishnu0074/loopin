@@ -6,6 +6,7 @@ import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
 import 'screens/music_player_page.dart';
 import 'screens/splash.dart';
+import 'screens/music_preferences_page.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
 import 'theme/app_theme.dart';
@@ -71,7 +72,7 @@ class _AuthGate extends StatelessWidget {
       builder: (context, state) {
         if (state is AuthChecking) return const SplashScreen();
         if (state is AuthAuthenticated || state is AuthGuest) {
-          return const HomeShell();
+          return const _PreferenceGate();
         }
         return const LoginPage();
       },
@@ -106,4 +107,36 @@ void main() {
   }, (error, stack) {
     diagnostics.exception(error, stack, source: 'dart.zone');
   });
+}
+
+
+class _PreferenceGate extends StatefulWidget {
+  const _PreferenceGate();
+  @override
+  State<_PreferenceGate> createState() => _PreferenceGateState();
+}
+
+class _PreferenceGateState extends State<_PreferenceGate> {
+  late final Future<Map<String, dynamic>> _preferences;
+  @override
+  void initState() {
+    super.initState();
+    _preferences = AuthService().get('/auth/preferences/');
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: _preferences,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const SplashScreen();
+      }
+      final data = snapshot.data;
+      final completed = data?['onboarding_completed'] == true &&
+          data?['preferred_languages'] is List &&
+          (data!['preferred_languages'] as List).length >= 3;
+      if (!completed) return const MusicPreferencesPage(onboarding: true);
+      return const HomeShell();
+    },
+  );
 }

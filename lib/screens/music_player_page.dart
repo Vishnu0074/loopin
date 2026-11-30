@@ -843,7 +843,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         ),
         const SizedBox(height: 8),
         _reorderableTracklist(accent: accent),
-        }),
       ],
     );
   }
@@ -1380,7 +1379,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _sleeveGlassOptions(accent),
         const SizedBox(height: 16),
         _reorderableTracklist(accent: accent, sleeve: true),
-        }),
       ],
     );
   }

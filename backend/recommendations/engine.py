@@ -205,6 +205,12 @@ def _taste_queries(user, current):
 
     current_artist = _text(current.get("artist"))
     current_artists = _split_artists(current_artist)
+    preferred_artists = []
+    if user and user.is_authenticated:
+        try:
+            preferred_artists = list(user.profile.preferred_artists or [])
+        except Exception:
+            preferred_artists = []
     # Discovery is deliberately anchored to artist, genre and language.
     # Searching the active title causes covers/renditions and unrelated songs
     # with similar names to dominate the queue.
@@ -212,6 +218,8 @@ def _taste_queries(user, current):
         add(artist_name)
     if len(current_artists) <= 1:
         add(current_artist)
+    for artist_name in preferred_artists[:4]:
+        add(artist_name)
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:

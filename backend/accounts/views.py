@@ -33,6 +33,49 @@ class MeView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request): return Response(UserSerializer(request.user).data)
 
+
+class MusicPreferencesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _profile(self, user):
+        from .models import UserProfile
+        profile = getattr(user, 'profile', None)
+        if profile is None:
+            return UserProfile.objects.create(user=user, phone_number='')
+        return profile
+
+    def get(self, request):
+        profile = self._profile(request.user)
+        return Response({
+            'preferred_languages': profile.preferred_languages or [],
+            'preferred_artists': profile.preferred_artists or [],
+            'onboarding_completed': profile.onboarding_completed,
+            'minimum_languages': 3,
+        })
+
+    def patch(self, request):
+        languages = request.data.get('preferred_languages', [])
+        artists = request.data.get('preferred_artists', [])
+        if not isinstance(languages, list) or not isinstance(artists, list):
+            return Response({'detail': 'Languages and artists must be lists.'}, status=400)
+        languages = list(dict.fromkeys(str(value).strip() for value in languages if str(value).strip()))
+        artists = list(dict.fromkeys(str(value).strip() for value in artists if str(value).strip()))
+        if len(languages) < 3:
+            return Response({'detail': 'Choose at least three preferred languages.'}, status=400)
+        if len(languages) > 12 or len(artists) > 30:
+            return Response({'detail': 'Choose up to 12 languages and 30 artists.'}, status=400)
+        profile = self._profile(request.user)
+        profile.preferred_languages = languages
+        profile.preferred_artists = artists
+        profile.onboarding_completed = True
+        profile.save(update_fields=['preferred_languages', 'preferred_artists', 'onboarding_completed', 'updated_at'])
+        return Response({
+            'preferred_languages': profile.preferred_languages,
+            'preferred_artists': profile.preferred_artists,
+            'onboarding_completed': profile.onboarding_completed,
+        })
+
+
 class AdminUsersView(APIView):
     permission_classes = [IsAdminUser]
     def get(self, request):

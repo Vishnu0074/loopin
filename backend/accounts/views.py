@@ -54,8 +54,9 @@ class MusicPreferencesView(APIView):
         })
 
     def patch(self, request):
-        languages = request.data.get('preferred_languages', [])
-        artists = request.data.get('preferred_artists', [])
+        profile = self._profile(request.user)
+        languages = request.data.get('preferred_languages', profile.preferred_languages or [])
+        artists = request.data.get('preferred_artists', profile.preferred_artists or [])
         if not isinstance(languages, list) or not isinstance(artists, list):
             return Response({'detail': 'Languages and artists must be lists.'}, status=400)
         languages = list(dict.fromkeys(str(value).strip() for value in languages if str(value).strip()))
@@ -64,7 +65,6 @@ class MusicPreferencesView(APIView):
             return Response({'detail': 'Choose at least three preferred languages.'}, status=400)
         if len(languages) > 12 or len(artists) > 30:
             return Response({'detail': 'Choose up to 12 languages and 30 artists.'}, status=400)
-        profile = self._profile(request.user)
         profile.preferred_languages = languages
         profile.preferred_artists = artists
         profile.onboarding_completed = True

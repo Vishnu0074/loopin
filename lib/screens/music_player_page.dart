@@ -842,45 +842,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ],
         ),
         const SizedBox(height: 8),
-        ...queue.asMap().entries.take(12).map((entry) {
-          final active = entry.key == currentIndex;
-          final track = entry.value;
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                track.imageUrl,
-                width: 44,
-                height: 44,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Icon(Icons.music_note_rounded),
-                ),
-              ),
-            ),
-            title: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? accent : Colors.white,
-              ),
-            ),
-            subtitle: Text(
-              track.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
-            ),
-            trailing: active
-                ? AnimatedMorphingEq(color: accent)
-                : const Icon(Icons.play_arrow_rounded, color: Colors.white54),
-            onTap: () => _audio.playAtIndex(entry.key),
-          );
+        _reorderableTracklist(accent: accent),
         }),
       ],
     );
@@ -1417,111 +1379,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _sleeveControls(player, accent),
         _sleeveGlassOptions(accent),
         const SizedBox(height: 16),
-        ...queue.asMap().entries.take(30).map((entry) {
-          final active = entry.key == currentIndex;
-          final track = entry.value;
-          final liked = _likedIds.contains(track.id);
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => active
-                  ? _audio.togglePlayback()
-                  : _audio.playAtIndex(entry.key),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: active
-                          ? CustomPaint(
-                              painter: _ScallopedCirclePainter(
-                                color: accent,
-                                progress: 0.5,
-                              ),
-                              child: const Center(
-                                child: AnimatedMorphingEq(
-                                  color: Colors.white,
-                                  size: 18,
-                                ),
-                              ),
-                            )
-                          : Container(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.surfaceElevated,
-                                border: Border.all(color: Colors.white12),
-                              ),
-                              child: const Icon(
-                                Icons.play_arrow_rounded,
-                                color: Colors.white70,
-                                size: 20,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            track.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: active ? accent : Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            track.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        liked
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color: liked ? accent : Colors.white38,
-                        size: 20,
-                      ),
-                      onPressed: () async {
-                        final nextLiked = !liked;
-                        _recommendations.setLikeLocally(track.id, nextLiked);
-                        if (mounted) {
-                          setState(() {
-                            if (nextLiked) {
-                              _likedIds.add(track.id);
-                              _dislikedIds.remove(track.id);
-                            } else {
-                              _likedIds.remove(track.id);
-                            }
-                          });
-                        }
-                        try {
-                          await _recommendations.syncLike(track, nextLiked);
-                        } catch (_) {}
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
+        _reorderableTracklist(accent: accent, sleeve: true),
         }),
       ],
     );
@@ -2035,6 +1893,82 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       },
     ),
   );
+
+  Widget _reorderableTracklist({required Color accent, bool sleeve = false}) {
+    final startIndex = _audio.currentIndex ?? 0;
+    final songs = _audio.queue.skip(startIndex).take(kIsWeb ? 12 : 30).toList();
+    final currentIndex = _audio.currentIndex ?? -1;
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      itemCount: songs.length,
+      onReorderItem: (oldIndex, newIndex) => unawaited(_audio.reorderQueue(startIndex + oldIndex, startIndex + newIndex)),
+      itemBuilder: (context, index) {
+        final track = songs[index];
+        final actualIndex = startIndex + index;
+        final active = actualIndex == currentIndex;
+        final liked = _likedIds.contains(track.id);
+        final handle = active ? AnimatedMorphingEq(color: accent) : ReorderableDelayedDragStartListener(
+          index: index,
+          child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded, color: Colors.white54)),
+        );
+        if (sleeve) {
+          return Material(
+            key: ValueKey(track.id), color: Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                SizedBox(width: 40, height: 40, child: active
+                  ? CustomPaint(painter: _ScallopedCirclePainter(color: accent, progress: 0.5),
+                      child: const Center(child: AnimatedMorphingEq(color: Colors.white, size: 18)))
+                  : Container(decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.surfaceElevated,
+                      border: Border.all(color: Colors.white12)),
+                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white70, size: 20))),
+                const SizedBox(width: 14),
+                Expanded(child: InkWell(
+                  onTap: () => active ? _audio.togglePlayback() : _audio.playAtIndex(actualIndex),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? accent : Colors.white)),
+                    const SizedBox(height: 2),
+                    Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ]),
+                )),
+                IconButton(
+                  icon: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: liked ? accent : Colors.white38, size: 20),
+                  onPressed: () async {
+                    final nextLiked = !liked;
+                    _recommendations.setLikeLocally(track.id, nextLiked);
+                    if (mounted) setState(() {
+                      if (nextLiked) { _likedIds.add(track.id); _dislikedIds.remove(track.id); }
+                      else { _likedIds.remove(track.id); }
+                    });
+                    try { await _recommendations.syncLike(track, nextLiked); } catch (_) {}
+                  },
+                ),
+                handle,
+              ]),
+            ),
+          );
+        }
+        return Material(
+          key: ValueKey(track.id), type: MaterialType.transparency,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: ClipRRect(borderRadius: BorderRadius.circular(8),
+              child: Image.network(track.imageUrl, width: 44, height: 44, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(width: 44, height: 44, child: Icon(Icons.music_note_rounded)))),
+            title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? accent : Colors.white)),
+            subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: 11)),
+            trailing: handle,
+            onTap: () => _audio.playAtIndex(actualIndex),
+          ),
+        );
+      },
+    );
+  }
 
   Widget _desktopQueueList() {
     final queue = _audio.queue;

@@ -1894,17 +1894,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
 
   Widget _reorderableTracklist({required Color accent, bool sleeve = false}) {
-    final songs = _audio.queue.take(kIsWeb ? 12 : 30).toList();
+    final startIndex = _audio.currentIndex ?? 0;
+    final songs = _audio.queue.skip(startIndex).take(kIsWeb ? 12 : 30).toList();
     final currentIndex = _audio.currentIndex ?? -1;
     return ReorderableListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,
       itemCount: songs.length,
-      onReorderItem: (oldIndex, newIndex) => unawaited(_audio.reorderQueue(oldIndex, newIndex)),
+      onReorderItem: (oldIndex, newIndex) => unawaited(_audio.reorderQueue(startIndex + oldIndex, startIndex + newIndex)),
       itemBuilder: (context, index) {
         final track = songs[index];
-        final actualIndex = _audio.queue.indexOf(track);
+        final actualIndex = startIndex + index;
         final active = actualIndex == currentIndex;
         final liked = _likedIds.contains(track.id);
         final handle = active ? AnimatedMorphingEq(color: accent) : ReorderableDelayedDragStartListener(

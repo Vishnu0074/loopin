@@ -42,7 +42,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     setState(() => _saving = true);
     try {
       await _api.patch('/auth/preferences/', {
-        'preferred_languages': _languages.where(_selectedLanguages.contains).toList(),
+        'preferred_languages': _selectedLanguages.toList(),
         'preferred_artists': _artists,
       });
       if (!mounted) return;

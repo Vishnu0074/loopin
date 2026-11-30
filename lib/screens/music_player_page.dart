@@ -2835,12 +2835,12 @@ class _QueueSheet extends StatelessWidget {
   Future<void> _replaceTrack(BuildContext context, GlobalAudioService audio, int index) async {
     final controller = TextEditingController();
     final api = MonochromeApi();
+    var loading = false;
+    var songs = <Song>[];
     final results = await showDialog<List<Song>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
-          var loading = false;
-          var songs = <Song>[];
           Future<void> search() async {
             if (controller.text.trim().isEmpty) return;
             setDialogState(() { loading = true; songs = []; });

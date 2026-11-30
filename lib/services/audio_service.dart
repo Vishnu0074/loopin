@@ -1244,7 +1244,8 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     // ReorderableListView.onReorderItem (Flutter 3.44+) already adjusts
     // newIndex for the removed item. Do not decrement it a second time.
-    final targetIndex = newIndex.clamp(currentIndex + 1, _queue.length - 1);
+    final targetIndex =
+        newIndex.clamp(currentIndex + 1, _queue.length - 1).toInt();
     if (targetIndex == oldIndex) return;
 
     final reordered = List<Song>.of(_queue);

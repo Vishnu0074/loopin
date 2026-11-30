@@ -151,9 +151,11 @@ def _current_disliked_song_ids(user, reset_at=None):
     if reset_at:
         latest_feedback = latest_feedback.filter(created_at__gt=reset_at)
     latest_feedback = latest_feedback.order_by("-created_at", "-pk")
+    dislikes = ListeningEvent.objects.filter(user=user, event_type="dislike")
+    if reset_at:
+        dislikes = dislikes.filter(created_at__gt=reset_at)
     return set(
-        ListeningEvent.objects.filter(user=user, event_type="dislike")
-        .annotate(
+        dislikes.annotate(
             latest_feedback_type=Subquery(
                 latest_feedback.values("event_type")[:1]
             )

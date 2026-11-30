@@ -15,6 +15,7 @@ import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../services/app_storage.dart';
+import '../services/monochrome_api.dart';
 
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve }
 
@@ -2831,6 +2832,81 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 class _QueueSheet extends StatelessWidget {
   const _QueueSheet();
 
+  Future<void> _replaceTrack(BuildContext context, GlobalAudioService audio, int index) async {
+    final controller = TextEditingController();
+    final api = MonochromeApi();
+    final results = await showDialog<List<Song>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          var loading = false;
+          var songs = <Song>[];
+          Future<void> search() async {
+            if (controller.text.trim().isEmpty) return;
+            setDialogState(() { loading = true; songs = []; });
+            try {
+              final found = await api.search(controller.text.trim(), pages: 1, limit: 25);
+              setDialogState(() {
+                songs = found.where((song) => !Song.isBlockedAlbum(song.album)).toList();
+                loading = false;
+              });
+            } catch (_) {
+              setDialogState(() { loading = false; });
+            }
+          }
+          return AlertDialog(
+            title: const Text('Replace queue track'),
+            content: SizedBox(
+              width: 440,
+              height: 420,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => search(),
+                    decoration: InputDecoration(
+                      hintText: 'Search songs',
+                      suffixIcon: IconButton(onPressed: search, icon: const Icon(Icons.search)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (loading) const LinearProgressIndicator(),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: songs.length,
+                      itemBuilder: (context, resultIndex) {
+                        final song = songs[resultIndex];
+                        return ListTile(
+                          dense: true,
+                          title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          onTap: () => Navigator.pop(dialogContext, <Song>[song]),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+    if (results == null || results.isEmpty || !context.mounted) return;
+    try {
+      await audio.replaceQueueItem(index, results.first);
+      if (context.mounted) LoopinSnackBar.show(context, 'Queue track replaced.');
+    } catch (error) {
+      if (context.mounted) LoopinSnackBar.show(context, error.toString(), type: LoopinSnackBarType.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final audio = GlobalAudioService();
@@ -2937,18 +3013,26 @@ class _QueueSheet extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: active
-                              ? AnimatedMorphingEq(color: AppColors.accent)
-                              : ReorderableDelayedDragStartListener(
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Replace track',
+                                onPressed: () => _replaceTrack(context, audio, index),
+                                icon: const Icon(Icons.find_replace_rounded, color: Colors.white70),
+                              ),
+                              if (active)
+                                AnimatedMorphingEq(color: AppColors.accent)
+                              else
+                                ReorderableDelayedDragStartListener(
                                   index: index,
                                   child: const Padding(
                                     padding: EdgeInsets.all(8),
-                                    child: Icon(
-                                      Icons.drag_handle_rounded,
-                                      color: Colors.white38,
-                                    ),
+                                    child: Icon(Icons.drag_handle_rounded, color: Colors.white38),
                                   ),
                                 ),
+                            ],
+                          ),
                           onTap: () async {
                             await audio.playAtIndex(index);
                             if (context.mounted) Navigator.pop(context);

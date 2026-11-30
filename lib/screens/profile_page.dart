@@ -9,6 +9,7 @@ import '../widgets/achievement_section.dart';
 import '../widgets/animated_morphing_eq.dart';
 import '../widgets/privacy_data_section.dart';
 import 'login_page.dart';
+import 'music_preferences_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -98,6 +99,14 @@ class _ProfilePageState extends State<ProfilePage> {
                           const SizedBox(height: 12),
                           _accountCard(user),
                           const SizedBox(height: 24),
+                          ListTile(
+                            leading: const Icon(Icons.tune_rounded),
+                            title: const Text('Music preferences'),
+                            subtitle: const Text('Languages and favourite artists'),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () async { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MusicPreferencesPage())); },
+                          ),
+                          const SizedBox(height: 12),
                           const PrivacyDataSection(),
                           const SizedBox(height: 28),
                           _logoutButton(),

@@ -75,7 +75,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     } else {
       _waveController.stop();
     }
-    if (_mode == PlayerMode.pulse) {
+    if (_mode == PlayerMode.pulse || _mode == PlayerMode.echo) {
       if (!_shapeController.isAnimating) _shapeController.repeat();
     } else {
       _shapeController.stop();
@@ -1798,76 +1798,78 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   ),
                 ),
               ),
-          Container(
-            width: discSize,
-            height: discSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xFF282830),
-                  Color(0xFF0A0A0E),
-                  Color(0xFF1F1F26),
-                  Color(0xFF09090C),
-                ],
-                stops: [0.35, 0.62, 0.82, 1.0],
-              ),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.08),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.65),
-                  blurRadius: 32,
-                  offset: const Offset(0, 14),
-                ),
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.16),
-                  blurRadius: 38,
-                ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: discSize * 0.72,
-                  height: discSize * 0.72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.05),
-                      width: 1,
+              Container(
+                width: discSize,
+                height: discSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const RadialGradient(
+                    colors: [
+                      Color(0xFF282830),
+                      Color(0xFF0A0A0E),
+                      Color(0xFF1F1F26),
+                      Color(0xFF09090C),
+                    ],
+                    stops: [0.35, 0.62, 0.82, 1.0],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      blurRadius: 32,
+                      offset: const Offset(0, 14),
                     ),
-                  ),
-                ),
-                ClipOval(
-                  child: Image.network(
-                    song.imageUrl,
-                    width: labelSize,
-                    height: labelSize,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: labelSize,
-                      height: labelSize,
-                      color: AppColors.surfaceElevated,
-                      child: const Icon(Icons.music_note_rounded, size: 36),
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.16),
+                      blurRadius: 38,
                     ),
-                  ),
+                  ],
                 ),
-                Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.background,
-                    border: Border.all(color: Colors.white24, width: 1),
-                  ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: discSize * 0.72,
+                      height: discSize * 0.72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    ClipOval(
+                      child: Image.network(
+                        song.imageUrl,
+                        width: labelSize,
+                        height: labelSize,
+                        fit: BoxFit.cover,
+                        filterQuality:
+                            kIsWeb ? FilterQuality.low : FilterQuality.medium,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: labelSize,
+                          height: labelSize,
+                          color: AppColors.surfaceElevated,
+                          child: const Icon(Icons.music_note_rounded, size: 36),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.background,
+                        border: Border.all(color: Colors.white24, width: 1),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
             ],
           );
         },

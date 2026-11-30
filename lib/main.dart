@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
+import 'screens/music_preferences_page.dart';
 import 'screens/music_player_page.dart';
 import 'screens/splash.dart';
 import 'services/auth_service.dart';
@@ -70,10 +71,52 @@ class _AuthGate extends StatelessWidget {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
         if (state is AuthChecking) return const SplashScreen();
-        if (state is AuthAuthenticated || state is AuthGuest) {
+        if (state is AuthAuthenticated) return const _PreferenceGate();
+        if (state is AuthGuest) return const HomeShell();
+        return const LoginPage();
+      },
+    );
+  }
+}
+
+class _PreferenceGate extends StatefulWidget {
+  const _PreferenceGate();
+
+  @override
+  State<_PreferenceGate> createState() => _PreferenceGateState();
+}
+
+class _PreferenceGateState extends State<_PreferenceGate> {
+  late final Future<Map<String, dynamic>> _preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    _preferences = AuthService().get('/auth/preferences/');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _preferences,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const SplashScreen();
+        }
+
+        // Preferences are optional for availability: an API/network failure
+        // must never lock an authenticated listener out of the app.
+        if (snapshot.hasError || !snapshot.hasData) {
           return const HomeShell();
         }
-        return const LoginPage();
+
+        final data = snapshot.data!;
+        final languages = data['preferred_languages'];
+        final completed = data['onboarding_completed'] == true &&
+            languages is List && languages.length >= 3;
+        return completed
+            ? const HomeShell()
+            : const MusicPreferencesPage(onboarding: true);
       },
     );
   }

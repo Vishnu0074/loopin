@@ -313,12 +313,20 @@ class _HomePageState extends State<HomePage> {
                         SliverToBoxAdapter(child: _moodRow()),
                         SliverToBoxAdapter(
                           child: _sectionTitle(
-                            'Popular artists',
+                            _preferredArtists.isNotEmpty
+                                ? 'Your artists'
+                                : 'Popular artists',
                             'See all',
                             () => _openCategory(
-                              'Popular artists',
-                              'top artists songs',
-                              subtitle: 'Trending Artists',
+                              _preferredArtists.isNotEmpty
+                                  ? 'Your artists'
+                                  : 'Popular artists',
+                              _preferredArtists.isNotEmpty
+                                  ? _preferredArtists.first
+                                  : 'top artists songs',
+                              subtitle: _preferredArtists.isNotEmpty
+                                  ? 'Selected Artists'
+                                  : 'Trending Artists',
                             ),
                           ),
                         ),

@@ -57,6 +57,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   AudioSettings _audioSettings = const AudioSettings();
   final ValueNotifier<bool> spatial3dNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<double> spatial3dSpeedNotifier = ValueNotifier<double>(1.0);
+  // Controls the maximum left/right pan depth. A conservative 30% default
+  // keeps both channels audible instead of sweeping hard to either side.
+  final ValueNotifier<double> spatial3dOffsetNotifier = ValueNotifier<double>(0.30);
   Timer? _spatial3dTimer;
   double _spatial3dPhase = 0.0;
   bool get is3dAudioEnabled => spatial3dNotifier.value;
@@ -1069,7 +1072,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> _applyNativeEffects(int sessionId) async {
     final settings = spatial3dNotifier.value
         ? _audioSettings.copyWith(
-            balance: (0.88 * math.sin(_spatial3dPhase)).clamp(-1.0, 1.0),
+            balance: (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
+              .clamp(-1.0, 1.0),
           )
         : _audioSettings;
     await AudioEffectsService().apply(sessionId: sessionId, settings: settings);
@@ -1079,6 +1083,14 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void set3dAudioSpeed(double speed) {
     spatial3dSpeedNotifier.value = speed.clamp(0.4, 2.5);
+  }
+
+  void set3dAudioOffset(double offset) {
+    spatial3dOffsetNotifier.value = offset.clamp(0.0, 1.0);
+    final id = _player?.androidAudioSessionId;
+    if (id != null && spatial3dNotifier.value) {
+      unawaited(_applyNativeEffects(id));
+    }
   }
 
   Future<bool> set3dAudioEnabled(bool enabled) async {
@@ -1105,7 +1117,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       _spatial3dPhase = (_spatial3dPhase + phaseStep) % (2 * math.pi);
       final id = player.androidAudioSessionId;
       if (id == null) return;
-      final pan = (0.88 * math.sin(_spatial3dPhase)).clamp(-1.0, 1.0);
+      final pan = (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
+          .clamp(-1.0, 1.0);
       AudioEffectsService().apply(
         sessionId: id,
         settings: _audioSettings.copyWith(balance: pan),

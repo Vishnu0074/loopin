@@ -301,6 +301,16 @@ class StatsService {
     }
   }
 
+  /// Flush pending listening events and make a lightweight authenticated API
+  /// request so the free Render instance receives traffic during playback.
+  /// Guests are intentionally excluded because their listening data is local.
+  Future<void> sendHeartbeat() async {
+    final token = await _api.accessToken();
+    if (token == null || token.isEmpty) return;
+    await syncPendingProgress();
+    await _api.get('/listening/stats/');
+  }
+
   Future<Map<String, dynamic>> getCombinedStats() async {
     await _localWriteJob;
     await syncPendingProgress();

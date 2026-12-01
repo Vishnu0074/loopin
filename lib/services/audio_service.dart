@@ -79,6 +79,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _realtimeSyncForcePending = false;
   bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
+  Timer? _listeningHeartbeatTimer;
 
   // Maintain a substantial rolling queue without resolving every stream URL
   // up front. Django returns a ranked candidate batch; Flutter keeps the
@@ -127,6 +128,35 @@ class GlobalAudioService with WidgetsBindingObserver {
     ));
   }
 
+  void _startListeningHeartbeat() {
+    if (_listeningHeartbeatTimer != null) return;
+    // Send once when playback starts, then every ten minutes while playback
+    // remains active. Android's media foreground service keeps playback alive;
+    // the timer runs whenever the Flutter isolate is scheduled.
+    unawaited(_sendListeningHeartbeat());
+    _listeningHeartbeatTimer = Timer.periodic(
+      const Duration(minutes: 10),
+      (_) => unawaited(_sendListeningHeartbeat()),
+    );
+  }
+
+  void _stopListeningHeartbeat() {
+    _listeningHeartbeatTimer?.cancel();
+    _listeningHeartbeatTimer = null;
+  }
+
+  Future<void> _sendListeningHeartbeat() async {
+    if (_player?.playing != true || !_realtime.isPlaybackOwner) return;
+    try {
+      await StatsService().sendHeartbeat();
+      _audioLog.info('STATS background listening heartbeat sent');
+    } catch (error) {
+      // Listening events remain in the persisted outbox and retry on the next
+      // heartbeat or app resume; heartbeat failures must never interrupt audio.
+      _audioLog.warning('STATS background heartbeat failed: $error');
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
@@ -138,6 +168,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       unawaited(StatsService().syncPendingProgress());
+      if (_player?.playing == true && _realtime.isPlaybackOwner) {
+        _startListeningHeartbeat();
+        unawaited(_sendListeningHeartbeat());
+      }
       // Android can suspend the Dart isolate while the media foreground service
       // keeps playback alive. Never close the socket on pause/background;
       // instead reconnect and reconcile immediately when Flutter resumes.
@@ -198,6 +232,11 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _syncWebMediaSession();
+      if (state.playing && _realtime.isPlaybackOwner) {
+        _startListeningHeartbeat();
+      } else if (!state.playing) {
+        _stopListeningHeartbeat();
+      }
       if (_realtime.isPlaybackOwner && _lastObservedPlaying != state.playing) {
         _lastObservedPlaying = state.playing;
         final index = _currentIndex;
@@ -2056,6 +2095,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void dispose() {
     _backgroundSyncTimer?.cancel();
+    _stopListeningHeartbeat();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_realtime.dispose());
     _indexSubscription?.cancel();

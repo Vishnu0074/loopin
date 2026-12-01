@@ -40,8 +40,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _queues;
   StreamSubscription? _repeats;
   StreamSubscription? _systemAudioFrames;
-  static const MethodChannel _systemAudio = MethodChannel("com.example.loopin/system_audio");
-  static const EventChannel _systemAudioEvents = EventChannel("com.example.loopin/system_audio_events");
+  static const MethodChannel _systemAudio = MethodChannel(
+    "com.example.loopin/system_audio",
+  );
+  static const EventChannel _systemAudioEvents = EventChannel(
+    "com.example.loopin/system_audio_events",
+  );
   bool _sharingSystemAudio = false;
   AudioPlayer? _listener;
   Timer? _clockSyncTimer;
@@ -83,11 +87,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   @override
   void initState() {
     super.initState();
-    _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen((frame) {
-      if (_sharingSystemAudio && _host && _connected && frame is Uint8List) {
-        _socket?.sink.add(frame);
-      }
-    }, onError: (Object error) { if (mounted) setState(() => _error = "System audio capture failed: $error"); });
+    _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen(
+      (frame) {
+        if (_sharingSystemAudio && _host && _connected && frame is Uint8List) {
+          _socket?.sink.add(frame);
+        }
+      },
+      onError: (Object error) {
+        if (mounted)
+          setState(() => _error = "System audio capture failed: $error");
+      },
+    );
     _playerStates = _audio.playerStateStream.listen((s) {
       if (_host && _connected && mounted) {
         setState(() => _playing = s.playing);
@@ -170,7 +180,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ? 'Could not connect to room "$code". The room may no longer exist or the server is unavailable.'
           : 'Could not connect to the room server. Please check your internet connection.';
     }
-    return msg.replaceFirst(RegExp(r'^(Exception|StateError|AuthException):\s*'), '');
+    return msg.replaceFirst(
+      RegExp(r'^(Exception|StateError|AuthException):\s*'),
+      '',
+    );
   }
 
   Future<void> _create() async {
@@ -206,11 +219,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (code.length != 6) {
       const msg = 'Please enter a 6-character room code.';
       setState(() => _error = msg);
-      CustomSnackBar.show(
-        context,
-        message: msg,
-        isError: true,
-      );
+      CustomSnackBar.show(context, message: msg, isError: true);
       return;
     }
     setState(() {
@@ -287,11 +296,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             _connected = false;
             _error = friendly;
           });
-          CustomSnackBar.show(
-            context,
-            message: friendly,
-            isError: true,
-          );
+          CustomSnackBar.show(context, message: friendly, isError: true);
         }
       },
       onDone: () {
@@ -494,7 +499,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<String?> _resolveListenerStreamUrl(Song song) async {
-    final direct = _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
+    final direct =
+        _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
     if (direct == null || direct.isEmpty) return null;
     if (!kIsWeb) return direct;
     final token = await _auth.accessToken();
@@ -522,7 +528,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       if (generation != _stateApplyGeneration) return;
     }
 
-    final trackChanged = _listenerTrackId != song.id || player.audioSource == null;
+    final trackChanged =
+        _listenerTrackId != song.id || player.audioSource == null;
     if (trackChanged) {
       final loadCompleter = Completer<void>();
       _loadingTrackId = song.id;
@@ -585,10 +592,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
     if (state['playing'] == true) {
-      unawaited(_audio.player.then((p) {
-        if (p.playing) return p.pause();
-        return Future<void>.value();
-      }));
+      unawaited(
+        _audio.player.then((p) {
+          if (p.playing) return p.pause();
+          return Future<void>.value();
+        }),
+      );
       if (!player.playing) unawaited(player.play());
     } else if (player.playing) {
       unawaited(player.pause());
@@ -645,9 +654,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'event': playing ? 'play' : 'pause',
         'position_ms': player.position.inMilliseconds,
         'target_epoch_ms':
-            DateTime.now().millisecondsSinceEpoch +
-            _serverClockOffsetMs +
-            150,
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
       });
     } catch (_) {}
   }
@@ -671,9 +678,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'playing': player.playing,
         'current_index': index,
         'target_epoch_ms':
-            DateTime.now().millisecondsSinceEpoch +
-            _serverClockOffsetMs +
-            150,
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
       });
       if (mounted) {
         setState(() {
@@ -1219,10 +1224,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       decoration: BoxDecoration(
         color: palette.surfaceElevated,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: palette.divider,
-          width: 1,
-        ),
+        border: Border.all(color: palette.divider, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1235,11 +1237,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   color: palette.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  Icons.key_rounded,
-                  color: palette.accent,
-                  size: 22,
-                ),
+                child: Icon(Icons.key_rounded, color: palette.accent, size: 22),
               ),
               const SizedBox(width: 12),
               Column(
@@ -1282,68 +1280,98 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               textCapitalization: TextCapitalization.characters,
               maxLength: 6,
               textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
               style: TextStyle(
                 color: palette.text,
-                fontSize: 24,
+                fontSize: 22,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 8,
+                letterSpacing: 6,
               ),
               decoration: InputDecoration(
+                filled: false,
                 hintText: 'ENTER CODE',
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  fontSize: 16,
+                  color: palette.muted.withValues(alpha: 0.55),
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 4,
+                  letterSpacing: 3.5,
                 ),
                 counterText: '',
-                prefixIcon: Padding(
-                  padding: EdgeInsets.only(left: 14, right: 6),
-                  child: Icon(Icons.tag_rounded, color: AppColors.accent, size: 22),
+                prefixIcon: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: Icon(
+                      Icons.tag_rounded,
+                      color: palette.accent,
+                      size: 20,
+                    ),
+                  ),
                 ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 42),
-                suffixIcon: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_codeInput.text.isNotEmpty)
-                      IconButton(
-                        tooltip: 'Clear',
-                        icon: Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
-                        onPressed: () {
-                          _codeInput.clear();
-                          setState(() {});
-                        },
-                      )
-                    else
-                      IconButton(
-                        tooltip: 'Paste from clipboard',
-                        icon: Icon(Icons.content_paste_rounded, size: 18, color: AppColors.muted),
-                        onPressed: () async {
-                          final data = await Clipboard.getData(Clipboard.kTextPlain);
-                          if (data?.text != null) {
-                            final clean = data!.text!.trim().toUpperCase().replaceAll(
-                              RegExp(r'[^A-Z0-9]'),
-                              '',
-                            );
-                            if (clean.isNotEmpty) {
-                              final target = clean.length > 6 ? clean.substring(0, 6) : clean;
-                              _codeInput.text = target;
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
+                ),
+                suffixIcon: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: _codeInput.text.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Clear',
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: palette.muted,
+                            ),
+                            onPressed: () {
+                              _codeInput.clear();
                               setState(() {});
-                              HapticFeedback.lightImpact();
-                              if (target.length == 6) {
-                                _join();
+                            },
+                          )
+                        : IconButton(
+                            tooltip: 'Paste from clipboard',
+                            icon: Icon(
+                              Icons.content_paste_rounded,
+                              size: 18,
+                              color: palette.muted,
+                            ),
+                            onPressed: () async {
+                              final data = await Clipboard.getData(
+                                Clipboard.kTextPlain,
+                              );
+                              if (data?.text != null) {
+                                final clean = data!.text!
+                                    .trim()
+                                    .toUpperCase()
+                                    .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+                                if (clean.isNotEmpty) {
+                                  final target = clean.length > 6
+                                      ? clean.substring(0, 6)
+                                      : clean;
+                                  _codeInput.text = target;
+                                  setState(() {});
+                                  HapticFeedback.lightImpact();
+                                  if (target.length == 6) {
+                                    _join();
+                                  }
+                                }
                               }
-                            }
-                          }
-                        },
-                      ),
-                    const SizedBox(width: 6),
-                  ],
+                            },
+                          ),
+                  ),
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
                 ),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 16,
+                ),
               ),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
@@ -1365,7 +1393,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             children: [
               Text(
                 '${_codeInput.text.length}/6 characters',
-                style: const TextStyle(color: Colors.white38, fontSize: 11),
+                style: TextStyle(color: palette.muted, fontSize: 11),
               ),
               const SizedBox(width: 14),
               GestureDetector(
@@ -1377,7 +1405,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       '',
                     );
                     if (clean.isNotEmpty) {
-                      final target = clean.length > 6 ? clean.substring(0, 6) : clean;
+                      final target = clean.length > 6
+                          ? clean.substring(0, 6)
+                          : clean;
                       _codeInput.text = target;
                       setState(() {});
                       HapticFeedback.lightImpact();
@@ -1390,11 +1420,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.content_paste_rounded, size: 13, color: AppColors.accent),
+                    Icon(
+                      Icons.content_paste_rounded,
+                      size: 13,
+                      color: AppColors.accent,
+                    ),
                     SizedBox(width: 4),
                     Text(
                       'Paste code',
-                      style: TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: AppColors.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -1562,11 +1600,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         Expanded(
           child: Text(
             text,
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 12,
-              height: 1.3,
-            ),
+            style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.3),
           ),
         ),
       ],
@@ -1917,7 +1951,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       setState(() => _sharingSystemAudio = true);
       CustomSnackBar.show(context, message: "Device audio sharing started");
     } on PlatformException catch (e) {
-      if (mounted) CustomSnackBar.show(context, message: e.message ?? "Could not start system audio sharing", isError: true);
+      if (mounted)
+        CustomSnackBar.show(
+          context,
+          message: e.message ?? "Could not start system audio sharing",
+          isError: true,
+        );
     }
   }
 
@@ -1939,7 +1978,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               _buildParticipantsCard(),
               const SizedBox(height: 16),
 
-              if (_host && Theme.of(context).platform == TargetPlatform.android) ...[
+              if (_host &&
+                  Theme.of(context).platform == TargetPlatform.android) ...[
                 _buildSystemAudioCard(),
                 const SizedBox(height: 14),
               ],
@@ -1966,8 +2006,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Widget _buildParticipantsCard() {
-    final hosts = _participants.where((item) => item['is_host'] == true).toList();
-    final listeners = _participants.where((item) => item['is_host'] != true).toList();
+    final hosts = _participants
+        .where((item) => item['is_host'] == true)
+        .toList();
+    final listeners = _participants
+        .where((item) => item['is_host'] != true)
+        .toList();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1978,69 +2022,142 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('People in this room', style: TextStyle(
-              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700,
-            ))),
-            Text('${_participants.length} connected',
-              style: TextStyle(color: AppColors.muted, fontSize: 11)),
-          ]),
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'People in this room',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                '${_participants.length} connected',
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           if (_participants.isEmpty)
-            Text('Waiting for participants…',
-              style: TextStyle(color: AppColors.muted, fontSize: 12))
+            Text(
+              'Waiting for participants…',
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
+            )
           else ...[
-            ...hosts.map((person) => _buildParticipantRow(person, isHost: true)),
-            ...listeners.map((person) => _buildParticipantRow(person, isHost: false)),
+            ...hosts.map(
+              (person) => _buildParticipantRow(person, isHost: true),
+            ),
+            ...listeners.map(
+              (person) => _buildParticipantRow(person, isHost: false),
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildParticipantRow(Map<String, dynamic> person, {required bool isHost}) {
-    final name = (person['display_name'] ?? person['username'] ?? 'Listener').toString();
+  Widget _buildParticipantRow(
+    Map<String, dynamic> person, {
+    required bool isHost,
+  }) {
+    final name = (person['display_name'] ?? person['username'] ?? 'Listener')
+        .toString();
     return Padding(
       padding: const EdgeInsets.only(top: 7),
-      child: Row(children: [
-        CircleAvatar(
-          radius: 14,
-          backgroundColor: isHost
-              ? AppColors.accent.withValues(alpha: 0.16)
-              : Colors.white.withValues(alpha: 0.08),
-          child: Icon(
-            isHost ? Icons.star_rounded : Icons.headphones_rounded,
-            size: 14,
-            color: isHost ? AppColors.accent : Colors.white70,
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 14,
+            backgroundColor: isHost
+                ? AppColors.accent.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.08),
+            child: Icon(
+              isHost ? Icons.star_rounded : Icons.headphones_rounded,
+              size: 14,
+              color: isHost ? AppColors.accent : Colors.white70,
+            ),
           ),
-        ),
-        const SizedBox(width: 9),
-        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 12))),
-        Text(isHost ? 'HOST' : 'LISTENING', style: TextStyle(
-          color: isHost ? AppColors.accent : AppColors.muted,
-          fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.7,
-        )),
-      ]),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          ),
+          Text(
+            isHost ? 'HOST' : 'LISTENING',
+            style: TextStyle(
+              color: isHost ? AppColors.accent : AppColors.muted,
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.7,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildSystemAudioCard() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: _sharingSystemAudio ? AppColors.accent.withValues(alpha: 0.45) : Colors.white.withValues(alpha: 0.06))),
-      child: Row(children: [
-        Container(width: 38, height: 38, decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: Icon(Icons.surround_sound_rounded, color: AppColors.accent)),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text("Share device audio", style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 3),
-          Text(_sharingSystemAudio ? "Broadcasting audio-only over the room connection" : "Android will ask you to allow audio capture", style: TextStyle(color: AppColors.muted, fontSize: 11)),
-        ])),
-        Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeThumbColor: AppColors.accent),
-      ]),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _sharingSystemAudio
+              ? AppColors.accent.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.06),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.surround_sound_rounded, color: AppColors.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  "Share device audio",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _sharingSystemAudio
+                      ? "Broadcasting audio-only over the room connection"
+                      : "Android will ask you to allow audio capture",
+                  style: TextStyle(color: AppColors.muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: _sharingSystemAudio,
+            onChanged: _connected ? _toggleSystemAudio : null,
+            activeThumbColor: AppColors.accent,
+          ),
+        ],
+      ),
     );
   }
 
@@ -2335,10 +2452,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       song?.artist ?? 'Playback begins as soon as track starts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -3139,11 +3253,7 @@ class _EqualizerBars extends StatefulWidget {
   final Color? color;
   final double size;
 
-  const _EqualizerBars({
-    required this.isPlaying,
-    this.color,
-    this.size = 18,
-  });
+  const _EqualizerBars({required this.isPlaying, this.color, this.size = 18});
 
   @override
   State<_EqualizerBars> createState() => _EqualizerBarsState();

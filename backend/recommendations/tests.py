@@ -502,3 +502,40 @@ class RecommendationEngineTests(TestCase):
             self.song("collab-taste-1", "Other Artist, Preferred Artist", genre="", language=""),
         ])
         self.assertEqual([item["id"] for item in result], ["collab-taste-1"])
+
+    def test_preferences_affect_regular_recommendations_20_percent_and_loopin_mix_80_percent(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Hindi"]
+        profile.preferred_artists = ["Preferred Artist"]
+        profile.save(update_fields=["preferred_languages", "preferred_artists"])
+
+        LikedSong.objects.create(
+            user=self.user,
+            song_id="liked-context",
+            title="Liked Context Song",
+            artist="Current Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+        )
+        candidates = [
+            self.song("taste-song", "Current Artist", genre="Pop", language="Malayalam"),
+            self.song("pref-song", "Preferred Artist", genre="Pop", language="Hindi"),
+        ]
+
+        regular = build_recommendations(
+            self.user,
+            self.song("seed-1", "Current Artist", genre="Pop", language="Malayalam"),
+            [],
+            candidates,
+            10,
+        )
+        self.assertEqual(regular[0]["id"], "taste-song")
+
+        mix = build_recommendations(
+            self.user,
+            {},
+            [],
+            candidates,
+            10,
+            preference_weight=0.80,
+        )
+        self.assertEqual(mix[0]["id"], "pref-song")

@@ -166,7 +166,7 @@ def _current_disliked_song_ids(user, reset_at=None):
     )
 
 
-def _taste_queries(user, current):
+def _taste_queries(user, current, preference_weight=0.20):
     reset_at = _recommendation_reset_at(user)
     history_qs = ListeningHistory.objects.filter(user=user)
     likes_qs = LikedSong.objects.filter(user=user)
@@ -233,9 +233,11 @@ def _taste_queries(user, current):
     current_artist = _text(current.get("artist"))
     current_artists = _split_artists(current_artist)
     preferred_artists = []
+    preferred_languages = []
     if user and user.is_authenticated:
         try:
             preferred_artists = list(user.profile.preferred_artists or [])
+            preferred_languages = list(user.profile.preferred_languages or [])
         except UserProfile.DoesNotExist:
             pass
     # Discovery is deliberately anchored to artist, genre and language.
@@ -245,8 +247,11 @@ def _taste_queries(user, current):
         add(artist_name)
     if len(current_artists) <= 1:
         add(current_artist)
-    for artist_name in preferred_artists[:4]:
-        add(artist_name)
+    if preference_weight >= 0.5:
+        for artist_name in preferred_artists[:4]:
+            add(artist_name)
+        for lang in preferred_languages[:3]:
+            add(f"{lang} songs")
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
@@ -258,19 +263,22 @@ def _taste_queries(user, current):
         add(value)
     for value, _ in genres.most_common(2):
         add(value + " music")
-    # Do not use language-only or trending searches for recommendations.
+    if preference_weight < 0.5:
+        for artist_name in preferred_artists[:2]:
+            add(artist_name)
+    # Do not use language-only or trending searches for regular recommendations.
     # They repeatedly return the same chart-heavy pool regardless of taste.
     return queries[:MAX_DISCOVERY_QUERIES]
 
 
-def _discover(user, current, supplied):
+def _discover(user, current, supplied, preference_weight=0.20):
     candidates = {}
     for item in supplied:
         if isinstance(item, dict) and _text(item.get("id")):
             candidates[_text(item["id"])] = dict(item)
 
     if user and user.is_authenticated:
-        queries = _taste_queries(user, current)
+        queries = _taste_queries(user, current, preference_weight=preference_weight)
         # Include a small familiar pool so liked tracks can reappear without
         # depending on a provider text search to rediscover their exact IDs.
         liked_rows_qs = LikedSong.objects.filter(user=user)
@@ -397,7 +405,7 @@ def _blocked_songs(user, queue, current):
     return unique
 
 
-def _rank(user, candidates, current, limit):
+def _rank(user, candidates, current, limit, preference_weight=0.20):
     history = []
     likes = []
     dislikes = set()
@@ -662,25 +670,39 @@ def _rank(user, candidates, current, limit):
             -0.22 if current_language and language and language != current_language
             else 0.0
         )
-        language_preference_adjustment = 0.0
-        if language in preferred_languages:
-            language_preference_adjustment = max(
-                0.05, 0.9 - preferred_languages.index(language) * 0.4
+        lang_pref_score = (
+            max(0.15, 1.0 - preferred_languages.index(language) * 0.3)
+            if language in preferred_languages
+            else 0.0
+        )
+        artist_pref_score = (
+            1.0
+            if (
+                artist in preferred_artists
+                or any(
+                    _normalize(part) in preferred_artists
+                    for part in _split_artists(song.get("artist"))
+                )
             )
-        artist_preference_adjustment = 0.18 if (
-            artist in preferred_artists
-            or any(
-                _normalize(part) in preferred_artists
-                for part in _split_artists(song.get("artist"))
-            )
-        ) else 0.0
-        score = (
+            else 0.0
+        )
+        if preferred_languages and preferred_artists:
+            preference_score = 0.55 * lang_pref_score + 0.45 * artist_pref_score
+        elif preferred_languages:
+            preference_score = lang_pref_score
+        elif preferred_artists:
+            preference_score = artist_pref_score
+        else:
+            preference_score = 0.0
+
+        base_score = (
             0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
             + 0.12 * discovery_score + 0.03 * trending_score
             + category_adjustment + album_continuity + language_adjustment
-            + language_preference_adjustment + artist_preference_adjustment + familiar_bonus
-            - recent_play_penalty - frequency_penalty
+            + familiar_bonus - recent_play_penalty - frequency_penalty
         )
+        pref_weight = max(0.0, min(1.0, float(preference_weight)))
+        score = (1.0 - pref_weight) * base_score + pref_weight * preference_score
         ranked.append((score, song))
 
     if rejected_category_mismatch:
@@ -732,7 +754,7 @@ def _rank(user, candidates, current, limit):
     return selected
 
 
-def build_recommendations(user, current, queue, supplied_candidates, limit):
+def build_recommendations(user, current, queue, supplied_candidates, limit, preference_weight=0.20):
     current = current if isinstance(current, dict) else {}
     if is_blocked_album(current.get('album')):
         logger.info('Recommendation seed rejected: blocked album %s', _text(current.get('album')))
@@ -740,7 +762,7 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
     queue = queue if isinstance(queue, list) else []
     supplied_candidates = supplied_candidates if isinstance(supplied_candidates, list) else []
 
-    candidates = _discover(user, current, supplied_candidates)
+    candidates = _discover(user, current, supplied_candidates, preference_weight=preference_weight)
     blocked = _blocked_songs(user, queue, current)
     filtered = [
         song for song in candidates
@@ -749,7 +771,7 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
         and _text(song.get("id"))
         and not any(_is_same_track(song, blocked_song) for blocked_song in blocked)
     ]
-    ranked = _rank(user, filtered, current, limit)
+    ranked = _rank(user, filtered, current, limit, preference_weight=preference_weight)
     # Discovery provenance is internal ranking metadata, not public song data.
     for song in ranked:
         song.pop("_discovery_queries", None)
@@ -763,7 +785,7 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
 
 def build_personal_mix(user, limit=25):
     """Build a personalized playable collection for the user's Loopin Mix."""
-    songs = build_recommendations(user, {}, [], [], limit)
+    songs = build_recommendations(user, {}, [], [], limit, preference_weight=0.80)
     if len(songs) > 1:
         # Keep top-ranked taste anchor near the front while adding variety.
         head = songs[:3]

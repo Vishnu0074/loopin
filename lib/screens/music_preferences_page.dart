@@ -889,6 +889,92 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
+  Widget _artistSearchResults(AppPalette palette) {
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 240),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.divider),
+      ),
+      child: _searchingArtists && _searchResults.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                heightFactor: 1,
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: palette.accent,
+                  ),
+                ),
+              ),
+            )
+          : ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              itemCount: _searchResults.length,
+              separatorBuilder: (_, __) =>
+                  Divider(height: 1, color: palette.divider),
+              itemBuilder: (context, index) {
+                final item = _searchResults[index];
+                final alreadyAdded = _artists.any(
+                  (a) => a.toLowerCase() == item.name.toLowerCase(),
+                );
+                return ListTile(
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  leading: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: palette.accent.withValues(alpha: 0.14),
+                    backgroundImage: item.imageUrl != null
+                        ? NetworkImage(item.imageUrl!)
+                        : null,
+                    child: item.imageUrl == null
+                        ? Icon(
+                            Icons.person_rounded,
+                            size: 16,
+                            color: palette.accent,
+                          )
+                        : null,
+                  ),
+                  title: Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: item.subtitle == null
+                      ? null
+                      : Text(
+                          item.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                  trailing: Icon(
+                    alreadyAdded
+                        ? Icons.check_circle_rounded
+                        : Icons.add_circle_outline_rounded,
+                    size: 20,
+                    color: alreadyAdded ? palette.accent : palette.muted,
+                  ),
+                  onTap: alreadyAdded ? null : () => _addArtist(item.name),
+                );
+              },
+            ),
+    );
+  }
+
   Widget _loadWarning(AppPalette palette) {
     return Container(
       padding: const EdgeInsets.all(13),

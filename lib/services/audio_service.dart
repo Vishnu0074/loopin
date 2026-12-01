@@ -11,6 +11,8 @@ import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
+import 'recommendation_engine_service.dart';
+import 'youtube_music_service.dart';
 import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
@@ -670,6 +672,14 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<String?> _resolvePlaybackUrl(Song song, {required String quality}) async {
+    // V2 queue entries carry their YouTube video ID in the stable ytm: ID.
+    // Resolve them with YouTube Music; every other track keeps the existing
+    // Monochrome/JioSaavn path unchanged.
+    if (song.id.startsWith('ytm:')) {
+      final videoId = song.id.substring(4);
+      if (videoId.isEmpty) return null;
+      return YouTubeMusicService().resolveStream(videoId);
+    }
     final direct = await MonochromeApi().resolveStream(song, quality: quality);
     if (direct == null) return null;
 
@@ -760,7 +770,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     final player = await this.player;
     final completedIndex = player.currentIndex ?? _currentIndex;
     if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
-      _recommendations.recordCompletion(_queue[completedIndex]);
+      final completedSong = _queue[completedIndex];
+      if (!completedSong.id.startsWith('ytm:')) {
+        _recommendations.recordCompletion(completedSong);
+      }
     }
 
     // just_audio normally advances while a next source is loaded. If the queue
@@ -859,11 +872,26 @@ class GlobalAudioService with WidgetsBindingObserver {
               .skip(takeCount)
               .toList();
         } else {
-          recommendations = await _recommendations.buildRecommendations(
-            current,
-            limit: 50,
-            currentQueue: _queue,
-          );
+          final engine = RecommendationEngineService();
+          await engine.initialize();
+          if (engine.isV2Enabled) {
+            // Re-seed from the last queued YouTube track on later refills so
+            // each radio request can move forward instead of repeating the
+            // original seed's first batch.
+            final seed = _queue.isNotEmpty && _queue.last.id.startsWith('ytm:')
+                ? _queue.last
+                : current;
+            recommendations = await YouTubeMusicService().recommendationsFor(
+              seed,
+              limit: 50,
+            );
+          } else {
+            recommendations = await _recommendations.buildRecommendations(
+              current,
+              limit: 50,
+              currentQueue: _queue,
+            );
+          }
           if (queueGeneration != _queueGeneration || !identical(_playlist, playlist)) {
         return;
       }
@@ -995,7 +1023,11 @@ class GlobalAudioService with WidgetsBindingObserver {
             'queue_length_after_append': _queue.length,
             'remaining_ahead_after_append': _remainingAhead,
           });
-          _recommendations.recordQueueGenerated(newlyAdded);
+          if (newlyAdded.any((song) => !song.id.startsWith('ytm:'))) {
+            _recommendations.recordQueueGenerated(
+              newlyAdded.where((song) => !song.id.startsWith('ytm:')).toList(),
+            );
+          }
         }
       }
 

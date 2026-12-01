@@ -245,6 +245,10 @@ class StatsService {
 
   Future<void> _syncPendingProgress() async {
     await _localWriteJob;
+    // Guest listening remains local; never submit an offline queue under a
+    // different account or force an unauthenticated session refresh.
+    final token = await _api.accessToken();
+    if (token == null || token.isEmpty) return;
     try {
       while (true) {
         final raw = await _storage.read(key: _localTrackingKey);

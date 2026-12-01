@@ -54,6 +54,22 @@ class StatsService {
   String? get activeSessionId => _activeSessionId;
 
   Future<void> recordSongPlayed(Song song) async {
+    // Finish the previous track's sub-15-second tail against its own session
+    // before switching IDs, otherwise it could be attributed to the next song.
+    final previousSong = _activeSong;
+    final previousSessionId = _activeSessionId;
+    final previousSeconds = _sessionAccumulatedMilliseconds ~/ 1000;
+    _sessionAccumulatedMilliseconds %= 1000;
+    _lastObservedPosition = null;
+    _lastPositionRecorded = DateTime.now();
+    if (previousSong != null && previousSeconds > 0) {
+      await _saveLocalProgress(
+        previousSeconds,
+        previousSong,
+        sessionId: previousSessionId,
+      );
+    }
+
     _activeSong = song;
     _activeSessionId = '${DateTime.now().microsecondsSinceEpoch}-${song.id.hashCode}';
     await _saveLocalProgress(0, song, isNewPlay: true, sessionId: _activeSessionId);

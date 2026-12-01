@@ -231,14 +231,14 @@ class StatsView(APIView):
         progress_events = listening_events.filter(event_type='progress')
         total_seconds = 0
         today_seconds = 0
-        progress_session_ids = {
-            str(event.get('session_id'))
-            for event in progress_events.values('metadata')
-            if isinstance(event.get('metadata'), dict) and event['metadata'].get('session_id')
-        }
+        progress_session_ids = set(
+            progress_events.exclude(metadata__session_id__isnull=True)
+            .values_list('metadata__session_id', flat=True)
+            .distinct()
+        )
         for event in terminal_events:
             metadata = event.metadata if isinstance(event.metadata, dict) else {}
-            if metadata.get('session_id') and str(metadata['session_id']) in progress_session_ids:
+            if metadata.get('session_id') in progress_session_ids:
                 continue
             duration = max(0, event.duration_seconds or 0)
             position = max(0, event.position_seconds or 0)

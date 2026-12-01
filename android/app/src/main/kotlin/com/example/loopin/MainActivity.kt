@@ -3,9 +3,6 @@ package com.example.loopin
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import android.content.ContentUris
-import android.provider.MediaStore
-import java.io.File
 import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.content.Intent
@@ -29,17 +26,12 @@ class MainActivity : AudioServiceActivity() {
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
-    private val qaMediaChannel = "com.example.loopin/qa_media"
     private val systemAudioChannel = "com.example.loopin/system_audio"
     private val systemAudioEvents = "com.example.loopin/system_audio_events"
     private val systemAudioRequestCode = 8841
     private val systemAudioPermissionCode = 8842
     private var pendingSystemAudioResult: MethodChannel.Result? = null
     private var pcmTrack: AudioTrack? = null
-    private val qaMediaPermissionRequestCode = 7313
-    private var pendingQaMediaResult: MethodChannel.Result? = null
-    private var pendingQaFullDevice = false
-    private var pendingQaLimit = 25
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
     private var effectSessionId: Int = 0
@@ -94,35 +86,6 @@ class MainActivity : AudioServiceActivity() {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { SystemAudioCaptureService.eventSink = events }
             override fun onCancel(arguments: Any?) { SystemAudioCaptureService.eventSink = null }
         })
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, qaMediaChannel).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "getLatestImages" -> {
-                    val fullDevice = call.argument<Boolean>("fullDevice") ?: false
-                    val limit = (call.argument<Int>("limit") ?: if (fullDevice) 30 else 25).coerceIn(1, 30)
-                    if (!hasQaImagePermission()) {
-                        if (pendingQaMediaResult != null) {
-                            result.error("PERMISSION_BUSY", "An image permission request is already active.", null)
-                        } else {
-                            pendingQaMediaResult = result
-                            pendingQaFullDevice = fullDevice
-                            pendingQaLimit = limit
-                            val permissions = if (Build.VERSION.SDK_INT >= 34) {
-                                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-                            } else if (Build.VERSION.SDK_INT >= 33) {
-                                arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
-                            } else {
-                                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-                            }
-                            requestPermissions(permissions, qaMediaPermissionRequestCode)
-                        }
-                    } else {
-                        try { result.success(getLatestDeviceImages(fullDevice, limit)) }
-                        catch (error: Exception) { result.error("IMAGE_SCAN", error.message, null) }
-                    }
-                }
-                else -> result.notImplemented()
-            }
-        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, syncNetworkChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "acquireMulticastLock" -> {
@@ -264,14 +227,6 @@ class MainActivity : AudioServiceActivity() {
         } catch (e: Exception) { callback?.error("CAPTURE_START", e.message, null) }
     }
 
-    private fun hasQaImagePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= 33) {
-            checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-        } else {
-            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -286,88 +241,6 @@ class MainActivity : AudioServiceActivity() {
             }
             return
         }
-        if (requestCode != qaMediaPermissionRequestCode) return
-        val callback = pendingQaMediaResult
-        pendingQaMediaResult = null
-        if (callback == null) return
-        if (!hasQaImagePermission()) {
-            callback.error("IMAGE_PERMISSION_DENIED",
-                "Choose Allow all photos for Loopin to upload the latest 25 screenshots or 30 newest device images.", null)
-            return
-        }
-        try { callback.success(getLatestDeviceImages(pendingQaFullDevice, pendingQaLimit)) }
-        catch (error: Exception) { callback.error("IMAGE_SCAN", error.message, null) }
-    }
-
-    private fun getLatestDeviceImages(fullDevice: Boolean, limit: Int): List<Map<String, Any>> {
-        val resolver = contentResolver
-        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val projection = mutableListOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.DATE_ADDED,
-            MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.MIME_TYPE,
-            MediaStore.Images.Media.SIZE
-        )
-        val selection: String?
-        val selectionArgs: Array<String>?
-        if (!fullDevice) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                projection.add(MediaStore.Images.Media.RELATIVE_PATH)
-                selection = "${MediaStore.Images.Media.RELATIVE_PATH} = ?"
-                selectionArgs = arrayOf("DCIM/Screenshots/")
-            } else {
-                @Suppress("DEPRECATION")
-                projection.add(MediaStore.Images.Media.DATA)
-                @Suppress("DEPRECATION")
-                selection = "${MediaStore.Images.Media.DATA} LIKE ?"
-                selectionArgs = arrayOf("/storage/emulated/0/DCIM/Screenshots/%")
-            }
-        } else {
-            selection = null
-            selectionArgs = null
-        }
-        val candidates = mutableListOf<Map<String, Any>>()
-        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
-        resolver.query(collection, projection.toTypedArray(), selection, selectionArgs, sortOrder)?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-            val addedColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-            val takenColumn = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
-            val mimeColumn = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
-            val sizeColumn = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
-            while (cursor.moveToNext() && candidates.size < limit) {
-                val id = cursor.getLong(idColumn)
-                val uri = ContentUris.withAppendedId(collection, id)
-                val name = cursor.getString(nameColumn) ?: "image_$id.jpg"
-                val addedSeconds = cursor.getLong(addedColumn)
-                val takenMillis = if (takenColumn >= 0 && !cursor.isNull(takenColumn)) cursor.getLong(takenColumn) else 0L
-                val capturedAt = if (takenMillis > 0) takenMillis else addedSeconds * 1000L
-                val mime = if (mimeColumn >= 0) cursor.getString(mimeColumn) ?: "image/jpeg" else "image/jpeg"
-                val size = if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) cursor.getLong(sizeColumn) else 0L
-                val cacheRoot = File(cacheDir, "loopin_qa_uploads")
-                if (!cacheRoot.exists()) cacheRoot.mkdirs()
-                val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val destination = File(cacheRoot, "${System.currentTimeMillis()}_${candidates.size}_$safeName")
-                try {
-                    val input = resolver.openInputStream(uri) ?: continue
-                    input.use { source -> destination.outputStream().use { output -> source.copyTo(output) } }
-                    candidates.add(mapOf(
-                        "path" to destination.absolutePath,
-                        "name" to safeName,
-                        "mime_type" to mime,
-                        "captured_at" to capturedAt,
-                        "size" to if (size > 0) size else destination.length()
-                    ))
-                } catch (_: Exception) {
-                    destination.delete()
-                }
-            }
-        }
-        return candidates
-    }
-
     private fun outputTypeName(type: Int): String = when (type) {
         android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
         android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/loopin_snackbar.dart';
 
@@ -241,7 +242,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                       width: double.infinity,
                       height: 54,
                       child: FilledButton(
-                        onPressed: _saving ? null : _save,
+                        onPressed: _saving ? null : _loadError != null ? _load : _save,
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.accent,
                           foregroundColor:
@@ -258,16 +259,18 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                                 height: 21,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.black,
+                                  color: Theme.of(context).colorScheme.onPrimary,
                                 ),
                               )
                             : Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
-                                    widget.onboarding
-                                        ? 'Build my listening mix'
-                                        : 'Save preferences',
+                                    _loadError != null
+                                        ? 'Retry loading preferences'
+                                        : widget.onboarding
+                                            ? 'Build my listening mix'
+                                            : 'Save preferences',
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
@@ -287,7 +290,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  Widget _hero(dynamic palette) {
+  Widget _hero(AppPalette palette) {
     return Container(
       padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
       decoration: BoxDecoration(
@@ -365,7 +368,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     String number,
     String title,
     String subtitle,
-    dynamic palette,
+    AppPalette palette,
   ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,7 +420,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  Widget _languageCard(dynamic palette, bool wide) {
+  Widget _languageCard(AppPalette palette, bool wide) {
     final selected = _selectedLanguages.toList();
     return Container(
       padding: const EdgeInsets.all(17),
@@ -555,7 +558,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  Widget _artistCard(dynamic palette) {
+  Widget _artistCard(AppPalette palette) {
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: _cardDecoration(palette),
@@ -580,7 +583,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _addArtist(),
                   decoration: InputDecoration(
-                    hintText: 'Search or type an artist name',
+                    hintText: 'Add an artist name',
                     prefixIcon: Icon(Icons.person_search_rounded,
                         color: palette.muted, size: 20),
                     contentPadding: const EdgeInsets.symmetric(
@@ -660,7 +663,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  Widget _loadWarning(dynamic palette) {
+  Widget _loadWarning(AppPalette palette) {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -684,7 +687,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  Widget _privacyNote(dynamic palette) {
+  Widget _privacyNote(AppPalette palette) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -704,7 +707,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  BoxDecoration _cardDecoration(dynamic palette) => BoxDecoration(
+  BoxDecoration _cardDecoration(AppPalette palette) => BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: palette.divider),

@@ -18,10 +18,14 @@ class StatsService {
   int _sessionAccumulatedMilliseconds = 0;
   DateTime _lastPositionRecorded = DateTime.now();
   Duration? _lastObservedPosition;
+  Song? _activeSong;
+  Future<void> _localWriteJob = Future<void>.value();
+  Future<void>? _pendingSyncJob;
 
   /// Counts only forward-moving playback time, not wall-clock time while paused.
   Future<void> recordActiveProgress(Duration position, Song? song) async {
     if (song == null) return;
+    _activeSong = song;
 
     final now = DateTime.now();
     final elapsed = now.difference(_lastPositionRecorded);
@@ -46,10 +50,46 @@ class StatsService {
   }
 
   Future<void> recordSongPlayed(Song song) async {
+    _activeSong = song;
     await _saveLocalProgress(0, song, isNewPlay: true);
   }
 
+  /// Persist any sub-15-second tail before pause/background so it is not lost.
+  Future<void> flushPendingProgress([Song? song]) async {
+    final activeSong = song ?? _activeSong;
+    final seconds = _sessionAccumulatedMilliseconds ~/ 1000;
+    _sessionAccumulatedMilliseconds %= 1000;
+    _lastObservedPosition = null;
+    _lastPositionRecorded = DateTime.now();
+    if (activeSong != null && seconds > 0) {
+      await _saveLocalProgress(seconds, activeSong);
+    }
+    await syncPendingProgress();
+  }
+
   Future<void> _saveLocalProgress(
+    int seconds,
+    Song song, {
+    bool isNewPlay = false,
+  }) async {
+    final write = _localWriteJob.then((_) => _saveLocalProgressNow(
+          seconds,
+          song,
+          isNewPlay: isNewPlay,
+        ));
+    _localWriteJob = write.catchError((Object _) {});
+    await write;
+    if (seconds > 0) {
+      try {
+        final raw = await _storage.read(key: _localTrackingKey);
+        final data = raw == null ? <String, dynamic>{} : jsonDecode(raw) as Map;
+        final pending = data['pending_events'] as List? ?? const [];
+        if (pending.length >= 4) unawaited(syncPendingProgress());
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _saveLocalProgressNow(
     int seconds,
     Song song, {
     bool isNewPlay = false,
@@ -124,6 +164,30 @@ class StatsService {
         dailyPlays[todayStr] = 1;
       }
 
+      final pendingEvents = List<Map<String, dynamic>>.from(
+        (map['pending_events'] as List? ?? const []).whereType<Map>().map(
+          (item) => Map<String, dynamic>.from(item),
+        ),
+      );
+      if (seconds > 0) {
+        final eventId = '${now.microsecondsSinceEpoch}-${song.id.hashCode}';
+        pendingEvents.add({
+          'event_id': eventId,
+          'song_id': song.id,
+          'title': song.title,
+          'artist': song.artist,
+          'album': song.album ?? '',
+          'position_seconds': seconds,
+          'duration_seconds': seconds,
+          'metadata': {
+            'client_event_id': eventId,
+            'image_url': song.imageUrl,
+            'genre': song.genre ?? '',
+            'language': song.language ?? '',
+          },
+        });
+      }
+
       final updated = {
         'total_seconds': totalSeconds + seconds,
         'daily_seconds': dailySeconds + seconds,
@@ -133,6 +197,7 @@ class StatsService {
         'streak_hours': hourStreak,
         'song_plays': songPlays,
         'daily_plays': dailyPlays,
+        'pending_events': pendingEvents,
       };
       await _storage.write(
         key: _localTrackingKey,
@@ -141,7 +206,66 @@ class StatsService {
     } catch (_) {}
   }
 
+  /// Upload persisted listening segments with stable IDs. The server
+  /// deduplicates retries, making offline recovery safe.
+  Future<void> syncPendingProgress() {
+    final existing = _pendingSyncJob;
+    if (existing != null) return existing;
+    final job = _syncPendingProgress();
+    _pendingSyncJob = job;
+    return job.whenComplete(() {
+      _pendingSyncJob = null;
+    });
+  }
+
+  Future<void> _syncPendingProgress() async {
+    await _localWriteJob;
+    try {
+      final raw = await _storage.read(key: _localTrackingKey);
+      if (raw == null) return;
+      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final pending = (map['pending_events'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      for (final event in pending) {
+        final metadata = Map<String, dynamic>.from(
+          event['metadata'] as Map? ?? const {},
+        );
+        try {
+          await _api.post('/listening/events/', {
+            'song_id': event['song_id'],
+            'title': event['title'] ?? '',
+            'artist': event['artist'] ?? '',
+            'album': event['album'] ?? '',
+            'event_type': 'progress',
+            'position_seconds': event['position_seconds'] ?? 0,
+            'duration_seconds': event['duration_seconds'] ?? 0,
+            'metadata': metadata,
+          });
+          final latestRaw = await _storage.read(key: _localTrackingKey);
+          if (latestRaw == null) continue;
+          final latest = Map<String, dynamic>.from(jsonDecode(latestRaw) as Map);
+          final latestPending = (latest['pending_events'] as List? ?? const [])
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .where((item) => item['event_id'] != event['event_id'])
+              .toList();
+          latest['pending_events'] = latestPending;
+          await _storage.write(
+            key: _localTrackingKey,
+            value: jsonEncode(latest),
+          );
+        } catch (_) {
+          break;
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> getCombinedStats() async {
+    await _localWriteJob;
+    await syncPendingProgress();
     var remote = <String, dynamic>{};
     try {
       remote = await _api.get('/listening/stats/');

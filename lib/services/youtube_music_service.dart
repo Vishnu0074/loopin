@@ -24,9 +24,19 @@ class YouTubeMusicService {
   final _log = LoopinDebugLogService.instance;
   Map<String, String>? _headers;
   Map<String, dynamic>? _context;
+  Future<void>? _initialization;
 
-  Future<void> _initialize() async {
-    if (_headers != null && _context != null) return;
+  /// Coalesce cold-start initialization so concurrent search/player requests
+  /// share one visitor/config bootstrap instead of racing each other.
+  Future<void> _initialize() {
+    if (_headers != null && _context != null) return Future<void>.value();
+    return _initialization ??= _initializeOnce().catchError((Object error) {
+      _initialization = null;
+      Error.throwWithStackTrace(error, StackTrace.current);
+    });
+  }
+
+  Future<void> _initializeOnce() async {
     final now = DateTime.now();
     final date =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
@@ -92,13 +102,21 @@ class YouTubeMusicService {
     return Map<String, dynamic>.from(decoded);
   }
 
-  Map<String, dynamic> _contextBody() =>
-      Map<String, dynamic>.from(_context!);
+  Map<String, dynamic> _contextBody() {
+    final context = _context;
+    if (context == null) {
+      throw StateError('YouTube Music client was not initialized before request construction.');
+    }
+    return Map<String, dynamic>.from(context);
+  }
 
   Future<List<Song>> recommendationsFor(
     Song current, {
     int limit = 50,
   }) async {
+    // Map spreads are evaluated before _request() is invoked. Initialize here
+    // first or a cold-start recommendation request dereferences null context.
+    await _initialize();
     final query = '${current.title} ${current.artist}'.trim();
     final searchResponse = await _request('search', {
       ..._contextBody(),
@@ -160,6 +178,8 @@ class YouTubeMusicService {
   }
 
   Future<String?> resolveStream(String videoId) async {
+    // The player fallback constructs its context before _request() can run.
+    await _initialize();
     // Prefer the maintained stream-manifest resolver for URL/signature
     // extraction. The lightweight player-response parser below remains a
     // fallback for clients where the manifest resolver cannot return a stream.

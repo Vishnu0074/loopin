@@ -20,6 +20,7 @@ class StatsService {
   DateTime _lastPositionRecorded = DateTime.now();
   Duration? _lastObservedPosition;
   Song? _activeSong;
+  String? _activeSessionId;
   Future<void> _localWriteJob = Future<void>.value();
   Future<void>? _pendingSyncJob;
 
@@ -50,8 +51,11 @@ class StatsService {
     }
   }
 
+  String? get activeSessionId => _activeSessionId;
+
   Future<void> recordSongPlayed(Song song) async {
     _activeSong = song;
+    _activeSessionId = '${DateTime.now().microsecondsSinceEpoch}-${song.id.hashCode}';
     await _saveLocalProgress(0, song, isNewPlay: true);
   }
 
@@ -182,6 +186,7 @@ class StatsService {
           'duration_seconds': seconds,
           'metadata': {
             'client_event_id': eventId,
+            if (_activeSessionId != null) 'session_id': _activeSessionId,
             'image_url': song.imageUrl,
             'genre': song.genre ?? '',
             'language': song.language ?? '',

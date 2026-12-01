@@ -556,7 +556,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         : Future<String?>.value(null);
     String? directMediaUrl;
     try {
-      directMediaUrl = await MonochromeApi().resolveStream(song, quality: quality);
+      directMediaUrl = song.id.startsWith('ytm:')
+          ? await YouTubeMusicService().resolveStream(song.id.substring(4))
+          : await MonochromeApi().resolveStream(song, quality: quality);
       _audioLog.info('AUDIO stream resolution completed in ${startupTimer.elapsedMilliseconds}ms: ${song.id}');
     } catch (error) {
       _audioLog.error('AUDIO stream resolution failed after ${startupTimer.elapsedMilliseconds}ms: $error');
@@ -574,7 +576,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     final accessToken = await accessTokenFuture;
     if (!_realtime.isPlaybackOwner || selectionGeneration != _playSelectionGeneration) return;
     String? proxyMediaUrl;
-    if (kIsWeb && accessToken != null && accessToken.isNotEmpty) {
+    if (kIsWeb &&
+        accessToken != null &&
+        accessToken.isNotEmpty &&
+        !song.id.startsWith('ytm:')) {
       final proxyUri = Uri.parse(
         '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
       ).replace(queryParameters: {'proxy': '1', 'token': accessToken});

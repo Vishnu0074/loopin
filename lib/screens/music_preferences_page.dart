@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../services/artist_search_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -31,11 +34,113 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     'Arabic',
   ];
 
+  static const Map<String, List<String>> _suggestedArtistsByLanguage = {
+    'Malayalam': [
+      'Vineeth Sreenivasan',
+      'Sithara Krishnakumar',
+      'K. S. Chithra',
+      'Shaan Rahman',
+      'Sushin Shyam',
+      'Job Kurian',
+    ],
+    'English': [
+      'Taylor Swift',
+      'The Weeknd',
+      'Billie Eilish',
+      'Ed Sheeran',
+      'Coldplay',
+      'Dua Lipa',
+    ],
+    'Hindi': [
+      'Arijit Singh',
+      'Shreya Ghoshal',
+      'A. R. Rahman',
+      'Pritam',
+      'Sunidhi Chauhan',
+      'Jubin Nautiyal',
+    ],
+    'Tamil': [
+      'Anirudh Ravichander',
+      'A. R. Rahman',
+      'Sid Sriram',
+      'Yuvan Shankar Raja',
+      'Ilaiyaraaja',
+      'Harris Jayaraj',
+    ],
+    'Telugu': [
+      'Devi Sri Prasad',
+      'Thaman S',
+      'Sid Sriram',
+      'M. M. Keeravani',
+      'S. P. Balasubrahmanyam',
+      'Armaan Malik',
+    ],
+    'Kannada': [
+      'Sonu Nigam',
+      'Sanjith Hegde',
+      'Vijay Prakash',
+      'Raghu Dixit',
+      'Shreya Ghoshal',
+      'Chandan Shetty',
+    ],
+    'Bengali': [
+      'Arijit Singh',
+      'Anupam Roy',
+      'Shreya Ghoshal',
+      'Monali Thakur',
+      'Nachiketa',
+      'Lagnajita Chakraborty',
+    ],
+    'Punjabi': [
+      'Diljit Dosanjh',
+      'AP Dhillon',
+      'Karan Aujla',
+      'Sidhu Moose Wala',
+      'Guru Randhawa',
+      'Satinder Sartaaj',
+    ],
+    'Marathi': [
+      'Ajay-Atul',
+      'Shreya Ghoshal',
+      'Avadhoot Gupte',
+      'Bela Shende',
+      'Swapnil Bandodkar',
+      'Aadarsh Shinde',
+    ],
+    'Gujarati': [
+      'Aditya Gadhvi',
+      'Darshan Raval',
+      'Jigardan Gadhavi',
+      'Kinjal Dave',
+      'Aishwarya Majmudar',
+      'Osman Mir',
+    ],
+    'Urdu': [
+      'Atif Aslam',
+      'Rahat Fateh Ali Khan',
+      'Ali Sethi',
+      'Nusrat Fateh Ali Khan',
+      'Abida Parveen',
+      'Kaifi Khalil',
+    ],
+    'Arabic': [
+      'Amr Diab',
+      'Nancy Ajram',
+      'Elissa',
+      'Fairuz',
+      'Tamer Hosny',
+      'Sherine',
+    ],
+  };
+
   final _artistController = TextEditingController();
+  Timer? _searchDebounce;
   // LinkedHashSet preserves selection order: the first language has the
   // strongest influence on recommendations.
   final Set<String> _selectedLanguages = <String>{};
   final List<String> _artists = [];
+  List<ArtistSearchResult> _searchResults = const [];
+  bool _searchingArtists = false;
   bool _loading = true;
   bool _saving = false;
   String? _loadError;
@@ -91,11 +196,43 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     });
   }
 
-  void _addArtist() {
-    final value = _artistController.text.trim();
+  void _onArtistQueryChanged(String raw) {
+    _searchDebounce?.cancel();
+    final query = raw.trim();
+    if (query.length < 2) {
+      if (_searchResults.isNotEmpty || _searchingArtists) {
+        setState(() {
+          _searchResults = const [];
+          _searchingArtists = false;
+        });
+      }
+      return;
+    }
+
+    setState(() => _searchingArtists = true);
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
+      final results = await ArtistSearchService.searchArtists(query);
+      if (!mounted || _artistController.text.trim() != query) return;
+      setState(() {
+        _searchResults = results;
+        _searchingArtists = false;
+      });
+    });
+  }
+
+  void _addArtist([String? suggestedName]) {
+    final fromInput = suggestedName == null;
+    final value = (suggestedName ?? _artistController.text).trim();
     if (value.isEmpty) return;
     if (_artists.any((artist) => artist.toLowerCase() == value.toLowerCase())) {
-      _artistController.clear();
+      if (fromInput) {
+        _searchDebounce?.cancel();
+        setState(() {
+          _artistController.clear();
+          _searchResults = const [];
+          _searchingArtists = false;
+        });
+      }
       return;
     }
     if (_artists.length >= 30) {
@@ -106,10 +243,33 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
       );
       return;
     }
+    if (fromInput) _searchDebounce?.cancel();
     setState(() {
       _artists.add(value);
-      _artistController.clear();
+      if (fromInput) {
+        _artistController.clear();
+        _searchResults = const [];
+        _searchingArtists = false;
+      }
     });
+  }
+
+  List<String> _suggestedArtists() {
+    if (_selectedLanguages.isEmpty) return const [];
+    final addedLower = _artists.map((a) => a.toLowerCase()).toSet();
+    final seenLower = <String>{};
+    final result = <String>[];
+    for (final language in _selectedLanguages) {
+      final candidates = _suggestedArtistsByLanguage[language] ?? const [];
+      for (final artist in candidates) {
+        final key = artist.toLowerCase();
+        if (!addedLower.contains(key) && seenLower.add(key)) {
+          result.add(artist);
+          if (result.length >= 12) return result;
+        }
+      }
+    }
+    return result;
   }
 
   Future<void> _save() async {
@@ -151,6 +311,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _artistController.dispose();
     super.dispose();
   }
@@ -236,19 +397,26 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                   border: Border(top: BorderSide(color: palette.divider)),
                 ),
                 child: Center(
+                  heightFactor: 1,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 760),
                     child: SizedBox(
                       width: double.infinity,
                       height: 54,
                       child: FilledButton(
-                        onPressed: _saving ? null : _loadError != null ? _load : _save,
+                        onPressed: _saving
+                            ? null
+                            : _loadError != null
+                            ? _load
+                            : _save,
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.accent,
-                          foregroundColor:
-                              Theme.of(context).colorScheme.onPrimary,
-                          disabledBackgroundColor:
-                              palette.accent.withValues(alpha: 0.45),
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onPrimary,
+                          disabledBackgroundColor: palette.accent.withValues(
+                            alpha: 0.45,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(17),
                           ),
@@ -259,7 +427,9 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                                 height: 21,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Theme.of(context).colorScheme.onPrimary,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimary,
                                 ),
                               )
                             : Row(
@@ -269,16 +439,18 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                                     _loadError != null
                                         ? 'Retry loading preferences'
                                         : widget.onboarding
-                                            ? 'Build my listening mix'
-                                            : 'Save preferences',
+                                        ? 'Build my listening mix'
+                                        : 'Save preferences',
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                   const SizedBox(width: 9),
-                                  const Icon(Icons.arrow_forward_rounded,
-                                      size: 19),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 19,
+                                  ),
                                 ],
                               ),
                       ),
@@ -317,14 +489,18 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: palette.accent.withValues(alpha: 0.13),
                   borderRadius: BorderRadius.circular(30),
                 ),
                 child: Text(
-                  widget.onboarding ? 'A BETTER MIX STARTS HERE' : 'MADE FOR YOUR TASTE',
+                  widget.onboarding
+                      ? 'A BETTER MIX STARTS HERE'
+                      : 'MADE FOR YOUR TASTE',
                   style: TextStyle(
                     color: palette.accent,
                     fontSize: 9,
@@ -491,8 +667,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(13),
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
               );
             }).toList(),
           ),
@@ -516,8 +691,10 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
               children: [
                 for (var i = 0; i < selected.length; i++)
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       color: palette.surfaceElevated,
                       borderRadius: BorderRadius.circular(10),
@@ -559,6 +736,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
   }
 
   Widget _artistCard(AppPalette palette) {
+    final suggestions = _suggestedArtists();
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: _cardDecoration(palette),
@@ -581,11 +759,15 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                   controller: _artistController,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.done,
+                  onChanged: _onArtistQueryChanged,
                   onSubmitted: (_) => _addArtist(),
                   decoration: InputDecoration(
-                    hintText: 'Add an artist name',
-                    prefixIcon: Icon(Icons.person_search_rounded,
-                        color: palette.muted, size: 20),
+                    hintText: 'Search or add an artist',
+                    prefixIcon: Icon(
+                      Icons.person_search_rounded,
+                      color: palette.muted,
+                      size: 20,
+                    ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 14,
@@ -626,6 +808,10 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
               ),
             ],
           ),
+          if (_searchingArtists || _searchResults.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _artistSearchResults(palette),
+          ],
           if (_artists.isNotEmpty) ...[
             const SizedBox(height: 15),
             Wrap(
@@ -656,6 +842,46 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
             Text(
               'No artists added yet',
               style: TextStyle(color: palette.muted, fontSize: 11),
+            ),
+          ],
+          if (suggestions.isNotEmpty) ...[
+            const SizedBox(height: 15),
+            Divider(height: 1, color: palette.divider),
+            const SizedBox(height: 12),
+            Text(
+              'SUGGESTED FOR YOUR LANGUAGES',
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.25,
+              ),
+            ),
+            const SizedBox(height: 9),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: suggestions.map((artist) {
+                return ActionChip(
+                  avatar: Icon(
+                    Icons.add_rounded,
+                    size: 16,
+                    color: palette.accent,
+                  ),
+                  label: Text(artist),
+                  onPressed: () => _addArtist(artist),
+                  labelStyle: TextStyle(
+                    color: palette.text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  backgroundColor: palette.surfaceElevated,
+                  side: BorderSide(color: palette.divider),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                );
+              }).toList(),
             ),
           ],
         ],
@@ -696,11 +922,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
         Expanded(
           child: Text(
             'Your choices guide recommendations. You can change them any time.',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 11,
-              height: 1.4,
-            ),
+            style: TextStyle(color: palette.muted, fontSize: 11, height: 1.4),
           ),
         ),
       ],
@@ -708,8 +930,8 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
   }
 
   BoxDecoration _cardDecoration(AppPalette palette) => BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: palette.divider),
-      );
+    color: palette.surface,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(color: palette.divider),
+  );
 }

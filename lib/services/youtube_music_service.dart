@@ -103,6 +103,9 @@ class YouTubeMusicService {
     final searchResponse = await _request('search', {
       ..._contextBody(),
       'query': query,
+      // Restrict seed lookup to song results instead of mixing artist,
+      // album and playlist cards into the seed candidates.
+      'params': 'EgWKAQIIAWoMEA4QChADEAQQCRAF',
     });
     final searchItems = _searchSongs(searchResponse);
     if (searchItems.isEmpty) {

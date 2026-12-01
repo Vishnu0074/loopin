@@ -2545,175 +2545,207 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     ],
   );
 
+  Widget _build3dEffectSlider({
+    required String title,
+    required ValueNotifier<double> notifier,
+    required double min,
+    required double max,
+    required int divisions,
+    required String Function(double) valueLabel,
+    required ValueChanged<double> onChanged,
+    required String minLabel,
+    required String maxLabel,
+  }) {
+    return ValueListenableBuilder<double>(
+      valueListenable: notifier,
+      builder: (context, value, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                valueLabel(value),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.accent,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: divisions,
+            activeColor: AppColors.accent,
+            onChanged: onChanged,
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                minLabel,
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+              Text(
+                maxLabel,
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _show3dAudioSheet() async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _audio.spatial3dNotifier,
-            builder: (context, enabled, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Icon(Icons.surround_sound_rounded, color: AppColors.accent),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        '3D Audio',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _audio.spatial3dNotifier,
+              builder: (context, enabled, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    Switch.adaptive(
-                      value: enabled,
-                      activeThumbColor: AppColors.accent,
-                      onChanged: (value) => _audio.set3dAudioEnabled(value),
+                  ),
+                  Row(
+                    children: [
+                      Icon(Icons.surround_sound_rounded, color: AppColors.accent),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          '3D Audio',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: enabled,
+                        activeThumbColor: AppColors.accent,
+                        onChanged: (value) => _audio.set3dAudioEnabled(value),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Shape the sound in real time with spatial movement and lightweight audio effects.',
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                  if (enabled) ...[
+                    const SizedBox(height: 18),
+                    _build3dEffectSlider(
+                      title: 'Sweep speed',
+                      notifier: _audio.spatial3dSpeedNotifier,
+                      min: 0.4,
+                      max: 2.5,
+                      divisions: 21,
+                      valueLabel: (v) => '${v.toStringAsFixed(1)}x',
+                      onChanged: _audio.set3dAudioSpeed,
+                      minLabel: 'Slow',
+                      maxLabel: 'Fast',
+                    ),
+                    const SizedBox(height: 12),
+                    _build3dEffectSlider(
+                      title: 'Stereo offset',
+                      notifier: _audio.spatial3dOffsetNotifier,
+                      min: 0,
+                      max: 1,
+                      divisions: 20,
+                      valueLabel: (v) => '${(v * 100).round()}%',
+                      onChanged: _audio.set3dAudioOffset,
+                      minLabel: 'Subtle',
+                      maxLabel: 'Wide',
+                    ),
+                    const SizedBox(height: 12),
+                    _build3dEffectSlider(
+                      title: 'Playback speed',
+                      notifier: _audio.spatial3dPlaybackSpeedNotifier,
+                      min: 0.75,
+                      max: 1.25,
+                      divisions: 20,
+                      valueLabel: (v) => '${v.toStringAsFixed(2)}x',
+                      onChanged: _audio.set3dPlaybackSpeed,
+                      minLabel: 'Slower',
+                      maxLabel: 'Faster',
+                    ),
+                    const SizedBox(height: 12),
+                    _build3dEffectSlider(
+                      title: 'EQ warmth',
+                      notifier: _audio.spatial3dEqIntensityNotifier,
+                      min: 0,
+                      max: 1,
+                      divisions: 20,
+                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      onChanged: _audio.set3dEqIntensity,
+                      minLabel: 'Neutral',
+                      maxLabel: 'Warm',
+                    ),
+                    const SizedBox(height: 12),
+                    _build3dEffectSlider(
+                      title: 'Reverb',
+                      notifier: _audio.spatial3dReverbNotifier,
+                      min: 0,
+                      max: 1,
+                      divisions: 20,
+                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      onChanged: _audio.set3dReverb,
+                      minLabel: 'Dry',
+                      maxLabel: 'Deep',
+                    ),
+                    const SizedBox(height: 12),
+                    _build3dEffectSlider(
+                      title: 'Ambience',
+                      notifier: _audio.spatial3dAmbienceNotifier,
+                      min: 0,
+                      max: 1,
+                      divisions: 20,
+                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      onChanged: _audio.set3dAmbience,
+                      minLabel: 'Close',
+                      maxLabel: 'Spacious',
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'EQ, reverb and ambience use Android audio-session effects. Playback speed works across supported players.',
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 11,
+                      ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Moves audio smoothly between left and right channels for an 8D spatial feel.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
-                ),
-                if (enabled) ...[
-                  const SizedBox(height: 18),
-                  ValueListenableBuilder<double>(
-                    valueListenable: _audio.spatial3dSpeedNotifier,
-                    builder: (context, speed, _) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Sweep speed',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${speed.toStringAsFixed(1)}x',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.accent,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Slider(
-                          value: speed,
-                          min: 0.4,
-                          max: 2.5,
-                          divisions: 21,
-                          activeColor: AppColors.accent,
-                          onChanged: _audio.set3dAudioSpeed,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Slow',
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 11,
-                              ),
-                            ),
-                            Text(
-                              'Fast',
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ValueListenableBuilder<double>(
-                    valueListenable: _audio.spatial3dOffsetNotifier,
-                    builder: (context, offset, _) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Stereo offset',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${(offset * 100).round()}%',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.accent,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Slider(
-                          value: offset,
-                          min: 0.0,
-                          max: 1.0,
-                          divisions: 20,
-                          activeColor: AppColors.accent,
-                          onChanged: _audio.set3dAudioOffset,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Subtle',
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 11,
-                              ),
-                            ),
-                            Text(
-                              'Wide',
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
         ),

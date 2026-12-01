@@ -2583,7 +2583,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ],
           ),
           Slider(
-            value: value.clamp(min, max),
+            value: value.clamp(min, max).toDouble(),
             min: min,
             max: max,
             divisions: divisions,

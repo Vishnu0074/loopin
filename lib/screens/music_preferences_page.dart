@@ -254,7 +254,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                           ),
                         ),
                         child: _saving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 21,
                                 height: 21,
                                 child: CircularProgressIndicator(

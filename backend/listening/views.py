@@ -29,6 +29,31 @@ class EventView(APIView):
     @transaction.atomic
     def post(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
+        batch_events = request.data.get('events')
+        if isinstance(batch_events, list):
+            processed_ids = []
+            for payload in batch_events:
+                if not isinstance(payload, dict) or payload.get('event_type') != 'progress':
+                    return Response({'detail': 'Only progress events are accepted in a batch.'}, status=400)
+                metadata = payload.get('metadata') if isinstance(payload.get('metadata'), dict) else {}
+                client_event_id = str(metadata.get('client_event_id') or '').strip()
+                if not client_event_id:
+                    return Response({'detail': 'client_event_id is required for progress events.'}, status=400)
+                if ListeningEvent.objects.filter(user=request.user, event_type='progress', metadata__client_event_id=client_event_id).exists():
+                    processed_ids.append(client_event_id)
+                    continue
+                serializer = ListeningEventSerializer(data=payload)
+                serializer.is_valid(raise_exception=True)
+                data = serializer.validated_data
+                if is_blocked_album(data.get('album')):
+                    return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
+                listened = max(0.0, min(float(data.get('position_seconds') or 0), 60.0))
+                if listened <= 0:
+                    return Response({'detail': 'Progress must contain positive listening time.'}, status=400)
+                serializer.save(user=request.user, position_seconds=listened)
+                processed_ids.append(client_event_id)
+            return Response({'ok': True, 'processed_ids': processed_ids}, status=200)
+
         serializer=ListeningEventSerializer(data=request.data); serializer.is_valid(raise_exception=True)
         data=serializer.validated_data
         if is_blocked_album(data.get('album')):

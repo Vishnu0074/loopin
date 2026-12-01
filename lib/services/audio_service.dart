@@ -930,7 +930,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
       } catch (error, stackTrace) {
         _scheduleRecommendationRetry();
-        _audioLog.warning('Recommendation page failed; retry scheduled: $error\\n$stackTrace');
+        _audioLog.warning('Recommendation page failed; retry scheduled: $error\n$stackTrace');
         return;
       }
 

@@ -1139,12 +1139,12 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<bool> toggle3dAudio() => set3dAudioEnabled(!spatial3dNotifier.value);
 
   void set3dAudioSpeed(double speed) {
-    spatial3dSpeedNotifier.value = speed.clamp(0.4, 2.5);
+    spatial3dSpeedNotifier.value = speed.clamp(0.4, 2.5).toDouble();
   }
 
   void set3dPlaybackSpeed(double speed) {
-    final value = speed.clamp(0.75, 1.25);
-    spatial3dPlaybackSpeedNotifier.value = value.toDouble();
+    final value = speed.clamp(0.75, 1.25).toDouble();
+    spatial3dPlaybackSpeedNotifier.value = value;
     final player = _player;
     if (player != null) unawaited(player.setSpeed(value));
   }

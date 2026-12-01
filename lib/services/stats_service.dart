@@ -47,7 +47,7 @@ class StatsService {
     _sessionAccumulatedMilliseconds += elapsed.inMilliseconds;
     while (_sessionAccumulatedMilliseconds >= 15000) {
       _sessionAccumulatedMilliseconds -= 15000;
-      await _saveLocalProgress(15, song);
+      await _saveLocalProgress(15, song, sessionId: _activeSessionId);
     }
   }
 
@@ -56,7 +56,7 @@ class StatsService {
   Future<void> recordSongPlayed(Song song) async {
     _activeSong = song;
     _activeSessionId = '${DateTime.now().microsecondsSinceEpoch}-${song.id.hashCode}';
-    await _saveLocalProgress(0, song, isNewPlay: true);
+    await _saveLocalProgress(0, song, isNewPlay: true, sessionId: _activeSessionId);
   }
 
   /// Persist any sub-15-second tail before pause/background so it is not lost.
@@ -67,7 +67,7 @@ class StatsService {
     _lastObservedPosition = null;
     _lastPositionRecorded = DateTime.now();
     if (activeSong != null && seconds > 0) {
-      await _saveLocalProgress(seconds, activeSong);
+      await _saveLocalProgress(seconds, activeSong, sessionId: _activeSessionId);
     }
     await syncPendingProgress();
   }
@@ -76,11 +76,13 @@ class StatsService {
     int seconds,
     Song song, {
     bool isNewPlay = false,
+    String? sessionId,
   }) async {
     final write = _localWriteJob.then((_) => _saveLocalProgressNow(
           seconds,
           song,
           isNewPlay: isNewPlay,
+          sessionId: sessionId,
         ));
     _localWriteJob = write.catchError((Object _) {});
     await write;
@@ -98,6 +100,7 @@ class StatsService {
     int seconds,
     Song song, {
     bool isNewPlay = false,
+    String? sessionId,
   }) async {
     try {
       final raw = await _storage.read(key: _localTrackingKey);
@@ -186,7 +189,7 @@ class StatsService {
           'duration_seconds': seconds,
           'metadata': {
             'client_event_id': eventId,
-            if (_activeSessionId != null) 'session_id': _activeSessionId,
+            if (sessionId != null) 'session_id': sessionId,
             'image_url': song.imageUrl,
             'genre': song.genre ?? '',
             'language': song.language ?? '',

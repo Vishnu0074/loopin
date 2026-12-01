@@ -14,6 +14,7 @@ import io.flutter.plugin.common.EventChannel
 import android.net.wifi.WifiManager
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.EnvironmentalReverb
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -34,6 +35,7 @@ class MainActivity : AudioServiceActivity() {
     private var pcmTrack: AudioTrack? = null
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
+    private var environmentalReverb: EnvironmentalReverb? = null
     private var effectSessionId: Int = 0
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -266,7 +268,9 @@ class MainActivity : AudioServiceActivity() {
             if (effectSessionId != sessionId) {
                 equalizer?.release()
                 dynamics?.release()
+                environmentalReverb?.release()
                 equalizer = Equalizer(0, sessionId)
+                environmentalReverb = EnvironmentalReverb(0, sessionId)
                 effectSessionId = sessionId
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     val builder = DynamicsProcessing.Config.Builder(
@@ -285,18 +289,49 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
             equalizer?.let { eq ->
-                val enabled = call.argument<Boolean>("equalizerEnabled") ?: false
+                val storedEqEnabled = call.argument<Boolean>("equalizerEnabled") ?: false
+                val eqIntensity = (call.argument<Number>("eqIntensity")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+                val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
+                val enabled = storedEqEnabled || eqIntensity > 0.001
                 eq.enabled = enabled
                 if (enabled) {
-                    val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
                     val range = eq.bandLevelRange
                     for (i in 0 until eq.numberOfBands.toInt()) {
                         val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
                         val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
-                        val gain = if (key == null) 0.0 else (bands[key] as? Number)?.toDouble() ?: 0.0
-                        val clamped = gain.coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
-                        eq.setBandLevel(i.toShort(), (clamped * 100).toInt().toShort())
+                        val storedGain = if (storedEqEnabled && key != null) {
+                            (bands[key] as? Number)?.toDouble() ?: 0.0
+                        } else 0.0
+                        // A restrained warm curve adds body without masking vocals.
+                        val warmGain = when {
+                            freq < 120.0 -> 3.0 * eqIntensity
+                            freq < 500.0 -> 1.8 * eqIntensity
+                            freq < 2000.0 -> 0.0
+                            freq < 6000.0 -> -0.8 * eqIntensity
+                            else -> -2.2 * eqIntensity
+                        }
+                        val gain = (storedGain + warmGain)
+                            .coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
+                        eq.setBandLevel(i.toShort(), (gain * 100).toInt().toShort())
                     }
+                }
+            }
+
+            environmentalReverb?.let { fx ->
+                val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+                val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+                val active = reverbAmount > 0.001 || ambienceAmount > 0.001
+                fx.enabled = active
+                if (active) {
+                    fx.roomLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
+                    fx.roomHFLevel = (-4500.0 + ambienceAmount * 4000.0).toInt().toShort()
+                    fx.decayTime = (250.0 + ambienceAmount * 3200.0).toInt()
+                    fx.decayHFRatio = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+                    fx.reflectionsLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
+                    fx.reflectionsDelay = (10.0 + ambienceAmount * 80.0).toInt().toShort()
+                    fx.reverbLevel = (reverbAmount * 1000.0).toInt().toShort()
+                    fx.diffusion = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+                    fx.density = (500.0 + ambienceAmount * 500.0).toInt().toShort()
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -334,10 +369,12 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         equalizer?.release()
         dynamics?.release()
+        environmentalReverb?.release()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()
         syncMulticastLock = null
         equalizer = null
         dynamics = null
+        environmentalReverb = null
         super.onDestroy()
     }
 

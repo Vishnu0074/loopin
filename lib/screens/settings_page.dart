@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:loopin/screens/music_preferences_page.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_palette.dart';
 import '../theme/theme_controller.dart';
@@ -89,7 +90,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             leading: const Icon(Icons.person_outline_rounded),
             title: const Text('Profile'),
-            subtitle: Text(_isLoggedIn ? 'Account details from Loopin' : 'View account profile'),
+            subtitle: Text(
+              _isLoggedIn
+                  ? 'Account details from Loopin'
+                  : 'View account profile',
+            ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(
               context,
@@ -101,7 +106,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               leading: Icon(Icons.login_rounded, color: palette.accent),
               title: const Text('Sign in (optional)'),
-              subtitle: const Text('Log in to sync favorites and listening rooms'),
+              subtitle: const Text(
+                'Log in to sync favorites and listening rooms',
+              ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(
                 context,
@@ -157,6 +164,19 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           Divider(height: 1, color: palette.divider),
+          ListTile(
+            leading: const Icon(Icons.tune_rounded),
+            title: const Text('Music preferences'),
+            subtitle: const Text('Languages and favourite artists'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MusicPreferencesPage()),
+              );
+            },
+          ),
+          Divider(height: 1, color: palette.divider),
+
           const ListTile(
             leading: Icon(Icons.notifications_none_rounded),
             title: Text('Notifications'),
@@ -195,7 +215,14 @@ class _SettingsPageState extends State<SettingsPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Appearance', style: TextStyle(fontSize: 14, color: selected.muted, fontWeight: FontWeight.w700)),
+              Text(
+                'Appearance',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: selected.muted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 8),
               Material(
                 color: selected.surface,
@@ -213,7 +240,15 @@ class _SettingsPageState extends State<SettingsPage> {
                         },
                         title: Row(
                           children: [
-                            Expanded(child: Text(palette.name, style: TextStyle(color: selected.text, fontWeight: FontWeight.w600))),
+                            Expanded(
+                              child: Text(
+                                palette.name,
+                                style: TextStyle(
+                                  color: selected.text,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                             Container(
                               width: 54,
                               height: 22,
@@ -223,11 +258,21 @@ class _SettingsPageState extends State<SettingsPage> {
                                 border: Border.all(color: palette.divider),
                               ),
                               alignment: Alignment.center,
-                              child: Container(width: 28, height: 5, decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(8))),
+                              child: Container(
+                                width: 28,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: palette.accent,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        subtitle: Text(palette.description, style: TextStyle(color: selected.muted, fontSize: 12)),
+                        subtitle: Text(
+                          palette.description,
+                          style: TextStyle(color: selected.muted, fontSize: 12),
+                        ),
                       ),
                   ],
                 ),
@@ -240,9 +285,30 @@ class _SettingsPageState extends State<SettingsPage> {
     // Developer diagnostics retain local log inspection and export tools.
     children.addAll([
       const SizedBox(height: 24),
-      Text('Developer tools', style: TextStyle(fontSize: 14, color: palette.muted, fontWeight: FontWeight.w700)),
+      Text(
+        'Developer tools',
+        style: TextStyle(
+          fontSize: 14,
+          color: palette.muted,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       const SizedBox(height: 8),
-      _card(context, children: [ListTile(leading: Icon(Icons.bug_report_outlined, color: palette.accent), title: const Text('Diagnose'), subtitle: const Text('View, copy and inspect diagnostic logs'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
+      _card(
+        context,
+        children: [
+          ListTile(
+            leading: Icon(Icons.bug_report_outlined, color: palette.accent),
+            title: const Text('Diagnose'),
+            subtitle: const Text('View, copy and inspect diagnostic logs'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DebugConsolePage()),
+            ),
+          ),
+        ],
+      ),
     ]);
     if (staff) {
       children.addAll([
@@ -290,7 +356,9 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             leading: const Icon(Icons.info_outline_rounded),
             title: const Text('About Loopin'),
-            subtitle: const Text('App details, credits and open-source licences'),
+            subtitle: const Text(
+              'App details, credits and open-source licences',
+            ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(
               context,
@@ -314,10 +382,11 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _card(BuildContext context, {required List<Widget> children}) => Material(
-    color: context.palette.surface,
-    borderRadius: BorderRadius.circular(20),
-    clipBehavior: Clip.antiAlias,
-    child: Column(children: children),
-  );
+  Widget _card(BuildContext context, {required List<Widget> children}) =>
+      Material(
+        color: context.palette.surface,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: children),
+      );
 }

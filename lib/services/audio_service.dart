@@ -275,7 +275,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _audioLog.info('AUDIO repeat-one completed: ${song.id}; recording another play');
     if (!song.id.startsWith('ytm:')) {
       _recommendations.recordPlay(song);
-      _recommendations.recordCompletion(song);
+      _recommendations.recordCompletion(song, sessionId: StatsService().activeSessionId);
     }
     unawaited(StatsService().recordSongPlayed(song));
 
@@ -796,7 +796,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
       final completedSong = _queue[completedIndex];
       if (!completedSong.id.startsWith('ytm:')) {
-        _recommendations.recordCompletion(completedSong);
+        _recommendations.recordCompletion(completedSong, sessionId: StatsService().activeSessionId);
       }
     }
 
@@ -1148,7 +1148,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     final player = await this.player;
     var index = player.currentIndex ?? _currentIndex;
     if (index != null && index >= 0 && index < _queue.length) {
-      _recommendations.recordSkip(_queue[index], listened: player.position);
+      _recommendations.recordSkip(_queue[index], listened: player.position, sessionId: StatsService().activeSessionId);
     }
 
     // Refill in the background; never hold the Next button hostage to a

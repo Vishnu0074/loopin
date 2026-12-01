@@ -205,7 +205,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
                               palette,
                             ),
                             const SizedBox(height: 14),
-                            _languageCard(palette, wide),
+                            _languageCard(palette),
                             const SizedBox(height: 28),
                             _sectionHeading(
                               '02',
@@ -420,7 +420,7 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
     );
   }
 
-  Widget _languageCard(AppPalette palette, bool wide) {
+  Widget _languageCard(AppPalette palette) {
     final selected = _selectedLanguages.toList();
     return Container(
       padding: const EdgeInsets.all(17),

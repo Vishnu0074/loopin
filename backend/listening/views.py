@@ -29,10 +29,49 @@ class EventView(APIView):
     @transaction.atomic
     def post(self,request):
         if not service_is_enabled('listening_sync'): return service_disabled_response('listening_sync')
+        batch_events = request.data.get('events')
+        if isinstance(batch_events, list):
+            processed_ids = []
+            for payload in batch_events:
+                if not isinstance(payload, dict) or payload.get('event_type') != 'progress':
+                    return Response({'detail': 'Only progress events are accepted in a batch.'}, status=400)
+                metadata = payload.get('metadata') if isinstance(payload.get('metadata'), dict) else {}
+                client_event_id = str(metadata.get('client_event_id') or '').strip()
+                if not client_event_id:
+                    return Response({'detail': 'client_event_id is required for progress events.'}, status=400)
+                if ListeningEvent.objects.filter(user=request.user, event_type='progress', metadata__client_event_id=client_event_id).exists():
+                    processed_ids.append(client_event_id)
+                    continue
+                serializer = ListeningEventSerializer(data=payload)
+                serializer.is_valid(raise_exception=True)
+                data = serializer.validated_data
+                if is_blocked_album(data.get('album')):
+                    return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
+                listened = max(0.0, min(float(data.get('position_seconds') or 0), 60.0))
+                if listened <= 0:
+                    return Response({'detail': 'Progress must contain positive listening time.'}, status=400)
+                serializer.save(user=request.user, position_seconds=listened)
+                processed_ids.append(client_event_id)
+            return Response({'ok': True, 'processed_ids': processed_ids}, status=200)
+
         serializer=ListeningEventSerializer(data=request.data); serializer.is_valid(raise_exception=True)
         data=serializer.validated_data
         if is_blocked_album(data.get('album')):
             return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
+        if data.get('event_type') == 'progress':
+            metadata = data.get('metadata') or {}
+            client_event_id = str(metadata.get('client_event_id') or '').strip()
+            if not client_event_id:
+                return Response({'detail': 'client_event_id is required for progress events.'}, status=400)
+            # A retried offline outbox item must never inflate listening time.
+            if ListeningEvent.objects.filter(user=request.user, event_type='progress', metadata__client_event_id=client_event_id).exists():
+                return Response({'ok': True, 'duplicate': True}, status=200)
+            listened = max(0.0, min(float(data.get('position_seconds') or 0), 60.0))
+            if listened <= 0:
+                return Response({'detail': 'Progress must contain positive listening time.'}, status=400)
+            event = serializer.save(user=request.user, position_seconds=listened)
+            return Response({'ok': True, 'event_id': event.id}, status=201)
+
         if data.get('event_type') == 'play':
             now=timezone.now()
             metadata=data.get('metadata') or {}
@@ -207,22 +246,39 @@ class StatsView(APIView):
 
         user = request.user
         events = ListeningEvent.objects.filter(user=user).exclude(album__iexact=BLOCKED_ALBUM_TITLE)
-        listening_events = events.filter(event_type__in=('play', 'complete', 'skip'))
+        listening_events = events.filter(event_type__in=('play', 'complete', 'skip', 'progress'))
         now = timezone.localtime(timezone.now())
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
         # Count completed/skipped listening time once. A track start and its
         # completion describe the same session and must not both add duration.
         terminal_events = listening_events.filter(event_type__in=('complete', 'skip'))
+        progress_events = listening_events.filter(event_type='progress')
         total_seconds = 0
         today_seconds = 0
+        progress_session_ids = set(
+            progress_events.exclude(metadata__session_id__isnull=True)
+            .values_list('metadata__session_id', flat=True)
+            .distinct()
+        )
         for event in terminal_events:
+            metadata = event.metadata if isinstance(event.metadata, dict) else {}
+            if metadata.get('session_id') in progress_session_ids:
+                continue
             duration = max(0, event.duration_seconds or 0)
             position = max(0, event.position_seconds or 0)
             if event.event_type == 'complete':
                 listened = duration if duration > 0 else max(position, 1)
             else:
                 listened = position
+            total_seconds += listened
+            if timezone.localtime(event.created_at) >= today_start:
+                today_seconds += listened
+
+        # Progress segments survive app termination and are deduplicated by client ID.
+        # New clients do not also submit complete/skip duration events.
+        for event in progress_events:
+            listened = max(0.0, event.position_seconds or 0.0)
             total_seconds += listened
             if timezone.localtime(event.created_at) >= today_start:
                 today_seconds += listened

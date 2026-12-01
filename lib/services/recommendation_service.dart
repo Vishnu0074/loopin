@@ -23,12 +23,12 @@ class RecommendationService {
     _sendEvent(song, 'play');
   }
 
-  void recordCompletion(Song song) {
-    _sendEvent(song, 'complete', position: song.durationSeconds?.toDouble() ?? 0);
+  void recordCompletion(Song song, {String? sessionId}) {
+    _sendEvent(song, 'complete', position: song.durationSeconds?.toDouble() ?? 0, sessionId: sessionId);
   }
 
-  void recordSkip(Song song, {required Duration listened}) {
-    _sendEvent(song, 'skip', position: listened.inSeconds.toDouble());
+  void recordSkip(Song song, {required Duration listened, String? sessionId}) {
+    _sendEvent(song, 'skip', position: listened.inSeconds.toDouble(), sessionId: sessionId);
   }
 
   /// The backend now owns recommendation filtering. Flutter only reports which
@@ -182,14 +182,14 @@ class RecommendationService {
     'genre': song.genre ?? '',
   };
 
-  Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
+  Future<void> _sendEvent(Song song, String type, {double position = 0, String? sessionId}) async {
     if (!await _services.enabled('listening_sync')) return;
     try {
       await _backend.post('/listening/events/', {
         'song_id': song.id, 'title': song.title, 'artist': song.artist,
         'album': song.album ?? '', 'event_type': type,
         'position_seconds': position, 'duration_seconds': song.durationSeconds ?? 0,
-        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': song.genre ?? ''},
+        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': song.genre ?? '', if (sessionId != null) 'session_id': sessionId},
       });
     } catch (_) {}
   }

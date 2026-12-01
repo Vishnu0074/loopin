@@ -129,7 +129,15 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // Flush the sub-15-second local listening tail before the isolate is
+      // suspended. The persisted outbox retries if the API is offline.
+      unawaited(StatsService().flushPendingProgress());
+    }
     if (state == AppLifecycleState.resumed) {
+      unawaited(StatsService().syncPendingProgress());
       // Android can suspend the Dart isolate while the media foreground service
       // keeps playback alive. Never close the socket on pause/background;
       // instead reconnect and reconcile immediately when Flutter resumes.
@@ -267,7 +275,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _audioLog.info('AUDIO repeat-one completed: ${song.id}; recording another play');
     if (!song.id.startsWith('ytm:')) {
       _recommendations.recordPlay(song);
-      _recommendations.recordCompletion(song);
+      _recommendations.recordCompletion(song, sessionId: StatsService().activeSessionId);
     }
     unawaited(StatsService().recordSongPlayed(song));
 
@@ -788,7 +796,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (completedIndex != null && completedIndex >= 0 && completedIndex < _queue.length) {
       final completedSong = _queue[completedIndex];
       if (!completedSong.id.startsWith('ytm:')) {
-        _recommendations.recordCompletion(completedSong);
+        _recommendations.recordCompletion(completedSong, sessionId: StatsService().activeSessionId);
       }
     }
 
@@ -920,9 +928,9 @@ class GlobalAudioService with WidgetsBindingObserver {
                 .toList();
           }
         }
-      } catch (error) {
+      } catch (error, stackTrace) {
         _scheduleRecommendationRetry();
-        _audioLog.warning('Recommendation page failed; retry scheduled: $error');
+        _audioLog.warning('Recommendation page failed; retry scheduled: $error\n$stackTrace');
         return;
       }
 
@@ -1140,7 +1148,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     final player = await this.player;
     var index = player.currentIndex ?? _currentIndex;
     if (index != null && index >= 0 && index < _queue.length) {
-      _recommendations.recordSkip(_queue[index], listened: player.position);
+      _recommendations.recordSkip(_queue[index], listened: player.position, sessionId: StatsService().activeSessionId);
     }
 
     // Refill in the background; never hold the Next button hostage to a

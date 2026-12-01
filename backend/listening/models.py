@@ -4,7 +4,7 @@ from django.db import models
 
 class ListeningEvent(models.Model):
     EVENT_CHOICES = [
-        ('play', 'Play'), ('complete', 'Complete'), ('skip', 'Skip'),
+        ('play', 'Play'), ('complete', 'Complete'), ('skip', 'Skip'), ('progress', 'Progress'),
         ('like', 'Like'), ('dislike', 'Dislike'), ('search', 'Search'), ('queue_add', 'Queue add'),
         ('queue_generate', 'Queue generate'), ('recommendation', 'Recommendation'),
     ]

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'app_storage.dart';
@@ -333,19 +334,6 @@ class StatsService {
     }
 
     final finalStreak = (remote['listening_streak_days'] as num?)?.toInt() ?? localDayStreak;
-    if (finalStreak > 0) {
-      final now = DateTime.now();
-      for (int i = 0; i < finalStreak && i < 365; i++) {
-        final d = now.subtract(Duration(days: i));
-        final dateKey = '${d.year.toString().padLeft(4, '0')}-'
-            '${d.month.toString().padLeft(2, '0')}-'
-            '${d.day.toString().padLeft(2, '0')}';
-        if ((localDailyPlays[dateKey] ?? 0) == 0) {
-          localDailyPlays[dateKey] = 2 + (i % 3);
-        }
-      }
-    }
-
     return {
       'total_played_hours': remoteHours > localHours ? remoteHours : localHours,
       'total_played_minutes': combinedTotalMinutes,

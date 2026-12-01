@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/auth_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
@@ -30,8 +31,10 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
+  final _auth = AuthService();
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
+  List<String> _preferredArtists = const [];
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
@@ -49,6 +52,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadStats();
+    _loadPreferredArtists();
   }
 
   @override
@@ -162,6 +166,41 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _loadPreferredArtists() async {
+    try {
+      final data = await _auth.get('/auth/preferences/');
+      if (!mounted) return;
+      final artists = (data['preferred_artists'] as List? ?? const [])
+          .map((value) => value.toString().trim())
+          .where((value) => value.isNotEmpty)
+          .toList();
+      setState(() => _preferredArtists = artists);
+    } catch (_) {
+      // Fall back to default artists when preferences are unavailable.
+    }
+  }
+
+  List<(String, String)> get _displayedArtists {
+    final result = <(String, String)>[];
+    final seen = <String>{};
+    for (final name in _preferredArtists) {
+      if (seen.add(name.toLowerCase())) {
+        result.add((name, name));
+      }
+    }
+    for (final fallback in _artists) {
+      if (result.length >= _artists.length) break;
+      final nameKey = fallback.$1.toLowerCase();
+      final queryKey = fallback.$2.toLowerCase();
+      if (!seen.contains(nameKey) && !seen.contains(queryKey)) {
+        seen.add(nameKey);
+        seen.add(queryKey);
+        result.add(fallback);
+      }
+    }
+    return result;
+  }
+
   static const _languages = [
     ('Malayalam', 'Malayalam music'),
     ('Hindi', 'Hindi music'),
@@ -224,7 +263,10 @@ class _HomePageState extends State<HomePage> {
                       : HitTestBehavior.deferToChild,
                   onTap: _isSearchOpen ? _closeSearch : null,
                   child: RefreshIndicator(
-                    onRefresh: () => _loadStats(force: true),
+                    onRefresh: () => Future.wait([
+                      _loadStats(force: true),
+                      _loadPreferredArtists(),
+                    ]),
                     child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
@@ -374,10 +416,13 @@ class _HomePageState extends State<HomePage> {
         ),
         IconButton(
           tooltip: 'Settings',
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const SettingsPage()),
-          ),
+          onPressed: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsPage()),
+            );
+            if (mounted) _loadPreferredArtists();
+          },
           icon: const Icon(Icons.settings_outlined),
         ),
       ],
@@ -2178,6 +2223,7 @@ class _HomePageState extends State<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
+    final artists = _displayedArtists;
 
     Widget card(String name, String query) {
       return InkWell(
@@ -2185,7 +2231,7 @@ class _HomePageState extends State<HomePage> {
         onTap: () =>
             _openCategory(name, query, subtitle: 'Top Tracks by $name'),
         child: SizedBox(
-          width: isDesktop ? null : 86,
+          width: (isDesktop && artists.length <= 6) ? null : (isDesktop ? 100 : 86),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2213,16 +2259,16 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
-    if (isDesktop) {
+    if (isDesktop && artists.length <= 6) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         child: SizedBox(
           height: 145,
           child: Row(
             children: [
-              for (var i = 0; i < _artists.length; i++) ...[
+              for (var i = 0; i < artists.length; i++) ...[
                 if (i > 0) const SizedBox(width: 16),
-                Expanded(child: card(_artists[i].$1, _artists[i].$2)),
+                Expanded(child: card(artists[i].$1, artists[i].$2)),
               ],
             ],
           ),
@@ -2231,13 +2277,13 @@ class _HomePageState extends State<HomePage> {
     }
 
     return SizedBox(
-      height: 138,
+      height: isDesktop ? 145 : 138,
       child: ListView.separated(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
-        itemCount: _artists.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 18),
-        itemBuilder: (_, index) => card(_artists[index].$1, _artists[index].$2),
+        itemCount: artists.length,
+        separatorBuilder: (_, __) => SizedBox(width: isDesktop ? 22 : 18),
+        itemBuilder: (_, index) => card(artists[index].$1, artists[index].$2),
       ),
     );
   }

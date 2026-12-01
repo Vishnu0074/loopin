@@ -139,19 +139,6 @@ class UserDataControlsView(APIView):
             return Response({'detail': 'Staff accounts cannot be deleted from this screen.'}, status=403)
 
         with transaction.atomic():
-            # Private QA uploads are user-linked personal data too. Remove the
-            # stored objects as well as their database records.
-            from qa_reports.models import QAReport
-            from qa_reports.views import qa_storage
-            reports = list(QAReport.objects.filter(contributor=user).prefetch_related('screenshots'))
-            storage = qa_storage()
-            for report in reports:
-                paths = [report.manifest_path, report.diagnostic_log_path]
-                paths.extend(item.storage_path for item in report.screenshots.all())
-                for path in paths:
-                    if path:
-                        storage.delete(path)
-            QAReport.objects.filter(contributor=user).delete()
 
             if action == 'clear_personal_data':
                 Playlist.objects.filter(user=user).delete()

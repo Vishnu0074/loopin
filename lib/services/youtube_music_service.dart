@@ -10,7 +10,6 @@ import 'debug_log_service.dart';
 /// recommendation engine. Keep this isolated because the endpoints are
 /// undocumented and may change independently of Loopin's normal provider.
 class YouTubeMusicService {
-  YouTubeMusicService._();
   static final YouTubeMusicService _instance = YouTubeMusicService._();
   factory YouTubeMusicService() => _instance;
 
@@ -35,9 +34,9 @@ class YouTubeMusicService {
   /// share one visitor/config bootstrap instead of racing each other.
   Future<void> _initialize() {
     if (_headers != null && _context != null) return Future<void>.value();
-    return _initialization ??= _initializeOnce().catchError((Object error) {
+    return _initialization ??= _initializeOnce().catchError((Object error, StackTrace stackTrace) {
       _initialization = null;
-      Error.throwWithStackTrace(error, StackTrace.current);
+      Error.throwWithStackTrace(error, stackTrace);
     });
   }
 

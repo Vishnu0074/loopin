@@ -57,9 +57,13 @@ class GlobalAudioService with WidgetsBindingObserver {
   AudioSettings _audioSettings = const AudioSettings();
   final ValueNotifier<bool> spatial3dNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<double> spatial3dSpeedNotifier = ValueNotifier<double>(1.0);
-  // Controls the maximum left/right pan depth. A conservative 30% default
-  // keeps both channels audible instead of sweeping hard to either side.
-  final ValueNotifier<double> spatial3dOffsetNotifier = ValueNotifier<double>(0.30);
+  // Maximum left/right pan depth for the spatial sweep.
+  final ValueNotifier<double> spatial3dOffsetNotifier = ValueNotifier<double>(0.50);
+  // Additional low-latency DSP controls exposed by the 3D Audio sheet.
+  final ValueNotifier<double> spatial3dPlaybackSpeedNotifier = ValueNotifier<double>(1.0);
+  final ValueNotifier<double> spatial3dEqIntensityNotifier = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> spatial3dReverbNotifier = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> spatial3dAmbienceNotifier = ValueNotifier<double>(0.0);
   Timer? _spatial3dTimer;
   double _spatial3dPhase = 0.0;
   bool get is3dAudioEnabled => spatial3dNotifier.value;
@@ -1123,7 +1127,13 @@ class GlobalAudioService with WidgetsBindingObserver {
               .clamp(-1.0, 1.0),
           )
         : _audioSettings;
-    await AudioEffectsService().apply(sessionId: sessionId, settings: settings);
+    await AudioEffectsService().apply(
+      sessionId: sessionId,
+      settings: settings,
+      eqIntensity: spatial3dEqIntensityNotifier.value,
+      reverb: spatial3dReverbNotifier.value,
+      ambience: spatial3dAmbienceNotifier.value,
+    );
   }
 
   Future<bool> toggle3dAudio() => set3dAudioEnabled(!spatial3dNotifier.value);
@@ -1132,12 +1142,38 @@ class GlobalAudioService with WidgetsBindingObserver {
     spatial3dSpeedNotifier.value = speed.clamp(0.4, 2.5);
   }
 
-  void set3dAudioOffset(double offset) {
-    spatial3dOffsetNotifier.value = offset.clamp(0.0, 1.0);
+  void set3dPlaybackSpeed(double speed) {
+    final value = speed.clamp(0.75, 1.25);
+    spatial3dPlaybackSpeedNotifier.value = value;
+    final player = _player;
+    if (player != null) unawaited(player.setSpeed(value));
+  }
+
+  void _refresh3dDsp() {
     final id = _player?.androidAudioSessionId;
     if (id != null && spatial3dNotifier.value) {
       unawaited(_applyNativeEffects(id));
     }
+  }
+
+  void set3dEqIntensity(double value) {
+    spatial3dEqIntensityNotifier.value = value.clamp(0.0, 1.0);
+    _refresh3dDsp();
+  }
+
+  void set3dReverb(double value) {
+    spatial3dReverbNotifier.value = value.clamp(0.0, 1.0);
+    _refresh3dDsp();
+  }
+
+  void set3dAmbience(double value) {
+    spatial3dAmbienceNotifier.value = value.clamp(0.0, 1.0);
+    _refresh3dDsp();
+  }
+
+  void set3dAudioOffset(double offset) {
+    spatial3dOffsetNotifier.value = offset.clamp(0.0, 1.0);
+    _refresh3dDsp();
   }
 
   Future<bool> set3dAudioEnabled(bool enabled) async {
@@ -1148,8 +1184,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!enabled) {
       _spatial3dPhase = 0.0;
       final id = _player?.androidAudioSessionId;
+      set3dPlaybackSpeed(1.0);
       if (id != null) {
-        await AudioEffectsService().apply(sessionId: id, settings: _audioSettings);
+        await AudioEffectsService().apply(
+          sessionId: id,
+          settings: _audioSettings,
+          eqIntensity: 0.0,
+          reverb: 0.0,
+          ambience: 0.0,
+        );
       }
       return false;
     }
@@ -1169,6 +1212,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       AudioEffectsService().apply(
         sessionId: id,
         settings: _audioSettings.copyWith(balance: pan),
+        eqIntensity: spatial3dEqIntensityNotifier.value,
+        reverb: spatial3dReverbNotifier.value,
+        ambience: spatial3dAmbienceNotifier.value,
       );
     });
 

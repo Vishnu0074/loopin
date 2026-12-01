@@ -102,9 +102,9 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
             _actionTile(
               icon: Icons.cleaning_services_outlined,
               title: 'Clear personal data',
-              subtitle: 'Delete likes, playlists, listening history, statistics, audio settings and your QA uploads. Keep your account.',
+              subtitle: 'Delete likes, playlists, listening history, statistics and audio settings. Keep your account.',
               destructive: true,
-              onTap: busy ? null : () => _runAction(action: 'clear_personal_data', title: 'Clear all personal data?', description: 'This permanently deletes your music library data, listening records, playlists, audio settings and diagnostic uploads. Your account remains active.', confirmLabel: 'Clear my data', destructive: true),
+              onTap: busy ? null : () => _runAction(action: 'clear_personal_data', title: 'Clear all personal data?', description: 'This permanently deletes your music library data, listening records, playlists and audio settings. Your account remains active.', confirmLabel: 'Clear my data', destructive: true),
             ),
             _separator(),
             _actionTile(

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
-import '../services/audio_output_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/playlist_service.dart';
@@ -41,7 +40,6 @@ class MusicPlayerPage extends StatefulWidget {
 class _MusicPlayerPageState extends State<MusicPlayerPage>
     with TickerProviderStateMixin {
   final _audio = GlobalAudioService();
-  final _audioOutput = AudioOutputService();
   final _recommendations = RecommendationService();
   final _storage = AppStorage();
   PlayerMode _mode = MusicPlayerPage.cachedMode;
@@ -1702,8 +1700,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                         width: labelSize,
                         height: labelSize,
                         fit: BoxFit.cover,
-                        filterQuality:
-                            kIsWeb ? FilterQuality.low : FilterQuality.medium,
+                        filterQuality: kIsWeb
+                            ? FilterQuality.low
+                            : FilterQuality.medium,
                         errorBuilder: (_, __, ___) => Container(
                           width: labelSize,
                           height: labelSize,
@@ -1899,65 +1898,160 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,
       itemCount: songs.length,
-      onReorderItem: (oldIndex, newIndex) => unawaited(_audio.reorderQueue(startIndex + oldIndex, startIndex + newIndex)),
+      onReorderItem: (oldIndex, newIndex) => unawaited(
+        _audio.reorderQueue(startIndex + oldIndex, startIndex + newIndex),
+      ),
       itemBuilder: (context, index) {
         final track = songs[index];
         final actualIndex = startIndex + index;
         final active = actualIndex == currentIndex;
         final liked = _likedIds.contains(track.id);
-        final handle = active ? AnimatedMorphingEq(color: accent) : ReorderableDelayedDragStartListener(
-          index: index,
-          child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded, color: Colors.white54)),
-        );
+        final handle = active
+            ? AnimatedMorphingEq(color: accent)
+            : ReorderableDelayedDragStartListener(
+                index: index,
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Icon(Icons.drag_handle_rounded, color: Colors.white54),
+                ),
+              );
         if (sleeve) {
           return Material(
-            key: ValueKey(track.id), color: Colors.transparent,
+            key: ValueKey(track.id),
+            color: Colors.transparent,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                SizedBox(width: 40, height: 40, child: active
-                  ? CustomPaint(painter: _ScallopedCirclePainter(color: accent, progress: 0.5),
-                      child: const Center(child: AnimatedMorphingEq(color: Colors.white, size: 18)))
-                  : Container(decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.surfaceElevated,
-                      border: Border.all(color: Colors.white12)),
-                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white70, size: 20))),
-                const SizedBox(width: 14),
-                Expanded(child: InkWell(
-                  onTap: () => active ? _audio.togglePlayback() : _audio.playAtIndex(actualIndex),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? accent : Colors.white)),
-                    const SizedBox(height: 2),
-                    Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                  ]),
-                )),
-                IconButton(
-                  icon: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: liked ? accent : Colors.white38, size: 20),
-                  onPressed: () async {
-                    final nextLiked = !liked;
-                    _recommendations.setLikeLocally(track.id, nextLiked);
-                    if (mounted) setState(() {
-                      if (nextLiked) { _likedIds.add(track.id); _dislikedIds.remove(track.id); }
-                      else { _likedIds.remove(track.id); }
-                    });
-                    try { await _recommendations.syncLike(track, nextLiked); } catch (_) {}
-                  },
-                ),
-                handle,
-              ]),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: active
+                        ? CustomPaint(
+                            painter: _ScallopedCirclePainter(
+                              color: accent,
+                              progress: 0.5,
+                            ),
+                            child: const Center(
+                              child: AnimatedMorphingEq(
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                          )
+                        : Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.surfaceElevated,
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white70,
+                              size: 20,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => active
+                          ? _audio.togglePlayback()
+                          : _audio.playAtIndex(actualIndex),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: active ? accent : Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            track.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      liked
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: liked ? accent : Colors.white38,
+                      size: 20,
+                    ),
+                    onPressed: () async {
+                      final nextLiked = !liked;
+                      _recommendations.setLikeLocally(track.id, nextLiked);
+                      if (mounted)
+                        setState(() {
+                          if (nextLiked) {
+                            _likedIds.add(track.id);
+                            _dislikedIds.remove(track.id);
+                          } else {
+                            _likedIds.remove(track.id);
+                          }
+                        });
+                      try {
+                        await _recommendations.syncLike(track, nextLiked);
+                      } catch (_) {}
+                    },
+                  ),
+                  handle,
+                ],
+              ),
             ),
           );
         }
         return Material(
-          key: ValueKey(track.id), type: MaterialType.transparency,
+          key: ValueKey(track.id),
+          type: MaterialType.transparency,
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            leading: ClipRRect(borderRadius: BorderRadius.circular(8),
-              child: Image.network(track.imageUrl, width: 44, height: 44, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(width: 44, height: 44, child: Icon(Icons.music_note_rounded)))),
-            title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? accent : Colors.white)),
-            subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: 11)),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                track.imageUrl,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Icon(Icons.music_note_rounded),
+                ),
+              ),
+            ),
+            title: Text(
+              track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? accent : Colors.white,
+              ),
+            ),
+            subtitle: Text(
+              track.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: AppColors.muted, fontSize: 11),
+            ),
             trailing: handle,
             onTap: () => _audio.playAtIndex(actualIndex),
           ),
@@ -2408,7 +2502,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       const SizedBox(width: 10),
       _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
       const SizedBox(width: 10),
-      _actionTile(Icons.speaker_group_rounded, 'Audio', _showAudioOutputPicker),
+      Expanded(
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _audio.spatial3dNotifier,
+          builder: (context, enabled, _) => _actionTileContent(
+            Icons.surround_sound_rounded,
+            enabled ? '3D On' : '3D Audio',
+            onTap: _show3dAudioSheet,
+            active: enabled,
+          ),
+        ),
+      ),
       const SizedBox(width: 10),
       _actionTile(Icons.lyrics_outlined, 'Lyrics', () {
         final song = _current;
@@ -2421,104 +2525,119 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     ],
   );
 
-  Future<void> _showAudioOutputPicker() async {
-    final outputs = await _audioOutput.availableOutputs();
-    if (!mounted) return;
-    showModalBottomSheet<void>(
+  Future<void> _show3dAudioSheet() async {
+    await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
-      isScrollControlled: false,
-      builder: (sheetContext) => SafeArea(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(8),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _audio.spatial3dNotifier,
+            builder: (context, enabled, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Icon(Icons.speaker_group_rounded, color: AppColors.accent),
-                  SizedBox(width: 10),
-                  Text(
-                    'Audio output',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Loopin follows Android’s media output route. Connect your Bluetooth device, then select it from Android’s media output controls.',
-                style: TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 14),
-              if (_audioOutput.isAndroid) ...[
-                Text(
-                  'DETECTED OUTPUTS',
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.3,
-                  ),
+                Row(
+                  children: [
+                    Icon(Icons.surround_sound_rounded, color: AppColors.accent),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        '3D Audio',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: enabled,
+                      activeThumbColor: AppColors.accent,
+                      onChanged: (value) => _audio.set3dAudioEnabled(value),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                if (outputs.isEmpty)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.speaker_outlined,
-                      color: Colors.white70,
-                    ),
-                    title: Text('System default'),
-                    subtitle: Text(
-                      'No additional output device detected',
-                      style: TextStyle(color: AppColors.muted, fontSize: 11),
-                    ),
-                  )
-                else
-                  ...outputs.map((device) {
-                    final bluetooth = device['isBluetooth'] == true;
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        bluetooth
-                            ? Icons.bluetooth_rounded
-                            : Icons.speaker_rounded,
-                        color: bluetooth ? AppColors.accent : Colors.white70,
-                      ),
-                      title: Text(device['name']?.toString() ?? 'Audio device'),
-                      subtitle: Text(
-                        device['type']?.toString() ?? 'Available media output',
-                        style: TextStyle(color: AppColors.muted, fontSize: 11),
-                      ),
-                    );
-                  }),
                 const SizedBox(height: 6),
                 Text(
-                  'Android does not expose a public API for ordinary apps to force other apps onto a different speaker. Some phone manufacturers provide a separate-app audio feature in system settings.',
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    height: 1.4,
-                  ),
-                ),
-              ] else
-                Text(
-                  'Audio output routing is managed by your operating system.',
+                  'Moves audio smoothly between left and right channels for an 8D spatial feel.',
                   style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
-            ],
+                if (enabled) ...[
+                  const SizedBox(height: 18),
+                  ValueListenableBuilder<double>(
+                    valueListenable: _audio.spatial3dSpeedNotifier,
+                    builder: (context, speed, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Sweep speed',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${speed.toStringAsFixed(1)}x',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: speed,
+                          min: 0.4,
+                          max: 2.5,
+                          divisions: 21,
+                          activeColor: AppColors.accent,
+                          onChanged: _audio.set3dAudioSpeed,
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Slow',
+                              style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                            Text(
+                              'Fast',
+                              style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -2526,34 +2645,47 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) =>
-      Expanded(
-        child: Material(
-          color: Colors.white.withValues(alpha: .08),
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap:
-                onTap ??
-                () => LoopinSnackBar.show(
-                  context,
-                  '$label is coming next in Loopin.',
-                ),
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              child: Column(
-                children: [
-                  Icon(icon, size: 19, color: Colors.white70),
-                  const SizedBox(height: 5),
-                  Text(
-                    label,
-                    style: const TextStyle(fontSize: 10, color: Colors.white60),
-                  ),
-                ],
+      Expanded(child: _actionTileContent(icon, label, onTap: onTap));
+
+  Widget _actionTileContent(
+    IconData icon,
+    String label, {
+    VoidCallback? onTap,
+    bool active = false,
+  }) => Material(
+    color: active
+        ? AppColors.accent.withValues(alpha: .2)
+        : Colors.white.withValues(alpha: .08),
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      onTap:
+          onTap ??
+          () =>
+              LoopinSnackBar.show(context, '$label is coming next in Loopin.'),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 19,
+              color: active ? AppColors.accent : Colors.white70,
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                color: active ? AppColors.accent : Colors.white60,
+                fontWeight: active ? FontWeight.w700 : FontWeight.normal,
               ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _upNext() {
     final index = _audio.currentIndex ?? -1;

@@ -869,9 +869,6 @@ class _HomePageState extends State<HomePage> {
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: AppColors.divider.withValues(alpha: 0.6),
-                        ),
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
@@ -884,8 +881,20 @@ class _HomePageState extends State<HomePage> {
                       child: Stack(
                         clipBehavior: Clip.hardEdge,
                         children: [
+                          if (imageUrl.isNotEmpty)
+                            Positioned.fill(
+                              child: Opacity(
+                                opacity: 0.18,
+                                child: Image.network(
+                                  imageUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) =>
+                                      const SizedBox.shrink(),
+                                ),
+                              ),
+                            ),
                           Positioned(
-                            top: -62,
+                            top: -46,
                             left: 10,
                             right: 10,
                             child: Center(
@@ -1690,10 +1699,7 @@ class _HomePageState extends State<HomePage> {
         actionLabel: 'Open Connect',
         icon: Icons.sensors_rounded,
         isPlayAction: false,
-        gradientColors: [
-          AppColors.surface,
-          AppColors.surfaceElevated,
-        ],
+        gradientColors: [AppColors.surface, AppColors.surfaceElevated],
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const SyncPage()),
@@ -1744,9 +1750,10 @@ class _HomePageState extends State<HomePage> {
   }) {
     final loading = _loadingHeroCard == cardKey;
     final accentContrast =
-        ThemeData.estimateBrightnessForColor(AppColors.accent) == Brightness.dark
-            ? Colors.white
-            : Colors.black;
+        ThemeData.estimateBrightnessForColor(AppColors.accent) ==
+            Brightness.dark
+        ? Colors.white
+        : Colors.black;
 
     return Material(
       color: AppColors.surface,
@@ -1757,9 +1764,7 @@ class _HomePageState extends State<HomePage> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: AppColors.accent.withValues(alpha: 0.24),
-            ),
+            border: Border.all(color: AppColors.accent.withValues(alpha: 0.24)),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -2239,7 +2244,9 @@ class _HomePageState extends State<HomePage> {
         onTap: () =>
             _openCategory(name, query, subtitle: 'Top Tracks by $name'),
         child: SizedBox(
-          width: (isDesktop && artists.length <= 6) ? null : (isDesktop ? 100 : 86),
+          width: (isDesktop && artists.length <= 6)
+              ? null
+              : (isDesktop ? 100 : 86),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

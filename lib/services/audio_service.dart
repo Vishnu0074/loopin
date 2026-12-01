@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
@@ -52,6 +53,12 @@ class GlobalAudioService with WidgetsBindingObserver {
   DateTime? _lastOriginIslandUpdate;
   bool _originPermissionRequested = false;
   AudioSettings _audioSettings = const AudioSettings();
+  final ValueNotifier<bool> spatial3dNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<double> spatial3dSpeedNotifier = ValueNotifier<double>(1.0);
+  Timer? _spatial3dTimer;
+  double _spatial3dPhase = 0.0;
+  bool get is3dAudioEnabled => spatial3dNotifier.value;
+  double get spatial3dSpeed => spatial3dSpeedNotifier.value;
   StreamSubscription<int?>? _audioSessionSubscription;
   List<Song> _queue = const [];
   int? _currentIndex;
@@ -1015,7 +1022,54 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _applyNativeEffects(int sessionId) async {
-    await AudioEffectsService().apply(sessionId: sessionId, settings: _audioSettings);
+    final settings = spatial3dNotifier.value
+        ? _audioSettings.copyWith(
+            balance: (0.88 * math.sin(_spatial3dPhase)).clamp(-1.0, 1.0),
+          )
+        : _audioSettings;
+    await AudioEffectsService().apply(sessionId: sessionId, settings: settings);
+  }
+
+  Future<bool> toggle3dAudio() => set3dAudioEnabled(!spatial3dNotifier.value);
+
+  void set3dAudioSpeed(double speed) {
+    spatial3dSpeedNotifier.value = speed.clamp(0.4, 2.5);
+  }
+
+  Future<bool> set3dAudioEnabled(bool enabled) async {
+    spatial3dNotifier.value = enabled;
+    _spatial3dTimer?.cancel();
+    _spatial3dTimer = null;
+
+    if (!enabled) {
+      _spatial3dPhase = 0.0;
+      final id = _player?.androidAudioSessionId;
+      if (id != null) {
+        await AudioEffectsService().apply(sessionId: id, settings: _audioSettings);
+      }
+      return false;
+    }
+
+    const tickMs = 80;
+    const baseCycleSeconds = 8.0;
+    _spatial3dTimer = Timer.periodic(const Duration(milliseconds: tickMs), (_) {
+      final player = _player;
+      if (player == null || !player.playing) return;
+      final cycleSeconds = baseCycleSeconds / spatial3dSpeedNotifier.value;
+      final phaseStep = (2 * math.pi) / (cycleSeconds / (tickMs / 1000.0));
+      _spatial3dPhase = (_spatial3dPhase + phaseStep) % (2 * math.pi);
+      final id = player.androidAudioSessionId;
+      if (id == null) return;
+      final pan = (0.88 * math.sin(_spatial3dPhase)).clamp(-1.0, 1.0);
+      AudioEffectsService().apply(
+        sessionId: id,
+        settings: _audioSettings.copyWith(balance: pan),
+      );
+    });
+
+    final id = _player?.androidAudioSessionId;
+    if (id != null) await _applyNativeEffects(id);
+    return true;
   }
 
   Future<void> next() async {

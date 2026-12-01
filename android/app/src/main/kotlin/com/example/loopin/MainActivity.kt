@@ -241,6 +241,8 @@ class MainActivity : AudioServiceActivity() {
             }
             return
         }
+    }
+
     private fun outputTypeName(type: Int): String = when (type) {
         android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
         android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"

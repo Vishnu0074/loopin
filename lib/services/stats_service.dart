@@ -246,19 +246,21 @@ class StatsService {
   Future<void> _syncPendingProgress() async {
     await _localWriteJob;
     try {
-      final raw = await _storage.read(key: _localTrackingKey);
-      if (raw == null) return;
-      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      final pending = (map['pending_events'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-      for (final event in pending) {
-        final metadata = Map<String, dynamic>.from(
-          event['metadata'] as Map? ?? const {},
-        );
-        try {
-          await _api.post('/listening/events/', {
+      while (true) {
+        final raw = await _storage.read(key: _localTrackingKey);
+        if (raw == null) return;
+        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        final pending = (map['pending_events'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        if (pending.isEmpty) return;
+
+        // Upload in bounded batches rather than one HTTP request per 15s
+        // segment. This makes recovery after days offline practical.
+        final batch = pending.take(50).toList();
+        final response = await _api.post('/listening/events/', {
+          'events': batch.map((event) => {
             'song_id': event['song_id'],
             'title': event['title'] ?? '',
             'artist': event['artist'] ?? '',
@@ -266,26 +268,33 @@ class StatsService {
             'event_type': 'progress',
             'position_seconds': event['position_seconds'] ?? 0,
             'duration_seconds': event['duration_seconds'] ?? 0,
-            'metadata': metadata,
-          });
-          final latestRaw = await _storage.read(key: _localTrackingKey);
-          if (latestRaw == null) continue;
-          final latest = Map<String, dynamic>.from(jsonDecode(latestRaw) as Map);
-          final latestPending = (latest['pending_events'] as List? ?? const [])
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .where((item) => item['event_id'] != event['event_id'])
-              .toList();
-          latest['pending_events'] = latestPending;
-          await _storage.write(
-            key: _localTrackingKey,
-            value: jsonEncode(latest),
-          );
-        } catch (_) {
-          break;
-        }
+            'metadata': Map<String, dynamic>.from(
+              event['metadata'] as Map? ?? const {},
+            ),
+          }).toList(),
+        });
+        final processedIds = (response['processed_ids'] as List? ?? const [])
+            .map((id) => id.toString())
+            .toSet();
+        if (processedIds.isEmpty) return;
+
+        final latestRaw = await _storage.read(key: _localTrackingKey);
+        if (latestRaw == null) return;
+        final latest = Map<String, dynamic>.from(jsonDecode(latestRaw) as Map);
+        final latestPending = (latest['pending_events'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .where((item) => !processedIds.contains(item['event_id']?.toString()))
+            .toList();
+        latest['pending_events'] = latestPending;
+        await _storage.write(
+          key: _localTrackingKey,
+          value: jsonEncode(latest),
+        );
       }
-    } catch (_) {}
+    } catch (_) {
+      // Preserve every unacknowledged event for the next resume/homepage sync.
+    }
   }
 
   Future<Map<String, dynamic>> getCombinedStats() async {

@@ -237,13 +237,12 @@ class _SettingsPageState extends State<SettingsPage> {
         },
       ),
     ]);
-    // Temporarily expose diagnostics to all users while QA is in progress.
-    // Upload authorization is still enforced by QaUploadService/backend.
+    // Developer diagnostics retain local log inspection and export tools.
     children.addAll([
       const SizedBox(height: 24),
       Text('Developer tools', style: TextStyle(fontSize: 14, color: palette.muted, fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
-      _card(context, children: [ListTile(leading: Icon(Icons.bug_report_outlined, color: palette.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
+      _card(context, children: [ListTile(leading: Icon(Icons.bug_report_outlined, color: palette.accent), title: const Text('Diagnose'), subtitle: const Text('View, copy and inspect diagnostic logs'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
     ]);
     if (staff) {
       children.addAll([

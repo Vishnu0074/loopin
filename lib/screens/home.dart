@@ -70,6 +70,7 @@ class _HomePageState extends State<HomePage> {
 
   void _closeSearch() {
     _searchDebounce?.cancel();
+    _searchRequestId++;
     _searchFocusNode.unfocus();
     setState(() {
       _isSearchOpen = false;
@@ -81,6 +82,7 @@ class _HomePageState extends State<HomePage> {
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
+    final requestId = ++_searchRequestId;
     final query = value.trim();
     if (query.isEmpty) {
       setState(() {
@@ -92,7 +94,6 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _suggestionsLoading = true;
     });
-    final requestId = ++_searchRequestId;
     _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
       try {
         final songs = await MonochromeApi().searchPage(query, limit: 6);

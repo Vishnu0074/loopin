@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../models/song.dart';
 import 'debug_log_service.dart';
@@ -19,6 +20,7 @@ class YouTubeMusicService {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0';
 
   final http.Client _client = http.Client();
+  final YoutubeExplode _streamResolver = YoutubeExplode();
   final _log = LoopinDebugLogService.instance;
   Map<String, String>? _headers;
   Map<String, dynamic>? _context;
@@ -155,6 +157,25 @@ class YouTubeMusicService {
   }
 
   Future<String?> resolveStream(String videoId) async {
+    // Prefer the maintained stream-manifest resolver for URL/signature
+    // extraction. The lightweight player-response parser below remains a
+    // fallback for clients where the manifest resolver cannot return a stream.
+    try {
+      final manifest = await _streamResolver.videos.streams.getManifest(
+        videoId,
+        ytClients: [
+          YoutubeApiClient.ios,
+          YoutubeApiClient.androidVr,
+        ],
+      );
+      if (manifest.audioOnly.isNotEmpty) {
+        final stream = manifest.audioOnly.withHighestBitrate();
+        return stream.url.toString();
+      }
+    } catch (error) {
+      _log.warning('YouTube stream manifest resolution failed for $videoId: $error');
+    }
+
     final response = await _request('player', {
       ..._contextBody(),
       'videoId': videoId,

@@ -270,7 +270,12 @@ class MainActivity : AudioServiceActivity() {
                 dynamics?.release()
                 environmentalReverb?.release()
                 equalizer = Equalizer(0, sessionId)
-                environmentalReverb = EnvironmentalReverb(0, sessionId)
+                environmentalReverb = try {
+                    EnvironmentalReverb(0, sessionId)
+                } catch (_: Exception) {
+                    // Some Android audio effect engines do not expose reverb.
+                    null
+                }
                 effectSessionId = sessionId
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     val builder = DynamicsProcessing.Config.Builder(
@@ -317,22 +322,26 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
-            environmentalReverb?.let { fx ->
-                val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
-                val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
-                val active = reverbAmount > 0.001 || ambienceAmount > 0.001
-                fx.enabled = active
-                if (active) {
-                    fx.roomLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
-                    fx.roomHFLevel = (-4500.0 + ambienceAmount * 4000.0).toInt().toShort()
-                    fx.decayTime = (250.0 + ambienceAmount * 3200.0).toInt()
-                    fx.decayHFRatio = (500.0 + ambienceAmount * 500.0).toInt().toShort()
-                    fx.reflectionsLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
-                    fx.reflectionsDelay = (10.0 + ambienceAmount * 80.0).toInt().toShort()
-                    fx.reverbLevel = (reverbAmount * 1000.0).toInt().toShort()
-                    fx.diffusion = (500.0 + ambienceAmount * 500.0).toInt().toShort()
-                    fx.density = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+            try {
+                environmentalReverb?.let { fx ->
+                    val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+                    val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+                    val active = reverbAmount > 0.001 || ambienceAmount > 0.001
+                    fx.enabled = active
+                    if (active) {
+                        fx.roomLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
+                        fx.roomHFLevel = (-4500.0 + ambienceAmount * 4000.0).toInt().toShort()
+                        fx.decayTime = (250.0 + ambienceAmount * 3200.0).toInt()
+                        fx.decayHFRatio = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+                        fx.reflectionsLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
+                        fx.reflectionsDelay = (10.0 + ambienceAmount * 80.0).toInt().toShort()
+                        fx.reverbLevel = (reverbAmount * 1000.0).toInt().toShort()
+                        fx.diffusion = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+                        fx.density = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+                    }
                 }
+            } catch (_: Exception) {
+                // Keep the rest of the audio chain running if reverb is unsupported.
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val d = dynamics

@@ -129,7 +129,15 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // Flush the sub-15-second local listening tail before the isolate is
+      // suspended. The persisted outbox retries if the API is offline.
+      unawaited(StatsService().flushPendingProgress());
+    }
     if (state == AppLifecycleState.resumed) {
+      unawaited(StatsService().syncPendingProgress());
       // Android can suspend the Dart isolate while the media foreground service
       // keeps playback alive. Never close the socket on pause/background;
       // instead reconnect and reconcile immediately when Flutter resumes.

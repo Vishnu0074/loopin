@@ -94,8 +94,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         }
       },
       onError: (Object error) {
-        if (mounted)
+        if (mounted) {
           setState(() => _error = "System audio capture failed: $error");
+        }
       },
     );
     _playerStates = _audio.playerStateStream.listen((s) {
@@ -1951,12 +1952,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       setState(() => _sharingSystemAudio = true);
       CustomSnackBar.show(context, message: "Device audio sharing started");
     } on PlatformException catch (e) {
-      if (mounted)
+      if (mounted) {
         CustomSnackBar.show(
           context,
           message: e.message ?? "Could not start system audio sharing",
           isError: true,
         );
+      }
     }
   }
 

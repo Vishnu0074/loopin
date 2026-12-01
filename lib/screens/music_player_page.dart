@@ -127,8 +127,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Song? get _current {
     final index = _audio.currentIndex;
     final queue = _audio.queue;
-    if (index == null || index < 0 || index >= queue.length)
+    if (index == null || index < 0 || index >= queue.length) {
       return widget.initialSong;
+    }
     return queue[index];
   }
 
@@ -139,11 +140,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Widget build(BuildContext context) {
     final song = _current;
     final player = _player;
-    if (song == null)
+    if (song == null) {
       return Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: Text('Nothing is playing')),
       );
+    }
     return Scaffold(
       backgroundColor: Colors.black,
       body: StreamBuilder<SequenceState?>(
@@ -784,7 +786,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _vinylLayout(Song song, AudioPlayer? player, bool wide) {
     final queue = _audio.queue;
-    final currentIndex = _audio.currentIndex ?? -1;
     final accent = Theme.of(context).colorScheme.primary;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final discSize = wide ? 460.0 : (screenWidth * 1.12).clamp(380.0, 460.0);
@@ -951,8 +952,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
 
           void seekToLocalX(double dx, double width) {
-            if (player == null || width <= 0 || duration.inMilliseconds <= 0)
+            if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
               return;
+            }
             final fraction = (dx / width).clamp(0.0, 1.0);
             _audio.seek(
               Duration(
@@ -2008,7 +2010,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     onPressed: () async {
                       final nextLiked = !liked;
                       _recommendations.setLikeLocally(track.id, nextLiked);
-                      if (mounted)
+                      if (mounted) {
                         setState(() {
                           if (nextLiked) {
                             _likedIds.add(track.id);
@@ -2017,6 +2019,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                             _likedIds.remove(track.id);
                           }
                         });
+                      }
                       try {
                         await _recommendations.syncLike(track, nextLiked);
                       } catch (_) {}

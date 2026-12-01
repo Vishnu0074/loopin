@@ -279,17 +279,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: selected.surface,
                 borderRadius: BorderRadius.circular(20),
                 clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    for (final palette in AppPalette.all)
-                      RadioListTile<LoopinThemeId>(
-                        value: palette.id,
-                        groupValue: selected.id,
-                        activeColor: selected.accent,
-                        onChanged: (value) {
-                          if (value != null) themeController.select(value);
-                        },
-                        title: Row(
+                child: RadioGroup<LoopinThemeId>(
+                  groupValue: selected.id,
+                  onChanged: (value) {
+                    if (value != null) themeController.select(value);
+                  },
+                  child: Column(
+                    children: [
+                      for (final palette in AppPalette.all)
+                        RadioListTile<LoopinThemeId>(
+                          value: palette.id,
+                          activeColor: selected.accent,
+                          title: Row(
                           children: [
                             Expanded(
                               child: Text(
@@ -320,14 +321,14 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                           ],
                         ),
-                        subtitle: Text(
-                          palette.description,
-                          style: TextStyle(color: selected.muted, fontSize: 12),
+                          subtitle: Text(
+                            palette.description,
+                            style: TextStyle(color: selected.muted, fontSize: 12),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           );
         },

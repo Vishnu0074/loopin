@@ -517,6 +517,8 @@ class GlobalAudioService with WidgetsBindingObserver {
         _audioLog.error('AUDIO resume after recommendation reset failed: $error');
       }));
     }
+    // Refill immediately with whichever engine is now selected.
+    unawaited(_ensureRecommendations(force: true));
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {

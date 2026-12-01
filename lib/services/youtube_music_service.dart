@@ -121,7 +121,10 @@ class YouTubeMusicService {
 
     final seen = <String>{seedId};
     final songs = <Song>[];
-    for (final renderer in _mapsWithKey(nextResponse, 'playlistPanelVideoRenderer')) {
+    for (final wrapper in _mapsWithKey(nextResponse, 'playlistPanelVideoRenderer')) {
+      final rawRenderer = wrapper['playlistPanelVideoRenderer'];
+      if (rawRenderer is! Map) continue;
+      final renderer = Map<String, dynamic>.from(rawRenderer);
       final videoId = _string(renderer['videoId']);
       if (videoId.isEmpty || !seen.add(videoId)) continue;
       final title = _rendererText(renderer['title']);

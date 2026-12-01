@@ -262,9 +262,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     final song = _queue[index];
 
     _audioLog.info('AUDIO repeat-one completed: ${song.id}; recording another play');
-    _recommendations.recordPlay(song);
+    if (!song.id.startsWith('ytm:')) {
+      _recommendations.recordPlay(song);
+      _recommendations.recordCompletion(song);
+    }
     unawaited(StatsService().recordSongPlayed(song));
-    _recommendations.recordCompletion(song);
 
     // Listen Together uses this event to restart listener playback at the same
     // point in the track without relying on a queue-index change.
@@ -470,7 +472,11 @@ class GlobalAudioService with WidgetsBindingObserver {
       final selectedSong = _queue[safeIndex];
       _syncWebMediaSession(song: selectedSong);
       if (_realtime.isPlaybackOwner && recordSelection) {
-        _recommendations.recordPlay(selectedSong);
+        // Keep YouTube-only IDs out of the Django/Monochrome recommendation
+        // history; general playback statistics can still record the track.
+        if (!selectedSong.id.startsWith('ytm:')) {
+          _recommendations.recordPlay(selectedSong);
+        }
         unawaited(StatsService().recordSongPlayed(selectedSong));
       }
       unawaited(_fetchLyricsForWidget(selectedSong));

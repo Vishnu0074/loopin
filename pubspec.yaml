@@ -26,6 +26,7 @@ dependencies:
   share_plus: ^10.1.4
   path_provider: ^2.1.5
   web: ^1.1.1
+  youtube_explode_dart: ^3.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

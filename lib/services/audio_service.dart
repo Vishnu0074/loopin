@@ -1144,7 +1144,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void set3dPlaybackSpeed(double speed) {
     final value = speed.clamp(0.75, 1.25);
-    spatial3dPlaybackSpeedNotifier.value = value;
+    spatial3dPlaybackSpeedNotifier.value = value.toDouble();
     final player = _player;
     if (player != null) unawaited(player.setSpeed(value));
   }
@@ -1157,22 +1157,22 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   void set3dEqIntensity(double value) {
-    spatial3dEqIntensityNotifier.value = value.clamp(0.0, 1.0);
+    spatial3dEqIntensityNotifier.value = value.clamp(0.0, 1.0).toDouble();
     _refresh3dDsp();
   }
 
   void set3dReverb(double value) {
-    spatial3dReverbNotifier.value = value.clamp(0.0, 1.0);
+    spatial3dReverbNotifier.value = value.clamp(0.0, 1.0).toDouble();
     _refresh3dDsp();
   }
 
   void set3dAmbience(double value) {
-    spatial3dAmbienceNotifier.value = value.clamp(0.0, 1.0);
+    spatial3dAmbienceNotifier.value = value.clamp(0.0, 1.0).toDouble();
     _refresh3dDsp();
   }
 
   void set3dAudioOffset(double offset) {
-    spatial3dOffsetNotifier.value = offset.clamp(0.0, 1.0);
+    spatial3dOffsetNotifier.value = offset.clamp(0.0, 1.0).toDouble();
     _refresh3dDsp();
   }
 

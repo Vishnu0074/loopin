@@ -334,7 +334,7 @@ class MainActivity : AudioServiceActivity() {
                         fx.decayTime = (250.0 + ambienceAmount * 3200.0).toInt()
                         fx.decayHFRatio = (500.0 + ambienceAmount * 500.0).toInt().toShort()
                         fx.reflectionsLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
-                        fx.reflectionsDelay = (10.0 + ambienceAmount * 80.0).toInt().toShort()
+                        fx.reflectionsDelay = (10.0 + ambienceAmount * 80.0).toInt()
                         fx.reverbLevel = (reverbAmount * 1000.0).toInt().toShort()
                         fx.diffusion = (500.0 + ambienceAmount * 500.0).toInt().toShort()
                         fx.density = (500.0 + ambienceAmount * 500.0).toInt().toShort()

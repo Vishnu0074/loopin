@@ -183,6 +183,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                         maxWidth: 440,
                                       ),
                                       child: SingleChildScrollView(
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(
+                                          parent: BouncingScrollPhysics(),
+                                        ),
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -268,7 +272,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       _header(),
                       Expanded(
                         child: SingleChildScrollView(
-                          physics: const BouncingScrollPhysics(),
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
                           padding: const EdgeInsets.fromLTRB(22, 12, 22, 30),
                           child: Column(
                             children: [
@@ -446,7 +452,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       return Stack(
         children: [
           SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
             padding: EdgeInsets.fromLTRB(wide ? 36 : 22, 0, wide ? 36 : 22, 32),
             child: Center(
               child: ConstrainedBox(
@@ -475,7 +483,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _header(),
         Expanded(
           child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
             padding: EdgeInsets.fromLTRB(
               wide ? 36 : 22,
               14,
@@ -2136,37 +2146,44 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Widget _background(Song song) => Stack(
-    fit: StackFit.expand,
-    children: [
-      Image.network(
-        song.imageUrl,
-        fit: BoxFit.cover,
-        filterQuality: kIsWeb ? FilterQuality.low : FilterQuality.medium,
-        errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
-      ),
-      if (kIsWeb)
-        // Large backdrop blurs are expensive in browser renderers.
-        ColoredBox(color: Colors.black.withValues(alpha: .82))
-      else
-        BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: ColoredBox(color: Colors.black.withValues(alpha: .76)),
-        ),
-      DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withValues(alpha: .15),
-              Colors.black.withValues(alpha: .48),
-              Colors.black.withValues(alpha: .97),
-            ],
+  Widget _background(Song song) => RepaintBoundary(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        if (kIsWeb)
+          Image.network(
+            song.imageUrl,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.low,
+            errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
+          )
+        else
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Image.network(
+              song.imageUrl,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, __, ___) =>
+                  const ColoredBox(color: Colors.black),
+            ),
+          ),
+        ColoredBox(color: Colors.black.withValues(alpha: kIsWeb ? .82 : .76)),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: .15),
+                Colors.black.withValues(alpha: .48),
+                Colors.black.withValues(alpha: .97),
+              ],
+            ),
           ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
   Widget _header() => Padding(

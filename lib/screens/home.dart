@@ -1986,7 +1986,7 @@ class _HomePageState extends State<HomePage> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _categoryImage(query),
+            Positioned.fill(child: _categoryImage(query)),
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -2005,7 +2005,7 @@ class _HomePageState extends State<HomePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'LOOPIN',
+                    'Loopin',
                     style: TextStyle(
                       color: AppColors.accent,
                       fontSize: 11,
@@ -2440,6 +2440,8 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
     if (url != null && url.isNotEmpty) {
       return Image.network(
         url,
+        width: double.infinity,
+        height: double.infinity,
         fit: BoxFit.cover,
         alignment: Alignment.center,
         filterQuality: FilterQuality.medium,

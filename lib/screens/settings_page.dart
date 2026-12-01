@@ -291,45 +291,48 @@ class _SettingsPageState extends State<SettingsPage> {
                           value: palette.id,
                           activeColor: selected.accent,
                           title: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                palette.name,
-                                style: TextStyle(
-                                  color: selected.text,
-                                  fontWeight: FontWeight.w600,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  palette.name,
+                                  style: TextStyle(
+                                    color: selected.text,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            ),
-                            Container(
-                              width: 54,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: palette.background,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: palette.divider),
-                              ),
-                              alignment: Alignment.center,
-                              child: Container(
-                                width: 28,
-                                height: 5,
+                              Container(
+                                width: 54,
+                                height: 22,
                                 decoration: BoxDecoration(
-                                  color: palette.accent,
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: palette.background,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: palette.divider),
+                                ),
+                                alignment: Alignment.center,
+                                child: Container(
+                                  width: 28,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    color: palette.accent,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
                           subtitle: Text(
                             palette.description,
-                            style: TextStyle(color: selected.muted, fontSize: 12),
+                            style: TextStyle(
+                              color: selected.muted,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                     ],
                   ),
                 ),
-            ],
+              ),
           );
         },
       ),

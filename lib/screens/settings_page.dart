@@ -208,8 +208,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: _engineLoading
                         ? 'Loading engine preference…'
                         : _v2EngineEnabled
-                            ? 'V2 Engine · YouTube Music recommendations'
-                            : 'Loopin Engine · Django and Monochrome pipeline',
+                        ? 'V2 Engine · YouTube Music recommendations'
+                        : 'Loopin Engine · Django and Monochrome pipeline',
                     value: _v2EngineEnabled,
                     onChanged: _engineLoading || _engineUpdating
                         ? null
@@ -233,8 +233,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: _modeLoading
                         ? 'Checking connection mode…'
                         : _standaloneMode
-                            ? 'WebSockets disabled · Playback stays on this device'
-                            : 'Connected for remote playback and Sync rooms',
+                        ? 'WebSockets disabled · Playback stays on this device'
+                        : 'Connected for remote playback and Sync rooms',
                     value: _standaloneMode,
                     onChanged: _modeLoading || _modeUpdating
                         ? null
@@ -328,17 +328,17 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _sectionLabel(AppPalette palette, String text) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 10),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 11,
-            letterSpacing: 1.4,
-            color: palette.muted,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 1.4,
+        color: palette.muted,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
 
   Widget _divider(AppPalette palette) =>
       Divider(height: 1, indent: 64, color: palette.divider);
@@ -358,22 +358,21 @@ class _SettingsPageState extends State<SettingsPage> {
     AppPalette palette,
     IconData icon, {
     bool accented = false,
-  }) =>
-      Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: accented
-              ? palette.accent.withValues(alpha: 0.14)
-              : palette.surfaceElevated,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: Icon(
-          icon,
-          size: 19,
-          color: accented ? palette.accent : palette.text,
-        ),
-      );
+  }) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: accented
+          ? palette.accent.withValues(alpha: 0.14)
+          : palette.surfaceElevated,
+      borderRadius: BorderRadius.circular(11),
+    ),
+    child: Icon(
+      icon,
+      size: 19,
+      color: accented ? palette.accent : palette.text,
+    ),
+  );
 
   Widget _navTile(
     AppPalette palette, {
@@ -383,30 +382,24 @@ class _SettingsPageState extends State<SettingsPage> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
-  }) =>
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading:
-            leading ?? _iconBadge(palette, icon!, accented: accented),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: palette.text,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(color: palette.muted, fontSize: 12),
-        ),
-        trailing: Icon(
-          Icons.chevron_right_rounded,
-          size: 20,
-          color: palette.muted,
-        ),
-        onTap: onTap,
-      );
+  }) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    leading: leading ?? _iconBadge(palette, icon!, accented: accented),
+    title: Text(
+      title,
+      style: TextStyle(
+        color: palette.text,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    subtitle: Text(
+      subtitle,
+      style: TextStyle(color: palette.muted, fontSize: 12),
+    ),
+    trailing: Icon(Icons.chevron_right_rounded, size: 20, color: palette.muted),
+    onTap: onTap,
+  );
 
   Widget _switchTile(
     AppPalette palette, {
@@ -415,27 +408,26 @@ class _SettingsPageState extends State<SettingsPage> {
     required String subtitle,
     required bool value,
     required ValueChanged<bool>? onChanged,
-  }) =>
-      SwitchListTile.adaptive(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        secondary: _iconBadge(palette, icon, accented: value),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: palette.text,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(color: palette.muted, fontSize: 12),
-        ),
-        activeThumbColor: palette.accent,
-        activeTrackColor: palette.accent.withValues(alpha: 0.35),
-        value: value,
-        onChanged: onChanged,
-      );
+  }) => SwitchListTile.adaptive(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    secondary: _iconBadge(palette, icon, accented: value),
+    title: Text(
+      title,
+      style: TextStyle(
+        color: palette.text,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    subtitle: Text(
+      subtitle,
+      style: TextStyle(color: palette.muted, fontSize: 12),
+    ),
+    activeThumbColor: palette.accent,
+    activeTrackColor: palette.accent.withValues(alpha: 0.35),
+    value: value,
+    onChanged: onChanged,
+  );
 
   Widget _themeTile(AppPalette selected, AppPalette item) {
     final isSelected = selected.id == item.id;
@@ -456,10 +448,7 @@ class _SettingsPageState extends State<SettingsPage> {
         child: Container(
           width: 12,
           height: 12,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: item.accent,
-          ),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: item.accent),
         ),
       ),
       title: Text(

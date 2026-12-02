@@ -359,110 +359,108 @@ class _HomePageState extends State<HomePage> {
                     _loadPreferredArtists(),
                   ]),
                   child: CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        SliverToBoxAdapter(child: _header(context)),
-                        const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                        SliverToBoxAdapter(child: _homeHeroCards()),
-                        const SliverToBoxAdapter(child: SizedBox(height: 10)),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
-                            _preferredLanguages.isNotEmpty
-                                ? 'Your language hits'
-                                : 'Featured hits',
-                            'See all',
-                            () {
-                              final primary = _preferredLanguages.isNotEmpty
-                                  ? _preferredLanguages.first
-                                  : 'Malayalam';
-                              final query = _preferredLanguages.isNotEmpty
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(child: _header(context)),
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                      SliverToBoxAdapter(child: _homeHeroCards()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          _preferredLanguages.isNotEmpty
+                              ? 'Your language hits'
+                              : 'Featured hits',
+                          'See all',
+                          () {
+                            final primary = _preferredLanguages.isNotEmpty
+                                ? _preferredLanguages.first
+                                : 'Malayalam';
+                            final query = _preferredLanguages.isNotEmpty
+                                ? '$primary hits'
+                                : 'Malayalam Tamil Hindi English hits';
+                            final subtitle = _preferredLanguages.isNotEmpty
+                                ? 'Popular $primary tracks'
+                                : 'Malayalam, Tamil, Hindi & Hollywood';
+                            _openCategory(
+                              _preferredLanguages.isNotEmpty
                                   ? '$primary hits'
-                                  : 'Malayalam Tamil Hindi English hits';
-                              final subtitle = _preferredLanguages.isNotEmpty
-                                  ? 'Popular $primary tracks'
-                                  : 'Malayalam, Tamil, Hindi & Hollywood';
-                              _openCategory(
-                                _preferredLanguages.isNotEmpty
-                                    ? '$primary hits'
-                                    : 'Featured hits',
-                                query,
-                                subtitle: subtitle,
-                              );
-                            },
-                          ),
+                                  : 'Featured hits',
+                              query,
+                              subtitle: subtitle,
+                            );
+                          },
                         ),
-                        SliverToBoxAdapter(child: _featured()),
-                        SliverToBoxAdapter(child: _topSongs()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
+                      ),
+                      SliverToBoxAdapter(child: _featured()),
+                      SliverToBoxAdapter(child: _topSongs()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Browse by language',
+                          'See all',
+                          () => _openCategory(
                             'Browse by language',
-                            'See all',
-                            () => _openCategory(
-                              'Browse by language',
-                              'Indian music hits',
-                              subtitle: 'Regional Hits',
-                            ),
+                            'Indian music hits',
+                            subtitle: 'Regional Hits',
                           ),
                         ),
-                        SliverToBoxAdapter(child: _languageRow()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
+                      ),
+                      SliverToBoxAdapter(child: _languageRow()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Play by mood',
+                          'See all',
+                          () => _openCategory(
                             'Play by mood',
-                            'See all',
-                            () => _openCategory(
-                              'Play by mood',
-                              'trending mood music',
-                              subtitle: 'Curated Moods',
-                            ),
+                            'trending mood music',
+                            subtitle: 'Curated Moods',
                           ),
                         ),
-                        SliverToBoxAdapter(child: _moodRow()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
+                      ),
+                      SliverToBoxAdapter(child: _moodRow()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          _preferredArtists.isNotEmpty
+                              ? 'Your artists'
+                              : 'Popular artists',
+                          'See all',
+                          () => _openCategory(
                             _preferredArtists.isNotEmpty
                                 ? 'Your artists'
                                 : 'Popular artists',
-                            'See all',
-                            () => _openCategory(
-                              _preferredArtists.isNotEmpty
-                                  ? 'Your artists'
-                                  : 'Popular artists',
-                              _preferredArtists.isNotEmpty
-                                  ? _preferredArtists.first
-                                  : 'top artists songs',
-                              subtitle: _preferredArtists.isNotEmpty
-                                  ? 'Selected Artists'
-                                  : 'Trending Artists',
+                            _preferredArtists.isNotEmpty
+                                ? _preferredArtists.first
+                                : 'top artists songs',
+                            subtitle: _preferredArtists.isNotEmpty
+                                ? 'Selected Artists'
+                                : 'Trending Artists',
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(child: _artistsRow()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Recently played',
+                          'View all',
+                          () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const ListeningHistoryPage(),
                             ),
                           ),
                         ),
-                        SliverToBoxAdapter(child: _artistsRow()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
-                            'Recently played',
-                            'View all',
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ListeningHistoryPage(),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SliverToBoxAdapter(
-                          child: RecentListeningSection(),
-                        ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                        SliverToBoxAdapter(child: _usageStats()),
-                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                        SliverToBoxAdapter(
-                          child: _listeningStreakHeatmapSection(),
-                        ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 120)),
-                      ],
-                    ),
+                      ),
+                      const SliverToBoxAdapter(child: RecentListeningSection()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                      SliverToBoxAdapter(child: _usageStats()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                      SliverToBoxAdapter(
+                        child: _listeningStreakHeatmapSection(),
+                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                    ],
                   ),
                 ),
+              ),
               if (showSuggestions)
                 Positioned(
                   top: isDesktop ? 76 : 72,
@@ -2199,7 +2197,6 @@ class _HomePageState extends State<HomePage> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white10),
           color: AppColors.surfaceElevated,
         ),
         child: Stack(
@@ -2266,7 +2263,6 @@ class _HomePageState extends State<HomePage> {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white10),
           ),
           child: Stack(
             fit: StackFit.expand,

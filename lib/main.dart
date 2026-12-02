@@ -15,6 +15,8 @@ import 'bloc/auth_bloc.dart';
 
 final GlobalKey<ScaffoldMessengerState> loopinScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
+final GlobalKey<NavigatorState> loopinNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 class LoopinApp extends StatelessWidget {
   const LoopinApp({super.key});
@@ -32,25 +34,28 @@ class LoopinApp extends StatelessWidget {
           return AnimatedBuilder(
             animation: themeController,
             builder: (context, _) => MaterialApp(
+            navigatorKey: loopinNavigatorKey,
             scaffoldMessengerKey: loopinScaffoldMessengerKey,
             debugShowCheckedModeBanner: false,
             title: 'Loopin',
             theme: AppTheme.build(themeController.palette),
             home: BlocListener<AuthBloc, AuthState>(
-              listenWhen: (previous, current) =>
-                  current is AuthUnauthenticated &&
-                  current.message != null &&
-                  current.message!.isNotEmpty,
+              listenWhen: (previous, current) => current is AuthUnauthenticated,
               listener: (context, state) {
                 if (state is AuthUnauthenticated) {
-                  loopinScaffoldMessengerKey.currentState
-                    ?..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(state.message!),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
+                  loopinNavigatorKey.currentState?.popUntil(
+                    (route) => route.isFirst,
+                  );
+                  if (state.message != null && state.message!.isNotEmpty) {
+                    loopinScaffoldMessengerKey.currentState
+                      ?..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(state.message!),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                  }
                 }
               },
               child: const _AuthGate(),

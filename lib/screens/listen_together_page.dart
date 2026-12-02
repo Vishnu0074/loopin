@@ -1022,59 +1022,20 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       children: [
         const SizedBox(height: 12),
+
         // Header
-        Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: AppColors.accent.withValues(alpha: 0.25),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.sensors_rounded, color: AppColors.accent, size: 16),
-                SizedBox(width: 8),
-                Text(
-                  'REAL-TIME AUDIO SHARING',
-                  style: TextStyle(
-                    color: AppColors.accent,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ],
-            ),
+        Text(
+          'Listen Together',
+          style: AppFonts.display(
+            fontSize: 48,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
           ),
         ),
-        const SizedBox(height: 14),
-        Center(
-          child: Text(
-            'Listen Together',
-            style: AppFonts.display(
-              fontSize: 48,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Text(
-            'Share music synchronously with friends across devices with sub-second clock alignment.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
+        Text(
+          'Share music synchronously with friends across devices with sub-second clock alignment.',
+          textAlign: TextAlign.start,
+          style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.45),
         ),
         const SizedBox(height: 28),
 

@@ -81,30 +81,48 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   Future<void> _init() async {
-    await MusicPlayerPage.preloadMode();
-    final player = await _audio.player;
-    final ids = await _recommendations.loadLikedIds();
-    if (!mounted) return;
-    _player = player;
-    _likedIds = ids;
-    _mode = MusicPlayerPage.cachedMode;
-    _syncAnimations();
+    _player = _audio.currentPlayer;
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
       _preloadLyrics();
+      if (mounted) setState(() {});
       final song = _current;
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();
         if (mounted) setState(() => _likedIds = ids);
       }
-      if (mounted) setState(() {});
     });
     _queueSub = _audio.queueStream.listen((_) {
       _preloadLyrics();
       if (mounted) setState(() {});
     });
-    setState(() {});
+
+    if (_player == null) {
+      unawaited(
+        _audio.player.then((player) {
+          if (!mounted) return;
+          setState(() => _player = player);
+        }),
+      );
+    }
+
+    unawaited(
+      MusicPlayerPage.preloadMode().then((_) {
+        if (!mounted || _mode == MusicPlayerPage.cachedMode) return;
+        setState(() {
+          _mode = MusicPlayerPage.cachedMode;
+          _syncAnimations();
+        });
+      }),
+    );
+
+    unawaited(
+      _recommendations.loadLikedIds().then((ids) {
+        if (!mounted) return;
+        setState(() => _likedIds = ids);
+      }),
+    );
   }
 
   @override
@@ -633,9 +651,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     Color accent,
   ) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -734,6 +753,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
           child: StreamBuilder<PlayerState>(
             stream: player?.playerStateStream,
+            initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
               final loading =
@@ -1064,6 +1084,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
             child: StreamBuilder<PlayerState>(
               stream: player?.playerStateStream,
+              initialData: player?.playerState,
               builder: (context, snapshot) {
                 final state = snapshot.data;
                 final loading =
@@ -1398,9 +1419,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     Color accent,
   ) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -1508,6 +1530,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
           child: StreamBuilder<PlayerState>(
             stream: player?.playerStateStream,
+            initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
               final loading =
@@ -1798,6 +1821,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
             child: StreamBuilder<PlayerState>(
               stream: player?.playerStateStream,
+              initialData: player?.playerState,
               builder: (context, snapshot) {
                 final state = snapshot.data;
                 final loading =
@@ -1854,9 +1878,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     Color accent,
   ) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -2331,9 +2356,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _progress(AudioPlayer? player) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -2412,6 +2438,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
           child: StreamBuilder<PlayerState>(
             stream: player?.playerStateStream,
+            initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
               final loading =
@@ -2549,7 +2576,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           valueListenable: _audio.spatial3dNotifier,
           builder: (context, enabled, _) => _actionTileContent(
             Icons.surround_sound_rounded,
-            enabled ? '3D On' : '3D Audio',
+            enabled ? '3D On' : 'Effects',
             onTap: _show3dAudioSheet,
             active: enabled,
           ),
@@ -2668,7 +2695,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
-                          '3D Audio',
+                          'Effects',
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,

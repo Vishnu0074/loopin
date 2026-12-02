@@ -22,12 +22,14 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   List<Map<String, dynamic>> _songs = [];
   List<Song> _searchResults = [];
   List<Song> _mostReplayed = [];
+  final Set<String> _pendingSongIds = {};
   int? _poolId;
   bool _loading = true;
+  bool _loadingMostReplayed = true;
   bool _searching = false;
-  bool _adding = false;
   bool _playing = false;
   String? _error;
+  String? _searchError;
   Timer? _debounce;
   int _request = 0;
 
@@ -46,8 +48,13 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+  Future<void> _load({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final data = await _playlists.getOrCreatePool();
       if (!mounted) return;
@@ -58,18 +65,31 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
         _loading = false;
+        _error = null;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() { _loading = false; _error = error.toString(); });
+      setState(() {
+        _loading = false;
+        if (showSpinner || _songs.isEmpty) {
+          _error = error.toString();
+        }
+      });
     }
   }
 
   Future<void> _loadMostReplayed() async {
+    if (mounted) setState(() => _loadingMostReplayed = true);
     try {
       final songs = await _playlists.mostReplayed(limit: 8);
-      if (mounted) setState(() => _mostReplayed = songs);
+      if (mounted) {
+        setState(() {
+          _mostReplayed = songs;
+          _loadingMostReplayed = false;
+        });
+      }
     } catch (_) {
+      if (mounted) setState(() => _loadingMostReplayed = false);
       // Pool editing and playback remain available if history is unavailable.
     }
   }
@@ -77,23 +97,38 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   void _search(String query) {
     _debounce?.cancel();
     final request = ++_request;
-    if (query.trim().isEmpty) {
-      setState(() { _searchResults = []; _searching = false; });
+    final clean = query.trim();
+    if (clean.isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _searching = false;
+        _searchError = null;
+      });
       return;
     }
+    setState(() {
+      _searching = true;
+      _searchError = null;
+    });
     _debounce = Timer(const Duration(milliseconds: 350), () async {
-      if (!mounted) return;
-      setState(() => _searching = true);
+      if (!mounted || request != _request) return;
       try {
-        final results = await MonochromeApi().search(query, pages: 2, limit: 20);
+        final results = await MonochromeApi().search(clean, pages: 2, limit: 20);
         if (!mounted || request != _request) return;
         setState(() {
-          _searchResults = results.where((song) => !Song.isBlockedAlbum(song.album)).toList();
+          _searchResults = results
+              .where((song) => !Song.isBlockedAlbum(song.album))
+              .toList();
           _searching = false;
+          _searchError = null;
         });
       } catch (_) {
         if (!mounted || request != _request) return;
-        setState(() { _searchResults = []; _searching = false; });
+        setState(() {
+          _searchResults = [];
+          _searching = false;
+          _searchError = 'Could not search songs right now.';
+        });
       }
     });
   }
@@ -110,14 +145,18 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   bool _contains(String id) => _songs.any((row) =>
       (row['song_id'] ?? row['id'])?.toString() == id);
 
-  Future<void> _addSong(Song song) async {
+  Future<void> _addSong(Song song, {bool showFeedback = true}) async {
     final id = _poolId;
-    if (id == null || _adding || _contains(song.id)) return;
-    setState(() => _adding = true);
+    if (id == null ||
+        _pendingSongIds.contains(song.id) ||
+        _contains(song.id)) {
+      return;
+    }
+    setState(() => _pendingSongIds.add(song.id));
     try {
       await _playlists.addPoolSong(id, song);
-      await _load();
-      if (mounted) {
+      await _load(showSpinner: false);
+      if (mounted && showFeedback) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${song.title} added to Loopin Pool')),
         );
@@ -129,23 +168,28 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _adding = false);
+      if (mounted) setState(() => _pendingSongIds.remove(song.id));
     }
   }
 
   Future<void> _removeSong(Map<String, dynamic> row) async {
     final id = _poolId;
     final songId = (row['song_id'] ?? row['id'])?.toString() ?? '';
-    if (id == null || songId.isEmpty) return;
+    if (id == null || songId.isEmpty || _pendingSongIds.contains(songId)) {
+      return;
+    }
+    setState(() => _pendingSongIds.add(songId));
     try {
       await _playlists.removePoolSong(id, songId);
-      await _load();
+      await _load(showSpinner: false);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
         );
       }
+    } finally {
+      if (mounted) setState(() => _pendingSongIds.remove(songId));
     }
   }
 
@@ -154,10 +198,10 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     setState(() => _playing = true);
     try {
       if (startSong != null && !_contains(startSong.id)) {
-        await _addSong(startSong);
-        await _load();
+        await _addSong(startSong, showFeedback: false);
       }
       final songs = _songs.map(_toSong).toList();
+      if (songs.isEmpty) return;
       final startIndex = startSong == null
           ? 0
           : songs.indexWhere((song) => song.id == startSong.id);
@@ -198,6 +242,28 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     );
   }
 
+  Widget _trailingSpinner() => const Padding(
+    padding: EdgeInsets.all(12),
+    child: SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    ),
+  );
+
+  Widget _addTrailingButton(Song song, {required String addedTooltip}) {
+    if (_pendingSongIds.contains(song.id)) return _trailingSpinner();
+    final added = _contains(song.id);
+    return IconButton(
+      tooltip: added ? addedTooltip : 'Add to Pool',
+      onPressed: added ? null : () => _addSong(song),
+      icon: Icon(
+        added ? Icons.check_circle : Icons.add_circle_outline,
+        color: AppColors.accent,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -208,7 +274,12 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
         actions: [
           IconButton(
             tooltip: 'Refresh',
-            onPressed: () { _load(); _loadMostReplayed(); },
+            onPressed: _loading
+                ? null
+                : () {
+                    _load();
+                    _loadMostReplayed();
+                  },
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -261,41 +332,71 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
                         ]),
                       ),
                       const SizedBox(height: 24),
-                      TextField(
-                        controller: _searchController,
-                        focusNode: _searchFocus,
-                        onChanged: _search,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          hintText: 'Find songs to add to your Pool',
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          suffixIcon: _searchController.text.isEmpty ? null : IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchResults = []);
-                            },
-                            icon: const Icon(Icons.close_rounded),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _searchController,
+                        builder: (context, value, _) => TextField(
+                          controller: _searchController,
+                          focusNode: _searchFocus,
+                          onChanged: _search,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            hintText: 'Find songs to add to your Pool',
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: value.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    onPressed: () {
+                                      _debounce?.cancel();
+                                      _request++;
+                                      _searchController.clear();
+                                      setState(() {
+                                        _searchResults = [];
+                                        _searching = false;
+                                        _searchError = null;
+                                      });
+                                    },
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                            filled: true,
+                            fillColor: AppColors.surface,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
                           ),
-                          filled: true,
-                          fillColor: AppColors.surface,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide.none),
                         ),
                       ),
                       if (_searching)
-                        const Padding(padding: EdgeInsets.all(18),
-                            child: Center(child: CircularProgressIndicator())),
+                        const Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (_searchError != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Text(
+                            _searchError!,
+                            style: TextStyle(color: AppColors.muted, fontSize: 12),
+                          ),
+                        )
+                      else if (_searchController.text.trim().isNotEmpty &&
+                          _searchResults.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Text(
+                            'No matching songs found.',
+                            style: TextStyle(color: AppColors.muted, fontSize: 12),
+                          ),
+                        ),
                       if (_searchResults.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         const Text('SEARCH RESULTS', style: TextStyle(
                             fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
                         ..._searchResults.map((song) => _songTile(
                           song,
-                          trailing: IconButton(
-                            tooltip: _contains(song.id) ? 'Already added' : 'Add to Pool',
-                            onPressed: _adding || _contains(song.id) ? null : () => _addSong(song),
-                            icon: Icon(_contains(song.id) ? Icons.check_circle : Icons.add_circle_outline,
-                                color: AppColors.accent),
+                          trailing: _addTrailingButton(
+                            song,
+                            addedTooltip: 'Already added',
                           ),
                         )),
                       ],
@@ -320,11 +421,20 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
                       else
                         ..._songs.map((row) {
                           final song = _toSong(row);
-                          return _songTile(song, trailing: IconButton(
-                            tooltip: 'Remove from Pool',
-                            onPressed: () => _removeSong(row),
-                            icon: Icon(Icons.remove_circle_outline, color: AppColors.muted),
-                          ));
+                          final pending = _pendingSongIds.contains(song.id);
+                          return _songTile(
+                            song,
+                            trailing: pending
+                                ? _trailingSpinner()
+                                : IconButton(
+                                    tooltip: 'Remove from Pool',
+                                    onPressed: () => _removeSong(row),
+                                    icon: Icon(
+                                      Icons.remove_circle_outline,
+                                      color: AppColors.muted,
+                                    ),
+                                  ),
+                          );
                         }),
                       const SizedBox(height: 26),
                       const Text('MOST REPLAYED', style: TextStyle(
@@ -332,17 +442,26 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
                       const SizedBox(height: 4),
                       Text('Based on your listening history', style: TextStyle(color: AppColors.muted, fontSize: 12)),
                       const SizedBox(height: 8),
-                      if (_mostReplayed.isEmpty)
+                      if (_loadingMostReplayed && _mostReplayed.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                      else if (_mostReplayed.isEmpty)
                         Text('Your replay chart will appear as you listen.',
                             style: TextStyle(color: AppColors.muted, fontSize: 12))
                       else
                         ..._mostReplayed.map((song) => _songTile(
                           song,
-                          trailing: IconButton(
-                            tooltip: _contains(song.id) ? 'Already in Pool' : 'Add to Pool',
-                            onPressed: _contains(song.id) ? null : () => _addSong(song),
-                            icon: Icon(_contains(song.id) ? Icons.check_circle : Icons.add_circle_outline,
-                                color: AppColors.accent),
+                          trailing: _addTrailingButton(
+                            song,
+                            addedTooltip: 'Already in Pool',
                           ),
                         )),
                     ],

@@ -1375,7 +1375,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> toggleShuffle() async { final player = await this.player; await player.setShuffleModeEnabled(!player.shuffleModeEnabled); }
-  Future<void> toggleRepeat() async { final player = await this.player; await player.setLoopMode(player.loopMode == LoopMode.one ? LoopMode.off : LoopMode.one); }
+  Future<void> toggleRepeat() async { final player = await this.player; if (_poolPlaybackActive) { await player.setLoopMode(LoopMode.all); return; } await player.setLoopMode(player.loopMode == LoopMode.one ? LoopMode.off : LoopMode.one); }
 
   /// Insert a track immediately after the active track without restarting playback.
   Future<void> playNext(Song song) async {

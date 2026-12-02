@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
+import '../services/app_storage.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/home_widget_service.dart';
@@ -33,9 +36,13 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
   final _auth = AuthService();
+  final _storage = AppStorage();
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
+  static const _searchHistoryKey = 'home_search_history';
   List<String> _preferredArtists = const [];
+  List<String> _searchHistory = const [];
+  List<String> _querySuggestions = const [];
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
@@ -54,6 +61,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadStats();
     _loadPreferredArtists();
+    _loadSearchHistory();
   }
 
   @override
@@ -73,6 +81,57 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  Future<void> _loadSearchHistory() async {
+    try {
+      final raw = await _storage.read(key: _searchHistoryKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        setState(() {
+          _searchHistory = decoded
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .take(10)
+              .toList();
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveSearchHistory(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+    final next = <String>[
+      clean,
+      ..._searchHistory.where(
+        (item) => item.toLowerCase() != clean.toLowerCase(),
+      ),
+    ].take(10).toList();
+    if (mounted) setState(() => _searchHistory = next);
+    try {
+      await _storage.write(key: _searchHistoryKey, value: jsonEncode(next));
+    } catch (_) {}
+  }
+
+  Future<void> _removeSearchHistory(String query) async {
+    final next = _searchHistory
+        .where((item) => item.toLowerCase() != query.toLowerCase())
+        .toList();
+    if (mounted) setState(() => _searchHistory = next);
+    try {
+      await _storage.write(key: _searchHistoryKey, value: jsonEncode(next));
+    } catch (_) {}
+  }
+
+  void _fillSearchQuery(String query) {
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    _onSearchChanged(query);
+    _searchFocusNode.requestFocus();
+  }
+
   void _closeSearch() {
     _searchDebounce?.cancel();
     _searchRequestId++;
@@ -81,6 +140,7 @@ class _HomePageState extends State<HomePage> {
       _isSearchOpen = false;
       _suggestionsLoading = false;
       _suggestions = const [];
+      _querySuggestions = const [];
       _searchController.clear();
     });
   }
@@ -92,19 +152,42 @@ class _HomePageState extends State<HomePage> {
     if (query.isEmpty) {
       setState(() {
         _suggestions = const [];
+        _querySuggestions = const [];
         _suggestionsLoading = false;
       });
       return;
     }
+    final lower = query.toLowerCase();
+    final historyMatches = _searchHistory
+        .where((item) => item.toLowerCase().contains(lower))
+        .take(3)
+        .toList();
     setState(() {
+      _querySuggestions = historyMatches;
       _suggestionsLoading = true;
     });
     _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
       try {
         final songs = await MonochromeApi().searchPage(query, limit: 6);
         if (!mounted || requestId != _searchRequestId) return;
+        final seen = <String>{
+          for (final h in historyMatches) h.toLowerCase(),
+        };
+        final derived = <String>[...historyMatches];
+        for (final song in songs) {
+          for (final candidate in [song.title.trim(), song.artist.trim()]) {
+            if (candidate.isEmpty) continue;
+            final key = candidate.toLowerCase();
+            if (seen.add(key)) {
+              derived.add(candidate);
+              if (derived.length >= 4) break;
+            }
+          }
+          if (derived.length >= 4) break;
+        }
         setState(() {
           _suggestions = songs;
+          _querySuggestions = derived;
           _suggestionsLoading = false;
         });
       } catch (_) {
@@ -119,6 +202,9 @@ class _HomePageState extends State<HomePage> {
 
   void _submitSearch(String query) {
     final clean = query.trim();
+    if (clean.isNotEmpty) {
+      unawaited(_saveSearchHistory(clean));
+    }
     _closeSearch();
     if (clean.isNotEmpty) {
       _openDiscover(clean);
@@ -235,7 +321,8 @@ class _HomePageState extends State<HomePage> {
         _isSearchOpen &&
         (_searchController.text.trim().isNotEmpty ||
             _suggestionsLoading ||
-            _suggestions.isNotEmpty);
+            _suggestions.isNotEmpty ||
+            _searchHistory.isNotEmpty);
 
     return PopScope(
       canPop: !_isSearchOpen,
@@ -593,179 +680,228 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _querySuggestionRow(
+    String text, {
+    required bool isHistory,
+  }) {
+    return InkWell(
+      onTap: () => _submitSearch(text),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              isHistory ? Icons.history_rounded : Icons.search_rounded,
+              size: 18,
+              color: AppColors.muted,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (isHistory)
+              IconButton(
+                tooltip: 'Remove from history',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: AppColors.muted,
+                ),
+                onPressed: () => _removeSearchHistory(text),
+              ),
+            IconButton(
+              tooltip: 'Fill search',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              icon: Icon(
+                Icons.north_west_rounded,
+                size: 16,
+                color: AppColors.muted,
+              ),
+              onPressed: () => _fillSearchQuery(text),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSuggestionsOverlay(BuildContext context, bool isDesktop) {
     final query = _searchController.text.trim();
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.divider, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
+    final overlayContent = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.52,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.48,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_suggestionsLoading && _suggestions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.accent,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          query.isNotEmpty
-                              ? 'Searching for "$query"...'
-                              : 'Searching...',
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (query.isEmpty)
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: _searchHistory.length,
+                itemBuilder: (_, index) => _querySuggestionRow(
+                  _searchHistory[index],
+                  isHistory: true,
+                ),
+              ),
+            )
+          else if (_suggestionsLoading &&
+              _suggestions.isEmpty &&
+              _querySuggestions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.accent,
                     ),
-                  )
-                else if (_suggestions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 20,
-                      horizontal: 16,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'No instant matches for "$query"',
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: () => _submitSearch(query),
-                          icon: const Icon(
-                            Icons.travel_explore_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Search everywhere on Loopin'),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      itemCount: _suggestions.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Searching for "$query"...',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+            )
+          else if (_suggestions.isEmpty && _querySuggestions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'No instant matches for "$query"',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => _submitSearch(query),
+                    icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                    label: const Text('Search everywhere on Loopin'),
+                  ),
+                ],
+              ),
+            )
+          else
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  for (final suggestion in _querySuggestions)
+                    _querySuggestionRow(
+                      suggestion,
+                      isHistory: _searchHistory.any(
+                        (h) => h.toLowerCase() == suggestion.toLowerCase(),
                       ),
-                      itemBuilder: (context, index) {
-                        final song = _suggestions[index];
-                        return ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 2,
+                    ),
+                  if (_querySuggestions.isNotEmpty && _suggestions.isNotEmpty)
+                    Divider(
+                      height: 8,
+                      thickness: 0.6,
+                      color: AppColors.divider,
+                    ),
+                  for (final song in _suggestions)
+                    ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: song.imageUrl.isNotEmpty
+                            ? Image.network(
+                                song.imageUrl,
+                                width: 42,
+                                height: 42,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    _coverPlaceholder(),
+                              )
+                            : _coverPlaceholder(),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.text,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      trailing: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.accent.withValues(alpha: 0.15),
+                        ),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          size: 18,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                      onTap: () {
+                        unawaited(_saveSearchHistory(query));
+                        _closeSearch();
+                        unawaited(GlobalAudioService().playSong(song));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => MusicPlayerPage(initialSong: song),
                           ),
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: song.imageUrl.isNotEmpty
-                                ? Image.network(
-                                    song.imageUrl,
-                                    width: 42,
-                                    height: 42,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        _coverPlaceholder(),
-                                  )
-                                : _coverPlaceholder(),
-                          ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                          trailing: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.accent.withValues(alpha: 0.15),
-                            ),
-                            child: Icon(
-                              Icons.play_arrow_rounded,
-                              size: 18,
-                              color: AppColors.accent,
-                            ),
-                          ),
-                          onTap: () {
-                            _closeSearch();
-                            unawaited(GlobalAudioService().playSong(song));
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    MusicPlayerPage(initialSong: song),
-                              ),
-                            );
-                          },
                         );
                       },
                     ),
+                ],
+              ),
+            ),
+          if (query.isNotEmpty)
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.25),
+                border: Border(
+                  top: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1,
                   ),
-                if (query.isNotEmpty)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      border: Border(
-                        top: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                    child: InkWell(
+                ),
+              ),
+              child: InkWell(
                       onTap: () => _submitSearch(query),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -785,8 +921,8 @@ class _HomePageState extends State<HomePage> {
                                 'See all results for "$query"',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: AppColors.text,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -802,10 +938,30 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
-              ],
-            ),
+        ],
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.divider, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
-        ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: kIsWeb
+            ? overlayContent
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: overlayContent,
+              ),
       ),
     );
   }

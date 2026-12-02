@@ -182,9 +182,7 @@ class _HomePageState extends State<HomePage> {
       try {
         final songs = await MonochromeApi().searchPage(query, limit: 6);
         if (!mounted || requestId != _searchRequestId) return;
-        final seen = <String>{
-          for (final h in historyMatches) h.toLowerCase(),
-        };
+        final seen = <String>{for (final h in historyMatches) h.toLowerCase()};
         final derived = <String>[...historyMatches];
         for (final song in songs) {
           for (final candidate in [song.title.trim(), song.artist.trim()]) {
@@ -694,10 +692,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _querySuggestionRow(
-    String text, {
-    required bool isHistory,
-  }) {
+  Widget _querySuggestionRow(String text, {required bool isHistory}) {
     return InkWell(
       onTap: () => _submitSearch(text),
       child: Padding(
@@ -769,10 +764,8 @@ class _HomePageState extends State<HomePage> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 itemCount: _searchHistory.length,
-                itemBuilder: (_, index) => _querySuggestionRow(
-                  _searchHistory[index],
-                  isHistory: true,
-                ),
+                itemBuilder: (_, index) =>
+                    _querySuggestionRow(_searchHistory[index], isHistory: true),
               ),
             )
           else if (_suggestionsLoading &&
@@ -916,42 +909,42 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               child: InkWell(
-                      onTap: () => _submitSearch(query),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                              color: AppColors.accent,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'See all results for "$query"',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 16,
-                              color: AppColors.muted,
-                            ),
-                          ],
+                onTap: () => _submitSearch(query),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'See all results for "$query"',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: AppColors.muted,
+                      ),
+                    ],
                   ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1871,14 +1864,6 @@ class _HomePageState extends State<HomePage> {
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
                     ),
-                  ),
-                ),
-                Text(
-                  'Quotes by ZenQuotes',
-                  style: TextStyle(
-                    color: AppColors.muted.withValues(alpha: 0.65),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],

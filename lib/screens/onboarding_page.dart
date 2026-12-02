@@ -331,19 +331,20 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
     const discSize = 60.0;
 
     final y = centerY + math.sin(angle) * radiusY - (discSize / 2) - 8;
-    final x = (1.0 - math.cos(angle)) * curveX;
+    // Curve outwards from the right edge toward the center of the screen at angle = 0.
+    final rightOffset = (math.cos(angle) * curveX).clamp(0.0, curveX);
 
     return Positioned(
       top: y,
-      right: x,
-      width: (maxWidth - x).clamp(180.0, maxWidth),
+      right: rightOffset,
+      width: (maxWidth - rightOffset).clamp(180.0, maxWidth),
       child: Opacity(
         opacity: opacity,
         child: Transform.scale(
           scale: scale,
           alignment: Alignment.centerRight,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: focus > 0.25
                   ? palette.surface.withValues(alpha: focus * 0.96)
@@ -362,31 +363,6 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
             ),
             child: Row(
               children: [
-                if (focus > 0.5) ...[
-                  Opacity(
-                    opacity: ((focus - 0.5) / 0.5).clamp(0.0, 1.0),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.surfaceElevated,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: palette.divider),
-                      ),
-                      child: Text(
-                        'Play',
-                        style: TextStyle(
-                          color: palette.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,

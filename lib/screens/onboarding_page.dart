@@ -41,8 +41,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final palette = context.palette;
     final onAccent =
         ThemeData.estimateBrightnessForColor(palette.accent) == Brightness.dark
-            ? Colors.white
-            : Colors.black;
+        ? Colors.white
+        : Colors.black;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -73,40 +73,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 14, 20, 4),
-                      child: Row(
-                        children: [
-                          Text(
-                            'LOOPIN',
-                            style: TextStyle(
-                              color: palette.accent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 2.6,
-                            ),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: widget.onComplete,
-                            style: TextButton.styleFrom(
-                              foregroundColor: palette.muted,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                            ),
-                            child: const Text(
-                              'Skip',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     Expanded(
                       child: PageView(
                         controller: _pageController,
@@ -160,9 +126,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _pageIndex == 2
-                                      ? 'Get started'
-                                      : 'Continue',
+                                  _pageIndex == 2 ? 'Get started' : 'Continue',
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -209,12 +173,30 @@ class _ExploreWheelSlide extends StatefulWidget {
 class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
     with SingleTickerProviderStateMixin {
   static const _entries = [
-    _WheelEntry('Forgotten', 'A. R. Rahman', [Color(0xFF1E2028), Color(0xFF565E7D)]),
-    _WheelEntry('Dreams', 'Billie Eilish', [Color(0xFF141E1B), Color(0xFF3E7B67)]),
-    _WheelEntry('Horizon', 'Anirudh Ravichander', [Color(0xFF2B193D), Color(0xFF9E5B7B)]),
-    _WheelEntry('Daylight', 'The Weeknd', [Color(0xFF101012), Color(0xFF3B3B44)]),
-    _WheelEntry('Cassette', 'Shreya Ghoshal', [Color(0xFF1E2430), Color(0xFF6B7B93)]),
-    _WheelEntry('Crimson', 'Sushin Shyam', [Color(0xFF341428), Color(0xFF83385D)]),
+    _WheelEntry('Forgotten', 'A. R. Rahman', [
+      Color(0xFF1E2028),
+      Color(0xFF565E7D),
+    ]),
+    _WheelEntry('Dreams', 'Billie Eilish', [
+      Color(0xFF141E1B),
+      Color(0xFF3E7B67),
+    ]),
+    _WheelEntry('Horizon', 'Anirudh Ravichander', [
+      Color(0xFF2B193D),
+      Color(0xFF9E5B7B),
+    ]),
+    _WheelEntry('Daylight', 'The Weeknd', [
+      Color(0xFF101012),
+      Color(0xFF3B3B44),
+    ]),
+    _WheelEntry('Cassette', 'Shreya Ghoshal', [
+      Color(0xFF1E2430),
+      Color(0xFF6B7B93),
+    ]),
+    _WheelEntry('Crimson', 'Sushin Shyam', [
+      Color(0xFF341428),
+      Color(0xFF83385D),
+    ]),
     _WheelEntry('Phantom', 'Dua Lipa', [Color(0xFF15202B), Color(0xFF2E6F95)]),
   ];
 
@@ -309,7 +291,7 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
           ),
           const SizedBox(height: 10),
           Text(
-            'Music, effortlessly curated.',
+            'Made around your taste.',
             style: TextStyle(
               color: palette.text,
               fontSize: 24,
@@ -320,12 +302,8 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
           ),
           const SizedBox(height: 8),
           Text(
-            'Discover artists and tracks that adapt to your taste in real time.',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 13.5,
-              height: 1.5,
-            ),
+            'Pick your languages and favourite artists — Loopin Mix and your queue adapt to every play, like, and skip.',
+            style: TextStyle(color: palette.muted, fontSize: 13.5, height: 1.5),
           ),
           const SizedBox(height: 12),
         ],
@@ -612,7 +590,12 @@ class _SpatialAudioSlideState extends State<_SpatialAudioSlide>
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final tag in const ['8D Sweep', 'Warmth EQ', 'Reverb', 'Ambience'])
+              for (final tag in const [
+                '8D Sweep',
+                'Warmth EQ',
+                'Reverb',
+                'Ambience',
+              ])
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -636,7 +619,7 @@ class _SpatialAudioSlideState extends State<_SpatialAudioSlide>
           ),
           const SizedBox(height: 18),
           Text(
-            'Sound that surrounds you.',
+            '8D motion & live effects.',
             style: TextStyle(
               color: palette.text,
               fontSize: 24,
@@ -647,12 +630,8 @@ class _SpatialAudioSlideState extends State<_SpatialAudioSlide>
           ),
           const SizedBox(height: 8),
           Text(
-            'Shape your audio in real time with smooth left-to-right motion and studio effects.',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 13.5,
-              height: 1.5,
-            ),
+            'Sweep audio smoothly from left to right and dial in warmth EQ, reverb, and ambience while you listen.',
+            style: TextStyle(color: palette.muted, fontSize: 13.5, height: 1.5),
           ),
           const SizedBox(height: 12),
         ],
@@ -827,7 +806,7 @@ class _SharedListeningSlideState extends State<_SharedListeningSlide>
             ),
           ),
           Text(
-            'Every loop, in sync.',
+            'Sync rooms & endless pools.',
             style: TextStyle(
               color: palette.text,
               fontSize: 24,
@@ -838,12 +817,8 @@ class _SharedListeningSlideState extends State<_SharedListeningSlide>
           ),
           const SizedBox(height: 8),
           Text(
-            'Listen together in real-time rooms, follow live lyrics, and build your personal Pool.',
-            style: TextStyle(
-              color: palette.muted,
-              fontSize: 13.5,
-              height: 1.5,
-            ),
+            'Listen in real time with friends using a room code, follow synced lyrics, and loop your own Pool nonstop.',
+            style: TextStyle(color: palette.muted, fontSize: 13.5, height: 1.5),
           ),
           const SizedBox(height: 12),
         ],

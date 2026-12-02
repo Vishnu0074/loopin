@@ -28,6 +28,9 @@ class MainActivity : AudioServiceActivity() {
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private val externalLinksChannel = "com.example.loopin/external_links"
+    private val notificationsChannel = "com.example.loopin/notifications"
+    private val comebackPermissionCode = 4103
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
     private val systemAudioChannel = "com.example.loopin/system_audio"
@@ -225,6 +228,39 @@ class MainActivity : AudioServiceActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestPermission" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        result.success(true)
+                    } else if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                        result.success(true)
+                    } else if (pendingNotificationPermissionResult != null) {
+                        result.success(false)
+                    } else {
+                        pendingNotificationPermissionResult = result
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), comebackPermissionCode)
+                    }
+                }
+                "hasPermission" -> {
+                    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    result.success(granted)
+                }
+                "scheduleComeback" -> {
+                    val triggerAtMs = (call.argument<Number>("triggerAtMs")?.toLong() ?: 0L)
+                    val title = call.argument<String>("title") ?: ComebackNotificationReceiver.DEFAULT_TITLE
+                    val body = call.argument<String>("body") ?: ComebackNotificationReceiver.DEFAULT_BODY
+                    ComebackNotificationScheduler.schedule(this, triggerAtMs, title, body)
+                    result.success(true)
+                }
+                "cancelComeback" -> {
+                    ComebackNotificationScheduler.cancel(this)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
 
@@ -265,6 +301,11 @@ class MainActivity : AudioServiceActivity() {
                 pendingSystemAudioResult = null
             }
             return
+        }
+        if (requestCode == comebackPermissionCode) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            pendingNotificationPermissionResult?.success(granted)
+            pendingNotificationPermissionResult = null
         }
     }
 

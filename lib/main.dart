@@ -8,6 +8,7 @@ import 'screens/music_preferences_page.dart';
 import 'screens/music_player_page.dart';
 import 'screens/onboarding_page.dart';
 import 'screens/splash.dart';
+import 'services/app_activity_service.dart';
 import 'services/app_storage.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
@@ -165,6 +166,7 @@ void main() {
     await diagnostics.initialize();
     await themeController.load();
     await MusicPlayerPage.preloadMode();
+    AppActivityService().initialize();
     FlutterError.onError = (details) {
       FlutterError.presentError(details);
       diagnostics.exception(

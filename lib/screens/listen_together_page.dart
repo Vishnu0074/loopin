@@ -222,6 +222,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _join() async {
+    if (_busy) return;
     final code = _codeInput.text.trim().toUpperCase();
     if (code.length != 6) {
       const msg = 'Please enter a 6-character room code.';
@@ -418,10 +419,24 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       }
       if (type == 'welcome') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
+        final isHost = data['is_host'] == true;
+        final nextQueue = _songs(state['queue']);
+        final nextCurrent = _song(state['track']);
+        final nextPlaying = state['playing'] == true;
+        final nextRevision = _int(state['revision']);
+        final nextQueueIndex = _int(state['current_index']);
+
+        _connected = true;
+        _host = isHost;
+        _code = data['code']?.toString() ?? _code;
+        _queue = nextQueue;
+        _current = nextCurrent;
+        _playing = nextPlaying;
+        _revision = nextRevision;
+        _queueIndex = nextQueueIndex;
+
         if (mounted) {
           setState(() {
-            _host = data['is_host'] == true;
-            _code = data['code']?.toString();
             _suggestions = List<Map<String, dynamic>>.from(
               data['suggestions'] ?? [],
             );
@@ -429,13 +444,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 .whereType<Map>()
                 .map((item) => Map<String, dynamic>.from(item))
                 .toList();
-            _queue = _songs(state['queue']);
-            _current = _song(state['track']);
-            _playing = state['playing'] == true;
-            _revision = _int(state['revision']);
-            _queueIndex = _int(state['current_index']);
           });
         }
+        _sendClockPing();
         _preloadUpcoming(_queue, _queueIndex);
         if (_current != null && !_host) {
           unawaited(_applyState(state, _int(state['server_time_ms'])));
@@ -505,9 +516,25 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
+  Future<String?> _resolveDirectStream(Song song) async {
+    final direct = await _api.resolveStream(song);
+    if (direct != null && direct.isNotEmpty) return direct;
+
+    // Fallback for YouTube Music / external IDs: match by title + artist.
+    if (song.title.trim().isNotEmpty) {
+      final query = '${song.title} ${song.artist}'.trim();
+      final candidates = await _api.search(query, pages: 1, limit: 5);
+      for (final candidate in candidates) {
+        final resolved = await _api.resolveStream(candidate);
+        if (resolved != null && resolved.isNotEmpty) return resolved;
+      }
+    }
+    return null;
+  }
+
   Future<String?> _resolveListenerStreamUrl(Song song) async {
     final direct =
-        _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
+        _resolvedStreams.remove(song.id) ?? await _resolveDirectStream(song);
     if (direct == null || direct.isEmpty) return null;
     if (!kIsWeb) return direct;
     final token = await _auth.accessToken();
@@ -525,6 +552,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final song = _song(state['track']);
     if (song == null) return;
     final generation = ++_stateApplyGeneration;
+
+    // Pause GlobalAudioService before setting/playing on _listener so
+    // just_audio_background's shared AudioHandler doesn't race and pause us.
+    if (state['playing'] == true) {
+      try {
+        final mainPlayer = await _audio.player;
+        if (mainPlayer.playing) {
+          await mainPlayer.pause();
+        }
+      } catch (_) {}
+      if (generation != _stateApplyGeneration) return;
+    }
+
     final player = _listener ??= AudioPlayer();
 
     // Wait for any in-flight load of the same track instead of aborting it.
@@ -557,7 +597,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               album: song.album ?? 'Loopin',
               title: song.title,
               artist: song.artist,
-              artUri: Uri.tryParse(song.imageUrl),
+              artUri: song.imageUrl.isNotEmpty
+                  ? Uri.tryParse(song.imageUrl)
+                  : null,
             ),
           ),
           preload: true,
@@ -599,13 +641,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
     if (state['playing'] == true) {
-      unawaited(
-        _audio.player.then((p) {
-          if (p.playing) return p.pause();
-          return Future<void>.value();
-        }),
-      );
-      if (!player.playing) unawaited(player.play());
+      if (!player.playing ||
+          player.processingState == ProcessingState.completed) {
+        unawaited(player.play());
+      }
     } else if (player.playing) {
       unawaited(player.pause());
     }
@@ -728,8 +767,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     for (final song in queue.skip(currentIndex + 1).take(3)) {
       if (_resolvedStreams.containsKey(song.id)) continue;
       unawaited(
-        _api
-            .resolveStream(song)
+        _resolveDirectStream(song)
             .then((url) {
               if (url != null && url.isNotEmpty && mounted) {
                 _resolvedStreams[song.id] = url;
@@ -977,6 +1015,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _socket = null;
     _welcomeCompleter = null;
     await _listener?.stop();
+    await _listener?.dispose();
+    _listener = null;
+    _listenerTrackId = null;
     if (mounted) {
       setState(() {
         _code = null;
@@ -986,8 +1027,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _participants = [];
         _queue = [];
         _current = null;
-        _listener = null;
-        _listenerTrackId = null;
         _playing = false;
         _results = [];
         _searchInput.clear();

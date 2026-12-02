@@ -2576,7 +2576,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           valueListenable: _audio.spatial3dNotifier,
           builder: (context, enabled, _) => _actionTileContent(
             Icons.surround_sound_rounded,
-            enabled ? '3D On' : 'Effects',
+            enabled ? '((On))' : 'Effects',
             onTap: _show3dAudioSheet,
             active: enabled,
           ),

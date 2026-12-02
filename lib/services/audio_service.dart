@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
+import 'app_storage.dart';
 import 'home_widget_service.dart';
 import 'lyrics_service.dart';
 import 'monochrome_api.dart';
@@ -598,6 +600,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         _queue = List.of(songs);
         _playlist = nextPlaylist;
         _currentIndex = safeIndex;
+        unawaited(_cacheComebackSongs(_queue));
       } catch (_) {
         _currentIndex = activePlayer.currentIndex;
         _currentIndexController.add(_currentIndex);
@@ -1404,6 +1407,56 @@ class GlobalAudioService with WidgetsBindingObserver {
       _recommendationFailures = 0;
       _nextRecommendationRetryAt = null;
     }
+  }
+
+  Future<void> _cacheComebackSongs(Iterable<Song> songs) async {
+    final batch = songs
+        .where((s) => s.id.trim().isNotEmpty && s.title.trim().isNotEmpty)
+        .toList();
+    if (batch.isEmpty) return;
+    try {
+      const key = 'loopin_comeback_song_pool';
+      final storage = AppStorage();
+      final merged = <Song>[];
+      final seen = <String>{};
+      for (final song in batch) {
+        if (seen.add(song.id)) {
+          merged.add(
+            Song(
+              id: song.id,
+              title: song.title,
+              artist: song.artist,
+              imageUrl: song.imageUrl,
+              mediaUrl: '',
+              album: song.album,
+              isrc: song.isrc,
+              language: song.language,
+              durationSeconds: song.durationSeconds,
+              tempo: song.tempo,
+              genre: song.genre,
+              lyricsId: song.lyricsId,
+            ),
+          );
+        }
+      }
+      final raw = await storage.read(key: key);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded.whereType<Map>()) {
+            final existing = Song.fromJson(Map<String, dynamic>.from(item));
+            if (existing.id.isNotEmpty && seen.add(existing.id)) {
+              merged.add(existing);
+              if (merged.length >= 20) break;
+            }
+          }
+        }
+      }
+      await storage.write(
+        key: key,
+        value: jsonEncode(merged.take(20).map((s) => s.toJson()).toList()),
+      );
+    } catch (_) {}
   }
 
   Future<void> applyAudioSettings(AudioSettings settings) async {

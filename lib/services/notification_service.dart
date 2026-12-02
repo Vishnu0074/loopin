@@ -1,11 +1,13 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 
+import '../data/comeback_messages.dart';
+import '../models/song.dart';
 import 'app_storage.dart';
-import 'music_quote_service.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._();
@@ -16,6 +18,7 @@ class NotificationService {
   static const _enabledKey = 'loopin_daily_reminders_enabled';
   static const _promptedKey = 'loopin_notification_permission_prompted';
   static const _lastMessageKey = 'loopin_last_comeback_message';
+  static const _songPoolKey = 'loopin_comeback_song_pool';
   static const _title = 'Loopin misses you 🎧';
   static const _reminderSlots = [
     (5201, 10), // 10:00 AM
@@ -24,9 +27,43 @@ class NotificationService {
   ];
 
   final _storage = AppStorage();
+  void Function(Song song)? _songTapHandler;
+  bool _methodHandlerAttached = false;
 
   bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  void registerSongTapHandler(void Function(Song song) onTap) {
+    _songTapHandler = onTap;
+    if (!isSupported || _methodHandlerAttached) return;
+    _methodHandlerAttached = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onSongTapped') {
+        _dispatchSongJson(call.arguments?.toString());
+      }
+    });
+  }
+
+  Future<void> consumePendingSongTap() async {
+    if (!isSupported) return;
+    try {
+      final raw = await _channel.invokeMethod<String>('consumePendingSong');
+      _dispatchSongJson(raw);
+    } catch (_) {}
+  }
+
+  void _dispatchSongJson(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final song = Song.fromJson(Map<String, dynamic>.from(decoded));
+        if (song.id.isNotEmpty) {
+          _songTapHandler?.call(song);
+        }
+      }
+    } catch (_) {}
+  }
 
   Future<bool> isDailyRemindersEnabled() async {
     try {
@@ -94,6 +131,22 @@ class NotificationService {
     } catch (_) {}
   }
 
+  Future<List<Song>> _loadLocalSongPool() async {
+    try {
+      final raw = await _storage.read(key: _songPoolKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((item) => Song.fromJson(Map<String, dynamic>.from(item)))
+          .where((s) => s.id.isNotEmpty && s.title.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> scheduleNextDayReminder() async {
     if (!isSupported) return;
     if (!await isDailyRemindersEnabled()) return;
@@ -105,33 +158,42 @@ class NotificationService {
       previous = await _storage.read(key: _lastMessageKey);
     } catch (_) {}
 
-    final quotes = await MusicQuoteService().availableQuotes();
-    final formatted = quotes
-        .map((q) => '“${q.quote}” — ${q.author}')
-        .toList();
-    final used = <String>{if (previous != null) previous};
     final random = Random();
+    final localSongs = await _loadLocalSongPool();
+    final suggestedSong = localSongs.isNotEmpty
+        ? localSongs[random.nextInt(localSongs.length)]
+        : null;
 
+    final usedMessages = <String>{};
     String? lastPicked;
-    for (final slot in _reminderSlots) {
+
+    for (var i = 0; i < _reminderSlots.length; i++) {
+      final slot = _reminderSlots[i];
       final slotId = slot.$1;
       final hour = slot.$2;
       final triggerAt = DateTime(now.year, now.month, now.day + 1, hour, 0);
 
-      var candidates = formatted.where((m) => !used.contains(m)).toList();
-      if (candidates.isEmpty) {
-        candidates = formatted;
+      // Middle slot (2 PM) features a random local-storage song suggestion
+      // when available; morning and night slots use playful comeback nudges.
+      final useSongSlot = i == 1 && suggestedSong != null;
+      final title = useSongSlot ? 'Tap to play 🎵' : _title;
+      final body = useSongSlot
+          ? ComebackMessages.songPrompt(suggestedSong, now.day + i)
+          : ComebackMessages.pickNext(previous, exclude: usedMessages);
+      final songJson = useSongSlot ? jsonEncode(suggestedSong.toJson()) : null;
+
+      usedMessages.add(body);
+      if (!useSongSlot) {
+        lastPicked = body;
       }
-      final body = candidates[random.nextInt(candidates.length)];
-      used.add(body);
-      lastPicked = body;
 
       try {
         await _channel.invokeMethod<bool>('scheduleComeback', {
           'slotId': slotId,
           'triggerAtMs': triggerAt.millisecondsSinceEpoch,
-          'title': _title,
+          'title': title,
           'body': body,
+          if (songJson != null) 'songJson': songJson,
         });
       } catch (_) {}
     }

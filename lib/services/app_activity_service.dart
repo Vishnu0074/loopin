@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../models/song.dart';
 import 'app_storage.dart';
+import 'audio_service.dart';
 import 'notification_service.dart';
 
 class AppActivityService with WidgetsBindingObserver {
@@ -20,6 +22,8 @@ class AppActivityService with WidgetsBindingObserver {
     if (_initialized) return;
     _initialized = true;
     WidgetsBinding.instance.addObserver(this);
+    _notifications.registerSongTapHandler(_handleNotificationSongTap);
+    unawaited(_notifications.consumePendingSongTap());
     unawaited(recordActivity());
   }
 
@@ -29,9 +33,16 @@ class AppActivityService with WidgetsBindingObserver {
     _initialized = false;
   }
 
+  void _handleNotificationSongTap(Song song) {
+    unawaited(
+      GlobalAudioService().playSong(song).catchError((Object _) {}),
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_notifications.consumePendingSongTap());
       unawaited(recordActivity());
     }
   }

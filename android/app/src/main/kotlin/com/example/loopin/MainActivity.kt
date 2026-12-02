@@ -45,9 +45,29 @@ class MainActivity : AudioServiceActivity() {
     private var presetReverb: PresetReverb? = null
     private var virtualizer: Virtualizer? = null
     private var effectSessionId: Int = 0
+    private var notificationsMethodChannel: MethodChannel? = null
+    private var pendingNotificationSongJson: String? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        captureNotificationSong(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val songJson = intent.getStringExtra(ComebackNotificationReceiver.EXTRA_SONG_JSON)
+        if (!songJson.isNullOrBlank()) {
+            pendingNotificationSongJson = songJson
+            notificationsMethodChannel?.invokeMethod("onSongTapped", songJson)
+        }
+    }
+
+    private fun captureNotificationSong(launchIntent: Intent?) {
+        val songJson = launchIntent?.getStringExtra(ComebackNotificationReceiver.EXTRA_SONG_JSON)
+        if (!songJson.isNullOrBlank()) {
+            pendingNotificationSongJson = songJson
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -228,7 +248,9 @@ class MainActivity : AudioServiceActivity() {
                 result.notImplemented()
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannel).setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannel)
+        notificationsMethodChannel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestPermission" -> {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -252,8 +274,14 @@ class MainActivity : AudioServiceActivity() {
                     val triggerAtMs = (call.argument<Number>("triggerAtMs")?.toLong() ?: 0L)
                     val title = call.argument<String>("title") ?: ComebackNotificationReceiver.DEFAULT_TITLE
                     val body = call.argument<String>("body") ?: ComebackNotificationReceiver.DEFAULT_BODY
-                    ComebackNotificationScheduler.schedule(this, slotId, triggerAtMs, title, body)
+                    val songJson = call.argument<String>("songJson")
+                    ComebackNotificationScheduler.schedule(this, slotId, triggerAtMs, title, body, songJson)
                     result.success(true)
+                }
+                "consumePendingSong" -> {
+                    val songJson = pendingNotificationSongJson
+                    pendingNotificationSongJson = null
+                    result.success(songJson)
                 }
                 "cancelComeback" -> {
                     ComebackNotificationScheduler.cancelAll(this)

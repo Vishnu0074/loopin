@@ -27,57 +27,73 @@ class ComebackNotificationReceiver : BroadcastReceiver() {
             if (!granted) return
         }
 
+        val slotId = intent.getIntExtra(EXTRA_SLOT_ID, 5201)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: DEFAULT_TITLE
         val body = intent.getStringExtra(EXTRA_BODY) ?: DEFAULT_BODY
-        ComebackNotificationScheduler.showNow(context, title, body)
+        val songJson = intent.getStringExtra(EXTRA_SONG_JSON)
+        ComebackNotificationScheduler.showNow(context, slotId, title, body, songJson)
     }
 
     companion object {
+        const val EXTRA_SLOT_ID = "com.example.loopin.COMEBACK_SLOT_ID"
         const val EXTRA_TITLE = "com.example.loopin.COMEBACK_TITLE"
         const val EXTRA_BODY = "com.example.loopin.COMEBACK_BODY"
+        const val EXTRA_SONG_JSON = "com.example.loopin.COMEBACK_SONG_JSON"
         const val DEFAULT_TITLE = "Loopin misses you 🎧"
-        const val DEFAULT_BODY = "Your next favourite song is waiting for you."
+        const val DEFAULT_BODY = "Your headphones are feeling ignored. Fix that in one tap."
     }
 }
 
 object ComebackNotificationScheduler {
     private const val PREFS_NAME = "loopin_comeback_notifications"
     private const val CHANNEL_ID = "loopin_comeback_channel"
-    private const val NOTIFICATION_ID = 5201
     private val SLOT_IDS = intArrayOf(5201, 5202, 5203)
 
-    fun schedule(context: Context, slotId: Int, triggerAtMs: Long, title: String, body: String) {
+    fun schedule(
+        context: Context,
+        slotId: Int,
+        triggerAtMs: Long,
+        title: String,
+        body: String,
+        songJson: String? = null
+    ) {
         if (triggerAtMs <= System.currentTimeMillis()) return
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putLong("trigger_at_ms_$slotId", triggerAtMs)
             .putString("title_$slotId", title)
             .putString("body_$slotId", body)
-            .apply()
+        if (songJson != null && songJson.isNotBlank()) {
+            editor.putString("song_json_$slotId", songJson)
+        } else {
+            editor.remove("song_json_$slotId")
+        }
+        editor.apply()
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = buildAlarmIntent(context, slotId, title, body)
+        val pendingIntent = buildAlarmIntent(context, slotId, title, body, songJson)
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
     }
 
     fun cancelAll(context: Context) {
         val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         for (slotId in SLOT_IDS) {
             editor.remove("trigger_at_ms_$slotId")
             editor.remove("title_$slotId")
             editor.remove("body_$slotId")
+            editor.remove("song_json_$slotId")
             val pendingIntent = buildAlarmIntent(
                 context,
                 slotId,
                 ComebackNotificationReceiver.DEFAULT_TITLE,
-                ComebackNotificationReceiver.DEFAULT_BODY
+                ComebackNotificationReceiver.DEFAULT_BODY,
+                null
             )
             alarmManager?.cancel(pendingIntent)
+            nm?.cancel(slotId)
         }
         editor.apply()
-
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        nm?.cancel(NOTIFICATION_ID)
     }
 
     fun rescheduleAfterBoot(context: Context) {
@@ -90,11 +106,18 @@ object ComebackNotificationScheduler {
                 ?: ComebackNotificationReceiver.DEFAULT_TITLE
             val body = prefs.getString("body_$slotId", ComebackNotificationReceiver.DEFAULT_BODY)
                 ?: ComebackNotificationReceiver.DEFAULT_BODY
-            schedule(context, slotId, triggerAt, title, body)
+            val songJson = prefs.getString("song_json_$slotId", null)
+            schedule(context, slotId, triggerAt, title, body, songJson)
         }
     }
 
-    fun showNow(context: Context, title: String, body: String) {
+    fun showNow(
+        context: Context,
+        slotId: Int,
+        title: String,
+        body: String,
+        songJson: String?
+    ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -102,17 +125,20 @@ object ComebackNotificationScheduler {
                 "Daily listening reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Gentle reminders when you haven't opened Loopin today"
+                description = "Playful reminders and song suggestions when you haven't opened Loopin today"
             }
             nm.createNotificationChannel(channel)
         }
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (!songJson.isNullOrBlank()) {
+                putExtra(ComebackNotificationReceiver.EXTRA_SONG_JSON, songJson)
+            }
         }
         val contentIntent = PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID,
+            slotId,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -127,18 +153,23 @@ object ComebackNotificationScheduler {
             .setContentIntent(contentIntent)
             .build()
 
-        nm.notify(NOTIFICATION_ID, notification)
+        nm.notify(slotId, notification)
     }
 
     private fun buildAlarmIntent(
         context: Context,
         slotId: Int,
         title: String,
-        body: String
+        body: String,
+        songJson: String?
     ): PendingIntent {
         val intent = Intent(context, ComebackNotificationReceiver::class.java).apply {
+            putExtra(ComebackNotificationReceiver.EXTRA_SLOT_ID, slotId)
             putExtra(ComebackNotificationReceiver.EXTRA_TITLE, title)
             putExtra(ComebackNotificationReceiver.EXTRA_BODY, body)
+            if (!songJson.isNullOrBlank()) {
+                putExtra(ComebackNotificationReceiver.EXTRA_SONG_JSON, songJson)
+            }
         }
         return PendingIntent.getBroadcast(
             context,

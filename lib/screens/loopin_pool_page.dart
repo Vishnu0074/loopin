@@ -152,15 +152,18 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     if (_songs.isEmpty || _playing) return;
     setState(() => _playing = true);
     try {
+      if (startSong != null && !_contains(startSong.id)) {
+        await _addSong(startSong);
+        await _load();
+      }
       final songs = _songs.map(_toSong).toList();
       final startIndex = startSong == null
           ? 0
           : songs.indexWhere((song) => song.id == startSong.id);
-      if (startSong != null && startIndex < 0) {
-        await _addSong(startSong);
-        await _load();
-      }
-      await GlobalAudioService().playPool(_songs.map(_toSong).toList());
+      await GlobalAudioService().playPool(
+        songs,
+        initialIndex: startIndex < 0 ? 0 : startIndex,
+      );
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

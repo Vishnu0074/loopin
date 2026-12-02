@@ -173,31 +173,34 @@ class _ExploreWheelSlide extends StatefulWidget {
 class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
     with SingleTickerProviderStateMixin {
   static const _entries = [
-    _WheelEntry('Forgotten', 'A. R. Rahman', [
-      Color(0xFF1E2028),
-      Color(0xFF565E7D),
-    ]),
-    _WheelEntry('Dreams', 'Billie Eilish', [
-      Color(0xFF141E1B),
-      Color(0xFF3E7B67),
-    ]),
-    _WheelEntry('Horizon', 'Anirudh Ravichander', [
+    _WheelEntry('Illuminati', 'Sushin Shyam, Dabzee · Malayalam', [
       Color(0xFF2B193D),
       Color(0xFF9E5B7B),
     ]),
-    _WheelEntry('Daylight', 'The Weeknd', [
+    _WheelEntry('Blinding Lights', 'The Weeknd · English', [
       Color(0xFF101012),
       Color(0xFF3B3B44),
     ]),
-    _WheelEntry('Cassette', 'Shreya Ghoshal', [
-      Color(0xFF1E2430),
-      Color(0xFF6B7B93),
+    _WheelEntry('Munbe Vaa', 'A. R. Rahman, Shreya Ghoshal · Tamil', [
+      Color(0xFF1E2028),
+      Color(0xFF565E7D),
     ]),
-    _WheelEntry('Crimson', 'Sushin Shyam', [
+    _WheelEntry('Aaraadhike', 'Vishnu Vijay, Sooraj Santhosh · Malayalam', [
+      Color(0xFF141E1B),
+      Color(0xFF3E7B67),
+    ]),
+    _WheelEntry('Birds of a Feather', 'Billie Eilish · Trending', [
+      Color(0xFF15202B),
+      Color(0xFF2E6F95),
+    ]),
+    _WheelEntry('Arabic Kuthu', 'Anirudh Ravichander, Jonita Gandhi · Tamil', [
       Color(0xFF341428),
       Color(0xFF83385D),
     ]),
-    _WheelEntry('Phantom', 'Dua Lipa', [Color(0xFF15202B), Color(0xFF2E6F95)]),
+    _WheelEntry('Levitating', 'Dua Lipa · English', [
+      Color(0xFF1E2430),
+      Color(0xFF6B7B93),
+    ]),
   ];
 
   late final AnimationController _controller;
@@ -332,13 +335,13 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
 
     return Positioned(
       top: y,
-      left: x,
+      right: x,
       width: (maxWidth - x).clamp(180.0, maxWidth),
       child: Opacity(
         opacity: opacity,
         child: Transform.scale(
           scale: scale,
-          alignment: Alignment.centerLeft,
+          alignment: Alignment.centerRight,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
             decoration: BoxDecoration(
@@ -359,6 +362,64 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
             ),
             child: Row(
               children: [
+                if (focus > 0.5) ...[
+                  Opacity(
+                    opacity: ((focus - 0.5) / 0.5).clamp(0.0, 1.0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceElevated,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: palette.divider),
+                      ),
+                      child: Text(
+                        'Play',
+                        style: TextStyle(
+                          color: palette.text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        entry.title,
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        entry.artist,
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
                 Container(
                   width: discSize,
                   height: discSize,
@@ -406,60 +467,6 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
                     ],
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        entry.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        entry.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (focus > 0.5)
-                  Opacity(
-                    opacity: ((focus - 0.5) / 0.5).clamp(0.0, 1.0),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.surfaceElevated,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: palette.divider),
-                      ),
-                      child: Text(
-                        'Play',
-                        style: TextStyle(
-                          color: palette.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),

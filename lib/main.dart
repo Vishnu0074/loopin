@@ -80,22 +80,8 @@ class _FirstRunGate extends StatefulWidget {
 class _FirstRunGateState extends State<_FirstRunGate> {
   static const _seenKey = 'loopin_onboarding_seen';
   final _storage = AppStorage();
-  bool? _seen;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkSeen();
-  }
-
-  Future<void> _checkSeen() async {
-    try {
-      final value = await _storage.read(key: _seenKey);
-      if (mounted) setState(() => _seen = value == 'true');
-    } catch (_) {
-      if (mounted) setState(() => _seen = true);
-    }
-  }
+  // Development mode: display onboarding on every restart.
+  bool _seen = false;
 
   Future<void> _completeOnboarding() async {
     setState(() => _seen = true);
@@ -106,8 +92,7 @@ class _FirstRunGateState extends State<_FirstRunGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_seen == null) return const SplashScreen();
-    if (_seen == false) {
+    if (!_seen) {
       return OnboardingPage(onComplete: _completeOnboarding);
     }
     return const _AuthGate();

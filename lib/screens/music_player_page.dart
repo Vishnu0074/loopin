@@ -187,8 +187,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                       child: SingleChildScrollView(
                                         physics:
                                             const AlwaysScrollableScrollPhysics(
-                                          parent: BouncingScrollPhysics(),
-                                        ),
+                                              parent: BouncingScrollPhysics(),
+                                            ),
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -1163,7 +1163,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _echoControls(player, accent),
         const SizedBox(height: 20),
         _secondaryActions(),
-        const SizedBox(height: 26),
+        const SizedBox(height: 22),
+        _upNext(),
+        const SizedBox(height: 24),
         const Text(
           'MORE FROM THIS ARTIST',
           style: TextStyle(
@@ -1605,35 +1607,55 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             padding: const EdgeInsets.only(top: 14),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.12),
-                        accent.withValues(alpha: 0.08),
-                        AppColors.surfaceElevated.withValues(alpha: 0.58),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
+              child: kIsWeb
+                  ? Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.14),
+                            accent.withValues(alpha: 0.10),
+                            AppColors.surfaceElevated.withValues(alpha: 0.85),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
                       ),
-                    ],
-                  ),
-                  child: _secondaryActions(),
-                ),
-              ),
+                      child: _secondaryActions(),
+                    )
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.white.withValues(alpha: 0.12),
+                              accent.withValues(alpha: 0.08),
+                              AppColors.surfaceElevated.withValues(alpha: 0.58),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: _secondaryActions(),
+                      ),
+                    ),
             ),
           ),
   );
@@ -1929,7 +1951,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               );
         if (sleeve) {
           return Material(
-            key: ValueKey(track.id),
+            key: ValueKey('$actualIndex:${track.id}'),
             color: Colors.transparent,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -2032,7 +2054,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           );
         }
         return Material(
-          key: ValueKey(track.id),
+          key: ValueKey('$actualIndex:${track.id}'),
           type: MaterialType.transparency,
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -2639,7 +2661,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   ),
                   Row(
                     children: [
-                      Icon(Icons.surround_sound_rounded, color: AppColors.accent),
+                      Icon(
+                        Icons.surround_sound_rounded,
+                        color: AppColors.accent,
+                      ),
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
@@ -2706,7 +2731,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       min: 0,
                       max: 1,
                       divisions: 20,
-                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      valueLabel: (v) =>
+                          v < 0.01 ? 'Off' : '${(v * 100).round()}%',
                       onChanged: _audio.set3dEqIntensity,
                       minLabel: 'Neutral',
                       maxLabel: 'Warm',
@@ -2718,7 +2744,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       min: 0,
                       max: 1,
                       divisions: 20,
-                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      valueLabel: (v) =>
+                          v < 0.01 ? 'Off' : '${(v * 100).round()}%',
                       onChanged: _audio.set3dReverb,
                       minLabel: 'Dry',
                       maxLabel: 'Deep',
@@ -2730,7 +2757,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       min: 0,
                       max: 1,
                       divisions: 20,
-                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      valueLabel: (v) =>
+                          v < 0.01 ? 'Off' : '${(v * 100).round()}%',
                       onChanged: _audio.set3dAmbience,
                       minLabel: 'Close',
                       maxLabel: 'Spacious',
@@ -2738,10 +2766,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     const SizedBox(height: 8),
                     Text(
                       'EQ, reverb and ambience use Android audio-session effects. Playback speed works across supported players.',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: AppColors.muted, fontSize: 11),
                     ),
                   ],
                 ],
@@ -3255,7 +3280,9 @@ class _ScallopedCirclePainter extends CustomPainter {
     }
     path.close();
 
-    canvas.drawShadow(path, color.withValues(alpha: 0.45), 14, false);
+    if (!kIsWeb) {
+      canvas.drawShadow(path, color.withValues(alpha: 0.45), 14, false);
+    }
     canvas.drawPath(path, Paint()..color = color);
   }
 
@@ -3492,12 +3519,14 @@ class _SleeveSeekerPainter extends CustomPainter {
         ),
         const Radius.circular(trackHeight / 2),
       );
-      canvas.drawShadow(
-        Path()..addRRect(activeRect),
-        activeColor.withValues(alpha: 0.45),
-        6,
-        false,
-      );
+      if (!kIsWeb) {
+        canvas.drawShadow(
+          Path()..addRRect(activeRect),
+          activeColor.withValues(alpha: 0.45),
+          6,
+          false,
+        );
+      }
       canvas.drawRRect(
         activeRect,
         Paint()
@@ -3509,13 +3538,15 @@ class _SleeveSeekerPainter extends CustomPainter {
 
     // Mini vinyl-spindle thumb
     final thumbCenter = Offset(thumbX, midY);
-    canvas.drawCircle(
-      thumbCenter,
-      9.5,
-      Paint()
-        ..color = activeColor.withValues(alpha: 0.25)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
+    if (!kIsWeb) {
+      canvas.drawCircle(
+        thumbCenter,
+        9.5,
+        Paint()
+          ..color = activeColor.withValues(alpha: 0.25)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+    }
     canvas.drawCircle(
       thumbCenter,
       7.5,

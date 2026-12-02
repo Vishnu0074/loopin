@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -87,18 +88,23 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   @override
   void initState() {
     super.initState();
-    _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen(
-      (frame) {
-        if (_sharingSystemAudio && _host && _connected && frame is Uint8List) {
-          _socket?.sink.add(frame);
-        }
-      },
-      onError: (Object error) {
-        if (mounted) {
-          setState(() => _error = "System audio capture failed: $error");
-        }
-      },
-    );
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen(
+        (frame) {
+          if (_sharingSystemAudio &&
+              _host &&
+              _connected &&
+              frame is Uint8List) {
+            _socket?.sink.add(frame);
+          }
+        },
+        onError: (Object error) {
+          if (mounted) {
+            setState(() => _error = "System audio capture failed: $error");
+          }
+        },
+      );
+    }
     _playerStates = _audio.playerStateStream.listen((s) {
       if (_host && _connected && mounted) {
         setState(() => _playing = s.playing);

@@ -59,24 +59,17 @@ class PlaylistService {
   Future<void> removePoolSong(int id, String songId) => removeSong(id, songId);
 
   Future<List<Song>> mostReplayed({int limit = 8}) async {
-    final data = await historyPage(page: 1, pageSize: 50);
-    final rows = (data['items'] as List? ?? const [])
+    final data = await _api.get('/listening/stats/');
+    final rows = (data['top_songs'] as List? ?? const [])
         .whereType<Map>()
-        .toList()
-      ..sort((a, b) =>
-          ((b['play_count'] as num?)?.toInt() ?? 0).compareTo(
-            (a['play_count'] as num?)?.toInt() ?? 0,
-          ));
-    return rows.take(limit).map((row) => Song(
+        .take(limit);
+    return rows.map((row) => Song(
       id: row['song_id']?.toString() ?? '',
       title: row['title']?.toString() ?? 'Unknown Title',
       artist: row['artist']?.toString() ?? 'Unknown Artist',
-      album: row['album']?.toString(),
       imageUrl: row['image_url']?.toString() ?? '',
       mediaUrl: '',
-      language: row['language']?.toString(),
-      genre: row['genre']?.toString(),
-    )).where((song) => song.id.isNotEmpty && !Song.isBlockedAlbum(song.album)).toList();
+    )).where((song) => song.id.isNotEmpty).toList();
   }
 
   Future<Map<String,dynamic>> stats() => StatsService().getCombinedStats();

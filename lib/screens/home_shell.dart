@@ -1,10 +1,12 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_snackbar.dart';
 import 'discover_page.dart';
 import 'home.dart';
 import 'library_page.dart';
@@ -21,6 +23,7 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   late final LibraryBloc _libraryBloc;
   bool _libraryLoaded = false;
+  DateTime? _lastBackPressAt;
 
   @override
   void initState() {
@@ -49,11 +52,28 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _index = value);
   }
 
+  void _handleBackPress() {
+    final now = DateTime.now();
+    final last = _lastBackPressAt;
+    if (last != null && now.difference(last) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    LoopinSnackBar.show(context, 'Press again to close the app.');
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
       value: _libraryBloc,
-      child: LayoutBuilder(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _handleBackPress();
+        },
+        child: LayoutBuilder(
         builder: (context, constraints) {
           final desktop = constraints.maxWidth >= 900;
           final isWide = constraints.maxWidth >= 1150;
@@ -155,6 +175,7 @@ class _HomeShellState extends State<HomeShell> {
             ),
           );
         },
+      ),
       ),
     );
   }

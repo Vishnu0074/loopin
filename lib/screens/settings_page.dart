@@ -257,7 +257,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: _remindersLoading
                         ? 'Checking reminder preference…'
                         : _dailyRemindersEnabled
-                            ? '8:00 PM reminder if you haven’t opened Loopin'
+                            ? '10 AM, 2 PM & 10 PM reminders if you haven’t opened Loopin'
                             : 'Daily comeback notifications are off',
                     value: _dailyRemindersEnabled,
                     onChanged: _remindersLoading || _remindersUpdating

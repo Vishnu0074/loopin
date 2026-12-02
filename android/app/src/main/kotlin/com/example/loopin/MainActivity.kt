@@ -248,14 +248,15 @@ class MainActivity : AudioServiceActivity() {
                     result.success(granted)
                 }
                 "scheduleComeback" -> {
+                    val slotId = call.argument<Number>("slotId")?.toInt() ?: 5201
                     val triggerAtMs = (call.argument<Number>("triggerAtMs")?.toLong() ?: 0L)
                     val title = call.argument<String>("title") ?: ComebackNotificationReceiver.DEFAULT_TITLE
                     val body = call.argument<String>("body") ?: ComebackNotificationReceiver.DEFAULT_BODY
-                    ComebackNotificationScheduler.schedule(this, triggerAtMs, title, body)
+                    ComebackNotificationScheduler.schedule(this, slotId, triggerAtMs, title, body)
                     result.success(true)
                 }
                 "cancelComeback" -> {
-                    ComebackNotificationScheduler.cancel(this)
+                    ComebackNotificationScheduler.cancelAll(this)
                     result.success(true)
                 }
                 else -> result.notImplemented()

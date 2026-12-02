@@ -17,6 +17,11 @@ class NotificationService {
   static const _promptedKey = 'loopin_notification_permission_prompted';
   static const _lastMessageKey = 'loopin_last_comeback_message';
   static const _title = 'Loopin misses you 🎧';
+  static const _reminderSlots = [
+    (5201, 10), // 10:00 AM
+    (5202, 14), // 2:00 PM
+    (5203, 22), // 10:00 PM
+  ];
 
   final _storage = AppStorage();
 
@@ -95,7 +100,6 @@ class NotificationService {
     if (!await hasPermission()) return;
 
     final now = DateTime.now();
-    final nextEightPm = DateTime(now.year, now.month, now.day + 1, 20, 0);
     String? previous;
     try {
       previous = await _storage.read(key: _lastMessageKey);
@@ -105,21 +109,37 @@ class NotificationService {
     final formatted = quotes
         .map((q) => '“${q.quote}” — ${q.author}')
         .toList();
-    final candidates = previous == null || formatted.length <= 1
-        ? formatted
-        : formatted.where((m) => m != previous).toList();
-    final pool = candidates.isEmpty ? formatted : candidates;
-    final body = pool[Random().nextInt(pool.length)];
-    try {
-      await _storage.write(key: _lastMessageKey, value: body);
-    } catch (_) {}
+    final used = <String>{if (previous != null) previous};
+    final random = Random();
 
-    try {
-      await _channel.invokeMethod<bool>('scheduleComeback', {
-        'triggerAtMs': nextEightPm.millisecondsSinceEpoch,
-        'title': _title,
-        'body': body,
-      });
-    } catch (_) {}
+    String? lastPicked;
+    for (final slot in _reminderSlots) {
+      final slotId = slot.$1;
+      final hour = slot.$2;
+      final triggerAt = DateTime(now.year, now.month, now.day + 1, hour, 0);
+
+      var candidates = formatted.where((m) => !used.contains(m)).toList();
+      if (candidates.isEmpty) {
+        candidates = formatted;
+      }
+      final body = candidates[random.nextInt(candidates.length)];
+      used.add(body);
+      lastPicked = body;
+
+      try {
+        await _channel.invokeMethod<bool>('scheduleComeback', {
+          'slotId': slotId,
+          'triggerAtMs': triggerAt.millisecondsSinceEpoch,
+          'title': _title,
+          'body': body,
+        });
+      } catch (_) {}
+    }
+
+    if (lastPicked != null) {
+      try {
+        await _storage.write(key: _lastMessageKey, value: lastPicked);
+      } catch (_) {}
+    }
   }
 }

@@ -42,53 +42,56 @@ class ComebackNotificationReceiver : BroadcastReceiver() {
 
 object ComebackNotificationScheduler {
     private const val PREFS_NAME = "loopin_comeback_notifications"
-    private const val KEY_TRIGGER_AT = "trigger_at_ms"
-    private const val KEY_TITLE = "title"
-    private const val KEY_BODY = "body"
     private const val CHANNEL_ID = "loopin_comeback_channel"
     private const val NOTIFICATION_ID = 5201
-    private const val REQUEST_CODE = 5201
+    private val SLOT_IDS = intArrayOf(5201, 5202, 5203)
 
-    fun schedule(context: Context, triggerAtMs: Long, title: String, body: String) {
+    fun schedule(context: Context, slotId: Int, triggerAtMs: Long, title: String, body: String) {
         if (triggerAtMs <= System.currentTimeMillis()) return
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_TRIGGER_AT, triggerAtMs)
-            .putString(KEY_TITLE, title)
-            .putString(KEY_BODY, body)
+            .putLong("trigger_at_ms_$slotId", triggerAtMs)
+            .putString("title_$slotId", title)
+            .putString("body_$slotId", body)
             .apply()
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = buildAlarmIntent(context, title, body)
+        val pendingIntent = buildAlarmIntent(context, slotId, title, body)
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
     }
 
-    fun cancel(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .remove(KEY_TRIGGER_AT)
-            .remove(KEY_TITLE)
-            .remove(KEY_BODY)
-            .apply()
+    fun cancelAll(context: Context) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        for (slotId in SLOT_IDS) {
+            editor.remove("trigger_at_ms_$slotId")
+            editor.remove("title_$slotId")
+            editor.remove("body_$slotId")
+            val pendingIntent = buildAlarmIntent(
+                context,
+                slotId,
+                ComebackNotificationReceiver.DEFAULT_TITLE,
+                ComebackNotificationReceiver.DEFAULT_BODY
+            )
+            alarmManager?.cancel(pendingIntent)
+        }
+        editor.apply()
 
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = buildAlarmIntent(
-            context,
-            ComebackNotificationReceiver.DEFAULT_TITLE,
-            ComebackNotificationReceiver.DEFAULT_BODY
-        )
-        alarmManager.cancel(pendingIntent)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         nm?.cancel(NOTIFICATION_ID)
     }
 
     fun rescheduleAfterBoot(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val triggerAt = prefs.getLong(KEY_TRIGGER_AT, 0L)
-        if (triggerAt <= System.currentTimeMillis()) return
-        val title = prefs.getString(KEY_TITLE, ComebackNotificationReceiver.DEFAULT_TITLE)
-            ?: ComebackNotificationReceiver.DEFAULT_TITLE
-        val body = prefs.getString(KEY_BODY, ComebackNotificationReceiver.DEFAULT_BODY)
-            ?: ComebackNotificationReceiver.DEFAULT_BODY
-        schedule(context, triggerAt, title, body)
+        val now = System.currentTimeMillis()
+        for (slotId in SLOT_IDS) {
+            val triggerAt = prefs.getLong("trigger_at_ms_$slotId", 0L)
+            if (triggerAt <= now) continue
+            val title = prefs.getString("title_$slotId", ComebackNotificationReceiver.DEFAULT_TITLE)
+                ?: ComebackNotificationReceiver.DEFAULT_TITLE
+            val body = prefs.getString("body_$slotId", ComebackNotificationReceiver.DEFAULT_BODY)
+                ?: ComebackNotificationReceiver.DEFAULT_BODY
+            schedule(context, slotId, triggerAt, title, body)
+        }
     }
 
     fun showNow(context: Context, title: String, body: String) {
@@ -109,7 +112,7 @@ object ComebackNotificationScheduler {
         }
         val contentIntent = PendingIntent.getActivity(
             context,
-            REQUEST_CODE,
+            NOTIFICATION_ID,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -127,14 +130,19 @@ object ComebackNotificationScheduler {
         nm.notify(NOTIFICATION_ID, notification)
     }
 
-    private fun buildAlarmIntent(context: Context, title: String, body: String): PendingIntent {
+    private fun buildAlarmIntent(
+        context: Context,
+        slotId: Int,
+        title: String,
+        body: String
+    ): PendingIntent {
         val intent = Intent(context, ComebackNotificationReceiver::class.java).apply {
             putExtra(ComebackNotificationReceiver.EXTRA_TITLE, title)
             putExtra(ComebackNotificationReceiver.EXTRA_BODY, body)
         }
         return PendingIntent.getBroadcast(
             context,
-            REQUEST_CODE,
+            slotId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

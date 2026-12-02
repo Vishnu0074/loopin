@@ -42,6 +42,18 @@ class MusicQuoteService {
     return pool[daySeed % pool.length];
   }
 
+  Future<List<MusicQuote>> availableQuotes() async {
+    if (_memoryCache != null && _memoryCache!.isNotEmpty) {
+      return _memoryCache!;
+    }
+    final cached = await _readCachedQuotes();
+    if (cached.isNotEmpty) {
+      _memoryCache = cached;
+      return cached;
+    }
+    return FallbackMusicQuotes.quotes;
+  }
+
   Future<MusicQuote> loadQuote() async {
     final cached = await _readCachedQuotes();
     if (cached.isNotEmpty) {

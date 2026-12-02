@@ -1,9 +1,11 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 
-import '../data/comeback_messages.dart';
 import 'app_storage.dart';
+import 'music_quote_service.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._();
@@ -99,7 +101,15 @@ class NotificationService {
       previous = await _storage.read(key: _lastMessageKey);
     } catch (_) {}
 
-    final body = ComebackMessages.pickNext(previous);
+    final quotes = await MusicQuoteService().availableQuotes();
+    final formatted = quotes
+        .map((q) => '“${q.quote}” — ${q.author}')
+        .toList();
+    final candidates = previous == null || formatted.length <= 1
+        ? formatted
+        : formatted.where((m) => m != previous).toList();
+    final pool = candidates.isEmpty ? formatted : candidates;
+    final body = pool[Random().nextInt(pool.length)];
     try {
       await _storage.write(key: _lastMessageKey, value: body);
     } catch (_) {}

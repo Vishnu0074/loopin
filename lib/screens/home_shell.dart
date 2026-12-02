@@ -130,8 +130,8 @@ class _HomeShellState extends State<HomeShell> {
                           label: Text('Together'),
                         ),
                         NavigationRailDestination(
-                          icon: Icon(Icons.explore_outlined),
-                          selectedIcon: Icon(Icons.explore_rounded),
+                          icon: Icon(Icons.search_outlined),
+                          selectedIcon: Icon(Icons.search_rounded),
                           label: Text('Discover'),
                         ),
                         NavigationRailDestination(
@@ -203,8 +203,8 @@ class _FloatingPillNavigationBar extends StatelessWidget {
     ),
     _NavItem(
       label: 'Discover',
-      icon: Icons.explore_outlined,
-      selectedIcon: Icons.explore_rounded,
+      icon: Icons.search_outlined,
+      selectedIcon: Icons.search_rounded,
     ),
     _NavItem(
       label: 'Library',

@@ -6,7 +6,10 @@ import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
 import 'screens/music_preferences_page.dart';
 import 'screens/music_player_page.dart';
+import 'screens/onboarding_page.dart';
 import 'screens/splash.dart';
+import 'services/app_activity_service.dart';
+import 'services/app_storage.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
 import 'theme/app_theme.dart';
@@ -15,6 +18,8 @@ import 'bloc/auth_bloc.dart';
 
 final GlobalKey<ScaffoldMessengerState> loopinScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
+final GlobalKey<NavigatorState> loopinNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 class LoopinApp extends StatelessWidget {
   const LoopinApp({super.key});
@@ -32,34 +37,81 @@ class LoopinApp extends StatelessWidget {
           return AnimatedBuilder(
             animation: themeController,
             builder: (context, _) => MaterialApp(
+            navigatorKey: loopinNavigatorKey,
             scaffoldMessengerKey: loopinScaffoldMessengerKey,
             debugShowCheckedModeBanner: false,
             title: 'Loopin',
             theme: AppTheme.build(themeController.palette),
             home: BlocListener<AuthBloc, AuthState>(
-              listenWhen: (previous, current) =>
-                  current is AuthUnauthenticated &&
-                  current.message != null &&
-                  current.message!.isNotEmpty,
+              listenWhen: (previous, current) => current is AuthUnauthenticated,
               listener: (context, state) {
                 if (state is AuthUnauthenticated) {
-                  loopinScaffoldMessengerKey.currentState
-                    ?..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(state.message!),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
+                  loopinNavigatorKey.currentState?.popUntil(
+                    (route) => route.isFirst,
+                  );
+                  if (state.message != null && state.message!.isNotEmpty) {
+                    loopinScaffoldMessengerKey.currentState
+                      ?..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(state.message!),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                  }
                 }
               },
-              child: const _AuthGate(),
+              child: const _FirstRunGate(),
             ),
           ),
           );
         },
       ),
     );
+  }
+}
+
+class _FirstRunGate extends StatefulWidget {
+  const _FirstRunGate();
+
+  @override
+  State<_FirstRunGate> createState() => _FirstRunGateState();
+}
+
+class _FirstRunGateState extends State<_FirstRunGate> {
+  static const _seenKey = 'loopin_onboarding_seen';
+  final _storage = AppStorage();
+  bool? _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSeen();
+  }
+
+  Future<void> _checkSeen() async {
+    try {
+      final value = await _storage.read(key: _seenKey);
+      if (mounted) setState(() => _seen = value == 'true');
+    } catch (_) {
+      if (mounted) setState(() => _seen = true);
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    setState(() => _seen = true);
+    try {
+      await _storage.write(key: _seenKey, value: 'true');
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_seen == null) return const SplashScreen();
+    if (_seen == false) {
+      return OnboardingPage(onComplete: _completeOnboarding);
+    }
+    return const _AuthGate();
   }
 }
 
@@ -129,6 +181,7 @@ void main() {
     await diagnostics.initialize();
     await themeController.load();
     await MusicPlayerPage.preloadMode();
+    AppActivityService().initialize();
     FlutterError.onError = (details) {
       FlutterError.presentError(details);
       diagnostics.exception(

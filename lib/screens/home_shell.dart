@@ -1,10 +1,12 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_snackbar.dart';
 import 'discover_page.dart';
 import 'home.dart';
 import 'library_page.dart';
@@ -21,6 +23,7 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   late final LibraryBloc _libraryBloc;
   bool _libraryLoaded = false;
+  DateTime? _lastBackPressAt;
 
   @override
   void initState() {
@@ -49,112 +52,130 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _index = value);
   }
 
+  void _handleBackPress() {
+    final now = DateTime.now();
+    final last = _lastBackPressAt;
+    if (last != null && now.difference(last) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    LoopinSnackBar.show(context, 'Press again to close the app.');
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
       value: _libraryBloc,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final desktop = constraints.maxWidth >= 900;
-          final isWide = constraints.maxWidth >= 1150;
-          final content = IndexedStack(index: _index, children: _pages);
-          if (desktop) {
-            return Scaffold(
-              body: Row(
-                children: [
-                  NavigationRail(
-                    extended: isWide,
-                    minWidth: 88,
-                    minExtendedWidth: 200,
-                    selectedIndex: _index,
-                    onDestinationSelected: _selectTab,
-                    labelType: isWide
-                        ? NavigationRailLabelType.none
-                        : NavigationRailLabelType.all,
-                    leading: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 24,
-                        horizontal: 16,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const AnimatedMorphingEq(
-                            color: Colors.pinkAccent,
-                            size: 30,
-                          ),
-                          if (isWide) ...[
-                            const SizedBox(width: 12),
-                            const Text(
-                              'Loopin',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.5,
-                                color: Colors.white,
-                              ),
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _handleBackPress();
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final desktop = constraints.maxWidth >= 900;
+            final isWide = constraints.maxWidth >= 1150;
+            final content = IndexedStack(index: _index, children: _pages);
+            if (desktop) {
+              return Scaffold(
+                body: Row(
+                  children: [
+                    NavigationRail(
+                      extended: isWide,
+                      minWidth: 88,
+                      minExtendedWidth: 200,
+                      selectedIndex: _index,
+                      onDestinationSelected: _selectTab,
+                      labelType: isWide
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      leading: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 24,
+                          horizontal: 16,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AnimatedMorphingEq(
+                              color: Colors.pinkAccent,
+                              size: 30,
                             ),
+                            if (isWide) ...[
+                              const SizedBox(width: 12),
+                              const Text(
+                                'Loopin',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
+                      destinations: const [
+                        NavigationRailDestination(
+                          icon: Icon(Icons.home_outlined),
+                          selectedIcon: Icon(Icons.home_rounded),
+                          label: Text('Home'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.headphones_outlined),
+                          selectedIcon: Icon(Icons.headphones_rounded),
+                          label: Text('Together'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.search_outlined),
+                          selectedIcon: Icon(Icons.search_rounded),
+                          label: Text('Discover'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.library_music_outlined),
+                          selectedIcon: Icon(Icons.library_music_rounded),
+                          label: Text('Library'),
+                        ),
+                      ],
                     ),
-                    destinations: const [
-                      NavigationRailDestination(
-                        icon: Icon(Icons.home_outlined),
-                        selectedIcon: Icon(Icons.home_rounded),
-                        label: Text('Home'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.headphones_outlined),
-                        selectedIcon: Icon(Icons.headphones_rounded),
-                        label: Text('Together'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.explore_outlined),
-                        selectedIcon: Icon(Icons.explore_rounded),
-                        label: Text('Discover'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.library_music_outlined),
-                        selectedIcon: Icon(Icons.library_music_rounded),
-                        label: Text('Library'),
-                      ),
-                    ],
+                    const VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: Colors.white10,
+                    ),
+                    Expanded(child: content),
+                  ],
+                ),
+                bottomNavigationBar: const MiniPlayer(),
+              );
+            }
+            return Scaffold(
+              body: Stack(
+                children: [
+                  Positioned.fill(child: content),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const MiniPlayer(),
+                        _FloatingPillNavigationBar(
+                          selectedIndex: _index,
+                          onDestinationSelected: _selectTab,
+                        ),
+                      ],
+                    ),
                   ),
-                  const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: Colors.white10,
-                  ),
-                  Expanded(child: content),
                 ],
               ),
-              bottomNavigationBar: const MiniPlayer(),
             );
-          }
-          return Scaffold(
-            body: Stack(
-              children: [
-                Positioned.fill(child: content),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const MiniPlayer(),
-                      _FloatingPillNavigationBar(
-                        selectedIndex: _index,
-                        onDestinationSelected: _selectTab,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -182,8 +203,8 @@ class _FloatingPillNavigationBar extends StatelessWidget {
     ),
     _NavItem(
       label: 'Discover',
-      icon: Icons.explore_outlined,
-      selectedIcon: Icons.explore_rounded,
+      icon: Icons.search_outlined,
+      selectedIcon: Icons.search_rounded,
     ),
     _NavItem(
       label: 'Library',

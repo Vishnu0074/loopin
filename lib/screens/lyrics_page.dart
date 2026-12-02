@@ -44,6 +44,13 @@ class _LyricsPageState extends State<LyricsPage> {
       _loading = false;
       _setupLineKeys(cached);
       _activeLineIndex = _calculateActiveLine(_audio.currentPosition);
+      if (_activeLineIndex != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_autoScroll && _activeLineIndex != null) {
+            _scrollToActiveLine(_activeLineIndex!, immediate: true);
+          }
+        });
+      }
     }
 
     _loadSong(_currentSong);
@@ -111,18 +118,37 @@ class _LyricsPageState extends State<LyricsPage> {
     return active;
   }
 
-  void _scrollToActiveLine(int index) {
-    if (index < 0 || index >= _lineKeys.length) return;
+  void _scrollToActiveLine(
+    int index, {
+    bool immediate = false,
+    int retry = 0,
+  }) {
+    if (!mounted || index < 0 || index >= _lineKeys.length) return;
     final key = _lineKeys[index];
     final currentContext = key.currentContext;
     if (currentContext != null) {
       Scrollable.ensureVisible(
         currentContext,
         alignment: 0.4,
-        duration: const Duration(milliseconds: 350),
+        duration: immediate
+            ? Duration.zero
+            : const Duration(milliseconds: 350),
         curve: Curves.easeOutCubic,
       );
+      return;
     }
+
+    if (!_scrollController.hasClients || _data == null || retry >= 2) return;
+    final position = _scrollController.position;
+    final total = (_data!.lines.length + 1).clamp(1, 100000);
+    final fraction = ((index + 1) / total).clamp(0.0, 1.0);
+    final targetOffset =
+        (position.maxScrollExtent * fraction - position.viewportDimension * 0.25)
+            .clamp(0.0, position.maxScrollExtent);
+    _scrollController.jumpTo(targetOffset);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToActiveLine(index, immediate: immediate, retry: retry + 1);
+    });
   }
 
   Future<void> _loadSong(Song song) async {
@@ -137,7 +163,7 @@ class _LyricsPageState extends State<LyricsPage> {
       });
       if (_autoScroll && _activeLineIndex != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _scrollToActiveLine(_activeLineIndex!);
+          _scrollToActiveLine(_activeLineIndex!, immediate: true);
         });
       }
     } else if (_data == null) {
@@ -161,7 +187,7 @@ class _LyricsPageState extends State<LyricsPage> {
 
       if (_autoScroll && _activeLineIndex != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _scrollToActiveLine(_activeLineIndex!);
+          _scrollToActiveLine(_activeLineIndex!, immediate: true);
         });
       }
 

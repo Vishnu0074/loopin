@@ -188,7 +188,22 @@ class LoopinDebugLogService extends ChangeNotifier {
       'stack_trace': stackTrace.toString(),
       'context': context,
     });
-    this.error('Unhandled exception ($source): $error');
+    final topFrames = stackTrace
+        .toString()
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .take(6)
+        .join('\n');
+    this.error(
+      topFrames.isEmpty
+          ? 'Unhandled exception ($source): $error'
+          : 'Unhandled exception ($source): $error\n$topFrames',
+    );
+    debugPrintStack(
+      stackTrace: stackTrace,
+      label: '[Loopin][STACK] $source',
+      maxFrames: 12,
+    );
   }
 
   Future<void> flush() async {

@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
 import '../models/song.dart';
 import '../models/sync_models.dart';
@@ -247,6 +248,9 @@ class SyncPlayerService {
   // ==========================================
 
   Future<SyncGroup> createGroup({String? customGroupName}) async {
+    if (kIsWeb) {
+      throw UnsupportedError('LAN Sync requires a native device.');
+    }
     await initializeMode();
     if (_standaloneMode) throw StateError('Disable Standalone mode to use Sync.');
     if (_role != SyncRole.idle) {
@@ -359,6 +363,7 @@ class SyncPlayerService {
     });
 
     // Start UDP discovery beacon
+    await _setMulticastLock(true);
     debugPrint('Sync host ready: code=$code address=$hostIp:$port; starting UDP discovery.');
     await _startHostBeacon(code, groupName, hostIp, port);
 
@@ -400,12 +405,22 @@ class SyncPlayerService {
           'port': port,
           'members_count': _group?.members.length ?? 1,
         });
+        final encoded = utf8.encode(payload);
         try {
           _hostUdpSocket?.send(
-            utf8.encode(payload),
+            encoded,
             InternetAddress('255.255.255.255'),
             discoveryPort,
           );
+          final parts = hostIp.split('.');
+          if (parts.length == 4 && hostIp != '127.0.0.1') {
+            final subnetBroadcast = '${parts[0]}.${parts[1]}.${parts[2]}.255';
+            _hostUdpSocket?.send(
+              encoded,
+              InternetAddress(subnetBroadcast),
+              discoveryPort,
+            );
+          }
         } catch (error) {
           debugPrint('Sync beacon send failed: $error');
         }
@@ -1172,6 +1187,40 @@ class SyncPlayerService {
     }
   }
 
+  AudioSource _buildSyncAudioSource(String url, Song song) {
+    return AudioSource.uri(
+      Uri.parse(url),
+      tag: MediaItem(
+        id: song.id,
+        album: song.album ?? 'Loopin Sync',
+        title: song.title,
+        artist: song.artist,
+        artUri: song.imageUrl.isNotEmpty ? Uri.tryParse(song.imageUrl) : null,
+      ),
+    );
+  }
+
+  Future<String?> _resolvePlayableStream(Song song) async {
+    final api = MonochromeApi();
+    final direct = await api.resolveStream(song);
+    if (direct != null && direct.trim().isNotEmpty) return direct.trim();
+
+    if (song.title.trim().isNotEmpty) {
+      final candidates = await api.search(
+        '${song.title} ${song.artist}'.trim(),
+        pages: 1,
+        limit: 5,
+      );
+      for (final candidate in candidates) {
+        final resolved = await api.resolveStream(candidate);
+        if (resolved != null && resolved.trim().isNotEmpty) {
+          return resolved.trim();
+        }
+      }
+    }
+    return null;
+  }
+
   Future<void> _prepareTrackOnPlayer(AudioPlayer player, Song song) async {
     // Reusing the loaded source is essential when resuming: calling setUrl()
     // again resets the playhead and makes a pause/resume behave like a restart.
@@ -1182,7 +1231,12 @@ class SyncPlayerService {
       try {
         // A URL shared by the host can be short-lived. Try it first, but never
         // leave the recipient stuck on an expired provider URL.
-        await player.setUrl(suppliedUrl).timeout(const Duration(seconds: 12));
+        await player
+            .setAudioSource(
+              _buildSyncAudioSource(suppliedUrl, song),
+              preload: true,
+            )
+            .timeout(const Duration(seconds: 12));
         _loadedTrackId = song.id;
         return;
       } catch (error) {
@@ -1190,13 +1244,17 @@ class SyncPlayerService {
       }
     }
 
-    final resolved = await MonochromeApi().resolveStream(song);
-    final playableUrl = resolved?.trim() ?? '';
+    final playableUrl = await _resolvePlayableStream(song) ?? '';
     if (playableUrl.isEmpty) {
       throw StateError('Could not resolve an audio stream for ${song.title}.');
     }
 
-    await player.setUrl(playableUrl).timeout(const Duration(seconds: 15));
+    await player
+        .setAudioSource(
+          _buildSyncAudioSource(playableUrl, song),
+          preload: true,
+        )
+        .timeout(const Duration(seconds: 15));
     _loadedTrackId = song.id;
   }
 

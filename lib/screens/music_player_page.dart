@@ -81,30 +81,48 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   Future<void> _init() async {
-    await MusicPlayerPage.preloadMode();
-    final player = await _audio.player;
-    final ids = await _recommendations.loadLikedIds();
-    if (!mounted) return;
-    _player = player;
-    _likedIds = ids;
-    _mode = MusicPlayerPage.cachedMode;
-    _syncAnimations();
+    _player = _audio.currentPlayer;
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
       _preloadLyrics();
+      if (mounted) setState(() {});
       final song = _current;
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();
         if (mounted) setState(() => _likedIds = ids);
       }
-      if (mounted) setState(() {});
     });
     _queueSub = _audio.queueStream.listen((_) {
       _preloadLyrics();
       if (mounted) setState(() {});
     });
-    setState(() {});
+
+    if (_player == null) {
+      unawaited(
+        _audio.player.then((player) {
+          if (!mounted) return;
+          setState(() => _player = player);
+        }),
+      );
+    }
+
+    unawaited(
+      MusicPlayerPage.preloadMode().then((_) {
+        if (!mounted || _mode == MusicPlayerPage.cachedMode) return;
+        setState(() {
+          _mode = MusicPlayerPage.cachedMode;
+          _syncAnimations();
+        });
+      }),
+    );
+
+    unawaited(
+      _recommendations.loadLikedIds().then((ids) {
+        if (!mounted) return;
+        setState(() => _likedIds = ids);
+      }),
+    );
   }
 
   @override
@@ -187,8 +205,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                       child: SingleChildScrollView(
                                         physics:
                                             const AlwaysScrollableScrollPhysics(
-                                          parent: BouncingScrollPhysics(),
-                                        ),
+                                              parent: BouncingScrollPhysics(),
+                                            ),
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -633,9 +651,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     Color accent,
   ) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -734,6 +753,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
           child: StreamBuilder<PlayerState>(
             stream: player?.playerStateStream,
+            initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
               final loading =
@@ -1064,6 +1084,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
             child: StreamBuilder<PlayerState>(
               stream: player?.playerStateStream,
+              initialData: player?.playerState,
               builder: (context, snapshot) {
                 final state = snapshot.data;
                 final loading =
@@ -1163,7 +1184,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _echoControls(player, accent),
         const SizedBox(height: 20),
         _secondaryActions(),
-        const SizedBox(height: 26),
+        const SizedBox(height: 22),
+        _upNext(),
+        const SizedBox(height: 24),
         const Text(
           'MORE FROM THIS ARTIST',
           style: TextStyle(
@@ -1396,9 +1419,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     Color accent,
   ) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -1506,6 +1530,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
           child: StreamBuilder<PlayerState>(
             stream: player?.playerStateStream,
+            initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
               final loading =
@@ -1605,35 +1630,55 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             padding: const EdgeInsets.only(top: 14),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.12),
-                        accent.withValues(alpha: 0.08),
-                        AppColors.surfaceElevated.withValues(alpha: 0.58),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
+              child: kIsWeb
+                  ? Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.14),
+                            accent.withValues(alpha: 0.10),
+                            AppColors.surfaceElevated.withValues(alpha: 0.85),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
                       ),
-                    ],
-                  ),
-                  child: _secondaryActions(),
-                ),
-              ),
+                      child: _secondaryActions(),
+                    )
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.white.withValues(alpha: 0.12),
+                              accent.withValues(alpha: 0.08),
+                              AppColors.surfaceElevated.withValues(alpha: 0.58),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: _secondaryActions(),
+                      ),
+                    ),
             ),
           ),
   );
@@ -1776,6 +1821,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
             child: StreamBuilder<PlayerState>(
               stream: player?.playerStateStream,
+              initialData: player?.playerState,
               builder: (context, snapshot) {
                 final state = snapshot.data;
                 final loading =
@@ -1832,9 +1878,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     Color accent,
   ) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -1929,7 +1976,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               );
         if (sleeve) {
           return Material(
-            key: ValueKey(track.id),
+            key: ObjectKey(track),
             color: Colors.transparent,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -2032,7 +2079,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           );
         }
         return Material(
-          key: ValueKey(track.id),
+          key: ObjectKey(track),
           type: MaterialType.transparency,
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -2309,9 +2356,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _progress(AudioPlayer? player) => StreamBuilder<Duration>(
     stream: player?.positionStream,
-    initialData: Duration.zero,
+    initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
+      initialData: player?.duration,
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
@@ -2390,6 +2438,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
           child: StreamBuilder<PlayerState>(
             stream: player?.playerStateStream,
+            initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
               final loading =
@@ -2527,7 +2576,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           valueListenable: _audio.spatial3dNotifier,
           builder: (context, enabled, _) => _actionTileContent(
             Icons.surround_sound_rounded,
-            enabled ? '3D On' : '3D Audio',
+            enabled ? '((On))' : 'Effects',
             onTap: _show3dAudioSheet,
             active: enabled,
           ),
@@ -2639,11 +2688,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   ),
                   Row(
                     children: [
-                      Icon(Icons.surround_sound_rounded, color: AppColors.accent),
+                      Icon(
+                        Icons.surround_sound_rounded,
+                        color: AppColors.accent,
+                      ),
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
-                          '3D Audio',
+                          'Effects',
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -2706,7 +2758,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       min: 0,
                       max: 1,
                       divisions: 20,
-                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      valueLabel: (v) =>
+                          v < 0.01 ? 'Off' : '${(v * 100).round()}%',
                       onChanged: _audio.set3dEqIntensity,
                       minLabel: 'Neutral',
                       maxLabel: 'Warm',
@@ -2718,7 +2771,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       min: 0,
                       max: 1,
                       divisions: 20,
-                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      valueLabel: (v) =>
+                          v < 0.01 ? 'Off' : '${(v * 100).round()}%',
                       onChanged: _audio.set3dReverb,
                       minLabel: 'Dry',
                       maxLabel: 'Deep',
@@ -2730,7 +2784,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       min: 0,
                       max: 1,
                       divisions: 20,
-                      valueLabel: (v) => v < 0.01 ? 'Off' : '${(v * 100).round()}%',
+                      valueLabel: (v) =>
+                          v < 0.01 ? 'Off' : '${(v * 100).round()}%',
                       onChanged: _audio.set3dAmbience,
                       minLabel: 'Close',
                       maxLabel: 'Spacious',
@@ -2738,10 +2793,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     const SizedBox(height: 8),
                     Text(
                       'EQ, reverb and ambience use Android audio-session effects. Playback speed works across supported players.',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: AppColors.muted, fontSize: 11),
                     ),
                   ],
                 ],
@@ -3066,32 +3118,37 @@ class _QueueSheet extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: StreamBuilder<List<Song>>(
-                stream: audio.queueStream,
-                initialData: audio.queue,
-                builder: (context, snapshot) {
-                  final songs = snapshot.data ?? const <Song>[];
-                  if (songs.isEmpty) {
-                    return Center(
-                      child: Text(
-                        'Your queue is empty',
-                        style: TextStyle(color: AppColors.muted),
-                      ),
-                    );
-                  }
-                  final currentIndex = audio.currentIndex ?? 0;
-                  return ReorderableListView.builder(
-                    buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: songs.length,
-                    onReorderItem: (oldIndex, newIndex) =>
-                        unawaited(audio.reorderQueue(oldIndex, newIndex)),
-                    itemBuilder: (context, index) {
-                      final song = songs[index];
-                      final active = index == currentIndex;
-                      return Material(
-                        key: ValueKey(song.id),
-                        type: MaterialType.transparency,
+              child: StatefulBuilder(
+                builder: (context, setSheetState) => StreamBuilder<List<Song>>(
+                  stream: audio.queueStream,
+                  initialData: audio.queue,
+                  builder: (context, snapshot) {
+                    final songs = audio.queue.isNotEmpty
+                        ? audio.queue
+                        : (snapshot.data ?? const <Song>[]);
+                    if (songs.isEmpty) {
+                      return Center(
+                        child: Text(
+                          'Your queue is empty',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                      );
+                    }
+                    final currentIndex = audio.currentIndex ?? 0;
+                    return ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: songs.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        unawaited(audio.reorderQueue(oldIndex, newIndex));
+                        setSheetState(() {});
+                      },
+                      itemBuilder: (context, index) {
+                        final song = songs[index];
+                        final active = index == currentIndex;
+                        return Material(
+                          key: ObjectKey(song),
+                          type: MaterialType.transparency,
                         child: ListTile(
                           selected: active,
                           selectedTileColor: AppColors.surfaceElevated,
@@ -3153,8 +3210,9 @@ class _QueueSheet extends StatelessWidget {
                         ),
                       );
                     },
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -3255,7 +3313,9 @@ class _ScallopedCirclePainter extends CustomPainter {
     }
     path.close();
 
-    canvas.drawShadow(path, color.withValues(alpha: 0.45), 14, false);
+    if (!kIsWeb) {
+      canvas.drawShadow(path, color.withValues(alpha: 0.45), 14, false);
+    }
     canvas.drawPath(path, Paint()..color = color);
   }
 
@@ -3492,12 +3552,14 @@ class _SleeveSeekerPainter extends CustomPainter {
         ),
         const Radius.circular(trackHeight / 2),
       );
-      canvas.drawShadow(
-        Path()..addRRect(activeRect),
-        activeColor.withValues(alpha: 0.45),
-        6,
-        false,
-      );
+      if (!kIsWeb) {
+        canvas.drawShadow(
+          Path()..addRRect(activeRect),
+          activeColor.withValues(alpha: 0.45),
+          6,
+          false,
+        );
+      }
       canvas.drawRRect(
         activeRect,
         Paint()
@@ -3509,13 +3571,15 @@ class _SleeveSeekerPainter extends CustomPainter {
 
     // Mini vinyl-spindle thumb
     final thumbCenter = Offset(thumbX, midY);
-    canvas.drawCircle(
-      thumbCenter,
-      9.5,
-      Paint()
-        ..color = activeColor.withValues(alpha: 0.25)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
+    if (!kIsWeb) {
+      canvas.drawCircle(
+        thumbCenter,
+        9.5,
+        Paint()
+          ..color = activeColor.withValues(alpha: 0.25)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+    }
     canvas.drawCircle(
       thumbCenter,
       7.5,

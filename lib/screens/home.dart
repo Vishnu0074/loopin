@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
+import '../services/app_storage.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/home_widget_service.dart';
@@ -33,9 +36,15 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _audio = GlobalAudioService();
   final _auth = AuthService();
+  final _storage = AppStorage();
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
+  static const _searchHistoryKey = 'home_search_history';
+  static const _searchTapRegionGroup = 'home_search';
   List<String> _preferredArtists = const [];
+  List<String> _preferredLanguages = const [];
+  List<String> _searchHistory = const [];
+  List<String> _querySuggestions = const [];
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
@@ -54,6 +63,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadStats();
     _loadPreferredArtists();
+    _loadSearchHistory();
   }
 
   @override
@@ -73,6 +83,57 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  Future<void> _loadSearchHistory() async {
+    try {
+      final raw = await _storage.read(key: _searchHistoryKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        setState(() {
+          _searchHistory = decoded
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .take(10)
+              .toList();
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveSearchHistory(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+    final next = <String>[
+      clean,
+      ..._searchHistory.where(
+        (item) => item.toLowerCase() != clean.toLowerCase(),
+      ),
+    ].take(10).toList();
+    if (mounted) setState(() => _searchHistory = next);
+    try {
+      await _storage.write(key: _searchHistoryKey, value: jsonEncode(next));
+    } catch (_) {}
+  }
+
+  Future<void> _removeSearchHistory(String query) async {
+    final next = _searchHistory
+        .where((item) => item.toLowerCase() != query.toLowerCase())
+        .toList();
+    if (mounted) setState(() => _searchHistory = next);
+    try {
+      await _storage.write(key: _searchHistoryKey, value: jsonEncode(next));
+    } catch (_) {}
+  }
+
+  void _fillSearchQuery(String query) {
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    _onSearchChanged(query);
+    _searchFocusNode.requestFocus();
+  }
+
   void _closeSearch() {
     _searchDebounce?.cancel();
     _searchRequestId++;
@@ -81,6 +142,7 @@ class _HomePageState extends State<HomePage> {
       _isSearchOpen = false;
       _suggestionsLoading = false;
       _suggestions = const [];
+      _querySuggestions = const [];
       _searchController.clear();
     });
   }
@@ -92,19 +154,40 @@ class _HomePageState extends State<HomePage> {
     if (query.isEmpty) {
       setState(() {
         _suggestions = const [];
+        _querySuggestions = const [];
         _suggestionsLoading = false;
       });
       return;
     }
+    final lower = query.toLowerCase();
+    final historyMatches = _searchHistory
+        .where((item) => item.toLowerCase().contains(lower))
+        .take(3)
+        .toList();
     setState(() {
+      _querySuggestions = historyMatches;
       _suggestionsLoading = true;
     });
     _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
       try {
         final songs = await MonochromeApi().searchPage(query, limit: 6);
         if (!mounted || requestId != _searchRequestId) return;
+        final seen = <String>{for (final h in historyMatches) h.toLowerCase()};
+        final derived = <String>[...historyMatches];
+        for (final song in songs) {
+          for (final candidate in [song.title.trim(), song.artist.trim()]) {
+            if (candidate.isEmpty) continue;
+            final key = candidate.toLowerCase();
+            if (seen.add(key)) {
+              derived.add(candidate);
+              if (derived.length >= 4) break;
+            }
+          }
+          if (derived.length >= 4) break;
+        }
         setState(() {
           _suggestions = songs;
+          _querySuggestions = derived;
           _suggestionsLoading = false;
         });
       } catch (_) {
@@ -119,6 +202,9 @@ class _HomePageState extends State<HomePage> {
 
   void _submitSearch(String query) {
     final clean = query.trim();
+    if (clean.isNotEmpty) {
+      unawaited(_saveSearchHistory(clean));
+    }
     _closeSearch();
     if (clean.isNotEmpty) {
       _openDiscover(clean);
@@ -175,7 +261,14 @@ class _HomePageState extends State<HomePage> {
           .map((value) => value.toString().trim())
           .where((value) => value.isNotEmpty)
           .toList();
-      setState(() => _preferredArtists = artists);
+      final languages = (data['preferred_languages'] as List? ?? const [])
+          .map((value) => value.toString().trim())
+          .where((value) => value.isNotEmpty)
+          .toList();
+      setState(() {
+        _preferredArtists = artists;
+        _preferredLanguages = languages;
+      });
     } catch (_) {
       // Fall back to default artists when preferences are unavailable.
     }
@@ -235,7 +328,8 @@ class _HomePageState extends State<HomePage> {
         _isSearchOpen &&
         (_searchController.text.trim().isNotEmpty ||
             _suggestionsLoading ||
-            _suggestions.isNotEmpty);
+            _suggestions.isNotEmpty ||
+            _searchHistory.isNotEmpty);
 
     return PopScope(
       canPop: !_isSearchOpen,
@@ -253,109 +347,117 @@ class _HomePageState extends State<HomePage> {
               NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   if (notification is ScrollStartNotification &&
+                      notification.metrics.axis == Axis.vertical &&
                       _isSearchOpen) {
-                    _searchFocusNode.unfocus();
+                    _closeSearch();
                   }
                   return false;
                 },
-                child: GestureDetector(
-                  behavior: _isSearchOpen
-                      ? HitTestBehavior.opaque
-                      : HitTestBehavior.deferToChild,
-                  onTap: _isSearchOpen ? _closeSearch : null,
-                  child: RefreshIndicator(
-                    onRefresh: () => Future.wait([
-                      _loadStats(force: true),
-                      _loadPreferredArtists(),
-                    ]),
-                    child: CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        SliverToBoxAdapter(child: _header(context)),
-                        const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                        SliverToBoxAdapter(child: _homeHeroCards()),
-                        const SliverToBoxAdapter(child: SizedBox(height: 10)),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
-                            'Malayalam hits',
-                            'See all',
-                            () => _openCategory(
-                              'Malayalam hits',
-                              'Malayalam hits',
-                              subtitle: 'Popular Malayalam tracks',
-                            ),
-                          ),
+                child: RefreshIndicator(
+                  onRefresh: () => Future.wait([
+                    _loadStats(force: true),
+                    _loadPreferredArtists(),
+                  ]),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(child: _header(context)),
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                      SliverToBoxAdapter(child: _homeHeroCards()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          _preferredLanguages.isNotEmpty
+                              ? 'Your language hits'
+                              : 'Featured hits',
+                          'See all',
+                          () {
+                            final primary = _preferredLanguages.isNotEmpty
+                                ? _preferredLanguages.first
+                                : 'Malayalam';
+                            final query = _preferredLanguages.isNotEmpty
+                                ? '$primary hits'
+                                : 'Malayalam Tamil Hindi English hits';
+                            final subtitle = _preferredLanguages.isNotEmpty
+                                ? 'Popular $primary tracks'
+                                : 'Malayalam, Tamil, Hindi & Hollywood';
+                            _openCategory(
+                              _preferredLanguages.isNotEmpty
+                                  ? '$primary hits'
+                                  : 'Featured hits',
+                              query,
+                              subtitle: subtitle,
+                            );
+                          },
                         ),
-                        SliverToBoxAdapter(child: _featured()),
-                        SliverToBoxAdapter(child: _topSongs()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
+                      ),
+                      SliverToBoxAdapter(child: _featured()),
+                      SliverToBoxAdapter(child: _topSongs()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Browse by language',
+                          'See all',
+                          () => _openCategory(
                             'Browse by language',
-                            'See all',
-                            () => _openCategory(
-                              'Browse by language',
-                              'Indian music hits',
-                              subtitle: 'Regional Hits',
-                            ),
+                            'Indian music hits',
+                            subtitle: 'Regional Hits',
                           ),
                         ),
-                        SliverToBoxAdapter(child: _languageRow()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
+                      ),
+                      SliverToBoxAdapter(child: _languageRow()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Play by mood',
+                          'See all',
+                          () => _openCategory(
                             'Play by mood',
-                            'See all',
-                            () => _openCategory(
-                              'Play by mood',
-                              'trending mood music',
-                              subtitle: 'Curated Moods',
-                            ),
+                            'trending mood music',
+                            subtitle: 'Curated Moods',
                           ),
                         ),
-                        SliverToBoxAdapter(child: _moodRow()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
+                      ),
+                      SliverToBoxAdapter(child: _moodRow()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          _preferredArtists.isNotEmpty
+                              ? 'Your artists'
+                              : 'Popular artists',
+                          'See all',
+                          () => _openCategory(
                             _preferredArtists.isNotEmpty
                                 ? 'Your artists'
                                 : 'Popular artists',
-                            'See all',
-                            () => _openCategory(
-                              _preferredArtists.isNotEmpty
-                                  ? 'Your artists'
-                                  : 'Popular artists',
-                              _preferredArtists.isNotEmpty
-                                  ? _preferredArtists.first
-                                  : 'top artists songs',
-                              subtitle: _preferredArtists.isNotEmpty
-                                  ? 'Selected Artists'
-                                  : 'Trending Artists',
+                            _preferredArtists.isNotEmpty
+                                ? _preferredArtists.first
+                                : 'top artists songs',
+                            subtitle: _preferredArtists.isNotEmpty
+                                ? 'Selected Artists'
+                                : 'Trending Artists',
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(child: _artistsRow()),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Recently played',
+                          'View all',
+                          () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const ListeningHistoryPage(),
                             ),
                           ),
                         ),
-                        SliverToBoxAdapter(child: _artistsRow()),
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
-                            'Recently played',
-                            'View all',
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ListeningHistoryPage(),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SliverToBoxAdapter(
-                          child: RecentListeningSection(),
-                        ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                        SliverToBoxAdapter(child: _usageStats()),
-                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                        SliverToBoxAdapter(
-                          child: _listeningStreakHeatmapSection(),
-                        ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 120)),
-                      ],
-                    ),
+                      ),
+                      const SliverToBoxAdapter(child: RecentListeningSection()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                      SliverToBoxAdapter(child: _usageStats()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                      SliverToBoxAdapter(
+                        child: _listeningStreakHeatmapSection(),
+                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                    ],
                   ),
                 ),
               ),
@@ -364,7 +466,10 @@ class _HomePageState extends State<HomePage> {
                   top: isDesktop ? 76 : 72,
                   left: hPad,
                   right: hPad,
-                  child: _buildSuggestionsOverlay(context, isDesktop),
+                  child: TapRegion(
+                    groupId: _searchTapRegionGroup,
+                    child: _buildSuggestionsOverlay(context, isDesktop),
+                  ),
                 ),
             ],
           ),
@@ -395,7 +500,13 @@ class _HomePageState extends State<HomePage> {
           );
         },
         child: _isSearchOpen
-            ? _buildSearchHeader(context, isDesktop)
+            ? TapRegion(
+                groupId: _searchTapRegionGroup,
+                onTapOutside: (_) {
+                  if (_isSearchOpen) _closeSearch();
+                },
+                child: _buildSearchHeader(context, isDesktop),
+              )
             : _buildStandardHeader(context, isDesktop),
       ),
     );
@@ -593,11 +704,265 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _querySuggestionRow(String text, {required bool isHistory}) {
+    return InkWell(
+      onTap: () => _submitSearch(text),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              isHistory ? Icons.history_rounded : Icons.search_rounded,
+              size: 18,
+              color: AppColors.muted,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (isHistory)
+              IconButton(
+                tooltip: 'Remove from history',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: AppColors.muted,
+                ),
+                onPressed: () => _removeSearchHistory(text),
+              ),
+            IconButton(
+              tooltip: 'Fill search',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              icon: Icon(
+                Icons.north_west_rounded,
+                size: 16,
+                color: AppColors.muted,
+              ),
+              onPressed: () => _fillSearchQuery(text),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSuggestionsOverlay(BuildContext context, bool isDesktop) {
     final query = _searchController.text.trim();
+    final overlayContent = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.52,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (query.isEmpty)
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: _searchHistory.length,
+                itemBuilder: (_, index) =>
+                    _querySuggestionRow(_searchHistory[index], isHistory: true),
+              ),
+            )
+          else if (_suggestionsLoading &&
+              _suggestions.isEmpty &&
+              _querySuggestions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Searching for "$query"...',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+            )
+          else if (_suggestions.isEmpty && _querySuggestions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'No instant matches for "$query"',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => _submitSearch(query),
+                    icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                    label: const Text('Search everywhere on Loopin'),
+                  ),
+                ],
+              ),
+            )
+          else
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  for (final suggestion in _querySuggestions)
+                    _querySuggestionRow(
+                      suggestion,
+                      isHistory: _searchHistory.any(
+                        (h) => h.toLowerCase() == suggestion.toLowerCase(),
+                      ),
+                    ),
+                  if (_querySuggestions.isNotEmpty && _suggestions.isNotEmpty)
+                    Divider(
+                      height: 8,
+                      thickness: 0.6,
+                      color: AppColors.divider,
+                    ),
+                  for (final song in _suggestions)
+                    ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: song.imageUrl.isNotEmpty
+                            ? Image.network(
+                                song.imageUrl,
+                                width: 42,
+                                height: 42,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    _coverPlaceholder(),
+                              )
+                            : _coverPlaceholder(),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.text,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      trailing: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.accent.withValues(alpha: 0.15),
+                        ),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          size: 18,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                      onTap: () {
+                        unawaited(_saveSearchHistory(query));
+                        _closeSearch();
+                        unawaited(GlobalAudioService().playSong(song));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => MusicPlayerPage(initialSong: song),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          if (query.isNotEmpty)
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.25),
+                border: Border(
+                  top: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: InkWell(
+                onTap: () => _submitSearch(query),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'See all results for "$query"',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: AppColors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated.withValues(alpha: 0.94),
+        color: AppColors.surfaceElevated.withValues(alpha: 0.54),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.divider, width: 1),
         boxShadow: [
@@ -610,202 +975,12 @@ class _HomePageState extends State<HomePage> {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.48,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_suggestionsLoading && _suggestions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.accent,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          query.isNotEmpty
-                              ? 'Searching for "$query"...'
-                              : 'Searching...',
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (_suggestions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 20,
-                      horizontal: 16,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'No instant matches for "$query"',
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: () => _submitSearch(query),
-                          icon: const Icon(
-                            Icons.travel_explore_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Search everywhere on Loopin'),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      itemCount: _suggestions.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        color: Colors.white.withValues(alpha: 0.06),
-                      ),
-                      itemBuilder: (context, index) {
-                        final song = _suggestions[index];
-                        return ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 2,
-                          ),
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: song.imageUrl.isNotEmpty
-                                ? Image.network(
-                                    song.imageUrl,
-                                    width: 42,
-                                    height: 42,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        _coverPlaceholder(),
-                                  )
-                                : _coverPlaceholder(),
-                          ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                          trailing: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.accent.withValues(alpha: 0.15),
-                            ),
-                            child: Icon(
-                              Icons.play_arrow_rounded,
-                              size: 18,
-                              color: AppColors.accent,
-                            ),
-                          ),
-                          onTap: () {
-                            _closeSearch();
-                            unawaited(GlobalAudioService().playSong(song));
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    MusicPlayerPage(initialSong: song),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                if (query.isNotEmpty)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      border: Border(
-                        top: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                    child: InkWell(
-                      onTap: () => _submitSearch(query),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                              color: AppColors.accent,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'See all results for "$query"',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 16,
-                              color: AppColors.muted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        child: kIsWeb
+            ? overlayContent
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                child: overlayContent,
+              ),
       ),
     );
   }
@@ -1934,17 +2109,41 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  List<(String, String, String)> get _featuredCards {
+    if (_preferredLanguages.isNotEmpty) {
+      final cards = <(String, String, String)>[];
+      final seen = <String>{};
+      for (final raw in _preferredLanguages) {
+        final lang = raw.trim();
+        if (lang.isEmpty || !seen.add(lang.toLowerCase())) continue;
+        final lower = lang.toLowerCase();
+        if (lower == 'english' || lower == 'hollywood') {
+          cards.add((
+            'Hollywood Hits',
+            'Global English essentials',
+            'English hits',
+          ));
+        } else {
+          cards.add(('$lang Hits', 'Top $lang essentials', '$lang hits'));
+        }
+      }
+      if (cards.isNotEmpty) return cards;
+    }
+    return const [
+      ('Malayalam Hits', 'Essentials & trending', 'Malayalam hits'),
+      ('Tamil Hits', 'Chart-toppers & classics', 'Tamil hits'),
+      ('Hindi Hits', 'Bollywood & indie', 'Hindi hits'),
+      ('Hollywood Hits', 'Global English essentials', 'English hits'),
+    ];
+  }
+
   Widget _featured() {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
-    const cards = [
-      ('Malayalam Essentials', 'A place to start', 'Malayalam hits'),
-      ('Night Drive', 'Neon lights. Good music.', 'night drive music'),
-      ('Loopin Mix', 'Your music, your loop.', 'lofi music'),
-    ];
+    final cards = _featuredCards;
 
-    if (isDesktop) {
+    if (isDesktop && cards.length <= 4) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         child: SizedBox(
@@ -1969,12 +2168,12 @@ class _HomePageState extends State<HomePage> {
     }
 
     return SizedBox(
-      height: 190,
+      height: isDesktop ? 200 : 190,
       child: ListView.separated(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
         itemCount: cards.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, __) => SizedBox(width: isDesktop ? 14 : 12),
         itemBuilder: (_, index) {
           final card = cards[index];
           return _featuredCard(card.$1, card.$2, card.$3);
@@ -1998,7 +2197,6 @@ class _HomePageState extends State<HomePage> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white10),
           color: AppColors.surfaceElevated,
         ),
         child: Stack(
@@ -2065,7 +2263,6 @@ class _HomePageState extends State<HomePage> {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white10),
           ),
           child: Stack(
             fit: StackFit.expand,

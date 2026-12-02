@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -87,18 +88,23 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   @override
   void initState() {
     super.initState();
-    _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen(
-      (frame) {
-        if (_sharingSystemAudio && _host && _connected && frame is Uint8List) {
-          _socket?.sink.add(frame);
-        }
-      },
-      onError: (Object error) {
-        if (mounted) {
-          setState(() => _error = "System audio capture failed: $error");
-        }
-      },
-    );
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen(
+        (frame) {
+          if (_sharingSystemAudio &&
+              _host &&
+              _connected &&
+              frame is Uint8List) {
+            _socket?.sink.add(frame);
+          }
+        },
+        onError: (Object error) {
+          if (mounted) {
+            setState(() => _error = "System audio capture failed: $error");
+          }
+        },
+      );
+    }
     _playerStates = _audio.playerStateStream.listen((s) {
       if (_host && _connected && mounted) {
         setState(() => _playing = s.playing);
@@ -216,6 +222,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _join() async {
+    if (_busy) return;
     final code = _codeInput.text.trim().toUpperCase();
     if (code.length != 6) {
       const msg = 'Please enter a 6-character room code.';
@@ -412,10 +419,24 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       }
       if (type == 'welcome') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
+        final isHost = data['is_host'] == true;
+        final nextQueue = _songs(state['queue']);
+        final nextCurrent = _song(state['track']);
+        final nextPlaying = state['playing'] == true;
+        final nextRevision = _int(state['revision']);
+        final nextQueueIndex = _int(state['current_index']);
+
+        _connected = true;
+        _host = isHost;
+        _code = data['code']?.toString() ?? _code;
+        _queue = nextQueue;
+        _current = nextCurrent;
+        _playing = nextPlaying;
+        _revision = nextRevision;
+        _queueIndex = nextQueueIndex;
+
         if (mounted) {
           setState(() {
-            _host = data['is_host'] == true;
-            _code = data['code']?.toString();
             _suggestions = List<Map<String, dynamic>>.from(
               data['suggestions'] ?? [],
             );
@@ -423,13 +444,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 .whereType<Map>()
                 .map((item) => Map<String, dynamic>.from(item))
                 .toList();
-            _queue = _songs(state['queue']);
-            _current = _song(state['track']);
-            _playing = state['playing'] == true;
-            _revision = _int(state['revision']);
-            _queueIndex = _int(state['current_index']);
           });
         }
+        _sendClockPing();
         _preloadUpcoming(_queue, _queueIndex);
         if (_current != null && !_host) {
           unawaited(_applyState(state, _int(state['server_time_ms'])));
@@ -499,9 +516,25 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
+  Future<String?> _resolveDirectStream(Song song) async {
+    final direct = await _api.resolveStream(song);
+    if (direct != null && direct.isNotEmpty) return direct;
+
+    // Fallback for YouTube Music / external IDs: match by title + artist.
+    if (song.title.trim().isNotEmpty) {
+      final query = '${song.title} ${song.artist}'.trim();
+      final candidates = await _api.search(query, pages: 1, limit: 5);
+      for (final candidate in candidates) {
+        final resolved = await _api.resolveStream(candidate);
+        if (resolved != null && resolved.isNotEmpty) return resolved;
+      }
+    }
+    return null;
+  }
+
   Future<String?> _resolveListenerStreamUrl(Song song) async {
     final direct =
-        _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
+        _resolvedStreams.remove(song.id) ?? await _resolveDirectStream(song);
     if (direct == null || direct.isEmpty) return null;
     if (!kIsWeb) return direct;
     final token = await _auth.accessToken();
@@ -519,6 +552,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final song = _song(state['track']);
     if (song == null) return;
     final generation = ++_stateApplyGeneration;
+
+    // Pause GlobalAudioService before setting/playing on _listener so
+    // just_audio_background's shared AudioHandler doesn't race and pause us.
+    if (state['playing'] == true) {
+      try {
+        final mainPlayer = await _audio.player;
+        if (mainPlayer.playing) {
+          await mainPlayer.pause();
+        }
+      } catch (_) {}
+      if (generation != _stateApplyGeneration) return;
+    }
+
     final player = _listener ??= AudioPlayer();
 
     // Wait for any in-flight load of the same track instead of aborting it.
@@ -551,7 +597,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               album: song.album ?? 'Loopin',
               title: song.title,
               artist: song.artist,
-              artUri: Uri.tryParse(song.imageUrl),
+              artUri: song.imageUrl.isNotEmpty
+                  ? Uri.tryParse(song.imageUrl)
+                  : null,
             ),
           ),
           preload: true,
@@ -593,13 +641,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (generation != _stateApplyGeneration) return;
     _controlTimer?.cancel();
     if (state['playing'] == true) {
-      unawaited(
-        _audio.player.then((p) {
-          if (p.playing) return p.pause();
-          return Future<void>.value();
-        }),
-      );
-      if (!player.playing) unawaited(player.play());
+      if (!player.playing ||
+          player.processingState == ProcessingState.completed) {
+        unawaited(player.play());
+      }
     } else if (player.playing) {
       unawaited(player.pause());
     }
@@ -722,8 +767,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     for (final song in queue.skip(currentIndex + 1).take(3)) {
       if (_resolvedStreams.containsKey(song.id)) continue;
       unawaited(
-        _api
-            .resolveStream(song)
+        _resolveDirectStream(song)
             .then((url) {
               if (url != null && url.isNotEmpty && mounted) {
                 _resolvedStreams[song.id] = url;
@@ -971,6 +1015,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _socket = null;
     _welcomeCompleter = null;
     await _listener?.stop();
+    await _listener?.dispose();
+    _listener = null;
+    _listenerTrackId = null;
     if (mounted) {
       setState(() {
         _code = null;
@@ -980,8 +1027,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _participants = [];
         _queue = [];
         _current = null;
-        _listener = null;
-        _listenerTrackId = null;
         _playing = false;
         _results = [];
         _searchInput.clear();
@@ -1016,59 +1061,20 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       children: [
         const SizedBox(height: 12),
+
         // Header
-        Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: AppColors.accent.withValues(alpha: 0.25),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.sensors_rounded, color: AppColors.accent, size: 16),
-                SizedBox(width: 8),
-                Text(
-                  'REAL-TIME AUDIO SHARING',
-                  style: TextStyle(
-                    color: AppColors.accent,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ],
-            ),
+        Text(
+          'Listen Together',
+          style: AppFonts.display(
+            fontSize: 48,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
           ),
         ),
-        const SizedBox(height: 14),
-        Center(
-          child: Text(
-            'Listen Together',
-            style: AppFonts.display(
-              fontSize: 48,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Text(
-            'Share music synchronously with friends across devices with sub-second clock alignment.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
+        Text(
+          'Share music synchronously with friends across devices with sub-second clock alignment.',
+          textAlign: TextAlign.start,
+          style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.45),
         ),
         const SizedBox(height: 28),
 
@@ -1209,11 +1215,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         // Mode Content
         if (_entryMode == 0) _buildJoinCard() else _buildHostCard(),
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 20),
 
-        // How it works / Feature highlights
         _buildFeaturesList(),
-        const SizedBox(height: 30),
+        const SizedBox(height: 24),
       ],
     );
   }
@@ -1609,95 +1614,35 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Widget _buildFeaturesList() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            'HOW IT WORKS',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.5,
-            ),
-          ),
-        ),
-        _buildFeatureItem(
-          icon: Icons.sync_rounded,
-          title: 'Sub-Second Audio Clock',
-          subtitle:
-              'Continuous NTP-style ping calculations correct audio drift across devices.',
-        ),
-        const SizedBox(height: 10),
-        _buildFeatureItem(
-          icon: Icons.group_rounded,
-          title: 'Shared Song Requests',
-          subtitle:
-              'Everyone in the room can search and suggest songs without interrupting playback.',
-        ),
-        const SizedBox(height: 10),
-        _buildFeatureItem(
-          icon: Icons.share_rounded,
-          title: 'Instant 6-Letter Codes',
-          subtitle:
-              'No complex logins required for your friends to jump into the room.',
-        ),
-      ],
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          _buildFeatureItem(Icons.sync_rounded, 'Synced playback'),
+          _buildFeatureItem(Icons.queue_music_rounded, 'Shared queue'),
+          _buildFeatureItem(Icons.tag_rounded, '6-letter code'),
+        ],
+      ),
     );
   }
 
-  Widget _buildFeatureItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: AppColors.accent, size: 18),
+  Widget _buildFeatureItem(IconData icon, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: AppColors.accent, size: 15),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            color: AppColors.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

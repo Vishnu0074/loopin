@@ -583,58 +583,32 @@ class _SyncPageState extends State<SyncPage>
         final groups = snap.data ?? const [];
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.radar_rounded,
-                    color: AppColors.accent,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
                   const Text(
-                    'Nearby Sync Spaces',
+                    'Nearby',
                     style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                      color: Colors.white70,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.3,
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   AnimatedBuilder(
                     animation: _pulseAnimation,
                     builder: (context, _) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
+                      width: 6,
+                      height: 6,
                       decoration: BoxDecoration(
+                        shape: BoxShape.circle,
                         color: Colors.greenAccent.withValues(
-                          alpha: 0.15 * _pulseAnimation.value,
+                          alpha: 0.35 + 0.65 * _pulseAnimation.value,
                         ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.circle,
-                            size: 8,
-                            color: Colors.greenAccent,
-                          ),
-                          SizedBox(width: 5),
-                          Text(
-                            'Scanning Wi-Fi',
-                            style: TextStyle(
-                              color: Colors.greenAccent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
@@ -642,50 +616,33 @@ class _SyncPageState extends State<SyncPage>
               ),
               const SizedBox(height: 10),
               if (groups.isEmpty)
-                _buildGlassCard(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.wifi_find_rounded,
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.wifi_find_rounded,
+                        color: AppColors.muted,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Scanning Wi-Fi for nearby spaces...',
+                        style: TextStyle(
                           color: AppColors.muted,
-                          size: 24,
+                          fontSize: 12.5,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Listening for active Loopin Sync broadcasts on this Wi-Fi network...',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 )
               else
                 ...groups.map(
                   (group) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: _buildGlassCard(
                       child: Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent.withValues(alpha: 0.18),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.speaker_group_rounded,
-                              color: AppColors.accent,
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -694,13 +651,13 @@ class _SyncPageState extends State<SyncPage>
                                   group.groupName,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Host: ${group.hostName} • ${group.membersCount} device${group.membersCount == 1 ? '' : 's'}',
+                                  '${group.hostName} • ${group.membersCount} device${group.membersCount == 1 ? '' : 's'} • ${group.code}',
                                   style: TextStyle(
                                     color: AppColors.muted,
                                     fontSize: 12,
@@ -709,44 +666,25 @@ class _SyncPageState extends State<SyncPage>
                               ],
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            margin: const EdgeInsets.only(right: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              group.code,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                          ElevatedButton(
+                          const SizedBox(width: 12),
+                          FilledButton(
                             onPressed: () => _handleJoinGroup(group.code),
-                            style: ElevatedButton.styleFrom(
+                            style: FilledButton.styleFrom(
                               backgroundColor: AppColors.accent,
                               foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 34),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
-                                vertical: 8,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(20),
                               ),
                             ),
                             child: const Text(
                               'Join',
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),

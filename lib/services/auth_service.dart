@@ -44,9 +44,11 @@ class AuthService {
     // storage. A failing keystore read used to prevent login and registration
     // from reaching the API at all.
     final headers=<String,String>{'Content-Type':'application/json'};
+    var hadToken = false;
     if (authenticated) {
       final token = await accessToken();
       if (token != null && token.isNotEmpty) {
+        hadToken = true;
         headers['Authorization'] = 'Bearer $token';
       }
     }
@@ -77,7 +79,9 @@ class AuthService {
           return _request(method, path, body: body, authenticated: true, retry: false);
         }
       }
-      await _expireSession();
+      if (hadToken || await _refreshToken() != null) {
+        await _expireSession();
+      }
     }
     final data=_decode(r);
     if(r.statusCode<200||r.statusCode>=300)throw AuthException(data['detail']?.toString()??_firstError(data)??'Request failed (undefined).', statusCode: r.statusCode);

@@ -15,6 +15,8 @@ import android.net.wifi.WifiManager
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.EnvironmentalReverb
+import android.media.audiofx.PresetReverb
+import android.media.audiofx.Virtualizer
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -25,6 +27,10 @@ class MainActivity : AudioServiceActivity() {
     private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val syncNetworkChannel = "com.example.loopin/sync_network"
+    private val externalLinksChannel = "com.example.loopin/external_links"
+    private val notificationsChannel = "com.example.loopin/notifications"
+    private val comebackPermissionCode = 4103
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
     private val systemAudioChannel = "com.example.loopin/system_audio"
@@ -36,10 +42,32 @@ class MainActivity : AudioServiceActivity() {
     private var equalizer: Equalizer? = null
     private var dynamics: DynamicsProcessing? = null
     private var environmentalReverb: EnvironmentalReverb? = null
+    private var presetReverb: PresetReverb? = null
+    private var virtualizer: Virtualizer? = null
     private var effectSessionId: Int = 0
+    private var notificationsMethodChannel: MethodChannel? = null
+    private var pendingNotificationSongJson: String? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        captureNotificationSong(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val songJson = intent.getStringExtra(ComebackNotificationReceiver.EXTRA_SONG_JSON)
+        if (!songJson.isNullOrBlank()) {
+            pendingNotificationSongJson = songJson
+            notificationsMethodChannel?.invokeMethod("onSongTapped", songJson)
+        }
+    }
+
+    private fun captureNotificationSong(launchIntent: Intent?) {
+        val songJson = launchIntent?.getStringExtra(ComebackNotificationReceiver.EXTRA_SONG_JSON)
+        if (!songJson.isNullOrBlank()) {
+            pendingNotificationSongJson = songJson
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -202,6 +230,66 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, externalLinksChannel).setMethodCallHandler { call, result ->
+            if (call.method == "openUrl") {
+                val url = call.argument<String>("url").orEmpty().trim()
+                if (url.isEmpty()) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    startActivity(intent)
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            } else {
+                result.notImplemented()
+            }
+        }
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannel)
+        notificationsMethodChannel = channel
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestPermission" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        result.success(true)
+                    } else if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                        result.success(true)
+                    } else if (pendingNotificationPermissionResult != null) {
+                        result.success(false)
+                    } else {
+                        pendingNotificationPermissionResult = result
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), comebackPermissionCode)
+                    }
+                }
+                "hasPermission" -> {
+                    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    result.success(granted)
+                }
+                "scheduleComeback" -> {
+                    val slotId = call.argument<Number>("slotId")?.toInt() ?: 5201
+                    val triggerAtMs = (call.argument<Number>("triggerAtMs")?.toLong() ?: 0L)
+                    val title = call.argument<String>("title") ?: ComebackNotificationReceiver.DEFAULT_TITLE
+                    val body = call.argument<String>("body") ?: ComebackNotificationReceiver.DEFAULT_BODY
+                    val songJson = call.argument<String>("songJson")
+                    ComebackNotificationScheduler.schedule(this, slotId, triggerAtMs, title, body, songJson)
+                    result.success(true)
+                }
+                "consumePendingSong" -> {
+                    val songJson = pendingNotificationSongJson
+                    pendingNotificationSongJson = null
+                    result.success(songJson)
+                }
+                "cancelComeback" -> {
+                    ComebackNotificationScheduler.cancelAll(this)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
 
@@ -243,6 +331,11 @@ class MainActivity : AudioServiceActivity() {
             }
             return
         }
+        if (requestCode == comebackPermissionCode) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            pendingNotificationPermissionResult?.success(granted)
+            pendingNotificationPermissionResult = null
+        }
     }
 
     private fun outputTypeName(type: Int): String = when (type) {
@@ -269,11 +362,27 @@ class MainActivity : AudioServiceActivity() {
                 equalizer?.release()
                 dynamics?.release()
                 environmentalReverb?.release()
+                presetReverb?.release()
+                virtualizer?.release()
                 equalizer = Equalizer(0, sessionId)
                 environmentalReverb = try {
                     EnvironmentalReverb(0, sessionId)
                 } catch (_: Exception) {
-                    // Some Android audio effect engines do not expose reverb.
+                    // Some Android audio effect engines do not expose EnvironmentalReverb.
+                    null
+                }
+                presetReverb = if (environmentalReverb == null) {
+                    try {
+                        PresetReverb(0, sessionId)
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                virtualizer = try {
+                    Virtualizer(0, sessionId)
+                } catch (_: Exception) {
                     null
                 }
                 effectSessionId = sessionId
@@ -307,13 +416,13 @@ class MainActivity : AudioServiceActivity() {
                         val storedGain = if (storedEqEnabled && key != null) {
                             (bands[key] as? Number)?.toDouble() ?: 0.0
                         } else 0.0
-                        // A restrained warm curve adds body without masking vocals.
+                        // Pronounced warm tilt: boosts sub/low-mid warmth and softens harsh highs.
                         val warmGain = when {
-                            freq < 120.0 -> 3.0 * eqIntensity
-                            freq < 500.0 -> 1.8 * eqIntensity
-                            freq < 2000.0 -> 0.0
-                            freq < 6000.0 -> -0.8 * eqIntensity
-                            else -> -2.2 * eqIntensity
+                            freq < 120.0 -> 6.0 * eqIntensity
+                            freq < 500.0 -> 4.0 * eqIntensity
+                            freq < 1500.0 -> 1.2 * eqIntensity
+                            freq < 6000.0 -> -2.0 * eqIntensity
+                            else -> -4.5 * eqIntensity
                         }
                         val gain = (storedGain + warmGain)
                             .coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
@@ -322,22 +431,49 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
+            val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+            val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+
+            try {
+                virtualizer?.let { virt ->
+                    val active = ambienceAmount > 0.001
+                    virt.enabled = active
+                    if (active && virt.strengthSupported) {
+                        virt.setStrength((ambienceAmount * 1000.0).toInt().coerceIn(0, 1000).toShort())
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep the rest of the audio chain running if virtualizer is unsupported.
+            }
+
             try {
                 environmentalReverb?.let { fx ->
-                    val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
-                    val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
                     val active = reverbAmount > 0.001 || ambienceAmount > 0.001
                     fx.enabled = active
                     if (active) {
-                        fx.roomLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
-                        fx.roomHFLevel = (-4500.0 + ambienceAmount * 4000.0).toInt().toShort()
-                        fx.decayTime = (250.0 + ambienceAmount * 3200.0).toInt()
-                        fx.decayHFRatio = (500.0 + ambienceAmount * 500.0).toInt().toShort()
-                        fx.reflectionsLevel = (-6000.0 + ambienceAmount * 5500.0).toInt().toShort()
-                        fx.reflectionsDelay = (10.0 + ambienceAmount * 80.0).toInt()
-                        fx.reverbLevel = (reverbAmount * 1000.0).toInt().toShort()
-                        fx.diffusion = (500.0 + ambienceAmount * 500.0).toInt().toShort()
-                        fx.density = (500.0 + ambienceAmount * 500.0).toInt().toShort()
+                        val levelFactor = maxOf(reverbAmount, ambienceAmount * 0.75)
+                        fx.roomLevel = (-2400.0 + levelFactor * 2400.0).toInt().toShort()
+                        fx.roomHFLevel = (-1800.0 + ambienceAmount * 1600.0).toInt().toShort()
+                        fx.decayTime = (400.0 + reverbAmount * 3200.0 + ambienceAmount * 1000.0).toInt()
+                        fx.decayHFRatio = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                        fx.reflectionsLevel = (-2000.0 + levelFactor * 2000.0).toInt().toShort()
+                        fx.reflectionsDelay = (15.0 + ambienceAmount * 75.0).toInt()
+                        fx.reverbLevel = (-1500.0 + reverbAmount * 3000.0).toInt().toShort()
+                        fx.diffusion = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                        fx.density = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                    }
+                }
+                presetReverb?.let { pr ->
+                    val combined = maxOf(reverbAmount, ambienceAmount * 0.7)
+                    val active = combined > 0.001
+                    pr.enabled = active
+                    if (active) {
+                        pr.preset = when {
+                            combined > 0.75 -> PresetReverb.PRESET_LARGEHALL
+                            combined > 0.45 -> PresetReverb.PRESET_MEDIUMHALL
+                            combined > 0.2 -> PresetReverb.PRESET_MEDIUMROOM
+                            else -> PresetReverb.PRESET_SMALLROOM
+                        }
                     }
                 }
             } catch (_: Exception) {
@@ -379,11 +515,15 @@ class MainActivity : AudioServiceActivity() {
         equalizer?.release()
         dynamics?.release()
         environmentalReverb?.release()
+        presetReverb?.release()
+        virtualizer?.release()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()
         syncMulticastLock = null
         equalizer = null
         dynamics = null
         environmentalReverb = null
+        presetReverb = null
+        virtualizer = null
         super.onDestroy()
     }
 

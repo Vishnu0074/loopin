@@ -40,6 +40,7 @@ class _HomePageState extends State<HomePage> {
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
   static const _searchHistoryKey = 'home_search_history';
+  static const _searchTapRegionGroup = 'home_search';
   List<String> _preferredArtists = const [];
   List<String> _preferredLanguages = const [];
   List<String> _searchHistory = const [];
@@ -346,22 +347,18 @@ class _HomePageState extends State<HomePage> {
               NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   if (notification is ScrollStartNotification &&
+                      notification.metrics.axis == Axis.vertical &&
                       _isSearchOpen) {
-                    _searchFocusNode.unfocus();
+                    _closeSearch();
                   }
                   return false;
                 },
-                child: GestureDetector(
-                  behavior: _isSearchOpen
-                      ? HitTestBehavior.opaque
-                      : HitTestBehavior.deferToChild,
-                  onTap: _isSearchOpen ? _closeSearch : null,
-                  child: RefreshIndicator(
-                    onRefresh: () => Future.wait([
-                      _loadStats(force: true),
-                      _loadPreferredArtists(),
-                    ]),
-                    child: CustomScrollView(
+                child: RefreshIndicator(
+                  onRefresh: () => Future.wait([
+                    _loadStats(force: true),
+                    _loadPreferredArtists(),
+                  ]),
+                  child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         SliverToBoxAdapter(child: _header(context)),
@@ -466,13 +463,15 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-              ),
               if (showSuggestions)
                 Positioned(
                   top: isDesktop ? 76 : 72,
                   left: hPad,
                   right: hPad,
-                  child: _buildSuggestionsOverlay(context, isDesktop),
+                  child: TapRegion(
+                    groupId: _searchTapRegionGroup,
+                    child: _buildSuggestionsOverlay(context, isDesktop),
+                  ),
                 ),
             ],
           ),
@@ -503,7 +502,13 @@ class _HomePageState extends State<HomePage> {
           );
         },
         child: _isSearchOpen
-            ? _buildSearchHeader(context, isDesktop)
+            ? TapRegion(
+                groupId: _searchTapRegionGroup,
+                onTapOutside: (_) {
+                  if (_isSearchOpen) _closeSearch();
+                },
+                child: _buildSearchHeader(context, isDesktop),
+              )
             : _buildStandardHeader(context, isDesktop),
       ),
     );

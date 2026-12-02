@@ -41,6 +41,7 @@ class _HomePageState extends State<HomePage> {
   final _recommendations = RecommendationService();
   static const _searchHistoryKey = 'home_search_history';
   List<String> _preferredArtists = const [];
+  List<String> _preferredLanguages = const [];
   List<String> _searchHistory = const [];
   List<String> _querySuggestions = const [];
   Map<String, dynamic> _stats = const {};
@@ -259,7 +260,14 @@ class _HomePageState extends State<HomePage> {
           .map((value) => value.toString().trim())
           .where((value) => value.isNotEmpty)
           .toList();
-      setState(() => _preferredArtists = artists);
+      final languages = (data['preferred_languages'] as List? ?? const [])
+          .map((value) => value.toString().trim())
+          .where((value) => value.isNotEmpty)
+          .toList();
+      setState(() {
+        _preferredArtists = artists;
+        _preferredLanguages = languages;
+      });
     } catch (_) {
       // Fall back to default artists when preferences are unavailable.
     }
@@ -362,13 +370,28 @@ class _HomePageState extends State<HomePage> {
                         const SliverToBoxAdapter(child: SizedBox(height: 10)),
                         SliverToBoxAdapter(
                           child: _sectionTitle(
-                            'Malayalam hits',
+                            _preferredLanguages.isNotEmpty
+                                ? 'Your language hits'
+                                : 'Featured hits',
                             'See all',
-                            () => _openCategory(
-                              'Malayalam hits',
-                              'Malayalam hits',
-                              subtitle: 'Popular Malayalam tracks',
-                            ),
+                            () {
+                              final primary = _preferredLanguages.isNotEmpty
+                                  ? _preferredLanguages.first
+                                  : 'Malayalam';
+                              final query = _preferredLanguages.isNotEmpty
+                                  ? '$primary hits'
+                                  : 'Malayalam Tamil Hindi English hits';
+                              final subtitle = _preferredLanguages.isNotEmpty
+                                  ? 'Popular $primary tracks'
+                                  : 'Malayalam, Tamil, Hindi & Hollywood';
+                              _openCategory(
+                                _preferredLanguages.isNotEmpty
+                                    ? '$primary hits'
+                                    : 'Featured hits',
+                                query,
+                                subtitle: subtitle,
+                              );
+                            },
                           ),
                         ),
                         SliverToBoxAdapter(child: _featured()),
@@ -936,7 +959,7 @@ class _HomePageState extends State<HomePage> {
     );
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated.withValues(alpha: 0.94),
+        color: AppColors.surfaceElevated.withValues(alpha: 0.54),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.divider, width: 1),
         boxShadow: [
@@ -952,7 +975,7 @@ class _HomePageState extends State<HomePage> {
         child: kIsWeb
             ? overlayContent
             : BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                 child: overlayContent,
               ),
       ),
@@ -2083,17 +2106,41 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  List<(String, String, String)> get _featuredCards {
+    if (_preferredLanguages.isNotEmpty) {
+      final cards = <(String, String, String)>[];
+      final seen = <String>{};
+      for (final raw in _preferredLanguages) {
+        final lang = raw.trim();
+        if (lang.isEmpty || !seen.add(lang.toLowerCase())) continue;
+        final lower = lang.toLowerCase();
+        if (lower == 'english' || lower == 'hollywood') {
+          cards.add((
+            'Hollywood Hits',
+            'Global English essentials',
+            'English hits',
+          ));
+        } else {
+          cards.add(('$lang Hits', 'Top $lang essentials', '$lang hits'));
+        }
+      }
+      if (cards.isNotEmpty) return cards;
+    }
+    return const [
+      ('Malayalam Hits', 'Essentials & trending', 'Malayalam hits'),
+      ('Tamil Hits', 'Chart-toppers & classics', 'Tamil hits'),
+      ('Hindi Hits', 'Bollywood & indie', 'Hindi hits'),
+      ('Hollywood Hits', 'Global English essentials', 'English hits'),
+    ];
+  }
+
   Widget _featured() {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
-    const cards = [
-      ('Malayalam Essentials', 'A place to start', 'Malayalam hits'),
-      ('Night Drive', 'Neon lights. Good music.', 'night drive music'),
-      ('Loopin Mix', 'Your music, your loop.', 'lofi music'),
-    ];
+    final cards = _featuredCards;
 
-    if (isDesktop) {
+    if (isDesktop && cards.length <= 4) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         child: SizedBox(
@@ -2118,12 +2165,12 @@ class _HomePageState extends State<HomePage> {
     }
 
     return SizedBox(
-      height: 190,
+      height: isDesktop ? 200 : 190,
       child: ListView.separated(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
         itemCount: cards.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, __) => SizedBox(width: isDesktop ? 14 : 12),
         itemBuilder: (_, index) {
           final card = cards[index];
           return _featuredCard(card.$1, card.$2, card.$3);

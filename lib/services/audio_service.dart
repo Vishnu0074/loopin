@@ -601,7 +601,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     await setQueue(
       playable,
-      initialIndex: initialIndex.clamp(0, playable.length - 1),
+      initialIndex: initialIndex.clamp(0, playable.length - 1).toInt(),
       generateRecommendations: false,
       recordSelection: true,
       poolMode: true,

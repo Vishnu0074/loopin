@@ -211,16 +211,21 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           Divider(height: 1, color: palette.divider),
-          SwitchListTile(
-            secondary: const Icon(Icons.auto_awesome_rounded),
+          SwitchListTile.adaptive(
+            secondary: Icon(
+              Icons.auto_awesome_rounded,
+              color: _v2EngineEnabled ? palette.accent : null,
+            ),
             title: const Text('Recommendation engine'),
             subtitle: Text(
               _engineLoading
                   ? 'Loading engine preference…'
                   : _v2EngineEnabled
-                      ? 'V2 Engine · YouTube Music recommendations and playback'
-                      : 'Loopin Engine · Existing Django and Monochrome pipeline',
+                      ? 'V2 Engine · YouTube Music recommendations'
+                      : 'Loopin Engine · Django and Monochrome pipeline',
             ),
+            activeThumbColor: palette.accent,
+            activeTrackColor: palette.accent.withValues(alpha: 0.35),
             value: _v2EngineEnabled,
             onChanged: _engineLoading || _engineUpdating
                 ? null

@@ -599,6 +599,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (playable.isEmpty) {
       throw StateError('No playable tracks could be resolved from your Pool.');
     }
+    if (playable.any((song) => song.mediaUrl.isEmpty)) {
+      throw StateError('One or more Pool tracks could not be resolved. Remove or retry those tracks before playing the Pool.');
+    }
     await setQueue(
       playable,
       initialIndex: initialIndex.clamp(0, playable.length - 1).toInt(),

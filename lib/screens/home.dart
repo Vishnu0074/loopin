@@ -20,6 +20,7 @@ import 'category_grid_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
 import 'sync_page.dart';
+import 'loopin_pool_page.dart';
 import '../widgets/listening_streak_heatmap.dart';
 
 class HomePage extends StatefulWidget {
@@ -1689,6 +1690,23 @@ class _HomePageState extends State<HomePage> {
           loader: () => _recommendations.loadRepeatPlaylist(limit: 25),
           emptyMessage:
               'Listen to or like a few songs to unlock Loopin Repeat.',
+        ),
+      ),
+      _heroActionCard(
+        cardKey: 'pool',
+        badge: 'YOUR ROTATION',
+        title: 'Loopin Pool',
+        subtitle: 'Build a collection that never stops looping',
+        actionLabel: 'Open Pool',
+        icon: Icons.all_inclusive_rounded,
+        isPlayAction: false,
+        gradientColors: [
+          AppColors.accent.withValues(alpha: 0.20),
+          AppColors.surfaceElevated,
+        ],
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const LoopinPoolPage()),
         ),
       ),
       _heroActionCard(

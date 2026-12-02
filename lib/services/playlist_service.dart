@@ -33,5 +33,44 @@ class PlaylistService {
     });
     return result['liked']==true;
   }
+  Future<Map<String, dynamic>> getOrCreatePool() async {
+    final data = await _api.get('/playlists/');
+    final playlists = (data['playlists'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row));
+    final existing = playlists.where(
+      (row) => row['name']?.toString().trim().toLowerCase() == 'loopin pool',
+    );
+    if (existing.isNotEmpty) {
+      return detail((existing.first['id'] as num).toInt());
+    }
+    final created = await _api.post('/playlists/', {
+      'name': 'Loopin Pool',
+      'is_public': false,
+    });
+    final id = (created['id'] as num).toInt();
+    return detail(id);
+  }
+
+  Future<Map<String, dynamic>> poolDetail(int id) => detail(id);
+
+  Future<void> addPoolSong(int id, Song song) => addSong(id, song);
+
+  Future<void> removePoolSong(int id, String songId) => removeSong(id, songId);
+
+  Future<List<Song>> mostReplayed({int limit = 8}) async {
+    final data = await _api.get('/listening/stats/');
+    final rows = (data['top_songs'] as List? ?? const [])
+        .whereType<Map>()
+        .take(limit);
+    return rows.map((row) => Song(
+      id: row['song_id']?.toString() ?? '',
+      title: row['title']?.toString() ?? 'Unknown Title',
+      artist: row['artist']?.toString() ?? 'Unknown Artist',
+      imageUrl: row['image_url']?.toString() ?? '',
+      mediaUrl: '',
+    )).where((song) => song.id.isNotEmpty).toList();
+  }
+
   Future<Map<String,dynamic>> stats() => StatsService().getCombinedStats();
 }

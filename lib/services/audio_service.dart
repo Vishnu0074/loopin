@@ -213,6 +213,14 @@ class GlobalAudioService with WidgetsBindingObserver {
     // previous ordering made AudioPlayer readiness depend on a Django round-trip
     // (and its 20s HTTP timeout), even when a song already had a direct URL.
     _player = AudioPlayer();
+    try {
+      final savedPool = await AppStorage().read(
+        key: 'loopin_pool_playback_active',
+      );
+      if (savedPool == 'true') {
+        _poolPlaybackActive = true;
+      }
+    } catch (_) {}
     unawaited(_loadAudioSettings());
     if (defaultTargetPlatform == TargetPlatform.android) {
       _audioSessionSubscription = _player!.androidAudioSessionIdStream.listen((
@@ -556,6 +564,14 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
       _queueGeneration++;
       _poolPlaybackActive = poolMode;
+      unawaited(
+        AppStorage()
+            .write(
+              key: 'loopin_pool_playback_active',
+              value: poolMode ? 'true' : 'false',
+            )
+            .catchError((Object _) {}),
+      );
       if (poolMode) {
         await activePlayer.setLoopMode(LoopMode.all);
       } else if (activePlayer.loopMode == LoopMode.all) {
@@ -681,25 +697,137 @@ class GlobalAudioService with WidgetsBindingObserver {
         'Leave the active Listen Together session to play your own Pool.',
       );
     }
-    final playable = await _resolveRemoteQueue(songs);
-    if (playable.isEmpty) {
+
+    final selectionGeneration = ++_playSelectionGeneration;
+    final safeStart = initialIndex.clamp(0, songs.length - 1).toInt();
+    final ordered = <Song>[
+      ...songs.sublist(safeStart),
+      ...songs.sublist(0, safeStart),
+    ];
+
+    // Resolve only the selected track first so Pool playback starts immediately.
+    Song? firstPlayable;
+    var firstOffset = 0;
+    for (var i = 0; i < ordered.length; i++) {
+      final candidate = ordered[i];
+      try {
+        final mediaUrl = candidate.mediaUrl.isNotEmpty
+            ? candidate.mediaUrl
+            : await _resolvePlaybackUrl(
+                candidate,
+                quality: _audioSettings.quality,
+              );
+        if (mediaUrl != null && mediaUrl.isNotEmpty) {
+          firstPlayable = Song(
+            id: candidate.id,
+            title: candidate.title,
+            artist: candidate.artist,
+            album: candidate.album,
+            imageUrl: candidate.imageUrl,
+            mediaUrl: mediaUrl,
+            isrc: candidate.isrc,
+            language: candidate.language,
+            durationSeconds: candidate.durationSeconds,
+            tempo: candidate.tempo,
+            genre: candidate.genre,
+            lyricsId: candidate.lyricsId,
+          );
+          firstOffset = i;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (firstPlayable == null) {
       throw StateError('No playable tracks could be resolved from your Pool.');
     }
-    if (playable.any((song) => song.mediaUrl.isEmpty)) {
-      throw StateError(
-        'One or more Pool tracks could not be resolved. Remove or retry those tracks before playing the Pool.',
-      );
+    if (!_realtime.isPlaybackOwner ||
+        selectionGeneration != _playSelectionGeneration) {
+      return;
     }
+
     await setQueue(
-      playable,
-      initialIndex: initialIndex.clamp(0, playable.length - 1).toInt(),
+      [firstPlayable],
+      initialIndex: 0,
+      selectionGeneration: selectionGeneration,
       generateRecommendations: false,
       recordSelection: true,
       poolMode: true,
     );
+    if (!_realtime.isPlaybackOwner ||
+        selectionGeneration != _playSelectionGeneration) {
+      return;
+    }
+
     final activePlayer = await player;
     await activePlayer.setLoopMode(LoopMode.all);
-    await activePlayer.play();
+    unawaited(
+      activePlayer.play().catchError((Object error, StackTrace stack) {
+        _audioLog.error('AUDIO pool play failed: $error');
+      }),
+    );
+
+    final remaining = ordered.skip(firstOffset + 1).toList();
+    if (remaining.isNotEmpty) {
+      unawaited(
+        _appendRemainingPoolSongs(
+          remaining,
+          selectionGeneration: selectionGeneration,
+          queueGeneration: _queueGeneration,
+        ),
+      );
+    }
+  }
+
+  Future<void> _appendRemainingPoolSongs(
+    List<Song> remaining, {
+    required int selectionGeneration,
+    required int queueGeneration,
+  }) async {
+    final playlist = _playlist;
+    if (playlist == null) return;
+    for (var offset = 0; offset < remaining.length; offset += 4) {
+      if (!_realtime.isPlaybackOwner ||
+          selectionGeneration != _playSelectionGeneration ||
+          queueGeneration != _queueGeneration ||
+          !_poolPlaybackActive ||
+          !identical(_playlist, playlist)) {
+        return;
+      }
+      final batch = remaining.skip(offset).take(4).toList();
+      final resolved = await _resolveRemoteQueue(batch);
+      if (!_realtime.isPlaybackOwner ||
+          selectionGeneration != _playSelectionGeneration ||
+          queueGeneration != _queueGeneration ||
+          !_poolPlaybackActive ||
+          !identical(_playlist, playlist)) {
+        return;
+      }
+      for (final song in resolved) {
+        if (song.mediaUrl.isEmpty) continue;
+        if (_queue.any((existing) => existing.id == song.id)) continue;
+        try {
+          await playlist.add(
+            AudioSource.uri(
+              Uri.parse(song.mediaUrl),
+              tag: MediaItem(
+                id: song.id,
+                album: song.album ?? 'Loopin',
+                title: song.title,
+                artist: song.artist,
+                artUri: Uri.tryParse(song.imageUrl),
+              ),
+            ),
+          );
+          if (queueGeneration != _queueGeneration ||
+              !identical(_playlist, playlist)) {
+            return;
+          }
+          _queue = [..._queue, song];
+          _queueController.add(List.unmodifiable(_queue));
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {

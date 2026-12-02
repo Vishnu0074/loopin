@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../models/song.dart';
+import '../services/app_storage.dart';
 import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
@@ -17,6 +19,8 @@ class LoopinPoolPage extends StatefulWidget {
 
 class _LoopinPoolPageState extends State<LoopinPoolPage> {
   final _playlists = PlaylistService();
+  final _storage = AppStorage();
+  static const _poolCacheKey = 'loopin_pool_cache';
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
   List<Map<String, dynamic>> _songs = [];
@@ -36,8 +40,48 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _initLoad();
     _loadMostReplayed();
+  }
+
+  Future<void> _initLoad() async {
+    final hadCache = await _restoreCache();
+    await _load(showSpinner: !hadCache);
+  }
+
+  Future<bool> _restoreCache() async {
+    try {
+      final raw = await _storage.read(key: _poolCacheKey);
+      if (raw == null || raw.isEmpty || !mounted) return false;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return false;
+      final cachedId = (decoded['id'] as num?)?.toInt();
+      final cachedSongs = (decoded['songs'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      if (cachedId == null) return false;
+      setState(() {
+        _poolId = cachedId;
+        _songs = cachedSongs;
+        _loading = false;
+        _error = null;
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _saveCache() async {
+    final id = _poolId;
+    if (id == null) return;
+    try {
+      await _storage.write(
+        key: _poolCacheKey,
+        value: jsonEncode({'id': id, 'songs': _songs}),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -67,6 +111,7 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
         _loading = false;
         _error = null;
       });
+      unawaited(_saveCache());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -145,6 +190,15 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   bool _contains(String id) => _songs.any((row) =>
       (row['song_id'] ?? row['id'])?.toString() == id);
 
+  Map<String, dynamic> _toRow(Song song) => {
+    'song_id': song.id,
+    'id': song.id,
+    'title': song.title,
+    'artist': song.artist,
+    'album': song.album ?? '',
+    'image_url': song.imageUrl,
+  };
+
   Future<void> _addSong(Song song, {bool showFeedback = true}) async {
     final id = _poolId;
     if (id == null ||
@@ -152,10 +206,14 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
         _contains(song.id)) {
       return;
     }
-    setState(() => _pendingSongIds.add(song.id));
+    final optimisticRow = _toRow(song);
+    setState(() {
+      _pendingSongIds.add(song.id);
+      _songs = [..._songs, optimisticRow];
+    });
+    unawaited(_saveCache());
     try {
       await _playlists.addPoolSong(id, song);
-      await _load(showSpinner: false);
       if (mounted && showFeedback) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${song.title} added to Loopin Pool')),
@@ -163,6 +221,12 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
       }
     } catch (error) {
       if (mounted) {
+        setState(() {
+          _songs = _songs
+              .where((r) => (r['song_id'] ?? r['id'])?.toString() != song.id)
+              .toList();
+        });
+        unawaited(_saveCache());
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
         );
@@ -178,12 +242,20 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     if (id == null || songId.isEmpty || _pendingSongIds.contains(songId)) {
       return;
     }
-    setState(() => _pendingSongIds.add(songId));
+    final previous = List<Map<String, dynamic>>.of(_songs);
+    setState(() {
+      _pendingSongIds.add(songId);
+      _songs = _songs
+          .where((r) => (r['song_id'] ?? r['id'])?.toString() != songId)
+          .toList();
+    });
+    unawaited(_saveCache());
     try {
       await _playlists.removePoolSong(id, songId);
-      await _load(showSpinner: false);
     } catch (error) {
       if (mounted) {
+        setState(() => _songs = previous);
+        unawaited(_saveCache());
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
         );

@@ -43,6 +43,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void>? _recommendationJob;
   int? _recommendationJobGeneration;
   int _queueGeneration = 0;
+  bool _poolPlaybackActive = false;
   Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
   List<Song> _pendingRecommendationCandidates = [];

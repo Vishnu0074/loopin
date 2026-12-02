@@ -590,7 +590,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   /// Starts a dedicated Loopin Pool queue and repeats the entire collection.
   /// Recommendation refill is intentionally disabled while this mode is active.
-  Future<void> playPool(List<Song> songs) async {
+  Future<void> playPool(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;
     if (!_realtime.isPlaybackOwner) {
       throw StateError('Leave the active Listen Together session to play your own Pool.');
@@ -601,6 +601,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     await setQueue(
       playable,
+      initialIndex: initialIndex.clamp(0, playable.length - 1),
       generateRecommendations: false,
       recordSelection: true,
       poolMode: true,

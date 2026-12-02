@@ -5,14 +5,12 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
-import '../models/music_quote.dart';
 import '../models/song.dart';
 import '../services/app_storage.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
-import '../services/music_quote_service.dart';
 import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
@@ -42,8 +40,6 @@ class _HomePageState extends State<HomePage> {
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
   static const _searchHistoryKey = 'home_search_history';
-  final _quoteService = MusicQuoteService();
-  late MusicQuote _musicQuote;
   List<String> _preferredArtists = const [];
   List<String> _searchHistory = const [];
   List<String> _querySuggestions = const [];
@@ -63,17 +59,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _musicQuote = _quoteService.fallbackQuote();
     _loadStats();
     _loadPreferredArtists();
     _loadSearchHistory();
-    _loadMusicQuote();
-  }
-
-  Future<void> _loadMusicQuote() async {
-    final quote = await _quoteService.loadQuote();
-    if (!mounted) return;
-    setState(() => _musicQuote = quote);
   }
 
   @override
@@ -371,8 +359,6 @@ class _HomePageState extends State<HomePage> {
                         SliverToBoxAdapter(child: _header(context)),
                         const SliverToBoxAdapter(child: SizedBox(height: 6)),
                         SliverToBoxAdapter(child: _homeHeroCards()),
-                        const SliverToBoxAdapter(child: SizedBox(height: 14)),
-                        SliverToBoxAdapter(child: _quoteCard()),
                         const SliverToBoxAdapter(child: SizedBox(height: 10)),
                         SliverToBoxAdapter(
                           child: _sectionTitle(
@@ -1811,67 +1797,6 @@ class _HomePageState extends State<HomePage> {
     } finally {
       if (mounted) setState(() => _loadingHeroCard = null);
     }
-  }
-
-  Widget _quoteCard() {
-    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
-    final hPad = isDesktop ? 32.0 : 20.0;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: hPad),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(18, 15, 18, 14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.divider),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.format_quote_rounded,
-                  size: 18,
-                  color: AppColors.accent,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '“${_musicQuote.quote}”',
-                    style: TextStyle(
-                      color: AppColors.text,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.45,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const SizedBox(width: 28),
-                Expanded(
-                  child: Text(
-                    '— ${_musicQuote.author}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _homeHeroCards() {

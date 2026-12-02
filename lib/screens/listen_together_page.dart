@@ -1215,11 +1215,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         // Mode Content
         if (_entryMode == 0) _buildJoinCard() else _buildHostCard(),
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 20),
 
-        // How it works / Feature highlights
         _buildFeaturesList(),
-        const SizedBox(height: 30),
+        const SizedBox(height: 24),
       ],
     );
   }
@@ -1615,95 +1614,35 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Widget _buildFeaturesList() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            'HOW IT WORKS',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.5,
-            ),
-          ),
-        ),
-        _buildFeatureItem(
-          icon: Icons.sync_rounded,
-          title: 'Sub-Second Audio Clock',
-          subtitle:
-              'Continuous NTP-style ping calculations correct audio drift across devices.',
-        ),
-        const SizedBox(height: 10),
-        _buildFeatureItem(
-          icon: Icons.group_rounded,
-          title: 'Shared Song Requests',
-          subtitle:
-              'Everyone in the room can search and suggest songs without interrupting playback.',
-        ),
-        const SizedBox(height: 10),
-        _buildFeatureItem(
-          icon: Icons.share_rounded,
-          title: 'Instant 6-Letter Codes',
-          subtitle:
-              'No complex logins required for your friends to jump into the room.',
-        ),
-      ],
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          _buildFeatureItem(Icons.sync_rounded, 'Synced playback'),
+          _buildFeatureItem(Icons.queue_music_rounded, 'Shared queue'),
+          _buildFeatureItem(Icons.tag_rounded, '6-letter code'),
+        ],
+      ),
     );
   }
 
-  Widget _buildFeatureItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: AppColors.accent, size: 18),
+  Widget _buildFeatureItem(IconData icon, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: AppColors.accent, size: 15),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            color: AppColors.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

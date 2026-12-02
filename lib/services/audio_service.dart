@@ -1777,9 +1777,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   /// Reorders only upcoming tracks. The currently playing source is anchored
   /// so a drag operation cannot interrupt playback or change the active song.
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
-    final player = await this.player;
     final playlist = _playlist;
-    final currentIndex = player.currentIndex ?? _currentIndex;
+    final currentIndex = _player?.currentIndex ?? _currentIndex;
     if (playlist == null ||
         currentIndex == null ||
         oldIndex <= currentIndex ||
@@ -1794,17 +1793,27 @@ class GlobalAudioService with WidgetsBindingObserver {
         .toInt();
     if (targetIndex == oldIndex) return;
 
+    final previousQueue = _queue;
     final reordered = List<Song>.of(_queue);
     final movedSong = reordered.removeAt(oldIndex);
     reordered.insert(targetIndex, movedSong);
 
-    // just_audio updates its sequence index while preserving the active source.
-    await playlist.move(oldIndex, targetIndex);
+    // Update local queue synchronously so ReorderableListView does not blink
+    // the item back to its original position while playlist.move awaits.
     _queue = reordered;
-    _currentIndex = player.currentIndex ?? currentIndex;
     _queueController.add(List.unmodifiable(_queue));
-    _currentIndexController.add(_currentIndex);
-    unawaited(_syncRealtime(force: true));
+
+    try {
+      final player = await this.player;
+      await playlist.move(oldIndex, targetIndex);
+      _currentIndex = player.currentIndex ?? currentIndex;
+      _currentIndexController.add(_currentIndex);
+      unawaited(_syncRealtime(force: true));
+    } catch (_) {
+      _queue = previousQueue;
+      _queueController.add(List.unmodifiable(_queue));
+      rethrow;
+    }
   }
 
   Future<void> _syncRealtime({bool force = false}) async {

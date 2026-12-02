@@ -1976,7 +1976,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               );
         if (sleeve) {
           return Material(
-            key: ValueKey('$actualIndex:${track.id}'),
+            key: ObjectKey(track),
             color: Colors.transparent,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -2079,7 +2079,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           );
         }
         return Material(
-          key: ValueKey('$actualIndex:${track.id}'),
+          key: ObjectKey(track),
           type: MaterialType.transparency,
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -3118,32 +3118,37 @@ class _QueueSheet extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: StreamBuilder<List<Song>>(
-                stream: audio.queueStream,
-                initialData: audio.queue,
-                builder: (context, snapshot) {
-                  final songs = snapshot.data ?? const <Song>[];
-                  if (songs.isEmpty) {
-                    return Center(
-                      child: Text(
-                        'Your queue is empty',
-                        style: TextStyle(color: AppColors.muted),
-                      ),
-                    );
-                  }
-                  final currentIndex = audio.currentIndex ?? 0;
-                  return ReorderableListView.builder(
-                    buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: songs.length,
-                    onReorderItem: (oldIndex, newIndex) =>
-                        unawaited(audio.reorderQueue(oldIndex, newIndex)),
-                    itemBuilder: (context, index) {
-                      final song = songs[index];
-                      final active = index == currentIndex;
-                      return Material(
-                        key: ValueKey(song.id),
-                        type: MaterialType.transparency,
+              child: StatefulBuilder(
+                builder: (context, setSheetState) => StreamBuilder<List<Song>>(
+                  stream: audio.queueStream,
+                  initialData: audio.queue,
+                  builder: (context, snapshot) {
+                    final songs = audio.queue.isNotEmpty
+                        ? audio.queue
+                        : (snapshot.data ?? const <Song>[]);
+                    if (songs.isEmpty) {
+                      return Center(
+                        child: Text(
+                          'Your queue is empty',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                      );
+                    }
+                    final currentIndex = audio.currentIndex ?? 0;
+                    return ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: songs.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        unawaited(audio.reorderQueue(oldIndex, newIndex));
+                        setSheetState(() {});
+                      },
+                      itemBuilder: (context, index) {
+                        final song = songs[index];
+                        final active = index == currentIndex;
+                        return Material(
+                          key: ObjectKey(song),
+                          type: MaterialType.transparency,
                         child: ListTile(
                           selected: active,
                           selectedTileColor: AppColors.surfaceElevated,
@@ -3205,8 +3210,9 @@ class _QueueSheet extends StatelessWidget {
                         ),
                       );
                     },
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ],

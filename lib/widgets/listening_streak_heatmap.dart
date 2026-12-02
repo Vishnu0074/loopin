@@ -23,6 +23,7 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
 
   DateTime? _selectedDate;
   int? _selectedCount;
+  bool _waveMode = true;
 
   static const _monthNames = [
     '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -175,8 +176,13 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
                 const SizedBox(height: 8),
               ],
 
-              // Annual activity view: a compact, responsive year overview.
-              _buildAllMonthsView(startSunday, today),
+              // Annual activity view: toggleable between Rhythm Wave & Pulse Grid.
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                child: _waveMode
+                    ? _buildRhythmWaveView(today)
+                    : _buildAllMonthsView(startSunday, today),
+              ),
 
               const SizedBox(height: 8),
               Divider(color: AppColors.divider, height: 1),
@@ -208,23 +214,145 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
           ),
         ),
         const SizedBox(width: 8),
-        const Expanded(
-          child: Text(
-            'Listening Activity',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
+        Text(
+          'Listening Activity',
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
           ),
         ),
-        Text(
-          'Last 12 months',
-          style: TextStyle(
-            color: AppColors.muted,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.divider),
           ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _modeChip('Wave', _waveMode, () {
+                if (!_waveMode) setState(() => _waveMode = true);
+              }),
+              _modeChip('Grid', !_waveMode, () {
+                if (_waveMode) setState(() => _waveMode = false);
+              }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _modeChip(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: active
+              ? AppColors.accent.withValues(alpha: 0.2)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? AppColors.accent : AppColors.muted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRhythmWaveView(DateTime today) {
+    const daysCount = 30;
+    final days = List<DateTime>.generate(
+      daysCount,
+      (i) => today.subtract(Duration(days: daysCount - 1 - i)),
+    );
+    final counts = days.map(_countFor).toList();
+    final maxCount = counts.fold<int>(1, (a, b) => max(a, b));
+    final selectedIdx = _selectedDate == null
+        ? null
+        : days.indexWhere(
+            (d) =>
+                d.year == _selectedDate!.year &&
+                d.month == _selectedDate!.month &&
+                d.day == _selectedDate!.day,
+          );
+
+    return Column(
+      key: const ValueKey('rhythm_wave'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 86,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              void selectAt(double dx) {
+                if (width <= 0) return;
+                final idx = ((dx / width) * (daysCount - 1))
+                    .round()
+                    .clamp(0, daysCount - 1);
+                setState(() {
+                  _selectedDate = days[idx];
+                  _selectedCount = counts[idx];
+                });
+              }
+
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => selectAt(d.localPosition.dx),
+                onHorizontalDragUpdate: (d) => selectAt(d.localPosition.dx),
+                child: CustomPaint(
+                  size: Size(width, 86),
+                  painter: _RhythmWavePainter(
+                    counts: counts,
+                    maxCount: maxCount,
+                    accent: AppColors.accent,
+                    selectedIndex:
+                        selectedIdx != null && selectedIdx >= 0
+                            ? selectedIdx
+                            : null,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              _formatFriendlyDate(days.first),
+              style: TextStyle(color: AppColors.muted, fontSize: 9.5),
+            ),
+            Text(
+              'Last 30 days rhythm · Tap or scrub',
+              style: TextStyle(
+                color: AppColors.muted.withValues(alpha: 0.8),
+                fontSize: 9.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            Text(
+              'Today',
+              style: TextStyle(
+                color: AppColors.accent,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -439,14 +567,29 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
             _selectedCount = count;
           });
         },
-        child: Container(
-          width: _allMonthsCellSize,
-          height: _allMonthsCellSize,
-          decoration: BoxDecoration(
-            color: _cellColor(count),
-            borderRadius: BorderRadius.circular(2),
-            border: _cellBorder(count, isSelected, isToday: isTodayDate),
-            boxShadow: _cellShadow(count),
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: count <= 0
+                ? 5.0
+                : count <= 2
+                    ? 7.0
+                    : count <= 5
+                        ? 8.5
+                        : _allMonthsCellSize,
+            height: count <= 0
+                ? 5.0
+                : count <= 2
+                    ? 7.0
+                    : count <= 5
+                        ? 8.5
+                        : _allMonthsCellSize,
+            decoration: BoxDecoration(
+              color: _cellColor(count),
+              shape: BoxShape.circle,
+              border: _cellBorder(count, isSelected, isToday: isTodayDate),
+              boxShadow: _cellShadow(count),
+            ),
           ),
         ),
       ),
@@ -509,9 +652,108 @@ class _ListeningStreakHeatmapState extends State<ListeningStreakHeatmap> {
       height: 7.5,
       decoration: BoxDecoration(
         color: _cellColor(count),
-        borderRadius: BorderRadius.circular(1.5),
+        shape: BoxShape.circle,
         border: _cellBorder(count, false),
       ),
     );
   }
+}
+
+class _RhythmWavePainter extends CustomPainter {
+  const _RhythmWavePainter({
+    required this.counts,
+    required this.maxCount,
+    required this.accent,
+    this.selectedIndex,
+  });
+
+  final List<int> counts;
+  final int maxCount;
+  final Color accent;
+  final int? selectedIndex;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0 || counts.isEmpty) return;
+
+    final n = counts.length;
+    final topPad = 10.0;
+    final bottomPad = 10.0;
+    final usableH = size.height - topPad - bottomPad;
+    final baseLineY = size.height - bottomPad;
+
+    final points = <Offset>[];
+    for (var i = 0; i < n; i++) {
+      final x = n == 1 ? size.width / 2 : (i / (n - 1)) * size.width;
+      final norm = maxCount > 0 ? (counts[i] / maxCount).clamp(0.0, 1.0) : 0.0;
+      final y = baseLineY - norm * usableH;
+      points.add(Offset(x, y));
+    }
+
+    // Subtle vertical pulse bars underneath the curve.
+    final barPaint = Paint()
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < n; i++) {
+      if (counts[i] <= 0) continue;
+      final norm = (counts[i] / maxCount).clamp(0.0, 1.0);
+      barPaint.color = accent.withValues(alpha: 0.12 + norm * 0.22);
+      canvas.drawLine(Offset(points[i].dx, baseLineY), points[i], barPaint);
+    }
+
+    // Smooth cubic Bezier path for the listening rhythm curve.
+    final curve = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 0; i < n - 1; i++) {
+      final p0 = points[i];
+      final p1 = points[i + 1];
+      final midX = (p0.dx + p1.dx) / 2;
+      curve.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+    }
+
+    final fill = Path.from(curve)
+      ..lineTo(points.last.dx, baseLineY)
+      ..lineTo(points.first.dx, baseLineY)
+      ..close();
+
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.34),
+            accent.withValues(alpha: 0.02),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+    );
+
+    canvas.drawPath(
+      curve,
+      Paint()
+        ..color = accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Highlight selected day (or latest active day).
+    final focusIdx = selectedIndex ?? (n - 1);
+    if (focusIdx >= 0 && focusIdx < n) {
+      final p = points[focusIdx];
+      canvas.drawCircle(
+        p,
+        6.5,
+        Paint()..color = accent.withValues(alpha: 0.25),
+      );
+      canvas.drawCircle(p, 3.5, Paint()..color = accent);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RhythmWavePainter oldDelegate) =>
+      oldDelegate.counts != counts ||
+      oldDelegate.maxCount != maxCount ||
+      oldDelegate.accent != accent ||
+      oldDelegate.selectedIndex != selectedIndex;
 }

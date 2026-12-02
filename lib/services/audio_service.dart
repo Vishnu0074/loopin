@@ -271,6 +271,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       // retries recommendation generation if a previous network/stream
       // resolution attempt failed, instead of waiting until playback stops.
       if (_realtime.isPlaybackOwner &&
+          !_poolPlaybackActive &&
           _remainingAhead < _recommendationRefillThreshold) {
         unawaited(_ensureRecommendations());
       }
@@ -465,7 +466,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await _syncRealtime(force: true);
   }
 
-  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, Duration initialPosition = Duration.zero, int? selectionGeneration, bool generateRecommendations = true, bool recordSelection = true}) async {
+  Future<void> setQueue(List<Song> songs, {int initialIndex = 0, Duration initialPosition = Duration.zero, int? selectionGeneration, bool generateRecommendations = true, bool recordSelection = true, bool poolMode = false}) async {
     if (songs.isEmpty) return;
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
@@ -480,6 +481,12 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _queueGeneration++;
+      _poolPlaybackActive = poolMode;
+      if (poolMode) {
+        await activePlayer.setLoopMode(LoopMode.all);
+      } else if (activePlayer.loopMode == LoopMode.all) {
+        await activePlayer.setLoopMode(LoopMode.off);
+      }
       // A new explicit queue selection invalidates any unprocessed candidates
       // generated for the previous seed track.
       _pendingRecommendationCandidates = [];
@@ -579,6 +586,28 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     // Refill immediately with whichever engine is now selected.
     unawaited(_ensureRecommendations(force: true));
+  }
+
+  /// Starts a dedicated Loopin Pool queue and repeats the entire collection.
+  /// Recommendation refill is intentionally disabled while this mode is active.
+  Future<void> playPool(List<Song> songs) async {
+    if (songs.isEmpty) return;
+    if (!_realtime.isPlaybackOwner) {
+      throw StateError('Leave the active Listen Together session to play your own Pool.');
+    }
+    final playable = await _resolveRemoteQueue(songs);
+    if (playable.isEmpty) {
+      throw StateError('No playable tracks could be resolved from your Pool.');
+    }
+    await setQueue(
+      playable,
+      generateRecommendations: false,
+      recordSelection: true,
+      poolMode: true,
+    );
+    final activePlayer = await player;
+    await activePlayer.setLoopMode(LoopMode.all);
+    await activePlayer.play();
   }
 
   Future<void> playSong(Song song, {List<Song>? context}) async {
@@ -806,6 +835,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _ensureRecommendations({bool force = false}) {
+    if (_poolPlaybackActive) return Future<void>.value();
     final activeJob = _recommendationJob;
     if (activeJob != null) {
       if (_recommendationJobGeneration == _queueGeneration && !force) return activeJob;

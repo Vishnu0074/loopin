@@ -6,7 +6,9 @@ import 'screens/login_page.dart';
 import 'screens/home_shell.dart';
 import 'screens/music_preferences_page.dart';
 import 'screens/music_player_page.dart';
+import 'screens/onboarding_page.dart';
 import 'screens/splash.dart';
+import 'services/app_storage.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
 import 'theme/app_theme.dart';
@@ -58,13 +60,57 @@ class LoopinApp extends StatelessWidget {
                   }
                 }
               },
-              child: const _AuthGate(),
+              child: const _FirstRunGate(),
             ),
           ),
           );
         },
       ),
     );
+  }
+}
+
+class _FirstRunGate extends StatefulWidget {
+  const _FirstRunGate();
+
+  @override
+  State<_FirstRunGate> createState() => _FirstRunGateState();
+}
+
+class _FirstRunGateState extends State<_FirstRunGate> {
+  static const _seenKey = 'loopin_onboarding_seen';
+  final _storage = AppStorage();
+  bool? _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSeen();
+  }
+
+  Future<void> _checkSeen() async {
+    try {
+      final value = await _storage.read(key: _seenKey);
+      if (mounted) setState(() => _seen = value == 'true');
+    } catch (_) {
+      if (mounted) setState(() => _seen = true);
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    setState(() => _seen = true);
+    try {
+      await _storage.write(key: _seenKey, value: 'true');
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_seen == null) return const SplashScreen();
+    if (_seen == false) {
+      return OnboardingPage(onComplete: _completeOnboarding);
+    }
+    return const _AuthGate();
   }
 }
 

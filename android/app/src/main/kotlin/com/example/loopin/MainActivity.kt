@@ -27,6 +27,7 @@ class MainActivity : AudioServiceActivity() {
     private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
     private val syncNetworkChannel = "com.example.loopin/sync_network"
+    private val externalLinksChannel = "com.example.loopin/external_links"
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
     private val systemAudioChannel = "com.example.loopin/system_audio"
@@ -204,6 +205,24 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, externalLinksChannel).setMethodCallHandler { call, result ->
+            if (call.method == "openUrl") {
+                val url = call.argument<String>("url").orEmpty().trim()
+                if (url.isEmpty()) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    startActivity(intent)
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            } else {
+                result.notImplemented()
             }
         }
     }

@@ -82,6 +82,7 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
       setState(() => _searching = true);
       try {
         final results = await MonochromeApi().search(query, pages: 2, limit: 20);
@@ -149,7 +150,7 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   }
 
   Future<void> _playPool({Song? startSong}) async {
-    if (_songs.isEmpty || _playing) return;
+    if (_playing || (_songs.isEmpty && startSong == null)) return;
     setState(() => _playing = true);
     try {
       if (startSong != null && !_contains(startSong.id)) {
@@ -239,7 +240,7 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
                           border: Border.all(color: AppColors.accent.withValues(alpha: .25)),
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Icon(Icons.all_inclusive_rounded, color: AppColors.accent, size: 30),
+                          Icon(Icons.all_inclusive_rounded, color: AppColors.accent, size: 30),
                           const SizedBox(height: 12),
                           const Text('Your music. Your loop.',
                               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),

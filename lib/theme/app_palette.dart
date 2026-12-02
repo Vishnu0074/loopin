@@ -47,7 +47,7 @@ class AppPalette {
     danger: Color(0xFFEF6A6A), cardGradientStart: Color(0xFF34383B), cardGradientEnd: Color(0xFF171819),
   );
   static const mood = AppPalette(
-    id: LoopinThemeId.mood, name: 'Mood', description: 'Deep violet with electric lavender highlights',
+    id: LoopinThemeId.mood, name: 'Lavender', description: 'Deep violet with electric lavender highlights',
     brightness: Brightness.dark, background: Color(0xFF100D19), surface: Color(0xFF1B1628),
     surfaceElevated: Color(0xFF282039), accent: Color(0xFFB69CFF), accentSecondary: Color(0xFF7C5CDB),
     text: Color(0xFFF7F2FF), muted: Color(0xFFB8AEC9), divider: Color(0x30FFFFFF),

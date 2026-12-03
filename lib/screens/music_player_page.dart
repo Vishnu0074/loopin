@@ -48,7 +48,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
   final Set<String> _dislikedIds = {};
-  bool _changingTrack = false;
   bool _sleeveOptionsOpen = false;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
@@ -783,17 +782,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 32,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       _modeButton(
@@ -1114,17 +1103,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         ),
         navButton(
           Icons.skip_next_rounded,
-          player == null || _changingTrack
-              ? null
-              : () async {
-                  setState(() => _changingTrack = true);
-                  try {
-                    await _audio.next();
-                    _preloadLyrics();
-                  } finally {
-                    if (mounted) setState(() => _changingTrack = false);
-                  }
-                },
+          player == null ? null : _skipNext,
         ),
         _modeButton(
           Icons.repeat_rounded,
@@ -1560,17 +1539,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 30,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       AnimatedContainer(
@@ -1852,17 +1821,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 34,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       _modeButton(
@@ -2492,17 +2451,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 38,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       _modeButton(
@@ -2512,6 +2461,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
     ],
   );
+
+  Future<void> _skipNext() async {
+    await _audio.next();
+    if (mounted) _preloadLyrics();
+  }
 
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) =>
       IconButton(

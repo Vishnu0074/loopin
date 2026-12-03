@@ -45,16 +45,16 @@ class StatsService {
     }
 
     _sessionAccumulatedMilliseconds += elapsed.inMilliseconds;
-    while (_sessionAccumulatedMilliseconds >= 15000) {
-      _sessionAccumulatedMilliseconds -= 15000;
-      await _saveLocalProgress(15, song, sessionId: _activeSessionId);
+    while (_sessionAccumulatedMilliseconds >= 180000) {
+      _sessionAccumulatedMilliseconds -= 180000;
+      await _saveLocalProgress(180, song, sessionId: _activeSessionId);
     }
   }
 
   String? get activeSessionId => _activeSessionId;
 
   Future<void> recordSongPlayed(Song song) async {
-    // Finish the previous track's sub-15-second tail against its own session
+    // Finish the previous track's sub-3-minute tail against its own session
     // before switching IDs, otherwise it could be attributed to the next song.
     final previousSong = _activeSong;
     final previousSessionId = _activeSessionId;
@@ -75,7 +75,7 @@ class StatsService {
     await _saveLocalProgress(0, song, isNewPlay: true, sessionId: _activeSessionId);
   }
 
-  /// Persist any sub-15-second tail before pause/background so it is not lost.
+  /// Persist any sub-3-minute tail before pause/background so it is not lost.
   Future<void> flushPendingProgress([Song? song]) async {
     final activeSong = song ?? _activeSong;
     final seconds = _sessionAccumulatedMilliseconds ~/ 1000;
@@ -107,7 +107,7 @@ class StatsService {
         final raw = await _storage.read(key: _localTrackingKey);
         final data = raw == null ? <String, dynamic>{} : jsonDecode(raw) as Map;
         final pending = data['pending_events'] as List? ?? const [];
-        if (pending.length >= 4) unawaited(syncPendingProgress());
+        if (pending.isNotEmpty) unawaited(syncPendingProgress());
       } catch (_) {}
     }
   }
@@ -301,13 +301,12 @@ class StatsService {
     }
   }
 
-  /// Flush pending listening events and make a lightweight authenticated API
-  /// request so the free Render instance receives traffic during playback.
+  /// Poll the authenticated listening stats endpoint. Progress uploads are
+  /// triggered independently when each three-minute segment is persisted.
   /// Guests are intentionally excluded because their listening data is local.
   Future<void> sendHeartbeat() async {
     final token = await _api.accessToken();
     if (token == null || token.isEmpty) return;
-    await syncPendingProgress();
     await _api.get('/listening/stats/');
   }
 

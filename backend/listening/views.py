@@ -47,7 +47,7 @@ class EventView(APIView):
                 data = serializer.validated_data
                 if is_blocked_album(data.get('album')):
                     return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
-                listened = max(0.0, min(float(data.get('position_seconds') or 0), 60.0))
+                listened = max(0.0, min(float(data.get('position_seconds') or 0), 180.0))
                 if listened <= 0:
                     return Response({'detail': 'Progress must contain positive listening time.'}, status=400)
                 serializer.save(user=request.user, position_seconds=listened)

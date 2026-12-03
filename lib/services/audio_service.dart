@@ -153,10 +153,8 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void _startListeningHeartbeat() {
     if (_listeningHeartbeatTimer != null) return;
-    // Send once when playback starts, then every ten minutes while playback
-    // remains active. Android's media foreground service keeps playback alive;
-    // the timer runs whenever the Flutter isolate is scheduled.
-    unawaited(_sendListeningHeartbeat());
+    // Poll listening stats every ten minutes during active playback.
+    // Avoid an additional request immediately when playback starts.
     _listeningHeartbeatTimer = Timer.periodic(
       const Duration(minutes: 10),
       (_) => unawaited(_sendListeningHeartbeat()),
@@ -193,7 +191,6 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(StatsService().syncPendingProgress());
       if (_player?.playing == true && _realtime.isPlaybackOwner) {
         _startListeningHeartbeat();
-        unawaited(_sendListeningHeartbeat());
       }
       // Android can suspend the Dart isolate while the media foreground service
       // keeps playback alive. Never close the socket on pause/background;

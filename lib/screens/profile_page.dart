@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/achievement_section.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_app_bar.dart';
 import '../widgets/privacy_data_section.dart';
 import 'login_page.dart';
 import 'music_preferences_page.dart';
@@ -53,8 +54,8 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final user = _user;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your profile', style: TextStyle(fontWeight: FontWeight.w700)),
+      appBar: LoopinAppBar(
+        title: 'Your profile',
         actions: [
           IconButton(
             tooltip: 'Refresh profile',

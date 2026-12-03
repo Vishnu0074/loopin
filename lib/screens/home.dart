@@ -15,6 +15,7 @@ import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 import 'listening_history_page.dart';
@@ -340,29 +341,31 @@ class _HomePageState extends State<HomePage> {
         }
       },
       child: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Stack(
-            children: [
-              NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification is ScrollStartNotification &&
-                      notification.metrics.axis == Axis.vertical &&
-                      _isSearchOpen) {
-                    _closeSearch();
-                  }
-                  return false;
-                },
-                child: RefreshIndicator(
-                  onRefresh: () => Future.wait([
-                    _loadStats(force: true),
-                    _loadPreferredArtists(),
-                  ]),
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverToBoxAdapter(child: _header(context)),
-                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+        body: Stack(
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification is ScrollStartNotification &&
+                    notification.metrics.axis == Axis.vertical &&
+                    _isSearchOpen) {
+                  _closeSearch();
+                }
+                return false;
+              },
+              child: RefreshIndicator(
+                edgeOffset: MediaQuery.paddingOf(context).top + 64,
+                onRefresh: () => Future.wait([
+                  _loadStats(force: true),
+                  _loadPreferredArtists(),
+                ]),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).top + 68,
+                      ),
+                    ),
                       SliverToBoxAdapter(child: _homeHeroCards()),
                       const SliverToBoxAdapter(child: SizedBox(height: 10)),
                       SliverToBoxAdapter(
@@ -461,9 +464,20 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: LoopinAppBar(
+                  toolbarHeight: 62,
+                  horizontalPadding: hPad,
+                  automaticallyImplyLeading: false,
+                  titleWidget: _header(context),
+                ),
+              ),
               if (showSuggestions)
                 Positioned(
-                  top: isDesktop ? 76 : 72,
+                  top: MediaQuery.paddingOf(context).top + 66,
                   left: hPad,
                   right: hPad,
                   child: TapRegion(
@@ -474,41 +488,36 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _header(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
-    final hPad = isDesktop ? 32.0 : 20.0;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 12),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          return FadeTransition(
-            opacity: animation,
-            child: SizeTransition(
-              sizeFactor: animation,
-              axis: Axis.horizontal,
-              child: child,
-            ),
-          );
-        },
-        child: _isSearchOpen
-            ? TapRegion(
-                groupId: _searchTapRegionGroup,
-                onTapOutside: (_) {
-                  if (_isSearchOpen) _closeSearch();
-                },
-                child: _buildSearchHeader(context, isDesktop),
-              )
-            : _buildStandardHeader(context, isDesktop),
-      ),
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) {
+        return FadeTransition(
+          opacity: animation,
+          child: SizeTransition(
+            sizeFactor: animation,
+            axis: Axis.horizontal,
+            child: child,
+          ),
+        );
+      },
+      child: _isSearchOpen
+          ? TapRegion(
+              groupId: _searchTapRegionGroup,
+              onTapOutside: (_) {
+                if (_isSearchOpen) _closeSearch();
+              },
+              child: _buildSearchHeader(context, isDesktop),
+            )
+          : _buildStandardHeader(context, isDesktop),
     );
   }
 

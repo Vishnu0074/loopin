@@ -11,6 +11,7 @@ import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'debug_console_page.dart';
+import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/song_queue_menu.dart';
 
@@ -208,8 +209,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Discover'),
+      appBar: LoopinAppBar(
+        title: 'Discover',
         actions: [
           IconButton(
             tooltip: 'Diagnostics',

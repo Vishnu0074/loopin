@@ -2136,7 +2136,21 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       itemBuilder: (context, index) {
         final song = queue[index];
         final isCurrent = index == currentIdx;
-        return Material(
+        return Dismissible(
+          key: ValueKey('desktop-queue-${song.id}'),
+          direction: isCurrent ? DismissDirection.none : DismissDirection.endToStart,
+          background: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 22),
+            decoration: BoxDecoration(
+              color: AppColors.accent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+          ),
+          confirmDismiss: (_) async => index > currentIdx,
+          onDismissed: (_) => unawaited(_audio.removeFromQueue(index)),
+          child: Material(
           key: ValueKey(song.id),
           type: MaterialType.transparency,
           child: ListTile(
@@ -2190,6 +2204,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             onTap: () async {
               await _audio.playAtIndex(index);
             },
+          ),
           ),
         );
       },
@@ -3146,10 +3161,24 @@ class _QueueSheet extends StatelessWidget {
                       itemBuilder: (context, index) {
                         final song = songs[index];
                         final active = index == currentIndex;
-                        return Material(
-                          key: ObjectKey(song),
-                          type: MaterialType.transparency,
-                        child: ListTile(
+                        return Dismissible(
+                          key: ValueKey('queue-sheet-${song.id}'),
+                          direction: active ? DismissDirection.none : DismissDirection.endToStart,
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 26),
+                            margin: const EdgeInsets.symmetric(vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
+                          ),
+                          confirmDismiss: (_) async => index > currentIndex,
+                          onDismissed: (_) => unawaited(audio.removeFromQueue(index)),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
                           selected: active,
                           selectedTileColor: AppColors.surfaceElevated,
                           shape: RoundedRectangleBorder(
@@ -3207,10 +3236,11 @@ class _QueueSheet extends StatelessWidget {
                             await audio.playAtIndex(index);
                             if (context.mounted) Navigator.pop(context);
                           },
-                        ),
-                      );
-                    },
-                    );
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   },
                 ),
               ),

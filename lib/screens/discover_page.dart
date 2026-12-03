@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
@@ -461,84 +463,130 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Widget _songCard(Song song, int index) {
     final opening = _openingId == song.id;
-    // Alternating image proportions create a balanced masonry rhythm.
-    const heights = [1.18, 0.88, 1.02, 1.30, 0.94, 1.12];
+    // Alternating portrait proportions create a balanced masonry rhythm.
+    const heights = [1.45, 1.18, 1.32, 1.52, 1.24, 1.38];
+    final artwork = Image.network(
+      song.imageUrl,
+      fit: BoxFit.cover,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, __, ___) => Container(
+        color: AppColors.surfaceElevated,
+        child: Center(
+          child: Icon(
+            Icons.music_note_rounded,
+            color: AppColors.muted,
+            size: 34,
+          ),
+        ),
+      ),
+    );
 
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _play(song),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1 / heights[index % heights.length],
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    song.imageUrl,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.medium,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: AppColors.surfaceElevated,
-                      child: Center(child: Icon(Icons.music_note_rounded, color: AppColors.muted, size: 34)),
-                    ),
-                  ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.black.withValues(alpha: 0.20), Colors.transparent, Colors.black.withValues(alpha: 0.62)],
-                        stops: const [0, 0.42, 1],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 7,
-                    right: 7,
-                    child: Material(
-                      color: Colors.black.withValues(alpha: 0.42),
-                      shape: const CircleBorder(),
-                      child: SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: Center(child: SongQueueMenu(song: song)),
-                      ),
-                    ),
-                  ),
-                  if (opening)
-                    const Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2))),
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child: Icon(Icons.play_circle_fill_rounded, color: opening ? Colors.white54 : Colors.white, size: 34),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(11, 10, 11, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700, height: 1.2, fontSize: 13)),
-                  const SizedBox(height: 5),
-                  Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
-                  if (song.album != null && song.album!.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(song.album!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white38, fontSize: 10)),
+        child: AspectRatio(
+          aspectRatio: 1 / heights[index % heights.length],
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              artwork,
+              // Smooth progressive blur fading in across the lower half.
+              ShaderMask(
+                shaderCallback: (bounds) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.transparent,
+                    Colors.black,
                   ],
-                ],
+                  stops: [0.0, 0.42, 0.78],
+                ).createShader(bounds),
+                blendMode: BlendMode.dstIn,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: artwork,
+                ),
               ),
-            ),
-          ],
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.14),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.42),
+                      Colors.black.withValues(alpha: 0.78),
+                    ],
+                    stops: const [0.0, 0.35, 0.68, 1.0],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: SongQueueMenu(song: song),
+              ),
+              if (opening)
+                const Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            song.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.78),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.play_circle_fill_rounded,
+                      color: opening ? Colors.white54 : Colors.white,
+                      size: 32,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -4,40 +4,31 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Smooth gradient-masked progressive top blur for headers and app bars.
+/// Smooth progressive top blur for headers and app bars.
+///
+/// Stacks overlapping [BackdropFilter] layers from the top edge with small,
+/// compounding sigmas (avoiding [ShaderMask], which breaks backdrop sampling
+/// in Flutter's Impeller/Skia layers) and blends them with a vertical tint.
 class ProgressiveBlur extends StatelessWidget {
   const ProgressiveBlur({
     super.key,
-    this.height = 160,
+    this.height = 110,
     this.tintColor = const Color(0xFF000000),
   });
 
   final double height;
   final Color tintColor;
 
-  Widget _blurLayer({
-    required double sigma,
-    required double opacity,
-    required double start,
-  }) {
-    return Positioned.fill(
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (bounds) {
-          return LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [
-              Colors.transparent,
-              Colors.black.withValues(alpha: opacity),
-              Colors.black.withValues(alpha: opacity),
-            ],
-            stops: [0, start, 1],
-          ).createShader(bounds);
-        },
+  Widget _blurBand({required double bandHeight, required double sigma}) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: bandHeight,
+      child: ClipRect(
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: const SizedBox.expand(),
+          child: const ColoredBox(color: Colors.transparent),
         ),
       ),
     );
@@ -46,32 +37,31 @@ class ProgressiveBlur extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: ClipRect(
-        child: SizedBox(
-          height: height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _blurLayer(sigma: 3, opacity: 0.25, start: 0.0),
-              _blurLayer(sigma: 7, opacity: 0.35, start: 0.25),
-              _blurLayer(sigma: 12, opacity: 0.45, start: 0.50),
-              _blurLayer(sigma: 18, opacity: 0.60, start: 0.72),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [
-                      tintColor.withValues(alpha: 0.0),
-                      tintColor.withValues(alpha: 0.16),
-                      tintColor.withValues(alpha: 0.45),
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
-                  ),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _blurBand(bandHeight: height, sigma: 1.5),
+            _blurBand(bandHeight: height * 0.85, sigma: 2.5),
+            _blurBand(bandHeight: height * 0.70, sigma: 4.0),
+            _blurBand(bandHeight: height * 0.55, sigma: 6.0),
+            _blurBand(bandHeight: height * 0.40, sigma: 8.0),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    tintColor.withValues(alpha: 0.90),
+                    tintColor.withValues(alpha: 0.55),
+                    tintColor.withValues(alpha: 0.0),
+                  ],
+                  stops: const [0.0, 0.58, 1.0],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -170,15 +160,11 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
         );
 
     final topPadding = MediaQuery.paddingOf(context).top;
-    final blurHeight = topPadding + preferredSize.height + 28;
+    final blurHeight = topPadding + preferredSize.height;
 
     return Stack(
-      clipBehavior: Clip.none,
       children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
+        Positioned.fill(
           child: ProgressiveBlur(
             height: blurHeight,
             tintColor: AppColors.background,

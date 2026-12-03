@@ -68,25 +68,31 @@ class PublicConfigView(APIView):
         })
 
 
+def _resolve_apk_info(request, settings):
+    """Return (apk_url, apk_available) for the given PlatformSettings row."""
+    apk_url = ''
+    apk_available = False
+    if settings:
+        if settings.apk_file:
+            try:
+                apk_available = settings.apk_file.storage.exists(settings.apk_file.name)
+            except Exception:
+                apk_available = False
+            if apk_available:
+                apk_url = request.build_absolute_uri('/api/catalog/installation/download/apk/')
+        elif settings.apk_url:
+            apk_url = settings.apk_url
+            apk_available = True
+    return apk_url, apk_available
+
+
 class InstallationConfigView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def get(self, request):
         settings = PlatformSettings.objects.first()
-        apk_url = ''
-        apk_available = False
-        if settings:
-            if settings.apk_file:
-                try:
-                    apk_available = settings.apk_file.storage.exists(settings.apk_file.name)
-                except Exception:
-                    apk_available = False
-                if apk_available:
-                    apk_url = request.build_absolute_uri('/api/catalog/installation/download/apk/')
-            elif settings.apk_url:
-                apk_url = settings.apk_url
-                apk_available = True
+        apk_url, apk_available = _resolve_apk_info(request, settings)
         ide_url = settings.ide_url if settings else 'https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix'
         return Response({
             'apk_url': apk_url,
@@ -94,6 +100,25 @@ class InstallationConfigView(APIView):
             'ide_url': ide_url,
             'apk_downloads': settings.apk_downloads if settings else 0,
             'ide_downloads': settings.ide_downloads if settings else 0,
+        })
+
+
+class AppUpdateView(APIView):
+    """Public endpoint returning the admin-configured app update notification."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        settings = PlatformSettings.objects.first()
+        apk_url, apk_available = _resolve_apk_info(request, settings)
+        return Response({
+            'update_available': bool(settings and settings.update_available),
+            'title': (settings.update_title or '').strip() if settings else '',
+            'short_description': (settings.update_short_description or '').strip() if settings else '',
+            'detailed_description': (settings.update_detailed_description or '').strip() if settings else '',
+            'apk_url': apk_url,
+            'apk_available': apk_available,
+            'updated_at': settings.updated_at.isoformat() if settings else None,
         })
 
 

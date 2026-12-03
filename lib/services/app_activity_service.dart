@@ -62,7 +62,8 @@ class AppActivityService with WidgetsBindingObserver {
     } catch (_) {}
 
     if (!_notifications.isSupported) return;
-    await _notifications.cancelPending();
+    // Activity is recorded for analytics only. Do not cancel reminders
+    // when the user opens the app; daily alarms are independent of usage.
     if (await _notifications.isDailyRemindersEnabled()) {
       final granted = await _notifications.requestPermissionOnce();
       if (granted) {

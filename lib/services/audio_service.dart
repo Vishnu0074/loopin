@@ -49,6 +49,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
   List<Song> _pendingRecommendationCandidates = [];
+  // Tracks explicitly dismissed from the active radio queue so a later refill
+  // cannot immediately put the same recommendation back.
+  final Set<String> _dismissedRecommendationIds = <String>{};
+  final Set<String> _dismissedRecommendationKeys = <String>{};
   DateTime? _nextRecommendationRetryAt;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
@@ -258,7 +262,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       onError: (Object error, StackTrace stack) {
         _audioLog.error('AUDIO playback error: $error');
         _audioLog.error(
-          stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim(),
+          stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
         );
       },
     );
@@ -580,6 +584,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       // A new explicit queue selection invalidates any unprocessed candidates
       // generated for the previous seed track.
       _pendingRecommendationCandidates = [];
+      _dismissedRecommendationIds.clear();
+      _dismissedRecommendationKeys.clear();
       _manualTransitionInProgress = false;
 
       final sources = songs
@@ -1016,7 +1022,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       player.play().catchError((Object error, StackTrace stack) {
         _audioLog.error('AUDIO failed to start playback: $error');
         _audioLog.error(
-          stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim(),
+          stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
         );
       }),
     );
@@ -1166,6 +1172,21 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     return resolved;
   }
+
+  String _recommendationDismissalKey(Song song) {
+    // Preserve Unicode titles/artists (including Malayalam, Tamil and Hindi)
+    // rather than using the ASCII-only recommendation normalizer.
+    String clean(String value) => TrackNormalizer.unescapeHtml(value)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    return '${clean(song.title)}|${clean(song.artist)}';
+  }
+
+  bool _wasRecommendationDismissed(Song song) =>
+      _dismissedRecommendationIds.contains(song.id) ||
+      _dismissedRecommendationKeys.contains(_recommendationDismissalKey(song));
 
   int get _remainingAhead {
     final index = _currentIndex;
@@ -1320,6 +1341,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         // more candidates. This avoids repeating the same provider searches
         // for every +12 refill and keeps recommendation generation off the
         // playback-critical path.
+        _pendingRecommendationCandidates = _pendingRecommendationCandidates
+            .where((song) => !_wasRecommendationDismissed(song))
+            .toList();
         if (_pendingRecommendationCandidates.isNotEmpty) {
           // Consume only the next resolution-sized slice. Clearing the whole
           // buffer here discarded every candidate beyond the first 12.
@@ -1358,6 +1382,9 @@ class GlobalAudioService with WidgetsBindingObserver {
               !identical(_playlist, playlist)) {
             return;
           }
+          recommendations = recommendations
+              .where((song) => !_wasRecommendationDismissed(song))
+              .toList();
           if (recommendations.length > _recommendationResolvePerRequest) {
             _pendingRecommendationCandidates = recommendations
                 .skip(_recommendationResolvePerRequest)
@@ -1467,9 +1494,10 @@ class GlobalAudioService with WidgetsBindingObserver {
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.
-          if (_queue.any(
-            (existing) => TrackNormalizer.isDuplicate(existing, playable),
-          )) {
+          if (_wasRecommendationDismissed(playable) ||
+              _queue.any(
+                (existing) => TrackNormalizer.isDuplicate(existing, playable),
+              )) {
             continue;
           }
           await playlist.add(
@@ -1938,21 +1966,65 @@ class GlobalAudioService with WidgetsBindingObserver {
     ),
   );
 
-  Future<void> removeFromQueue(int index) async {
-    final player = await this.player;
-    final playlist = _playlist;
-    if (playlist == null ||
-        index < 0 ||
-        index >= _queue.length ||
-        _queue.length == 1)
-      return;
-    await playlist.removeAt(index);
-    _queue = List.of(_queue)..removeAt(index);
-    _queueController.add(List.unmodifiable(_queue));
-    _currentIndex = player.currentIndex;
-    _currentIndexController.add(_currentIndex);
-    unawaited(_syncRealtime(force: true));
-    await _syncOriginIsland(force: true);
+  Future<void> removeFromQueue(int index, {String? expectedSongId}) async {
+    if (!_realtime.isPlaybackOwner) return;
+
+    // Serialize source mutations with queue replacement so simultaneous swipes
+    // cannot remove the wrong source or race a newly selected playlist.
+    final previousMutation = _queueMutationJob;
+    final mutationDone = Completer<void>();
+    _queueMutationJob = mutationDone.future;
+    try {
+      await previousMutation;
+      final player = await this.player;
+      final playlist = _playlist;
+
+      // Dismiss animations can finish out of order. Resolve by stable song ID
+      // instead of trusting a list index captured before another item vanished.
+      if (expectedSongId != null) {
+        index = _queue.indexWhere((song) => song.id == expectedSongId);
+      }
+      final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
+      // Only upcoming tracks are dismissible. Never remove the active track or
+      // an already-played item, and retain at least the active source.
+      if (playlist == null ||
+          index <= currentIndex ||
+          index < 0 ||
+          index >= _queue.length ||
+          _queue.length <= 1) {
+        return;
+      }
+
+      final removed = _queue[index];
+      _dismissedRecommendationIds.add(removed.id);
+      _dismissedRecommendationKeys.add(_recommendationDismissalKey(removed));
+      _pendingRecommendationCandidates = _pendingRecommendationCandidates
+          .where((song) => song.id != removed.id)
+          .toList();
+
+      // Invalidate any recommendation request already in flight. Its response
+      // will be discarded and the refill below will use the updated queue.
+      _queueGeneration++;
+      try {
+        await playlist.removeAt(index);
+      } catch (error) {
+        _dismissedRecommendationIds.remove(removed.id);
+        _dismissedRecommendationKeys.remove(_recommendationDismissalKey(removed));
+        _audioLog.warning('Could not remove dismissed queue item: $error');
+        return;
+      }
+
+      _queue = List.of(_queue)..removeAt(index);
+      _queueController.add(List.unmodifiable(_queue));
+      _currentIndex = player.currentIndex;
+      _currentIndexController.add(_currentIndex);
+      unawaited(_syncRealtime(force: true));
+      await _syncOriginIsland(force: true);
+    } finally {
+      mutationDone.complete();
+    }
+
+    unawaited(_ensureRecommendations(force: true));
   }
 
   /// Reorders only upcoming tracks. The currently playing source is anchored

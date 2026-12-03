@@ -9,12 +9,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import java.util.Calendar
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 class ComebackNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent.action in setOf(
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_MY_PACKAGE_REPLACED
+            )) {
             ComebackNotificationScheduler.rescheduleAfterBoot(context)
             return
         }
@@ -32,6 +38,9 @@ class ComebackNotificationReceiver : BroadcastReceiver() {
         val body = intent.getStringExtra(EXTRA_BODY) ?: DEFAULT_BODY
         val songJson = intent.getStringExtra(EXTRA_SONG_JSON)
         ComebackNotificationScheduler.showNow(context, slotId, title, body, songJson)
+        // Re-arm this daily slot immediately after delivery; this does not
+        // depend on the Flutter process or app lifecycle.
+        ComebackNotificationScheduler.scheduleNextOccurrence(context, slotId)
     }
 
     companion object {
@@ -71,7 +80,13 @@ object ComebackNotificationScheduler {
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = buildAlarmIntent(context, slotId, title, body, songJson)
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+        } else {
+            // Fallback remains independent of Flutter/app lifecycle, although
+            // Android may defer inexact alarms under battery restrictions.
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+        }
     }
 
     fun cancelAll(context: Context) {
@@ -96,12 +111,35 @@ object ComebackNotificationScheduler {
         editor.apply()
     }
 
+    fun scheduleNextOccurrence(context: Context, slotId: Int) {
+        if (slotId !in SLOT_IDS) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val previousTrigger = prefs.getLong("trigger_at_ms_$slotId", 0L)
+        if (previousTrigger <= 0L) return
+        val title = prefs.getString("title_$slotId", ComebackNotificationReceiver.DEFAULT_TITLE)
+            ?: ComebackNotificationReceiver.DEFAULT_TITLE
+        val body = prefs.getString("body_$slotId", ComebackNotificationReceiver.DEFAULT_BODY)
+            ?: ComebackNotificationReceiver.DEFAULT_BODY
+        val songJson = prefs.getString("song_json_$slotId", null)
+        val nextTrigger = Calendar.getInstance().apply {
+            timeInMillis = previousTrigger
+            do {
+                add(Calendar.DAY_OF_YEAR, 1)
+            } while (timeInMillis <= System.currentTimeMillis())
+        }.timeInMillis
+        schedule(context, slotId, nextTrigger, title, body, songJson)
+    }
+
     fun rescheduleAfterBoot(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         for (slotId in SLOT_IDS) {
             val triggerAt = prefs.getLong("trigger_at_ms_$slotId", 0L)
-            if (triggerAt <= now) continue
+            if (triggerAt <= 0L) continue
+            if (triggerAt <= now) {
+                scheduleNextOccurrence(context, slotId)
+                continue
+            }
             val title = prefs.getString("title_$slotId", ComebackNotificationReceiver.DEFAULT_TITLE)
                 ?: ComebackNotificationReceiver.DEFAULT_TITLE
             val body = prefs.getString("body_$slotId", ComebackNotificationReceiver.DEFAULT_BODY)
@@ -125,7 +163,7 @@ object ComebackNotificationScheduler {
                 "Daily listening reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Playful reminders and song suggestions when you haven't opened Loopin today"
+                description = "Daily listening reminders and song suggestions"
             }
             nm.createNotificationChannel(channel)
         }

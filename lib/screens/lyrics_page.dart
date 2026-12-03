@@ -82,6 +82,11 @@ class _LyricsPageState extends State<LyricsPage> {
         if (newSong.id != _currentSong.id) {
           setState(() {
             _currentSong = newSong;
+            _data = null;
+            _error = null;
+            _loading = true;
+            _activeLineIndex = null;
+            _lineKeys.clear();
           });
           _loadSong(newSong);
         }
@@ -153,7 +158,7 @@ class _LyricsPageState extends State<LyricsPage> {
 
   Future<void> _loadSong(Song song) async {
     final cached = LyricsService.getCached(song);
-    if (cached != null) {
+    if (cached != null && cached.lines.isNotEmpty && cached.text.trim().isNotEmpty) {
       setState(() {
         _data = cached;
         _loading = false;
@@ -166,8 +171,12 @@ class _LyricsPageState extends State<LyricsPage> {
           _scrollToActiveLine(_activeLineIndex!, immediate: true);
         });
       }
-    } else if (_data == null) {
+    } else {
+      // Clear stale lyrics when changing tracks or retrying a failed lookup.
       setState(() {
+        _data = null;
+        _lineKeys.clear();
+        _activeLineIndex = null;
         _loading = true;
         _error = null;
       });
@@ -176,6 +185,20 @@ class _LyricsPageState extends State<LyricsPage> {
     try {
       final data = await _service.fetch(song);
       if (!mounted || _currentSong.id != song.id) return;
+      if (data.lines.isEmpty || data.text.trim().isEmpty) {
+        setState(() {
+          _data = null;
+          _loading = false;
+          _error = null;
+          _lineKeys.clear();
+          _activeLineIndex = null;
+        });
+        await HomeWidgetService.updateLyrics(
+          song: '${song.title} · ${song.artist}',
+          text: 'Lyrics are not available for this track.',
+        );
+        return;
+      }
 
       _setupLineKeys(data);
       setState(() {
@@ -209,12 +232,17 @@ class _LyricsPageState extends State<LyricsPage> {
       }
     } catch (error) {
       if (!mounted || _currentSong.id != song.id) return;
-      if (_data == null) {
-        setState(() {
-          _error = error;
-          _loading = false;
-        });
-      }
+      setState(() {
+        _data = null;
+        _error = error;
+        _loading = false;
+        _lineKeys.clear();
+        _activeLineIndex = null;
+      });
+      await HomeWidgetService.updateLyrics(
+        song: '${song.title} · ${song.artist}',
+        text: 'Lyrics are not available for this track.',
+      );
     }
   }
 
@@ -281,34 +309,11 @@ class _LyricsPageState extends State<LyricsPage> {
                 ],
               ),
             )
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lyrics_outlined, size: 54, color: Colors.white24),
-                        const SizedBox(height: 16),
-                        Text(
-                          _error.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', ''),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.muted, fontSize: 14),
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.surfaceElevated,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => _loadSong(_currentSong),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Try again'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+          : (_error != null ||
+                  _data == null ||
+                  _data!.lines.isEmpty ||
+                  _data!.text.trim().isEmpty)
+              ? _lyricsUnavailableState()
               : Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 760),
@@ -359,6 +364,54 @@ class _LyricsPageState extends State<LyricsPage> {
               label: const Text('Sync with song', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
             )
           : null,
+    );
+  }
+
+  Widget _lyricsUnavailableState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.lyrics_outlined,
+                size: 36,
+                color: AppColors.accent,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Lyrics unavailable',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'We couldn’t find lyrics for “${_currentSong.title}”. Try again later.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: () => _loadSong(_currentSong),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Try again'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.accent,
+                side: BorderSide(color: AppColors.accent.withValues(alpha: 0.5)),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

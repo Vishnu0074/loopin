@@ -442,7 +442,22 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                 IconButton(
                   tooltip: 'Like',
                   onPressed: _like,
-                  icon: const Icon(Icons.favorite_border_rounded, size: 20),
+                  icon: Builder(
+                    builder: (context) {
+                      final isLiked = context.select<LibraryBloc, bool>(
+                        (bloc) => bloc.state.likedSongs.any(
+                          (s) => s.id == widget.song.id,
+                        ),
+                      );
+                      return Icon(
+                        isLiked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: isLiked ? AppColors.accent : null,
+                        size: 20,
+                      );
+                    },
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Add to playlist',
@@ -589,20 +604,31 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                   Positioned(
                     top: 6,
                     right: 6,
-                    child: GestureDetector(
-                      onTap: _like,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.favorite_border_rounded,
-                          color: Colors.white70,
-                          size: 15,
-                        ),
-                      ),
+                    child: Builder(
+                      builder: (context) {
+                        final isLiked = context.select<LibraryBloc, bool>(
+                          (bloc) => bloc.state.likedSongs.any(
+                            (s) => s.id == song.id,
+                          ),
+                        );
+                        return GestureDetector(
+                          onTap: _like,
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              isLiked
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: isLiked ? AppColors.accent : Colors.white70,
+                              size: 15,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                   // Floating play button at bottom right

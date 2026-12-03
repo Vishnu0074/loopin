@@ -59,6 +59,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   int _roundTripMs = 0;
   int _pendingPcmCalls = 0;
   bool _hasClockOffset = false;
+  bool _pausedMainAudio = false;
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
   final Map<String, String> _resolvedStreams = {};
@@ -457,6 +458,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           });
         }
         _sendClockPing();
+        // Quick burst of pings to converge clock offset immediately after join.
+        Timer(const Duration(milliseconds: 200), () {
+          if (_connected && mounted) _sendClockPing();
+        });
+        Timer(const Duration(milliseconds: 500), () {
+          if (_connected && mounted) _sendClockPing();
+        });
         _preloadUpcoming(_queue, _queueIndex);
         if (_current != null && !_host) {
           unawaited(_applyState(state, _int(state['server_time_ms'])));
@@ -577,10 +585,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<String?> _resolveDirectStream(Song song) async {
-    if (!song.id.startsWith('ytm:')) {
-      final direct = await _api.resolveStream(song);
-      if (direct != null && direct.isNotEmpty) return direct;
-    }
+    final direct = await _api.resolveStream(song);
+    if (direct != null && direct.isNotEmpty) return direct;
 
     // Match by normalized title + artist so we don't pick an unrelated track.
     final rawTitle = TrackNormalizer.unescapeHtml(song.title);
@@ -662,9 +668,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     if (song == null) return;
     final generation = ++_stateApplyGeneration;
 
-    // Pause GlobalAudioService before setting/playing on _listener so
-    // just_audio_background's shared AudioHandler doesn't race and pause us.
-    if (state['playing'] == true) {
+    final player = _listener ??= AudioPlayer();
+
+    // Pause immediately on pause events so listener doesn't lag behind host.
+    if (state['playing'] != true && player.playing) {
+      unawaited(player.pause());
+    }
+
+    // Pause GlobalAudioService once so just_audio_background's shared
+    // AudioHandler doesn't race with _listener without adding latency every event.
+    if (state['playing'] == true && !_pausedMainAudio) {
+      _pausedMainAudio = true;
       try {
         final mainPlayer = await _audio.player;
         if (mainPlayer.playing) {
@@ -673,8 +687,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       } catch (_) {}
       if (generation != _stateApplyGeneration) return;
     }
-
-    final player = _listener ??= AudioPlayer();
 
     // Wait for any in-flight load of the same track instead of aborting it.
     if (_loadingTrackFuture != null && _loadingTrackId == song.id) {
@@ -698,6 +710,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         if (generation != _stateApplyGeneration) {
           return;
         }
+        final initialPosMs = _computeTargetPositionMs(state, targetEpochMs);
         await player.setAudioSource(
           AudioSource.uri(
             Uri.parse(url),
@@ -711,6 +724,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   : null,
             ),
           ),
+          initialPosition: initialPosMs > 120
+              ? Duration(milliseconds: initialPosMs)
+              : Duration.zero,
           preload: true,
         );
         if (generation != _stateApplyGeneration) return;
@@ -735,17 +751,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
     if (generation != _stateApplyGeneration) return;
 
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final targetServer = targetEpochMs > 0
-        ? targetEpochMs
-        : _int(state['server_time_ms']);
-    final elapsed = (_hasClockOffset && targetServer > 0)
-        ? (now + _serverClockOffsetMs - targetServer).clamp(0, 600000).toInt()
-        : 0;
-    final position =
-        _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
+    final position = _computeTargetPositionMs(state, targetEpochMs);
     final drift = (player.position.inMilliseconds - position).abs();
-    if (trackChanged || drift > 250) {
+    if (drift > 250 && (!trackChanged || position > 150)) {
       await player.seek(Duration(milliseconds: position));
     }
     if (generation != _stateApplyGeneration) return;
@@ -758,6 +766,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     } else if (player.playing) {
       unawaited(player.pause());
     }
+  }
+
+  int _computeTargetPositionMs(Map<String, dynamic> state, int targetEpochMs) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final targetServer = targetEpochMs > 0
+        ? targetEpochMs
+        : _int(state['server_time_ms']);
+    final elapsed = (_hasClockOffset && targetServer > 0)
+        ? (now + _serverClockOffsetMs - targetServer).clamp(0, 600000).toInt()
+        : (_roundTripMs > 0 ? (_roundTripMs ~/ 2) : 0);
+    return _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
   }
 
   Future<void> _applyHostRemotePlayback({
@@ -813,9 +832,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           'playing': player.playing,
           'current_index': index,
           'target_epoch_ms':
-              DateTime.now().millisecondsSinceEpoch +
-              _serverClockOffsetMs +
-              150,
+              DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
         });
       }
       if (mounted) {
@@ -837,7 +854,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'event': playing ? 'play' : 'pause',
         'position_ms': player.position.inMilliseconds,
         'target_epoch_ms':
-            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
       });
     } catch (_) {}
   }
@@ -861,7 +878,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'playing': player.playing,
         'current_index': index,
         'target_epoch_ms':
-            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
       });
       if (mounted) {
         setState(() {
@@ -880,7 +897,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       'event': 'seek',
       'position_ms': position.inMilliseconds,
       'target_epoch_ms':
-          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
     });
   }
 
@@ -1105,7 +1122,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       'event': wasPlaying ? 'pause' : 'play',
       'position_ms': position,
       'target_epoch_ms':
-          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
     });
   }
 
@@ -1245,6 +1262,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _connected = false;
         _host = false;
         _isCoHost = false;
+        _pausedMainAudio = false;
         _suggestions = [];
         _participants = [];
         _queue = [];

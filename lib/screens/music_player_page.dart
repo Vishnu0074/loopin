@@ -1101,10 +1101,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
           ),
         ),
-        navButton(
-          Icons.skip_next_rounded,
-          player == null ? null : _skipNext,
-        ),
+        navButton(Icons.skip_next_rounded, player == null ? null : _skipNext),
         _modeButton(
           Icons.repeat_rounded,
           player?.loopMode == LoopMode.one,
@@ -2102,60 +2099,60 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           onDismissed: () =>
               unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
           child: Material(
-          key: ValueKey(song.id),
-          type: MaterialType.transparency,
-          child: ListTile(
-            dense: true,
-            selected: isCurrent,
-            selectedTileColor: AppColors.accent.withValues(alpha: 0.15),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                song.imageUrl,
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => SizedBox(
+            key: ValueKey(song.id),
+            type: MaterialType.transparency,
+            child: ListTile(
+              dense: true,
+              selected: isCurrent,
+              selectedTileColor: AppColors.accent.withValues(alpha: 0.15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  song.imageUrl,
                   width: 40,
                   height: 40,
-                  child: ColoredBox(
-                    color: AppColors.surfaceElevated,
-                    child: Icon(Icons.music_note_rounded, size: 20),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: ColoredBox(
+                      color: AppColors.surfaceElevated,
+                      child: Icon(Icons.music_note_rounded, size: 20),
+                    ),
                   ),
                 ),
               ),
-            ),
-            title: Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                color: isCurrent ? AppColors.accent : Colors.white,
+              title: Text(
+                song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                  color: isCurrent ? AppColors.accent : Colors.white,
+                ),
               ),
-            ),
-            subtitle: Text(
-              song.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: AppColors.muted),
-            ),
-            trailing: isCurrent
-                ? AnimatedMorphingEq(color: AppColors.accent, size: 18)
-                : ReorderableDragStartListener(
-                    index: index,
-                    child: const Icon(
-                      Icons.drag_handle_rounded,
-                      color: Colors.white38,
+              subtitle: Text(
+                song.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+              trailing: isCurrent
+                  ? AnimatedMorphingEq(color: AppColors.accent, size: 18)
+                  : ReorderableDragStartListener(
+                      index: index,
+                      child: const Icon(
+                        Icons.drag_handle_rounded,
+                        color: Colors.white38,
+                      ),
                     ),
-                  ),
-            onTap: () async {
-              await _audio.playAtIndex(index);
-            },
-          ),
+              onTap: () async {
+                await _audio.playAtIndex(index);
+              },
+            ),
           ),
         );
       },
@@ -3111,70 +3108,77 @@ class _QueueSheet extends StatelessWidget {
                           key: ValueKey('queue-sheet-${song.id}'),
                           canDismiss: !active && songs.length > 1,
                           borderRadius: 14,
-                          backgroundMargin: const EdgeInsets.symmetric(vertical: 3),
+                          backgroundMargin: const EdgeInsets.symmetric(
+                            vertical: 3,
+                          ),
                           onDismissed: () => unawaited(
-                            audio.removeFromQueue(index, expectedSongId: song.id),
+                            audio.removeFromQueue(
+                              index,
+                              expectedSongId: song.id,
+                            ),
                           ),
                           child: Material(
                             type: MaterialType.transparency,
                             child: ListTile(
-                          selected: active,
-                          selectedTileColor: AppColors.surfaceElevated,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: Image.network(
-                              song.imageUrl,
-                              width: 50,
-                              height: 50,
-                              fit: BoxFit.cover,
-                              filterQuality: FilterQuality.high,
-                              errorBuilder: (_, __, ___) => SizedBox(
-                                width: 50,
-                                height: 50,
-                                child: ColoredBox(
-                                  color: AppColors.surfaceElevated,
-                                  child: Icon(Icons.music_note_rounded),
-                                ),
+                              selected: active,
+                              selectedTileColor: AppColors.surfaceElevated,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
-                            ),
-                          ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: active ? AppColors.accent : Colors.white,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Text(
-                            active
-                                ? 'Playing now • ${song.artist}'
-                                : song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: active
-                              ? AnimatedMorphingEq(color: AppColors.accent)
-                              : ReorderableDelayedDragStartListener(
-                                  index: index,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Icon(
-                                      Icons.drag_handle_rounded,
-                                      color: Colors.white38,
+                              leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(9),
+                                child: Image.network(
+                                  song.imageUrl,
+                                  width: 50,
+                                  height: 50,
+                                  fit: BoxFit.cover,
+                                  filterQuality: FilterQuality.high,
+                                  errorBuilder: (_, __, ___) => SizedBox(
+                                    width: 50,
+                                    height: 50,
+                                    child: ColoredBox(
+                                      color: AppColors.surfaceElevated,
+                                      child: Icon(Icons.music_note_rounded),
                                     ),
                                   ),
                                 ),
-                          onTap: () async {
-                            await audio.playAtIndex(index);
-                            if (context.mounted) Navigator.pop(context);
-                          },
+                              ),
+                              title: Text(
+                                song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: active
+                                      ? AppColors.accent
+                                      : Colors.white,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                              subtitle: Text(
+                                active
+                                    ? 'Playing now • ${song.artist}'
+                                    : song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: active
+                                  ? AnimatedMorphingEq(color: AppColors.accent)
+                                  : ReorderableDelayedDragStartListener(
+                                      index: index,
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(8),
+                                        child: Icon(
+                                          Icons.drag_handle_rounded,
+                                          color: Colors.white38,
+                                        ),
+                                      ),
+                                    ),
+                              onTap: () async {
+                                await audio.playAtIndex(index);
+                                if (context.mounted) Navigator.pop(context);
+                              },
                             ),
                           ),
                         );

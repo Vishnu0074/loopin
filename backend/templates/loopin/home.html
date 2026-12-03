@@ -12,8 +12,8 @@
 <meta property="og:title" content="Loopin — Because one play is never enough">
 <meta property="og:description" content="Discover. Play. Repeat. Loopin puts the music first.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://vishnu0074.github.io/Loopin_MediaDir/">
-<meta property="og:image" content="https://vishnu0074.github.io/Loopin_MediaDir/https://raw.githubusercontent.com/Vishnu0074/Loopin_MediaDir/main/assets/music-waves.svg">
+<meta property="og:url" content="https://loopin-api-xuaf.onrender.com/">
+<meta property="og:image" content="https://raw.githubusercontent.com/Vishnu0074/Loopin_MediaDir/main/assets/2026-10-05_11-29-05.png">
 <link rel="stylesheet" href="/static/loopin/site/styles.css">
 </head>
 <body>
@@ -25,11 +25,11 @@
   <div class="nav-actions">
     <button class="sound-toggle" aria-label="Toggle sound"><span class="sound-bars">▮▮▮</span> SOUND</button>
     <button class="theme-dot" aria-label="Toggle accent mode"></button>
-    <a class="nav-link player-nav-link" href="/player/" target="_blank" rel="noopener noreferrer">Player ↗</a>
+    <a class="nav-link" href="/downloads/">Downloads ↗</a><a class="nav-link player-nav-link" href="/player/" target="_blank" rel="noopener noreferrer">Player ↗</a>
     <a class="nav-link" href="https://github.com/Vishnu0074/loopin" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
     <button id="authButton" class="nav-link" type="button">Sign in</button><button class="menu-toggle" aria-label="Open menu" aria-expanded="false">Menu</button>
   </div>
-  <nav class="mobile-menu"><a href="/player/" target="_blank" rel="noopener noreferrer">Player ↗</a><a href="#story">Experience</a><a href="#installation">Installation</a><a href="#artists">Artists</a><a href="#features">Features</a><a href="https://github.com/Vishnu0074/loopin" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav>
+  <nav class="mobile-menu"><a href="/downloads/">Downloads ↗</a><a href="/player/" target="_blank" rel="noopener noreferrer">Player ↗</a><a href="#story">Experience</a><a href="#installation">Installation</a><a href="#artists">Artists</a><a href="#features">Features</a><a href="https://github.com/Vishnu0074/loopin" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav>
 </header>
 
 <main id="top">
@@ -118,6 +118,7 @@
         <p>After downloading the extension, click the <strong>three dots (⋯)</strong> at the top of the Extensions section, scroll to the bottom of the list, select <strong>Install from VSIX…</strong>, then choose the downloaded <strong>.vsix</strong> file.</p>
       </div>
     </div>
+    <a class="text-action downloads-more-link" href="/downloads/">View all downloads & installation guides ↗</a>
   </div>
 </section>
 
@@ -148,6 +149,83 @@
   </div>
 </section>
 
+
+<section class="scene ecosystem-scene" id="ecosystem" data-scene="6">
+  <div class="scene-number">05</div>
+  <div class="ecosystem-heading">
+    <p class="overline reveal">THE LOOPIN ECOSYSTEM</p>
+    <h2 class="script-heading reveal-scale">One music world.<br><em>Many ways in.</em></h2>
+    <p class="ecosystem-intro reveal">Your listening life can move with you — from the phone in your hand to the browser on your desk and the editor where you build.</p>
+  </div>
+  <div class="ecosystem-grid">
+    <article class="ecosystem-card ecosystem-card-wide">
+      <span class="ecosystem-index">01 / MOBILE</span><div class="ecosystem-symbol">◉</div>
+      <h3>Loopin app</h3><p>Discover and play music, shape your queue, follow lyrics, save favourites and tune your listening experience with language and artist preferences.</p>
+      <a href="/downloads/">Get the Android app ↗</a>
+    </article>
+    <article class="ecosystem-card">
+      <span class="ecosystem-index">02 / WEB</span><div class="ecosystem-symbol">⌘</div>
+      <h3>Loopin Web</h3><p>Open the web player from any supported browser. Connect to your account and follow playback, queue and lyrics in real time.</p>
+      <a href="/player/" target="_blank" rel="noopener noreferrer">Open web player ↗</a>
+    </article>
+    <article class="ecosystem-card">
+      <span class="ecosystem-index">03 / IDE</span><div class="ecosystem-symbol">⌁</div>
+      <h3>Loopin for VS Code</h3><p>Keep the player, synced lyrics and queue inside VS Code or Antigravity. Use status-bar controls without leaving your editor.</p>
+      <a href="/downloads/">Install the extension ↗</a>
+    </article>
+  </div>
+</section>
+
+<section class="scene feature-lab-scene" id="loopin-features" data-scene="7">
+  <div class="scene-number">06</div>
+  <div class="feature-lab-heading">
+    <p class="overline reveal">BUILT AROUND HOW YOU LISTEN</p>
+    <h2 class="script-heading reveal-scale">The details<br><em>make the loop.</em></h2>
+  </div>
+  <div class="feature-lab-grid">
+    <article class="feature-lab-card">
+      <span>01 / DEVICE TO DEVICE</span><h3>Loopin Sync</h3>
+      <p>Turn one device into a host and join from another on the same local network. Loopin discovers nearby sync groups, shares the current track and queue, and keeps playback aligned using clock and drift correction.</p>
+      <small>Local network · device discovery · playback alignment</small>
+    </article>
+    <article class="feature-lab-card">
+      <span>02 / YOUR REPEAT BUTTON</span><h3>Loopin Repeat</h3>
+      <p>Choose to repeat the current track or keep the queue cycling. Track repeats are recognised as real playback events, so replaying a favourite can count toward your listening activity.</p>
+      <small>Repeat one · repeat queue · replay-aware history</small>
+    </article>
+    <article class="feature-lab-card">
+      <span>03 / LISTEN IN COMPANY</span><h3>Listen Together</h3>
+      <p>Create a room and share its code with friends. A host leads synchronized playback while participants see the shared queue and room presence. Supported Android devices can also share system audio from the host.</p>
+      <small>Room codes · shared queue · synchronized listening</small>
+    </article>
+    <article class="feature-lab-card">
+      <span>04 / YOUR TASTE, LEARNED</span><h3>Personalized recommendations</h3>
+      <p>Loopin's recommendation engine learns from listening history, likes, skips and completions, then uses your preferred artists and languages alongside artist and genre signals to shape the next queue.</p>
+      <small>Listening signals · language and genre · artist variety</small>
+    </article>
+    <article class="feature-lab-card feature-lab-card-v2">
+      <span>05 / AN ALTERNATIVE DISCOVERY ENGINE</span><h3>Loopin V2 Engine</h3>
+      <p>Switch to the V2 recommendation mode for a different discovery path powered by YouTube Music recommendations. It can seed the next radio batch from the latest queued track, helping the journey keep moving beyond one search.</p>
+      <small>Separate recommendation mode · YouTube Music discovery</small>
+    </article>
+  </div>
+</section>
+
+<section class="scene people-scene" id="people" data-scene="8">
+  <div class="people-heading">
+    <p class="overline reveal">THE PEOPLE BEHIND THE PLAY</p>
+    <h2 class="script-heading reveal-scale">Made with<br><em>curiosity.</em></h2>
+  </div>
+  <div class="people-grid">
+    <article class="person-card">
+      <div class="person-avatar">V</div><div><span>CREATOR / DEVELOPER</span><h3>Vishnu</h3><p>Independent developer building Loopin across Flutter, Django and the web — from playback and discovery to the services that connect every experience.</p><a href="https://github.com/Vishnu0074" target="_blank" rel="noopener noreferrer">github.com/Vishnu0074 ↗</a></div>
+    </article>
+    <article class="person-card">
+      <div class="person-avatar">R</div><div><span>CONTRIBUTOR / VS CODE EXTENSION</span><h3>Rao Thomas</h3><p>Contributed the VS Code extension integration, bringing Loopin playback, queue visibility and synchronized lyrics into the editor.</p><a href="https://github.com/BingVader" target="_blank" rel="noopener noreferrer">github.com/BingVader ↗</a></div>
+    </article>
+  </div>
+</section>
+
 <section class="scene final-scene">
   <div class="final-art"><img src="https://raw.githubusercontent.com/Vishnu0074/Loopin_MediaDir/main/assets/vinyl.svg" alt=""></div>
   <div class="final-content">
@@ -170,7 +248,7 @@
   </div>
 </div>
 <div id="lyricsPanel" class="loopin-lyrics" hidden><button id="lyricsClose" class="modal-close" type="button">×</button><p class="overline">LIVE LYRICS</p><h2 id="lyricsTitle">Nothing playing</h2><div id="lyricsLines" class="lyrics-lines"></div></div>
-<footer><span>Loopin®</span><span>Because one play is never enough.</span><span>2026</span></footer>
+<footer><span>Loopin®</span><span>Because one play is never enough.</span><span><a href="/downloads/">Downloads</a> · <a href="https://github.com/Vishnu0074/loopin" target="_blank" rel="noopener noreferrer">GitHub</a></span><span>2026</span></footer>
 <script src="https://unpkg.com/lenis@1.3.26/dist/lenis.min.js"></script>
 <script src="https://unpkg.com/lenis@1.3.26/dist/lenis.min.js"></script><script src="/static/loopin/site/script.js"></script>
 </body>

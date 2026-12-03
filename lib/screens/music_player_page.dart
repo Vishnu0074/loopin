@@ -3259,7 +3259,7 @@ class _QueueSheet extends StatelessWidget {
                           ),
                         );
                       },
-                    ),
+                    );
                   },
                 ),
               ),

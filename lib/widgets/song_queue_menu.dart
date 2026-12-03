@@ -104,13 +104,9 @@ class SongQueueMenu extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: 0.06),
+        color: Colors.white.withValues(alpha: 0.36),
       ),
-      child: const Icon(
-        Icons.more_vert_rounded,
-        size: 18,
-        color: Colors.white70,
-      ),
+      child: Icon(Icons.more_vert_rounded, size: 18, color: AppColors.accent),
     ),
   );
 }

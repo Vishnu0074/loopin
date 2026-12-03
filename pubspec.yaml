@@ -44,8 +44,6 @@ flutter:
     - assets/
     - assets/images/
     - assets/fonts/
-  shaders:
-    - shaders/progressive_blur.frag
   fonts:
     - family: Tangerine
       fonts:

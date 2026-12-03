@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Unified custom app bar used across Loopin screens with a continuous
-/// progressive blur shader on Impeller-backed targets.
-class LoopinAppBar extends StatefulWidget implements PreferredSizeWidget {
+/// Unified lightweight frosted app bar used across Loopin screens.
+class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String? title;
   final Widget? titleWidget;
   final String? subtitle;
@@ -38,44 +37,9 @@ class LoopinAppBar extends StatefulWidget implements PreferredSizeWidget {
       );
 
   @override
-  State<LoopinAppBar> createState() => _LoopinAppBarState();
-}
-
-class _LoopinAppBarState extends State<LoopinAppBar> {
-  static FragmentProgram? _program;
-  static Future<FragmentProgram?>? _programLoad;
-
-  @override
-  void initState() {
-    super.initState();
-    _ensureShaderLoaded();
-  }
-
-  void _ensureShaderLoaded() {
-    if (_program != null || !ImageFilter.isShaderFilterSupported) return;
-    _programLoad ??= FragmentProgram.fromAsset('shaders/progressive_blur.frag')
-        .then<FragmentProgram?>((p) {
-      _program = p;
-      return p;
-    }).catchError((Object _) => null);
-    _programLoad!.then((loaded) {
-      if (loaded != null && mounted) setState(() {});
-    });
-  }
-
-  ImageFilter _buildBackdropFilter() {
-    final program = _program;
-    if (program != null && ImageFilter.isShaderFilterSupported) {
-      return ImageFilter.shader(program.fragmentShader());
-    }
-    return ImageFilter.blur(sigmaX: 14, sigmaY: 14);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final canPop =
-        widget.automaticallyImplyLeading && Navigator.of(context).canPop();
-    final effectiveLeading = widget.leading ??
+    final canPop = automaticallyImplyLeading && Navigator.of(context).canPop();
+    final effectiveLeading = leading ??
         (canPop
             ? Padding(
                 padding: const EdgeInsets.only(right: 6),
@@ -99,16 +63,15 @@ class _LoopinAppBarState extends State<LoopinAppBar> {
               )
             : null);
 
-    final titleContent = widget.titleWidget ??
+    final titleContent = titleWidget ??
         Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: widget.centerTitle
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
+          crossAxisAlignment:
+              centerTitle ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
-            if (widget.title != null)
+            if (title != null)
               Text(
-                widget.title!,
+                title!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -118,9 +81,9 @@ class _LoopinAppBarState extends State<LoopinAppBar> {
                   letterSpacing: -0.2,
                 ),
               ),
-            if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
+            if (subtitle != null && subtitle!.isNotEmpty)
               Text(
-                widget.subtitle!,
+                subtitle!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -132,68 +95,62 @@ class _LoopinAppBarState extends State<LoopinAppBar> {
           ],
         );
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: ClipRect(
-            child: BackdropFilter(
-              filter: _buildBackdropFilter(),
-              child: const SizedBox.expand(),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppColors.background.withValues(alpha: 0.92),
+                AppColors.background.withValues(alpha: 0.78),
+              ],
             ),
-          ),
-        ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.background.withValues(alpha: 0.90),
-                  AppColors.background.withValues(alpha: 0.58),
-                  AppColors.background.withValues(alpha: 0.0),
-                ],
-                stops: const [0.0, 0.60, 1.0],
+            border: Border(
+              bottom: BorderSide(
+                color: Colors.white.withValues(alpha: 0.06),
               ),
             ),
           ),
-        ),
-        SafeArea(
-          bottom: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: widget.toolbarHeight,
-                child: Padding(
-                  padding: widget.padding ??
-                      const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      if (effectiveLeading != null) effectiveLeading,
-                      if (widget.centerTitle) ...[
-                        if (effectiveLeading == null &&
-                            (widget.actions?.isNotEmpty ?? false))
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: toolbarHeight,
+                  child: Padding(
+                    padding: padding ??
+                        const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        if (effectiveLeading != null) effectiveLeading,
+                        if (centerTitle) ...[
+                          if (effectiveLeading == null &&
+                              (actions?.isNotEmpty ?? false))
+                            const SizedBox(width: 42),
+                          Expanded(child: Center(child: titleContent)),
+                        ] else
+                          Expanded(child: titleContent),
+                        if (actions != null && actions!.isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: actions!,
+                          )
+                        else if (centerTitle && effectiveLeading != null)
                           const SizedBox(width: 42),
-                        Expanded(child: Center(child: titleContent)),
-                      ] else
-                        Expanded(child: titleContent),
-                      if (widget.actions != null && widget.actions!.isNotEmpty)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: widget.actions!,
-                        )
-                      else if (widget.centerTitle && effectiveLeading != null)
-                        const SizedBox(width: 42),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (widget.bottom != null) widget.bottom!,
-            ],
+                if (bottom != null) bottom!,
+              ],
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

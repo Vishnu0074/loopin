@@ -2009,7 +2009,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         await playlist.removeAt(index);
       } catch (error) {
         _dismissedRecommendationIds.remove(removed.id);
-        _dismissedRecommendationKeys.remove(TrackNormalizer.trackFamilyKey(removed));
+        _dismissedRecommendationKeys.remove(_recommendationDismissalKey(removed));
         _audioLog.warning('Could not remove dismissed queue item: $error');
         return;
       }

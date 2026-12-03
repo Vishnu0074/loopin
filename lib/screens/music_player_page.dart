@@ -2138,7 +2138,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         final isCurrent = index == currentIdx;
         return Dismissible(
           key: ValueKey('desktop-queue-${song.id}'),
-          direction: isCurrent ? DismissDirection.none : DismissDirection.endToStart,
+          direction: index <= currentIdx ? DismissDirection.none : DismissDirection.endToStart,
           background: Container(
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 22),
@@ -3172,7 +3172,7 @@ class _QueueSheet extends StatelessWidget {
                         final active = index == currentIndex;
                         return Dismissible(
                           key: ValueKey('queue-sheet-${song.id}'),
-                          direction: active ? DismissDirection.none : DismissDirection.endToStart,
+                          direction: index <= currentIndex ? DismissDirection.none : DismissDirection.endToStart,
                           background: Container(
                             alignment: Alignment.centerRight,
                             padding: const EdgeInsets.only(right: 26),

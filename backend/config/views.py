@@ -4,6 +4,9 @@ from django.shortcuts import redirect, render
 def home(request):
     return render(request, 'loopin/home.html')
 
+def downloads(request):
+    return render(request, 'loopin/downloads.html')
+
 def player(request):
     player_url = getattr(settings, 'LOOPIN_WEB_PLAYER_URL', '')
     if player_url:

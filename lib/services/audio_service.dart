@@ -49,6 +49,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void>? _completionAdvanceJob;
   int _recommendationFailures = 0;
   List<Song> _pendingRecommendationCandidates = [];
+  // Tracks explicitly dismissed from the active radio queue so a later refill
+  // cannot immediately put the same recommendation back.
+  final Set<String> _dismissedRecommendationIds = <String>{};
   DateTime? _nextRecommendationRetryAt;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
@@ -580,6 +583,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       // A new explicit queue selection invalidates any unprocessed candidates
       // generated for the previous seed track.
       _pendingRecommendationCandidates = [];
+      _dismissedRecommendationIds.clear();
       _manualTransitionInProgress = false;
 
       final sources = songs
@@ -1320,6 +1324,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         // more candidates. This avoids repeating the same provider searches
         // for every +12 refill and keeps recommendation generation off the
         // playback-critical path.
+        _pendingRecommendationCandidates = _pendingRecommendationCandidates
+            .where((song) => !_dismissedRecommendationIds.contains(song.id))
+            .toList();
         if (_pendingRecommendationCandidates.isNotEmpty) {
           // Consume only the next resolution-sized slice. Clearing the whole
           // buffer here discarded every candidate beyond the first 12.
@@ -1358,6 +1365,9 @@ class GlobalAudioService with WidgetsBindingObserver {
               !identical(_playlist, playlist)) {
             return;
           }
+          recommendations = recommendations
+              .where((song) => !_dismissedRecommendationIds.contains(song.id))
+              .toList();
           if (recommendations.length > _recommendationResolvePerRequest) {
             _pendingRecommendationCandidates = recommendations
                 .skip(_recommendationResolvePerRequest)
@@ -1467,9 +1477,10 @@ class GlobalAudioService with WidgetsBindingObserver {
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.
-          if (_queue.any(
-            (existing) => TrackNormalizer.isDuplicate(existing, playable),
-          )) {
+          if (_dismissedRecommendationIds.contains(playable.id) ||
+              _queue.any(
+                (existing) => TrackNormalizer.isDuplicate(existing, playable),
+              )) {
             continue;
           }
           await playlist.add(
@@ -1939,13 +1950,28 @@ class GlobalAudioService with WidgetsBindingObserver {
   );
 
   Future<void> removeFromQueue(int index) async {
+    if (!_realtime.isPlaybackOwner) return;
     final player = await this.player;
     final playlist = _playlist;
+    final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
+    // Only upcoming tracks are dismissible. Never remove the active track or
+    // an already-played item, and retain at least the active source.
     if (playlist == null ||
+        index <= currentIndex ||
         index < 0 ||
         index >= _queue.length ||
-        _queue.length == 1)
+        _queue.length <= 1)
       return;
+
+    final removed = _queue[index];
+    _dismissedRecommendationIds.add(removed.id);
+    _pendingRecommendationCandidates = _pendingRecommendationCandidates
+        .where((song) => song.id != removed.id)
+        .toList();
+
+    // Invalidate any recommendation request already in flight. Its response
+    // will be discarded and the refill below will use the updated queue.
+    _queueGeneration++;
     await playlist.removeAt(index);
     _queue = List.of(_queue)..removeAt(index);
     _queueController.add(List.unmodifiable(_queue));
@@ -1953,6 +1979,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _currentIndexController.add(_currentIndex);
     unawaited(_syncRealtime(force: true));
     await _syncOriginIsland(force: true);
+    unawaited(_ensureRecommendations(force: true));
   }
 
   /// Reorders only upcoming tracks. The currently playing source is anchored

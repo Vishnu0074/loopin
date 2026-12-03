@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Unified custom app bar used across Loopin screens.
-class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
+/// Unified custom app bar used across Loopin screens with a continuous
+/// progressive blur shader on Impeller-backed targets.
+class LoopinAppBar extends StatefulWidget implements PreferredSizeWidget {
   final String? title;
   final Widget? titleWidget;
   final String? subtitle;
@@ -37,9 +38,44 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
       );
 
   @override
+  State<LoopinAppBar> createState() => _LoopinAppBarState();
+}
+
+class _LoopinAppBarState extends State<LoopinAppBar> {
+  static FragmentProgram? _program;
+  static Future<FragmentProgram?>? _programLoad;
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureShaderLoaded();
+  }
+
+  void _ensureShaderLoaded() {
+    if (_program != null || !ImageFilter.isShaderFilterSupported) return;
+    _programLoad ??= FragmentProgram.fromAsset('shaders/progressive_blur.frag')
+        .then<FragmentProgram?>((p) {
+      _program = p;
+      return p;
+    }).catchError((Object _) => null);
+    _programLoad!.then((loaded) {
+      if (loaded != null && mounted) setState(() {});
+    });
+  }
+
+  ImageFilter _buildBackdropFilter() {
+    final program = _program;
+    if (program != null && ImageFilter.isShaderFilterSupported) {
+      return ImageFilter.shader(program.fragmentShader());
+    }
+    return ImageFilter.blur(sigmaX: 14, sigmaY: 14);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final canPop = automaticallyImplyLeading && Navigator.of(context).canPop();
-    final effectiveLeading = leading ??
+    final canPop =
+        widget.automaticallyImplyLeading && Navigator.of(context).canPop();
+    final effectiveLeading = widget.leading ??
         (canPop
             ? Padding(
                 padding: const EdgeInsets.only(right: 6),
@@ -63,15 +99,16 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
               )
             : null);
 
-    final titleContent = titleWidget ??
+    final titleContent = widget.titleWidget ??
         Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment:
-              centerTitle ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          crossAxisAlignment: widget.centerTitle
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           children: [
-            if (title != null)
+            if (widget.title != null)
               Text(
-                title!,
+                widget.title!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -81,9 +118,9 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
                   letterSpacing: -0.2,
                 ),
               ),
-            if (subtitle != null && subtitle!.isNotEmpty)
+            if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
               Text(
-                subtitle!,
+                widget.subtitle!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -97,38 +134,12 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return Stack(
       children: [
-        // Progressive blur bands: strongest at the top edge, fading smoothly at the bottom.
         Positioned.fill(
-          child: Column(
-            children: [
-              Expanded(
-                flex: 4,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            ],
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: _buildBackdropFilter(),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
         Positioned.fill(
@@ -138,11 +149,11 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  AppColors.background.withValues(alpha: 0.92),
-                  AppColors.background.withValues(alpha: 0.68),
+                  AppColors.background.withValues(alpha: 0.90),
+                  AppColors.background.withValues(alpha: 0.58),
                   AppColors.background.withValues(alpha: 0.0),
                 ],
-                stops: const [0.0, 0.62, 1.0],
+                stops: const [0.0, 0.60, 1.0],
               ),
             ),
           ),
@@ -153,32 +164,32 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                height: toolbarHeight,
+                height: widget.toolbarHeight,
                 child: Padding(
-                  padding: padding ??
+                  padding: widget.padding ??
                       const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
                       if (effectiveLeading != null) effectiveLeading,
-                      if (centerTitle) ...[
+                      if (widget.centerTitle) ...[
                         if (effectiveLeading == null &&
-                            (actions?.isNotEmpty ?? false))
+                            (widget.actions?.isNotEmpty ?? false))
                           const SizedBox(width: 42),
                         Expanded(child: Center(child: titleContent)),
                       ] else
                         Expanded(child: titleContent),
-                      if (actions != null && actions!.isNotEmpty)
+                      if (widget.actions != null && widget.actions!.isNotEmpty)
                         Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: actions!,
+                          children: widget.actions!,
                         )
-                      else if (centerTitle && effectiveLeading != null)
+                      else if (widget.centerTitle && effectiveLeading != null)
                         const SizedBox(width: 42),
                     ],
                   ),
                 ),
               ),
-              if (bottom != null) bottom!,
+              if (widget.bottom != null) widget.bottom!,
             ],
           ),
         ),

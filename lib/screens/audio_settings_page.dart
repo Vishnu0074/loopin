@@ -4,6 +4,7 @@ import '../models/audio_settings.dart';
 import '../services/audio_settings_service.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/loopin_app_bar.dart';
 
 class AudioSettingsPage extends StatefulWidget {
   const AudioSettingsPage({super.key});
@@ -130,10 +131,8 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        title: const Text('Equalizer & Audio', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-        centerTitle: false,
+      appBar: LoopinAppBar(
+        title: 'Equalizer & Audio',
         actions: [
           if (s.equalizerEnabled)
             TextButton.icon(

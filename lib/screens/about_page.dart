@@ -4,6 +4,7 @@ import '../services/external_link_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_app_bar.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -17,7 +18,7 @@ class AboutPage extends StatelessWidget {
     final palette = context.palette;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('About Loopin')),
+      appBar: const LoopinAppBar(title: 'About Loopin'),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),

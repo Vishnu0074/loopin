@@ -9,6 +9,7 @@ import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
+import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 
@@ -195,7 +196,7 @@ class _ListeningHistoryPageState extends State<ListeningHistoryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Listening history')),
+    appBar: const LoopinAppBar(title: 'Listening history'),
     body: RefreshIndicator(
       onRefresh: () => _loadNext(reset: true),
       child: ListView.builder(

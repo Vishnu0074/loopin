@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import 'animated_morphing_eq.dart';
+import 'loopin_app_bar.dart';
 
 class AchievementData {
   const AchievementData(this.title, this.subtitle, this.plays, this.hours, this.genre, this.streak, this.unlocked, this.next);
@@ -97,7 +98,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
-    return Scaffold(appBar: AppBar(title: const Text('Achievements')), body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 32), children: [
+    return Scaffold(appBar: const LoopinAppBar(title: 'Achievements'), body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 32), children: [
       Center(child: FittedBox(fit: BoxFit.scaleDown, child: RepaintBoundary(key: key, child: _ShareCard(data: d)))), const SizedBox(height: 18),
       FilledButton.icon(onPressed: sharing ? null : _share, icon: sharing ? const SizedBox.square(dimension: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.ios_share_rounded), label: Text(sharing ? 'Preparing image…' : 'Share achievement as PNG'), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52))),
       const SizedBox(height: 26), Text('PLAY MILESTONES', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.8, fontWeight: FontWeight.w800)), const SizedBox(height: 12),

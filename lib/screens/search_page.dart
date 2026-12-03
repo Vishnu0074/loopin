@@ -6,6 +6,7 @@ import '../services/monochrome_api.dart';
 import '../theme/app_theme.dart';
 import '../services/service_config_service.dart';
 import 'music_player_page.dart';
+import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class SearchPage extends StatefulWidget {
@@ -109,7 +110,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Search')),
+      appBar: const LoopinAppBar(title: 'Search'),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isDesktop = constraints.maxWidth >= 900;

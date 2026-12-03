@@ -1653,7 +1653,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
-    final labelSize = discSize * 0.44;
+    final labelSize = discSize * 0.62;
     return SizedBox(
       width: double.infinity,
       height: discSize + 16,
@@ -1710,8 +1710,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   alignment: Alignment.center,
                   children: [
                     Container(
-                      width: discSize * 0.72,
-                      height: discSize * 0.72,
+                      width: discSize * 0.80,
+                      height: discSize * 0.80,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(

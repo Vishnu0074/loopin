@@ -7,8 +7,10 @@ import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
 import '../services/app_storage.dart';
+import '../services/app_update_service.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
+import '../services/external_link_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
@@ -64,6 +66,165 @@ class _HomePageState extends State<HomePage> {
     _loadStats();
     _loadPreferredArtists();
     _loadSearchHistory();
+    unawaited(_maybeShowAppUpdateModal());
+  }
+
+  Future<void> _maybeShowAppUpdateModal() async {
+    await AppUpdateService().checkForUpdate();
+    if (!mounted) return;
+    final update = AppUpdateService().consumePendingUpdate();
+    if (update == null) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+
+    final title = update.title.isNotEmpty
+        ? update.title
+        : 'New Update Available';
+    final hasApk = update.apkAvailable && update.apkUrl.isNotEmpty;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        backgroundColor: AppColors.surfaceElevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(
+                        Icons.system_update_rounded,
+                        color: AppColors.accent,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'UPDATE AVAILABLE',
+                            style: TextStyle(
+                              color: AppColors.accent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.3,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (update.shortDescription.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    update.shortDescription,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                if (update.detailedDescription.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.background.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.06),
+                        ),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Text(
+                          update.detailedDescription,
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12.5,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (hasApk)
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(
+                          'Later',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                      ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        if (hasApk) {
+                          ExternalLinkService.open(context, update.apkUrl);
+                        }
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.accent,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 11,
+                        ),
+                      ),
+                      child: Text(
+                        hasApk ? 'Update Now' : 'Got it',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override

@@ -549,3 +549,40 @@ button:disabled {
 .home-sync-toggle.is-on{border-color:var(--pink);color:var(--pink);background:#18030b}
 .home-sync-toggle.is-on i{background:var(--pink)}
 @media(max-width:600px){.home-sync-control{align-items:flex-start}.home-sync-copy small{max-width:190px}}
+
+
+/* Expanded Loopin ecosystem and feature story */
+.downloads-more-link{display:inline-flex;margin:24px 0 0 8px;font:9px var(--mono);letter-spacing:.7px;color:var(--pink);text-transform:uppercase}
+.ecosystem-scene,.feature-lab-scene,.people-scene{min-height:auto;padding:125px 8vw 130px;border-top:1px solid var(--line);background:radial-gradient(ellipse at 82% 8%,#ff07590d,transparent 38%),#050505}
+.ecosystem-heading,.feature-lab-heading,.people-heading{max-width:760px;margin-bottom:54px}
+.ecosystem-heading .script-heading,.feature-lab-heading .script-heading,.people-heading .script-heading{font-size:clamp(64px,8vw,112px);line-height:.82;margin:26px 0}
+.ecosystem-heading .script-heading em,.feature-lab-heading .script-heading em,.people-heading .script-heading em{color:var(--pink)}
+.ecosystem-intro{max-width:490px;color:#8b8588;font-size:14px;line-height:1.8}
+.ecosystem-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ecosystem-card{position:relative;min-height:330px;padding:26px;border:1px solid #292326;border-radius:20px;background:linear-gradient(145deg,#111,#080808);overflow:hidden;transition:transform .3s,border-color .3s}
+.ecosystem-card:hover,.feature-lab-card:hover,.person-card:hover{transform:translateY(-5px);border-color:#713047}
+.ecosystem-card-wide{grid-column:span 1}
+.ecosystem-index,.feature-lab-card>span,.person-card span{font:8px var(--mono);letter-spacing:1.4px;color:#8b8588}
+.ecosystem-symbol{margin:38px 0 22px;color:var(--pink);font-size:34px;text-shadow:0 0 24px #ff075955}
+.ecosystem-card h3,.feature-lab-card h3,.person-card h3{margin:0 0 12px;font-size:23px;font-weight:600;letter-spacing:-.8px}
+.ecosystem-card p,.feature-lab-card p,.person-card p{margin:0;color:#8b8588;font-size:12px;line-height:1.8}
+.ecosystem-card a,.person-card a{display:inline-block;margin-top:22px;color:var(--pink);font:9px var(--mono);letter-spacing:.5px}
+.feature-lab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.feature-lab-card{min-height:245px;padding:28px;border:1px solid #292326;border-radius:20px;background:#090909;transition:transform .3s,border-color .3s}
+.feature-lab-card h3{margin-top:35px;font-size:27px}
+.feature-lab-card small{display:block;margin-top:22px;color:#655e62;font:8px var(--mono);letter-spacing:.5px;line-height:1.6}
+.feature-lab-card-v2{background:linear-gradient(135deg,#15070d,#090909 70%);border-color:#48202f}
+.people-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.person-card{display:flex;gap:20px;padding:28px;border:1px solid #292326;border-radius:20px;background:#090909;transition:transform .3s,border-color .3s}
+.person-avatar{flex:0 0 58px;width:58px;height:58px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#ff0759,#4b1028);color:#fff;font:28px var(--serif)}
+.person-card h3{margin:10px 0}
+.person-card p{max-width:440px}
+@media(max-width:760px){
+ .ecosystem-scene,.feature-lab-scene,.people-scene{padding:100px 6vw 90px}
+ .ecosystem-grid,.feature-lab-grid,.people-grid{grid-template-columns:1fr}
+ .ecosystem-card{min-height:260px}
+ .feature-lab-card{min-height:0}
+ .person-card{padding:22px;gap:14px}
+ .person-avatar{flex-basis:48px;width:48px;height:48px}
+ .downloads-more-link{margin-left:0}
+}

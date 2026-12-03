@@ -1949,10 +1949,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     ),
   );
 
-  Future<void> removeFromQueue(int index) async {
+  Future<void> removeFromQueue(int index, {String? expectedSongId}) async {
     if (!_realtime.isPlaybackOwner) return;
     final player = await this.player;
     final playlist = _playlist;
+    // Dismiss animations can finish out of order. Resolve by stable song ID
+    // instead of trusting a list index captured before another item vanished.
+    if (expectedSongId != null) {
+      index = _queue.indexWhere((song) => song.id == expectedSongId);
+    }
     final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
     // Only upcoming tracks are dismissible. Never remove the active track or
     // an already-played item, and retain at least the active source.

@@ -18,6 +18,12 @@ class PlatformSettings(models.Model):
         default=False,
         help_text='Enable to show the update available modal when the app restarts.',
     )
+    update_version = models.CharField(
+        max_length=40,
+        blank=True,
+        default='',
+        help_text='Latest app version (e.g. 1.0.1+2). Modal shows only if installed version is older.',
+    )
     update_title = models.CharField(
         max_length=120,
         blank=True,

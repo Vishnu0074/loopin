@@ -113,6 +113,7 @@ class AppUpdateView(APIView):
         apk_url, apk_available = _resolve_apk_info(request, settings)
         return Response({
             'update_available': bool(settings and settings.update_available),
+            'latest_version': (settings.update_version or '').strip() if settings else '',
             'title': (settings.update_title or '').strip() if settings else '',
             'short_description': (settings.update_short_description or '').strip() if settings else '',
             'detailed_description': (settings.update_detailed_description or '').strip() if settings else '',

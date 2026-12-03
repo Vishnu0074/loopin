@@ -9,9 +9,9 @@ class ServiceControlAdmin(admin.ModelAdmin):
 
 @admin.register(PlatformSettings)
 class PlatformSettingsAdmin(admin.ModelAdmin):
-    list_display=('__str__','update_available','update_title','apk_file','apk_url','ide_url','apk_downloads','ide_downloads','updated_at')
+    list_display=('__str__','update_available','update_version','update_title','apk_file','apk_url','ide_url','apk_downloads','ide_downloads','updated_at')
     fieldsets=(
-        ('App update notification', {'fields': ('update_available','update_title','update_short_description','update_detailed_description')}),
+        ('App update notification', {'fields': ('update_available','update_version','update_title','update_short_description','update_detailed_description')}),
         ('Installation downloads', {'fields': ('apk_file','apk_url','ide_url','apk_downloads','ide_downloads')}),
         ('Existing platform controls', {'fields': ('max_users',)}),
     )

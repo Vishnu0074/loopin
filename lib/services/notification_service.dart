@@ -171,7 +171,12 @@ class NotificationService {
       final slot = _reminderSlots[i];
       final slotId = slot.$1;
       final hour = slot.$2;
-      final triggerAt = DateTime(now.year, now.month, now.day + 1, hour, 0);
+      var triggerAt = DateTime(now.year, now.month, now.day, hour, 0);
+      // Keep each daily slot scheduled at its next occurrence. Opening Loopin
+      // must never cancel a reminder that is still due later today.
+      if (!triggerAt.isAfter(now)) {
+        triggerAt = triggerAt.add(const Duration(days: 1));
+      }
 
       // Middle slot (2 PM) features a random local-storage song suggestion
       // when available; morning and night slots use playful comeback nudges.

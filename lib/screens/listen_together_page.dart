@@ -50,6 +50,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   int _roundTripMs = 0;
   bool _hasClockOffset = false;
   bool _pausedMainAudio = false;
+  bool _syncingWithHost = false;
+  Map<String, dynamic>? _lastReceivedState;
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
   final Map<String, String> _resolvedStreams = {};
@@ -402,6 +404,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _playing = nextPlaying;
         _revision = nextRevision;
         _queueIndex = nextQueueIndex;
+        _lastReceivedState = state;
 
         if (mounted) {
           setState(() {
@@ -433,6 +436,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         if (_int(state['revision']) <= _revision) return;
         _revision = _int(state['revision']);
+        _lastReceivedState = state;
         final nextCurrent = _song(state['track']);
         final nextPlaying = state['playing'] == true;
         final nextQueue = _songs(state['queue']);
@@ -444,6 +448,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             _playing = nextPlaying;
             if (nextQueue.isNotEmpty) _queue = nextQueue;
             _queueIndex = nextQueueIndex;
+        _lastReceivedState = state;
           });
         }
         _preloadUpcoming(_queue, _queueIndex);
@@ -618,8 +623,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
   Future<void> _applyState(
     Map<String, dynamic> state,
-    int targetEpochMs,
-  ) async {
+    int targetEpochMs, {
+    bool forceSeek = false,
+  }) async {
     if (_host) return;
     final song = _song(state['track']);
     if (song == null) return;
@@ -710,7 +716,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
     final position = _computeTargetPositionMs(state, targetEpochMs);
     final drift = (player.position.inMilliseconds - position).abs();
-    if (drift > 250 && (!trackChanged || position > 150)) {
+    if (forceSeek || (drift > 250 && (!trackChanged || position > 150))) {
       await player.seek(Duration(milliseconds: position));
     }
     if (generation != _stateApplyGeneration) return;
@@ -1186,6 +1192,61 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
+  Future<void> _syncWithHost() async {
+    if (_host || !_connected || _syncingWithHost) return;
+    final code = _code;
+    if (code == null || code.isEmpty) return;
+    setState(() => _syncingWithHost = true);
+    try {
+      _sendClockPing();
+      Map<String, dynamic>? state;
+      try {
+        final room = await _auth.get('/listen-together/rooms/$code/');
+        if (room['state'] is Map) {
+          state = Map<String, dynamic>.from(room['state'] as Map);
+        }
+      } catch (_) {}
+      state ??= _lastReceivedState;
+      if (state == null) return;
+
+      _lastReceivedState = state;
+      final nextQueue = _songs(state['queue']);
+      final nextCurrent = _song(state['track']);
+      final nextPlaying = state['playing'] == true;
+      final nextIndex = _int(state['current_index']);
+      final nextRevision = _int(state['revision']);
+      if (mounted) {
+        setState(() {
+          if (nextRevision > _revision) _revision = nextRevision;
+          if (nextQueue.isNotEmpty) _queue = nextQueue;
+          if (nextCurrent != null) _current = nextCurrent;
+          _playing = nextPlaying;
+          _queueIndex = nextIndex;
+        });
+      }
+      if (nextCurrent != null) {
+        await _applyState(
+          state,
+          _int(state['server_time_ms']),
+          forceSeek: true,
+        );
+      }
+      if (mounted) {
+        CustomSnackBar.show(context, message: 'Synced with host');
+      }
+    } catch (e) {
+      if (mounted) {
+        CustomSnackBar.show(
+          context,
+          message: 'Could not sync with host: $e',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncingWithHost = false);
+    }
+  }
+
   Future<void> _leave({bool localOnly = false}) async {
     if (!localOnly && _host) {
       _send({'action': 'end_room'});
@@ -1215,6 +1276,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _host = false;
         _isCoHost = false;
         _pausedMainAudio = false;
+        _syncingWithHost = false;
+        _lastReceivedState = null;
         _suggestions = [];
         _participants = [];
         _queue = [];
@@ -1943,31 +2006,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       person['can_control'] == true ||
       person['role'] == 'co_host';
 
-  void _toggleParticipantCoHost(Map<String, dynamic> person) {
-    if (!_host) return;
-    final currentlyCoHost = _isParticipantCoHost(person);
-    final nextRole = currentlyCoHost ? 'listener' : 'co_host';
-    final name = (person['display_name'] ?? person['username'] ?? 'Listener')
-        .toString();
-    _send({
-      'action': 'set_role',
-      'user_id': person['user_id'] ?? person['id'],
-      'username': person['username'],
-      'role': nextRole,
-    });
-    setState(() {
-      person['is_co_host'] = !currentlyCoHost;
-      person['can_control'] = !currentlyCoHost;
-      person['role'] = nextRole;
-    });
-    CustomSnackBar.show(
-      context,
-      message: currentlyCoHost
-          ? 'Removed host privileges from $name'
-          : 'Granted host privileges to $name',
-    );
-  }
-
   Widget _buildParticipantRow(
     Map<String, dynamic> person, {
     required bool isHost,
@@ -2004,37 +2042,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
-          if (_host && !isHost) ...[
-            GestureDetector(
-              onTap: () => _toggleParticipantCoHost(person),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: isCoHost
-                      ? AppColors.accent.withValues(alpha: 0.16)
-                      : Colors.white.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isCoHost
-                        ? AppColors.accent.withValues(alpha: 0.4)
-                        : Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
-                child: Text(
-                  isCoHost ? 'Revoke' : 'Make Co-Host',
-                  style: TextStyle(
-                    color: isCoHost ? AppColors.accent : Colors.white70,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
           Text(
             isHost
                 ? 'HOST'
@@ -2420,16 +2427,45 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   size: 16,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  _playing
-                      ? 'In sync with host playback'
-                      : 'Host paused playback',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                Expanded(
+                  child: Text(
+                    _playing
+                        ? 'In sync with host playback'
+                        : 'Host paused playback',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
                 ),
-                const Spacer(),
-                const Text(
-                  'Controlled by host',
-                  style: TextStyle(color: Colors.white38, fontSize: 11),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: _syncingWithHost ? null : _syncWithHost,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent.withValues(alpha: 0.16),
+                    foregroundColor: AppColors.accent,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: _syncingWithHost
+                      ? SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.accent,
+                          ),
+                        )
+                      : const Icon(Icons.sync_rounded, size: 15),
+                  label: Text(
+                    _syncingWithHost ? 'Syncing...' : 'Sync with host',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),

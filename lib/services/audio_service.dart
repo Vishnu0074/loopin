@@ -1022,7 +1022,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       player.play().catchError((Object error, StackTrace stack) {
         _audioLog.error('AUDIO failed to start playback: $error');
         _audioLog.error(
-          stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim(),
+          stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
         );
       }),
     );

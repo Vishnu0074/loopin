@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 
+import '../services/app_update_service.dart';
 import '../theme/app_theme.dart';
 import 'home_shell.dart';
 
@@ -48,6 +49,9 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _enterController.forward();
+
+    // Prefetch update availability during splash so HomePage can show it immediately.
+    unawaited(AppUpdateService().checkForUpdate());
 
     // 2. Gentle ambient breathing pulse (low CPU/GPU, refined)
     _pulseController = AnimationController(

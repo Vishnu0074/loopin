@@ -3,7 +3,6 @@ import 'package:loopin/screens/music_preferences_page.dart';
 
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
-import '../services/notification_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/recommendation_engine_service.dart';
 import '../services/sync_player_service.dart';
@@ -34,9 +33,6 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _v2EngineEnabled = false;
   bool _engineLoading = true;
   bool _engineUpdating = false;
-  bool _dailyRemindersEnabled = true;
-  bool _remindersLoading = true;
-  bool _remindersUpdating = false;
 
   Future<void> _checkAuth() async {
     final user = await AuthService().restore();
@@ -68,36 +64,6 @@ class _SettingsPageState extends State<SettingsPage> {
         _modeLoading = false;
       });
     });
-    NotificationService().isDailyRemindersEnabled().then((enabled) {
-      if (!mounted) return;
-      setState(() {
-        _dailyRemindersEnabled = enabled;
-        _remindersLoading = false;
-      });
-    });
-  }
-
-  Future<void> _setDailyReminders(bool enabled) async {
-    if (_remindersUpdating || _remindersLoading) return;
-    setState(() => _remindersUpdating = true);
-    try {
-      final active = await NotificationService().setDailyRemindersEnabled(
-        enabled,
-      );
-      if (!mounted) return;
-      setState(() => _dailyRemindersEnabled = enabled && active);
-      if (enabled && !active && NotificationService().isSupported) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Enable notification permission in Android settings to receive daily reminders.',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _remindersUpdating = false);
-    }
   }
 
   Future<void> _setRecommendationEngine(bool useV2) async {
@@ -248,21 +214,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: _engineLoading || _engineUpdating
                         ? null
                         : _setRecommendationEngine,
-                  ),
-                  _divider(palette),
-                  _switchTile(
-                    palette,
-                    icon: Icons.notifications_none_rounded,
-                    title: 'Daily reminders',
-                    subtitle: _remindersLoading
-                        ? 'Checking reminder preference…'
-                        : _dailyRemindersEnabled
-                            ? '10 AM, 2 PM & 10 PM reminders if you haven’t opened Loopin'
-                            : 'Daily comeback notifications are off',
-                    value: _dailyRemindersEnabled,
-                    onChanged: _remindersLoading || _remindersUpdating
-                        ? null
-                        : _setDailyReminders,
                   ),
                   _divider(palette),
                   _switchTile(

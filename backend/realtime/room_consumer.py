@@ -48,6 +48,7 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
         self._last_heartbeat_persist = 0
 
         self.is_host = self.room["host_id"] == self.user.pk
+        self.is_co_host = False
         self.group_name = f"listen_{self.code}"
         self.client_id = uuid.uuid4().hex[:12]
         await self.channel_layer.group_add(self.group_name, self.channel_name)
@@ -58,8 +59,14 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             self.user.get_full_name() or self.user.get_username(),
             self.is_host,
         )
+        self.is_co_host = any(
+            item.get("client_id") == self.client_id and item.get("is_co_host") is True
+            for item in participants
+        )
         await self.send_json({
             "type": "welcome", "code": self.code, "is_host": self.is_host,
+            "is_co_host": self.is_co_host,
+            "can_control": self.is_host or self.is_co_host,
             "host_name": self.room["host_name"], "state": self.room["state"],
             "suggestions": self.room["suggestions"],
             "participants": participants,
@@ -117,8 +124,42 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json({"type": "suggestion_sent", "suggestion_id": suggestion["id"]})
             return
 
-        if action in {"playback", "queue_update", "suggestion_decision", "end_room"} and not self.is_host:
-            await self._error("Only the host can control this room.")
+        if action == "set_role":
+            if not self.is_host:
+                await self._error("Only the host can change participant roles.")
+                return
+            role = str(content.get("role", "listener")).strip().lower()
+            if role not in {"co_host", "listener"}:
+                await self._error("Invalid role.")
+                return
+            is_co_host = role == "co_host"
+            target_user_id = content.get("user_id")
+            target_username = content.get("username")
+            participants = await self._set_participant_role(
+                self.code, target_user_id, target_username, is_co_host,
+            )
+            if participants is None:
+                await self._error("Participant not found.")
+                return
+            await self.channel_layer.group_send(self.group_name, {
+                "type": "room.event",
+                "payload": {
+                    "type": "role_update",
+                    "target_user_id": target_user_id,
+                    "target_username": target_username,
+                    "is_co_host": is_co_host,
+                    "role": role,
+                    "participants": participants,
+                },
+            })
+            return
+
+        if action == "end_room" and not self.is_host:
+            await self._error("Only the host can end this room.")
+            return
+
+        if action in {"playback", "queue_update", "suggestion_decision"} and not (self.is_host or self.is_co_host):
+            await self._error("Only the host or a co-host can control this room.")
             return
 
         if action == "heartbeat":
@@ -206,10 +247,20 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
                 if int(item.get("last_seen_ms", 0)) >= cutoff
                 and item.get("client_id") != client_id
             ]
+            existing_co_host = any(
+                (item.get("user_id") == user_id or item.get("username") == username)
+                and item.get("is_co_host") is True
+                for item in active
+            )
+            is_co_host = False if is_host else existing_co_host
             active.append({
                 "client_id": client_id, "user_id": user_id,
                 "username": username, "display_name": display_name,
-                "is_host": bool(is_host), "joined_at_ms": now_ms,
+                "is_host": bool(is_host),
+                "is_co_host": is_co_host,
+                "can_control": bool(is_host or is_co_host),
+                "role": "host" if is_host else ("co_host" if is_co_host else "listener"),
+                "joined_at_ms": now_ms,
                 "last_seen_ms": now_ms,
             })
             room.participants = active[:100]
@@ -251,8 +302,59 @@ class ListenTogetherConsumer(AsyncJsonWebsocketConsumer):
             room.save(update_fields=["participants", "updated_at"])
             return room.participants
 
+    @database_sync_to_async
+    def _set_participant_role(self, code, target_user_id, target_username, is_co_host):
+        with transaction.atomic():
+            room = ListenTogetherRoom.objects.select_for_update().filter(code=code, is_active=True).first()
+            if room is None:
+                return None
+            participants = list(room.participants or [])
+            matched = False
+            for item in participants:
+                if item.get("is_host") is True:
+                    continue
+                same_user = (
+                    (target_user_id is not None and item.get("user_id") == target_user_id)
+                    or (target_username and item.get("username") == target_username)
+                )
+                if same_user:
+                    item["is_co_host"] = bool(is_co_host)
+                    item["can_control"] = bool(is_co_host)
+                    item["role"] = "co_host" if is_co_host else "listener"
+                    matched = True
+            if not matched:
+                return None
+            room.participants = participants
+            room.save(update_fields=["participants", "updated_at"])
+            return participants
+
     async def room_event(self, event):
-        await self.send_json(event["payload"])
+        payload = dict(event["payload"])
+        if payload.get("type") in {"playback", "snapshot", "queue_update"} and isinstance(payload.get("state"), dict):
+            self._live_state = dict(payload["state"])
+        if payload.get("type") == "role_update":
+            target_uid = payload.get("target_user_id")
+            target_uname = payload.get("target_username")
+            is_target = (
+                (target_uid is not None and target_uid == self.user.pk)
+                or (target_uname and target_uname == self.user.get_username())
+            )
+            if is_target and not self.is_host:
+                self.is_co_host = bool(payload.get("is_co_host"))
+                await self.send_json({
+                    "type": "role_update",
+                    "is_co_host": self.is_co_host,
+                    "can_control": self.is_host or self.is_co_host,
+                    "role": "co_host" if self.is_co_host else "listener",
+                    "participants": payload.get("participants", []),
+                })
+                return
+            await self.send_json({
+                "type": "participants_update",
+                "participants": payload.get("participants", []),
+            })
+            return
+        await self.send_json(payload)
 
     async def _error(self, message):
         await self.send_json({"type": "error", "message": message})

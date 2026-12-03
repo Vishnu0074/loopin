@@ -14,6 +14,27 @@ class PlatformSettings(models.Model):
     ide_url = models.URLField(default='https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix', blank=True)
     apk_downloads = models.PositiveBigIntegerField(default=0)
     ide_downloads = models.PositiveBigIntegerField(default=0)
+    update_available = models.BooleanField(
+        default=False,
+        help_text='Enable to show the update available modal when the app restarts.',
+    )
+    update_title = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        help_text='Headline shown in the app update modal.',
+    )
+    update_short_description = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Short summary shown in the app update modal.',
+    )
+    update_detailed_description = models.TextField(
+        blank=True,
+        default='',
+        help_text='Detailed changelog or release notes shown in the app update modal.',
+    )
     updated_at = models.DateTimeField(auto_now=True)
     def __str__(self): return f'Max users: {self.max_users or "Unlimited"}'
 

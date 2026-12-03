@@ -16,11 +16,13 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
   void _show(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: error ? Colors.red.shade800 : null,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: error ? Colors.red.shade800 : null,
+        ),
+      );
   }
 
   @override
@@ -43,7 +45,10 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
               final fullSession = await _logs.exportFullSessionText();
               if (!mounted) return;
               if (fullSession.isEmpty) {
-                _show('No persistent session log is available yet.', error: true);
+                _show(
+                  'No persistent session log is available yet.',
+                  error: true,
+                );
                 return;
               }
               await Clipboard.setData(ClipboardData(text: fullSession));
@@ -66,39 +71,77 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
             padding: const EdgeInsets.all(16),
             children: [
               const SizedBox(height: 16),
-              Row(children: [
-                const Expanded(child: Text('Recent diagnostics',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-                Text('${entries.length} entries',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12)),
-              ]),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Recent diagnostics',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${entries.length} entries',
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               if (entries.isEmpty)
                 Padding(
                   padding: EdgeInsets.all(24),
-                  child: Text('No diagnostics recorded yet.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.muted)),
+                  child: Text(
+                    'No diagnostics recorded yet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.muted),
+                  ),
                 )
               else
                 ...entries.reversed.map((entry) {
                   final color = entry.level == 'OK'
                       ? Colors.greenAccent
                       : entry.level == 'WARN'
-                          ? Colors.orangeAccent
-                          : entry.level == 'ERROR'
-                              ? Colors.redAccent
-                              : AppColors.muted;
-                  final time = '${entry.time.hour.toString().padLeft(2, '0')}:'
+                      ? Colors.orangeAccent
+                      : entry.level == 'ERROR'
+                      ? Colors.redAccent
+                      : AppColors.muted;
+                  final time =
+                      '${entry.time.hour.toString().padLeft(2, '0')}:'
                       '${entry.time.minute.toString().padLeft(2, '0')}:'
                       '${entry.time.second.toString().padLeft(2, '0')}';
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: SelectableText.rich(TextSpan(children: [
-                      TextSpan(text: '$time ', style: TextStyle(color: AppColors.muted, fontSize: 11)),
-                      TextSpan(text: '[${entry.level}] ', style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
-                      TextSpan(text: entry.message, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
-                    ])),
+                    child: SelectableText.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$time ',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                          TextSpan(
+                            text: '[${entry.level}] ',
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                          ),
+                          TextSpan(
+                            text: entry.message,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   );
                 }),
             ],

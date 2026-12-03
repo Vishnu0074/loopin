@@ -114,6 +114,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _manualTransitionInProgress = false;
   bool _replacingQueue = false;
   int _playSelectionGeneration = 0;
+  int _transitionGeneration = 0;
   Future<void> _queueMutationJob = Future<void>.value();
   Future<void> _remoteCommandJob = Future<void>.value();
   Future<void>? _seekJob;
@@ -1727,9 +1728,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       await _realtime.sendCommand('next');
       return;
     }
-    if (_manualTransitionInProgress) return;
     final player = await this.player;
-    var index = player.currentIndex ?? _currentIndex;
+    var index = _currentIndex ?? player.currentIndex;
     if (index != null && index >= 0 && index < _queue.length) {
       _recommendations.recordSkip(
         _queue[index],
@@ -1744,7 +1744,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_ensureRecommendations());
     }
 
-    index = player.currentIndex ?? _currentIndex;
+    index = _currentIndex ?? player.currentIndex;
     var targetIndex = index == null ? 0 : index + 1;
     if (targetIndex >= 0 &&
         targetIndex < _queue.length &&
@@ -1764,7 +1764,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       } catch (error) {
         _audioLog.warning('Next-track recommendation recovery failed: $error');
       }
-      index = player.currentIndex ?? _currentIndex;
+      index = _currentIndex ?? player.currentIndex;
       targetIndex = index == null ? -1 : index + 1;
     }
     if (targetIndex >= 0 &&
@@ -1790,7 +1790,6 @@ class GlobalAudioService with WidgetsBindingObserver {
       await _realtime.sendCommand('previous');
       return;
     }
-    if (_manualTransitionInProgress) return;
     final player = await this.player;
     if (player.position > const Duration(seconds: 3)) {
       // Route this through the shared seek path so the explicit seek event is
@@ -1816,23 +1815,28 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _transitionToIndex(AudioPlayer player, int targetIndex) async {
-    if (_manualTransitionInProgress ||
-        targetIndex < 0 ||
+    if (targetIndex < 0 ||
         targetIndex >= (player.sequence?.length ?? 0)) {
       return;
     }
 
+    final transitionGen = ++_transitionGeneration;
     _manualTransitionInProgress = true;
+    _currentIndex = targetIndex;
+    _currentIndexController.add(targetIndex);
     try {
       // Never fade the output to silence while a next-track source is loading.
       await player.seek(Duration.zero, index: targetIndex);
+      if (transitionGen != _transitionGeneration) return;
       unawaited(
         player.play().catchError((Object error, StackTrace stack) {
           _audioLog.error('AUDIO transition playback failed: $error');
         }),
       );
     } finally {
-      _manualTransitionInProgress = false;
+      if (transitionGen == _transitionGeneration) {
+        _manualTransitionInProgress = false;
+      }
     }
   }
 
@@ -1982,10 +1986,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         index = _queue.indexWhere((song) => song.id == expectedSongId);
       }
       final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
-      // Only upcoming tracks are dismissible. Never remove the active track or
-      // an already-played item, and retain at least the active source.
+      // Never remove the currently active track, and retain at least one source.
       if (playlist == null ||
-          index <= currentIndex ||
+          index == currentIndex ||
           index < 0 ||
           index >= _queue.length ||
           _queue.length <= 1) {

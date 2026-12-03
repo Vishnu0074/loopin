@@ -48,7 +48,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
   final Set<String> _dislikedIds = {};
-  bool _changingTrack = false;
   bool _sleeveOptionsOpen = false;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
@@ -783,17 +782,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 32,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       _modeButton(
@@ -1112,20 +1101,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
           ),
         ),
-        navButton(
-          Icons.skip_next_rounded,
-          player == null || _changingTrack
-              ? null
-              : () async {
-                  setState(() => _changingTrack = true);
-                  try {
-                    await _audio.next();
-                    _preloadLyrics();
-                  } finally {
-                    if (mounted) setState(() => _changingTrack = false);
-                  }
-                },
-        ),
+        navButton(Icons.skip_next_rounded, player == null ? null : _skipNext),
         _modeButton(
           Icons.repeat_rounded,
           player?.loopMode == LoopMode.one,
@@ -1560,17 +1536,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 30,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       AnimatedContainer(
@@ -1684,7 +1650,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Widget _echoDiscWithWave(Song song, double discSize, Color accent) {
-    final labelSize = discSize * 0.44;
+    final labelSize = discSize * 0.62;
     return SizedBox(
       width: double.infinity,
       height: discSize + 16,
@@ -1741,8 +1707,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   alignment: Alignment.center,
                   children: [
                     Container(
-                      width: discSize * 0.72,
-                      height: discSize * 0.72,
+                      width: discSize * 0.80,
+                      height: discSize * 0.80,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
@@ -1852,17 +1818,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 34,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       _modeButton(
@@ -2136,84 +2092,67 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       itemBuilder: (context, index) {
         final song = queue[index];
         final isCurrent = index == currentIdx;
-        return Dismissible(
+        return _SwipeToDeleteTile(
           key: ValueKey('desktop-queue-${song.id}'),
-          direction: index <= currentIdx ? DismissDirection.none : DismissDirection.endToStart,
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 22),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
-          ),
-          secondaryBackground: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 22),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
-          ),
-          confirmDismiss: (_) async => index > currentIdx,
-          onDismissed: (_) => unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
+          canDismiss: !isCurrent && queue.length > 1,
+          borderRadius: 10,
+          onDismissed: () =>
+              unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
           child: Material(
-          key: ValueKey(song.id),
-          type: MaterialType.transparency,
-          child: ListTile(
-            dense: true,
-            selected: isCurrent,
-            selectedTileColor: AppColors.accent.withValues(alpha: 0.15),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                song.imageUrl,
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => SizedBox(
+            key: ValueKey(song.id),
+            type: MaterialType.transparency,
+            child: ListTile(
+              dense: true,
+              selected: isCurrent,
+              selectedTileColor: AppColors.accent.withValues(alpha: 0.15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  song.imageUrl,
                   width: 40,
                   height: 40,
-                  child: ColoredBox(
-                    color: AppColors.surfaceElevated,
-                    child: Icon(Icons.music_note_rounded, size: 20),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: ColoredBox(
+                      color: AppColors.surfaceElevated,
+                      child: Icon(Icons.music_note_rounded, size: 20),
+                    ),
                   ),
                 ),
               ),
-            ),
-            title: Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                color: isCurrent ? AppColors.accent : Colors.white,
+              title: Text(
+                song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                  color: isCurrent ? AppColors.accent : Colors.white,
+                ),
               ),
-            ),
-            subtitle: Text(
-              song.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: AppColors.muted),
-            ),
-            trailing: isCurrent
-                ? AnimatedMorphingEq(color: AppColors.accent, size: 18)
-                : ReorderableDragStartListener(
-                    index: index,
-                    child: const Icon(
-                      Icons.drag_handle_rounded,
-                      color: Colors.white38,
+              subtitle: Text(
+                song.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+              trailing: isCurrent
+                  ? AnimatedMorphingEq(color: AppColors.accent, size: 18)
+                  : ReorderableDragStartListener(
+                      index: index,
+                      child: const Icon(
+                        Icons.drag_handle_rounded,
+                        color: Colors.white38,
+                      ),
                     ),
-                  ),
-            onTap: () async {
-              await _audio.playAtIndex(index);
-            },
-          ),
+              onTap: () async {
+                await _audio.playAtIndex(index);
+              },
+            ),
           ),
         );
       },
@@ -2492,17 +2431,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       IconButton(
         iconSize: 38,
-        onPressed: player == null || _changingTrack
-            ? null
-            : () async {
-                setState(() => _changingTrack = true);
-                try {
-                  await _audio.next();
-                  _preloadLyrics();
-                } finally {
-                  if (mounted) setState(() => _changingTrack = false);
-                }
-              },
+        onPressed: player == null ? null : _skipNext,
         icon: const Icon(Icons.skip_next_rounded),
       ),
       _modeButton(
@@ -2512,6 +2441,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
     ],
   );
+
+  Future<void> _skipNext() async {
+    await _audio.next();
+    if (mounted) _preloadLyrics();
+  }
 
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) =>
       IconButton(
@@ -3170,91 +3104,81 @@ class _QueueSheet extends StatelessWidget {
                       itemBuilder: (context, index) {
                         final song = songs[index];
                         final active = index == currentIndex;
-                        return Dismissible(
+                        return _SwipeToDeleteTile(
                           key: ValueKey('queue-sheet-${song.id}'),
-                          direction: index <= currentIndex ? DismissDirection.none : DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 26),
-                            margin: const EdgeInsets.symmetric(vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
+                          canDismiss: !active && songs.length > 1,
+                          borderRadius: 14,
+                          backgroundMargin: const EdgeInsets.symmetric(
+                            vertical: 3,
                           ),
-                          secondaryBackground: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 26),
-                            margin: const EdgeInsets.symmetric(vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent,
-                              borderRadius: BorderRadius.circular(14),
+                          onDismissed: () => unawaited(
+                            audio.removeFromQueue(
+                              index,
+                              expectedSongId: song.id,
                             ),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
                           ),
-                          confirmDismiss: (_) async => index > currentIndex,
-                          onDismissed: (_) => unawaited(audio.removeFromQueue(index, expectedSongId: song.id)),
                           child: Material(
                             type: MaterialType.transparency,
                             child: ListTile(
-                          selected: active,
-                          selectedTileColor: AppColors.surfaceElevated,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: Image.network(
-                              song.imageUrl,
-                              width: 50,
-                              height: 50,
-                              fit: BoxFit.cover,
-                              filterQuality: FilterQuality.high,
-                              errorBuilder: (_, __, ___) => SizedBox(
-                                width: 50,
-                                height: 50,
-                                child: ColoredBox(
-                                  color: AppColors.surfaceElevated,
-                                  child: Icon(Icons.music_note_rounded),
-                                ),
+                              selected: active,
+                              selectedTileColor: AppColors.surfaceElevated,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
-                            ),
-                          ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: active ? AppColors.accent : Colors.white,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Text(
-                            active
-                                ? 'Playing now • ${song.artist}'
-                                : song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: active
-                              ? AnimatedMorphingEq(color: AppColors.accent)
-                              : ReorderableDelayedDragStartListener(
-                                  index: index,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Icon(
-                                      Icons.drag_handle_rounded,
-                                      color: Colors.white38,
+                              leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(9),
+                                child: Image.network(
+                                  song.imageUrl,
+                                  width: 50,
+                                  height: 50,
+                                  fit: BoxFit.cover,
+                                  filterQuality: FilterQuality.high,
+                                  errorBuilder: (_, __, ___) => SizedBox(
+                                    width: 50,
+                                    height: 50,
+                                    child: ColoredBox(
+                                      color: AppColors.surfaceElevated,
+                                      child: Icon(Icons.music_note_rounded),
                                     ),
                                   ),
                                 ),
-                          onTap: () async {
-                            await audio.playAtIndex(index);
-                            if (context.mounted) Navigator.pop(context);
-                          },
+                              ),
+                              title: Text(
+                                song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: active
+                                      ? AppColors.accent
+                                      : Colors.white,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                              subtitle: Text(
+                                active
+                                    ? 'Playing now • ${song.artist}'
+                                    : song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: active
+                                  ? AnimatedMorphingEq(color: AppColors.accent)
+                                  : ReorderableDelayedDragStartListener(
+                                      index: index,
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(8),
+                                        child: Icon(
+                                          Icons.drag_handle_rounded,
+                                          color: Colors.white38,
+                                        ),
+                                      ),
+                                    ),
+                              onTap: () async {
+                                await audio.playAtIndex(index);
+                                if (context.mounted) Navigator.pop(context);
+                              },
                             ),
                           ),
                         );
@@ -3264,6 +3188,99 @@ class _QueueSheet extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SwipeToDeleteTile extends StatefulWidget {
+  const _SwipeToDeleteTile({
+    super.key,
+    required this.canDismiss,
+    required this.borderRadius,
+    required this.onDismissed,
+    required this.child,
+    this.backgroundMargin = EdgeInsets.zero,
+  });
+
+  final bool canDismiss;
+  final double borderRadius;
+  final EdgeInsetsGeometry backgroundMargin;
+  final VoidCallback onDismissed;
+  final Widget child;
+
+  @override
+  State<_SwipeToDeleteTile> createState() => _SwipeToDeleteTileState();
+}
+
+class _SwipeToDeleteTileState extends State<_SwipeToDeleteTile> {
+  double _progress = 0.0;
+
+  Widget _buildSwipeBackground() {
+    final p = _progress.clamp(0.0, 1.0);
+    return Container(
+      margin: widget.backgroundMargin,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFF5C72).withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+      ),
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 24),
+      child: Transform.scale(
+        scale: 0.9 + 0.15 * p,
+        child: const Icon(
+          Icons.delete_outline_rounded,
+          color: Color(0xFFFF7A8A),
+          size: 24,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _progress.clamp(0.0, 1.0);
+    final bg = _buildSwipeBackground();
+    return Dismissible(
+      key: widget.key ?? UniqueKey(),
+      direction: widget.canDismiss
+          ? DismissDirection.endToStart
+          : DismissDirection.none,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      background: bg,
+      secondaryBackground: bg,
+      onUpdate: (details) {
+        if ((details.progress - _progress).abs() > 0.01 ||
+            (details.progress == 0.0 && _progress != 0.0)) {
+          setState(() => _progress = details.progress);
+        }
+      },
+      confirmDismiss: (_) async => widget.canDismiss,
+      onDismissed: (_) => widget.onDismissed(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        child: Stack(
+          children: [
+            if (p > 0)
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: p,
+                    heightFactor: 1.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(
+                          alpha: (0.20 + 0.65 * p).clamp(0.0, 1.0),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            widget.child,
           ],
         ),
       ),

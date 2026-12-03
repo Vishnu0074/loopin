@@ -89,8 +89,13 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
         const SizedBox(height: 5),
         const Text('Manage your music data', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.055))),
+        Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.055)),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Column(children: [
             _actionTile(
               icon: Icons.auto_awesome_outlined,

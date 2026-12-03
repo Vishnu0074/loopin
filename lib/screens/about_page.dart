@@ -158,10 +158,7 @@ class AboutPage extends StatelessWidget {
                     const SizedBox(height: 5),
                     Text(
                       'Made for the love of music.',
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: palette.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -184,10 +181,8 @@ class AboutPage extends StatelessWidget {
               child: Image.asset(
                 'assets/loopin.png',
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => AnimatedMorphingEq(
-                  size: 48,
-                  color: palette.accent,
-                ),
+                errorBuilder: (_, __, ___) =>
+                    AnimatedMorphingEq(size: 48, color: palette.accent),
               ),
             ),
           ),
@@ -417,7 +412,11 @@ class AboutPage extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.code_rounded, color: palette.accent, size: 16),
+                          Icon(
+                            Icons.code_rounded,
+                            color: palette.accent,
+                            size: 16,
+                          ),
                           const SizedBox(width: 7),
                           Text(
                             'github.com/BingVader',
@@ -429,7 +428,11 @@ class AboutPage extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          Icon(Icons.open_in_new_rounded, color: palette.muted, size: 13),
+                          Icon(
+                            Icons.open_in_new_rounded,
+                            color: palette.muted,
+                            size: 13,
+                          ),
                         ],
                       ),
                     ),
@@ -444,28 +447,27 @@ class AboutPage extends StatelessWidget {
   }
 
   static Widget _sectionTitle(AppPalette palette, String title) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 10),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 11,
-            letterSpacing: 1.4,
-            color: palette.muted,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      title,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 1.4,
+        color: palette.muted,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
 
-  static Widget _panel(AppPalette palette, {required Widget child}) =>
-      Material(
-        color: palette.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: palette.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      );
+  static Widget _panel(AppPalette palette, {required Widget child}) => Material(
+    color: palette.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(color: palette.divider),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
 
   void _showPrivacy(BuildContext context) {
     showDialog<void>(

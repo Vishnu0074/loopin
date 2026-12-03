@@ -73,7 +73,7 @@ class LyricsService {
     if (_inFlight.containsKey(song.id)) return _inFlight[song.id]!;
     if (_inFlight.containsKey(key)) return _inFlight[key]!;
 
-    final future = _fetchInternal(song);
+    final future = _fetchInternal(song).timeout(const Duration(seconds: 12));
     _inFlight[song.id] = future;
     _inFlight[key] = future;
 

@@ -95,55 +95,94 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
           ],
         );
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.background.withValues(alpha: 0.88),
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.06),
+    return Stack(
+      children: [
+        // Progressive blur bands: strongest at the top edge, fading smoothly at the bottom.
+        Positioned.fill(
+          child: Column(
+            children: [
+              Expanded(
+                flex: 4,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 3,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.background.withValues(alpha: 0.92),
+                  AppColors.background.withValues(alpha: 0.68),
+                  AppColors.background.withValues(alpha: 0.0),
+                ],
+                stops: const [0.0, 0.62, 1.0],
               ),
             ),
           ),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: toolbarHeight,
-                  child: Padding(
-                    padding: padding ??
-                        const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        if (effectiveLeading != null) effectiveLeading,
-                        if (centerTitle) ...[
-                          if (effectiveLeading == null &&
-                              (actions?.isNotEmpty ?? false))
-                            const SizedBox(width: 42),
-                          Expanded(child: Center(child: titleContent)),
-                        ] else
-                          Expanded(child: titleContent),
-                        if (actions != null && actions!.isNotEmpty)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: actions!,
-                          )
-                        else if (centerTitle && effectiveLeading != null)
+        ),
+        SafeArea(
+          bottom: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: toolbarHeight,
+                child: Padding(
+                  padding: padding ??
+                      const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      if (effectiveLeading != null) effectiveLeading,
+                      if (centerTitle) ...[
+                        if (effectiveLeading == null &&
+                            (actions?.isNotEmpty ?? false))
                           const SizedBox(width: 42),
-                      ],
-                    ),
+                        Expanded(child: Center(child: titleContent)),
+                      ] else
+                        Expanded(child: titleContent),
+                      if (actions != null && actions!.isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: actions!,
+                        )
+                      else if (centerTitle && effectiveLeading != null)
+                        const SizedBox(width: 42),
+                    ],
                   ),
                 ),
-                if (bottom != null) bottom!,
-              ],
-            ),
+              ),
+              if (bottom != null) bottom!,
+            ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

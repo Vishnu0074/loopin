@@ -325,6 +325,7 @@ class _HomePageState extends State<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
+    final topInset = MediaQuery.paddingOf(context).top + 64;
     final showSuggestions =
         _isSearchOpen &&
         (_searchController.text.trim().isNotEmpty ||
@@ -341,6 +342,7 @@ class _HomePageState extends State<HomePage> {
         }
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         appBar: _buildAppBar(context, isDesktop, hPad),
         body: Stack(
           children: [
@@ -354,6 +356,7 @@ class _HomePageState extends State<HomePage> {
                 return false;
               },
               child: RefreshIndicator(
+                edgeOffset: topInset,
                 onRefresh: () => Future.wait([
                   _loadStats(force: true),
                   _loadPreferredArtists(),
@@ -361,7 +364,7 @@ class _HomePageState extends State<HomePage> {
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                    SliverToBoxAdapter(child: SizedBox(height: topInset + 10)),
                       SliverToBoxAdapter(child: _homeHeroCards()),
                       const SliverToBoxAdapter(child: SizedBox(height: 10)),
                       SliverToBoxAdapter(
@@ -462,7 +465,7 @@ class _HomePageState extends State<HomePage> {
               ),
               if (showSuggestions)
                 Positioned(
-                  top: 6,
+                  top: topInset + 6,
                   left: hPad,
                   right: hPad,
                   child: TapRegion(

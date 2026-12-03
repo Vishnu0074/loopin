@@ -2149,7 +2149,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
           ),
           confirmDismiss: (_) async => index > currentIdx,
-          onDismissed: (_) => unawaited(_audio.removeFromQueue(index)),
+          onDismissed: (_) => unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
           child: Material(
           key: ValueKey(song.id),
           type: MaterialType.transparency,
@@ -3175,7 +3175,7 @@ class _QueueSheet extends StatelessWidget {
                             child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
                           ),
                           confirmDismiss: (_) async => index > currentIndex,
-                          onDismissed: (_) => unawaited(audio.removeFromQueue(index)),
+                          onDismissed: (_) => unawaited(audio.removeFromQueue(index, expectedSongId: song.id)),
                           child: Material(
                             type: MaterialType.transparency,
                             child: ListTile(

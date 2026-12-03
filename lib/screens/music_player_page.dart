@@ -2148,6 +2148,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
             child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
           ),
+          secondaryBackground: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 22),
+            decoration: BoxDecoration(
+              color: AppColors.accent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+          ),
           confirmDismiss: (_) async => index > currentIdx,
           onDismissed: (_) => unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
           child: Material(
@@ -3165,6 +3174,16 @@ class _QueueSheet extends StatelessWidget {
                           key: ValueKey('queue-sheet-${song.id}'),
                           direction: active ? DismissDirection.none : DismissDirection.endToStart,
                           background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 26),
+                            margin: const EdgeInsets.symmetric(vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
+                          ),
+                          secondaryBackground: Container(
                             alignment: Alignment.centerRight,
                             padding: const EdgeInsets.only(right: 26),
                             margin: const EdgeInsets.symmetric(vertical: 3),

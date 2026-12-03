@@ -2675,103 +2675,153 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             ],
           ),
         ),
-        ..._queue.asMap().entries.map((entry) {
-          final index = entry.key;
-          final song = entry.value;
-          final isPlayingNow = _current?.id == song.id;
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: _queue.length,
+          onReorderItem: (oldIndex, newIndex) {
+            if (!_host) return;
+            final currentIdx = _audio.currentIndex ?? _queueIndex;
+            if (oldIndex <= currentIdx || oldIndex >= _queue.length) return;
+            final targetIndex =
+                newIndex.clamp(currentIdx + 1, _queue.length - 1).toInt();
+            if (targetIndex == oldIndex) return;
+            setState(() {
+              final moved = _queue.removeAt(oldIndex);
+              _queue.insert(targetIndex, moved);
+            });
+            unawaited(_audio.reorderQueue(oldIndex, newIndex));
+          },
+          itemBuilder: (context, index) {
+            final song = _queue[index];
+            final isPlayingNow = _current?.id == song.id;
+            final currentIdx = _audio.currentIndex ?? _queueIndex;
+            final canMutate =
+                _host && !isPlayingNow && index > currentIdx && _queue.length > 1;
 
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: isPlayingNow
-                  ? AppColors.accent.withValues(alpha: 0.1)
-                  : AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isPlayingNow
-                    ? AppColors.accent.withValues(alpha: 0.35)
-                    : Colors.white.withValues(alpha: 0.04),
-              ),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 2,
-              ),
-              leading: Stack(
-                alignment: Alignment.center,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: song.imageUrl.isNotEmpty
-                        ? Image.network(
-                            song.imageUrl,
-                            width: 44,
-                            height: 44,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _art(44),
-                          )
-                        : _art(44),
+            return _QueueSwipeTile(
+              key: ValueKey('lt-queue-${song.id}'),
+              canDismiss: canMutate,
+              onDismissed: () {
+                setState(() {
+                  _queue.removeAt(index);
+                });
+                unawaited(
+                  _audio.removeFromQueue(index, expectedSongId: song.id),
+                );
+              },
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: isPlayingNow
+                      ? AppColors.accent.withValues(alpha: 0.1)
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isPlayingNow
+                        ? AppColors.accent.withValues(alpha: 0.35)
+                        : Colors.white.withValues(alpha: 0.04),
                   ),
-                  if (isPlayingNow && _playing)
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
+                  leading: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ClipRRect(
                         borderRadius: BorderRadius.circular(8),
+                        child: song.imageUrl.isNotEmpty
+                            ? Image.network(
+                                song.imageUrl,
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _art(44),
+                              )
+                            : _art(44),
                       ),
-                      alignment: Alignment.center,
-                      child: const _EqualizerBars(isPlaying: true, size: 14),
+                      if (isPlayingNow && _playing)
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          alignment: Alignment.center,
+                          child: const _EqualizerBars(isPlaying: true, size: 14),
+                        ),
+                    ],
+                  ),
+                  title: Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isPlayingNow ? AppColors.accent : Colors.white,
+                      fontSize: 13,
+                      fontWeight:
+                          isPlayingNow ? FontWeight.bold : FontWeight.w500,
                     ),
-                ],
-              ),
-              title: Text(
-                song.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isPlayingNow ? AppColors.accent : Colors.white,
-                  fontSize: 13,
-                  fontWeight: isPlayingNow ? FontWeight.bold : FontWeight.w500,
+                  ),
+                  subtitle: Text(
+                    song.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _formatDuration(song.durationSeconds),
+                        style: const TextStyle(
+                          color: Colors.white38,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (canMutate)
+                        ReorderableDragStartListener(
+                          index: index,
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              color: Colors.white38,
+                              size: 20,
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.06),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              subtitle: Text(
-                song.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.muted, fontSize: 11),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _formatDuration(song.durationSeconds),
-                    style: const TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.06),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '${index + 1}',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
+            );
+          },
+        ),
       ],
     );
   }
@@ -3194,6 +3244,92 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 // ==========================================
 // ANIMATED EQUALIZER COMPONENT
 // ==========================================
+
+class _QueueSwipeTile extends StatefulWidget {
+  const _QueueSwipeTile({
+    super.key,
+    required this.canDismiss,
+    required this.onDismissed,
+    required this.child,
+  });
+
+  final bool canDismiss;
+  final VoidCallback onDismissed;
+  final Widget child;
+
+  @override
+  State<_QueueSwipeTile> createState() => _QueueSwipeTileState();
+}
+
+class _QueueSwipeTileState extends State<_QueueSwipeTile> {
+  double _progress = 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _progress.clamp(0.0, 1.0);
+    final bg = Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFF5C72).withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 22),
+      child: Transform.scale(
+        scale: 0.9 + 0.15 * p,
+        child: const Icon(
+          Icons.delete_outline_rounded,
+          color: Color(0xFFFF7A8A),
+          size: 22,
+        ),
+      ),
+    );
+
+    return Dismissible(
+      key: widget.key ?? UniqueKey(),
+      direction: widget.canDismiss
+          ? DismissDirection.endToStart
+          : DismissDirection.none,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      background: bg,
+      secondaryBackground: bg,
+      onUpdate: (details) {
+        if ((details.progress - _progress).abs() > 0.01 ||
+            (details.progress == 0.0 && _progress != 0.0)) {
+          setState(() => _progress = details.progress);
+        }
+      },
+      confirmDismiss: (_) async => widget.canDismiss,
+      onDismissed: (_) => widget.onDismissed(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          children: [
+            if (p > 0)
+              Positioned.fill(
+                bottom: 8,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: p,
+                    heightFactor: 1.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(
+                          alpha: (0.20 + 0.65 * p).clamp(0.0, 1.0),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            widget.child,
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _EqualizerBars extends StatefulWidget {
   final bool isPlaying;

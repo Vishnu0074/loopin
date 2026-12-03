@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -42,14 +41,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _seeks;
   StreamSubscription? _queues;
   StreamSubscription? _repeats;
-  StreamSubscription? _systemAudioFrames;
-  static const MethodChannel _systemAudio = MethodChannel(
-    "com.example.loopin/system_audio",
-  );
-  static const EventChannel _systemAudioEvents = EventChannel(
-    "com.example.loopin/system_audio_events",
-  );
-  bool _sharingSystemAudio = false;
   AudioPlayer? _listener;
   Timer? _clockSyncTimer;
   Timer? _controlTimer;
@@ -57,7 +48,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
   int _serverClockOffsetMs = 0;
   int _roundTripMs = 0;
-  int _pendingPcmCalls = 0;
   bool _hasClockOffset = false;
   bool _pausedMainAudio = false;
   int _stateApplyGeneration = 0;
@@ -94,23 +84,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen(
-        (frame) {
-          if (_sharingSystemAudio &&
-              _host &&
-              _connected &&
-              frame is Uint8List) {
-            _socket?.sink.add(frame);
-          }
-        },
-        onError: (Object error) {
-          if (mounted) {
-            setState(() => _error = "System audio capture failed: $error");
-          }
-        },
-      );
-    }
     _playerStates = _audio.playerStateStream.listen((s) {
       if (_host && _connected && mounted) {
         setState(() => _playing = s.playing);
@@ -153,10 +126,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _seeks?.cancel();
     _queues?.cancel();
     _repeats?.cancel();
-    _systemAudioFrames?.cancel();
     _presenceTimer?.cancel();
-    _systemAudio.invokeMethod<void>("stopCapture");
-    _systemAudio.invokeMethod<void>("stopPcm");
     _listener?.dispose();
     _codeInput.dispose();
     _searchInput.dispose();
@@ -388,19 +358,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _onMessage(dynamic raw) async {
-    if (raw is Uint8List && !_host) {
-      if (_pendingPcmCalls >= 2) return;
-      _pendingPcmCalls++;
-      unawaited(
-        _systemAudio
-            .invokeMethod<void>("playPcm", raw)
-            .catchError((Object e) => debugPrint("PCM playback failed: $e"))
-            .whenComplete(() {
-              if (_pendingPcmCalls > 0) _pendingPcmCalls--;
-            }),
-      );
-      return;
-    }
     try {
       final decoded = jsonDecode(raw.toString());
       if (decoded is! Map) return;
@@ -1230,11 +1187,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _leave({bool localOnly = false}) async {
-    if (_sharingSystemAudio) {
-      _sharingSystemAudio = false;
-      await _systemAudio.invokeMethod<void>("stopCapture");
-    }
-    await _systemAudio.invokeMethod<void>("stopPcm");
     if (!localOnly && _host) {
       _send({'action': 'end_room'});
     }
@@ -1890,263 +1842,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   // ACTIVE ROOM SCREEN
   // ==========================================
 
-  Future<bool> _showSystemAudioTutorialSheet() async {
-    final result = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceElevated,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: AppColors.divider),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 18),
-                    decoration: BoxDecoration(
-                      color: AppColors.divider,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        Icons.graphic_eq_rounded,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Stream Device Audio',
-                            style: TextStyle(
-                              color: AppColors.text,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'Quick permission guide',
-                            style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.accent.withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.verified_user_outlined,
-                        color: AppColors.accent,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Audio only — your screen is never captured or shared. Only device audio is streamed to room listeners.',
-                          style: TextStyle(
-                            color: AppColors.text,
-                            fontSize: 12.5,
-                            height: 1.35,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildTutorialStep(
-                  step: '1',
-                  title: 'Tap "Share a single app" in the system prompt',
-                  subtitle:
-                      'Android shows a casting/recording prompt with a dropdown at the top.',
-                ),
-                const SizedBox(height: 10),
-                _buildTutorialStep(
-                  step: '2',
-                  title: 'Change it to "Entire screen"',
-                  subtitle:
-                      'Selecting "Entire screen" lets Loopin capture audio from any music or media app.',
-                ),
-                const SizedBox(height: 10),
-                _buildTutorialStep(
-                  step: '3',
-                  title: 'Tap "Start" to begin streaming',
-                  subtitle:
-                      'Your screen stays private — only the audio stream is broadcast to listeners.',
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          side: BorderSide(color: AppColors.divider),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Text(
-                          'Cancel',
-                          style: TextStyle(
-                            color: AppColors.text,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: const Text(
-                          'Continue & Enable',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    return result == true;
-  }
-
-  Widget _buildTutorialStep({
-    required String step,
-    required String title,
-    required String subtitle,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            step,
-            style: TextStyle(
-              color: AppColors.accent,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 11.5,
-                  height: 1.35,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _toggleSystemAudio(bool enabled) async {
-    if (!_host || !_connected) return;
-    if (!enabled) {
-      setState(() => _sharingSystemAudio = false);
-      await _systemAudio.invokeMethod<void>("stopCapture");
-      return;
-    }
-    final proceed = await _showSystemAudioTutorialSheet();
-    if (!proceed || !mounted) return;
-    try {
-      await _systemAudio.invokeMethod<bool>("startCapture");
-      if (!mounted) return;
-      setState(() => _sharingSystemAudio = true);
-      CustomSnackBar.show(context, message: "Device audio sharing started");
-    } on PlatformException catch (e) {
-      if (mounted) {
-        CustomSnackBar.show(
-          context,
-          message: e.message ?? "Could not start system audio sharing",
-          isError: true,
-        );
-      }
-    }
-  }
-
   Widget _buildRoomView() {
     return Column(
       children: [
@@ -2165,11 +1860,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               _buildParticipantsCard(),
               const SizedBox(height: 16),
 
-              if (_host &&
-                  Theme.of(context).platform == TargetPlatform.android) ...[
-                _buildSystemAudioCard(),
-                const SizedBox(height: 14),
-              ],
               // Now Playing Section
               _buildNowPlayingCard(),
               const SizedBox(height: 20),
@@ -2357,62 +2047,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               fontWeight: FontWeight.bold,
               letterSpacing: 0.7,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSystemAudioCard() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: _sharingSystemAudio
-              ? AppColors.accent.withValues(alpha: 0.45)
-              : Colors.white.withValues(alpha: 0.06),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.surround_sound_rounded, color: AppColors.accent),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  "Share device audio",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  _sharingSystemAudio
-                      ? "Broadcasting audio-only over the room connection"
-                      : "Android will ask you to allow audio capture",
-                  style: TextStyle(color: AppColors.muted, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-          Switch.adaptive(
-            value: _sharingSystemAudio,
-            onChanged: _connected ? _toggleSystemAudio : null,
-            activeThumbColor: AppColors.accent,
           ),
         ],
       ),

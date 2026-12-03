@@ -183,7 +183,7 @@ class _LyricsPageState extends State<LyricsPage> {
     }
 
     try {
-      final data = await _service.fetch(song);
+      final data = await _service.fetch(song).timeout(const Duration(seconds: 12));
       if (!mounted || _currentSong.id != song.id) return;
       if (data.lines.isEmpty || data.text.trim().isEmpty) {
         setState(() {

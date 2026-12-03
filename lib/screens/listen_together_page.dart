@@ -468,12 +468,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         if (_int(state['revision']) <= _revision) return;
         _revision = _int(state['revision']);
+        final nextCurrent = _song(state['track']);
+        final nextPlaying = state['playing'] == true;
+        final nextQueue = _songs(state['queue']);
+        final nextQueueIndex = _int(state['current_index']);
+        final prevCurrentId = _current?.id;
         if (mounted) {
           setState(() {
-            _current = _song(state['track']);
-            _playing = state['playing'] == true;
-            _queue = _songs(state['queue']);
-            _queueIndex = _int(state['current_index']);
+            _current = nextCurrent;
+            _playing = nextPlaying;
+            if (nextQueue.isNotEmpty) _queue = nextQueue;
+            _queueIndex = nextQueueIndex;
           });
         }
         _preloadUpcoming(_queue, _queueIndex);
@@ -482,6 +487,15 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             : _int(state['server_time_ms']);
         if (!_host) {
           unawaited(_applyState(state, target));
+        } else if (type == 'playback') {
+          unawaited(
+            _applyHostRemotePlayback(
+              nextCurrent: nextCurrent,
+              prevCurrentId: prevCurrentId,
+              nextPlaying: nextPlaying,
+              nextQueueIndex: nextQueueIndex,
+            ),
+          );
         }
       } else if (type == 'queue_update') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
@@ -744,6 +758,33 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     } else if (player.playing) {
       unawaited(player.pause());
     }
+  }
+
+  Future<void> _applyHostRemotePlayback({
+    required Song? nextCurrent,
+    required String? prevCurrentId,
+    required bool nextPlaying,
+    required int nextQueueIndex,
+  }) async {
+    if (!_host) return;
+    try {
+      final player = await _audio.player;
+      if (nextCurrent != null && nextCurrent.id != prevCurrentId) {
+        if (nextQueueIndex >= 0 && nextQueueIndex < _audio.queue.length) {
+          await _audio.playAtIndex(nextQueueIndex);
+        } else {
+          await _audio.playSong(nextCurrent);
+        }
+      }
+      if (nextPlaying != player.playing) {
+        _lastSentPlaying = nextPlaying;
+        if (nextPlaying) {
+          unawaited(player.play());
+        } else {
+          unawaited(player.pause());
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _publishInitialState() async {

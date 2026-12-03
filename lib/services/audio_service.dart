@@ -1173,9 +1173,20 @@ class GlobalAudioService with WidgetsBindingObserver {
     return resolved;
   }
 
+  String _recommendationDismissalKey(Song song) {
+    // Preserve Unicode titles/artists (including Malayalam, Tamil and Hindi)
+    // rather than using the ASCII-only recommendation normalizer.
+    String clean(String value) => TrackNormalizer.unescapeHtml(value)
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    return '${clean(song.title)}|${clean(song.artist)}';
+  }
+
   bool _wasRecommendationDismissed(Song song) =>
       _dismissedRecommendationIds.contains(song.id) ||
-      _dismissedRecommendationKeys.contains(TrackNormalizer.trackFamilyKey(song));
+      _dismissedRecommendationKeys.contains(_recommendationDismissalKey(song));
 
   int get _remainingAhead {
     final index = _currentIndex;
@@ -1986,7 +1997,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       final removed = _queue[index];
       _dismissedRecommendationIds.add(removed.id);
-      _dismissedRecommendationKeys.add(TrackNormalizer.trackFamilyKey(removed));
+      _dismissedRecommendationKeys.add(_recommendationDismissalKey(removed));
       _pendingRecommendationCandidates = _pendingRecommendationCandidates
           .where((song) => song.id != removed.id)
           .toList();

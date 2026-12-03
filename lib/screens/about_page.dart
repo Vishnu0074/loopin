@@ -11,7 +11,6 @@ class AboutPage extends StatelessWidget {
   static const _version = '1.0.0+1';
   static const _repositoryUrl = 'https://github.com/Vishnu0074/loopin';
   static const _githubUrl = 'https://github.com/Vishnu0074';
-  static const _instagramUrl = 'https://www.instagram.com/vishnu.origin';
 
   @override
   Widget build(BuildContext context) {
@@ -30,11 +29,11 @@ class AboutPage extends StatelessWidget {
               _sectionTitle(palette, 'THE STORY OF LOOPIN'),
               _buildStoryCard(palette),
               const SizedBox(height: 26),
-              _sectionTitle(palette, 'CREATOR & SOCIALS'),
+              _sectionTitle(palette, 'CREATOR'),
               _buildCreatorCard(context, palette),
               const SizedBox(height: 26),
               _sectionTitle(palette, 'CONTRIBUTORS'),
-              _buildContributorCard(palette),
+              _buildContributorCard(context, palette),
               const SizedBox(height: 26),
               _sectionTitle(palette, 'EXPLORE'),
               _panel(
@@ -120,9 +119,9 @@ class AboutPage extends StatelessWidget {
 
   Widget _buildHero(AppPalette palette) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 24),
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -132,9 +131,48 @@ class AboutPage extends StatelessWidget {
       ),
       child: Column(
         children: [
+          Row(
+            children: [
+              Container(
+                width: 5,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'NOW PLAYING YOUR STORY',
+                      style: TextStyle(
+                        color: palette.accent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Made for the love of music.',
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.graphic_eq_rounded, color: palette.accent, size: 27),
+            ],
+          ),
+          const SizedBox(height: 22),
           Container(
-            width: 92,
-            height: 92,
+            width: 84,
+            height: 84,
             decoration: BoxDecoration(
               color: palette.surface,
               borderRadius: BorderRadius.circular(26),
@@ -292,30 +330,10 @@ class AboutPage extends StatelessWidget {
           ),
           Divider(height: 1, color: palette.divider),
           ListTile(
-            leading: Icon(Icons.camera_alt_outlined, color: palette.accent),
-            title: const Text('Instagram'),
-            subtitle: Text(
-              '@vishnu.origin',
-              style: TextStyle(
-                color: palette.muted,
-                fontSize: 12,
-                decoration: TextDecoration.underline,
-                decorationColor: palette.muted.withValues(alpha: 0.5),
-              ),
-            ),
-            trailing: Icon(
-              Icons.open_in_new_rounded,
-              size: 18,
-              color: palette.muted,
-            ),
-            onTap: () => ExternalLinkService.open(context, _instagramUrl),
-          ),
-          Divider(height: 1, color: palette.divider),
-          ListTile(
             leading: Icon(Icons.code_rounded, color: palette.accent),
-            title: const Text('GitHub'),
+            title: const Text('GitHub profile'),
             subtitle: Text(
-              'Vishnu0074',
+              'github.com/Vishnu0074',
               style: TextStyle(
                 color: palette.muted,
                 fontSize: 12,
@@ -335,7 +353,7 @@ class AboutPage extends StatelessWidget {
     );
   }
 
-  Widget _buildContributorCard(AppPalette palette) {
+  Widget _buildContributorCard(BuildContext context, AppPalette palette) {
     return _panel(
       palette,
       child: Padding(
@@ -385,6 +403,35 @@ class AboutPage extends StatelessWidget {
                       color: palette.muted,
                       fontSize: 12.5,
                       height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => ExternalLinkService.open(
+                      context,
+                      'https://github.com/BingVader',
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.code_rounded, color: palette.accent, size: 16),
+                          const SizedBox(width: 7),
+                          Text(
+                            'github.com/BingVader',
+                            style: TextStyle(
+                              color: palette.accent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Icon(Icons.open_in_new_rounded, color: palette.muted, size: 13),
+                        ],
+                      ),
                     ),
                   ),
                 ],

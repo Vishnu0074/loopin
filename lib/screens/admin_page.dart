@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class AdminPage extends StatefulWidget {
@@ -69,10 +68,7 @@ class _AdminPageState extends State<AdminPage> with SingleTickerProviderStateMix
   Future<void> _toggleService(Map<String, dynamic> row, bool value) async { try { await _api.patch('/catalog/admin/services/', {'key': row['key'], 'enabled': value}); if (mounted) setState(() => row['enabled'] = value); } catch (e) { if (mounted) LoopinSnackBar.show(context, e.toString()); } }
 
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: LoopinAppBar(
-      title: 'Loopin Admin',
-      bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Users'), Tab(text: 'Listening'), Tab(text: 'Services')]),
-    ),
+    appBar: AppBar(title: const Text('Loopin Admin'), bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Users'), Tab(text: 'Listening'), Tab(text: 'Services')])),
     body: loading
         ? const Center(child: CircularProgressIndicator())
         : Center(

@@ -8,7 +8,6 @@ import '../services/monochrome_api.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
@@ -115,8 +114,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         final publicItems = libraryState.playlists.where((p) => p.isPublic && p.owner != null).toList();
         final loading = libraryState.loading && libraryState.playlists.isEmpty;
         return Scaffold(
-      appBar: LoopinAppBar(
-        title: 'Playlists',
+      appBar: AppBar(
+        title: const Text('Playlists'),
         actions: [
           IconButton(onPressed: _create, icon: const Icon(Icons.add_rounded)),
         ],
@@ -349,8 +348,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: LoopinAppBar(
-        title: widget.playlist.name,
+      appBar: AppBar(
+        title: Text(widget.playlist.name),
         actions: [
           if (_canEdit) IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
         ],

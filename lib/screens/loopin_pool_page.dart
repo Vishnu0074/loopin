@@ -9,7 +9,6 @@ import '../services/audio_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/loopin_app_bar.dart';
 
 class LoopinPoolPage extends StatefulWidget {
   const LoopinPoolPage({super.key});
@@ -341,8 +340,9 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: LoopinAppBar(
-        title: 'Loopin Pool',
+      appBar: AppBar(
+        title: const Text('Loopin Pool', style: TextStyle(fontWeight: FontWeight.w800)),
+        backgroundColor: AppColors.background,
         actions: [
           IconButton(
             tooltip: 'Refresh',

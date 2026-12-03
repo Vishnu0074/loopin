@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../services/debug_log_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/loopin_app_bar.dart';
 
 class DebugConsolePage extends StatefulWidget {
   const DebugConsolePage({super.key});
@@ -27,8 +26,8 @@ class _DebugConsolePageState extends State<DebugConsolePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: LoopinAppBar(
-        title: 'Loopin diagnostics',
+      appBar: AppBar(
+        title: const Text('Loopin diagnostics'),
         actions: [
           IconButton(
             tooltip: 'Copy logs',

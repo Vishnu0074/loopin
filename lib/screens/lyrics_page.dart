@@ -7,7 +7,6 @@ import '../services/home_widget_service.dart';
 import '../services/lyrics_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class LyricsPage extends StatefulWidget {
@@ -269,8 +268,10 @@ class _LyricsPageState extends State<LyricsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: LoopinAppBar(
-        title: 'Lyrics',
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        elevation: 0,
+        title: const Text('Lyrics', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         centerTitle: true,
         actions: [
           if (_data != null && _data!.isSynced)

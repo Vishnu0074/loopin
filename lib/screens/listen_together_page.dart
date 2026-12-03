@@ -844,10 +844,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
-  Future<void> _decide(Map<String, dynamic> item, bool add) async {
+  Future<void> _decide(
+    Map<String, dynamic> item, {
+    required bool accept,
+    bool playNext = false,
+  }) async {
     final song = _song(item['track']);
     if (song == null) return;
-    if (!add) {
+    if (!accept) {
       _send({
         'action': 'suggestion_decision',
         'suggestion_id': item['id'],
@@ -856,7 +860,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       return;
     }
     try {
-      final url = await _api.resolveStream(song);
+      final url = await _resolveDirectStream(song);
       if (url == null) throw StateError('No playable stream found.');
       final playable = Song(
         id: song.id,
@@ -872,7 +876,11 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         genre: song.genre,
         lyricsId: song.lyricsId,
       );
-      await _audio.appendSongToQueue(playable);
+      if (playNext) {
+        await _audio.playNext(playable);
+      } else {
+        await _audio.appendSongToQueue(playable);
+      }
       final updatedQueue = List<Song>.from(_audio.queue);
       if (!updatedQueue.any((entry) => entry.id == playable.id)) {
         updatedQueue.add(playable);
@@ -888,7 +896,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       if (mounted) {
         CustomSnackBar.show(
           context,
-          message: 'Accepted "${song.title}" to queue',
+          message: playNext
+              ? 'Added "${song.title}" to play next'
+              : 'Added "${song.title}" to queue',
         );
       }
     } catch (e) {
@@ -1916,7 +1926,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         // Scrollable content
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 30),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 120),
             children: [
               _buildErrorBanner(),
               // Room Code Card
@@ -2961,24 +2971,42 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     ),
                     if (_host) ...[
                       IconButton.filledTonal(
-                        onPressed: () => _decide(item, true),
+                        onPressed: () => _decide(item, accept: true, playNext: true),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.accent.withValues(
+                            alpha: 0.16,
+                          ),
+                          foregroundColor: AppColors.accent,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.playlist_play_rounded, size: 19),
+                        tooltip: 'Play Next',
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        onPressed: () => _decide(item, accept: true, playNext: false),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.greenAccent.withValues(
                             alpha: 0.15,
                           ),
                           foregroundColor: Colors.greenAccent,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
                         ),
-                        icon: const Icon(Icons.check_rounded, size: 18),
+                        icon: const Icon(Icons.queue_music_rounded, size: 18),
                         tooltip: 'Add to Queue',
                       ),
                       const SizedBox(width: 6),
                       IconButton.filledTonal(
-                        onPressed: () => _decide(item, false),
+                        onPressed: () => _decide(item, accept: false),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.redAccent.withValues(
                             alpha: 0.15,
                           ),
                           foregroundColor: Colors.redAccent,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
                         ),
                         icon: const Icon(Icons.close_rounded, size: 18),
                         tooltip: 'Dismiss',

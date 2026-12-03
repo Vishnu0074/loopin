@@ -262,7 +262,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       onError: (Object error, StackTrace stack) {
         _audioLog.error('AUDIO playback error: $error');
         _audioLog.error(
-          stack.toString().replaceAll(RegExp(r'\\s+'), ' ').trim(),
+          stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
         );
       },
     );
@@ -1178,7 +1178,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // rather than using the ASCII-only recommendation normalizer.
     String clean(String value) => TrackNormalizer.unescapeHtml(value)
         .toLowerCase()
-        .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
+        .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
         .replaceAll(RegExp(r'\\s+'), ' ')
         .trim();
     return '${clean(song.title)}|${clean(song.artist)}';

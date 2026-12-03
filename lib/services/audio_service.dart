@@ -1951,39 +1951,60 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> removeFromQueue(int index, {String? expectedSongId}) async {
     if (!_realtime.isPlaybackOwner) return;
-    final player = await this.player;
-    final playlist = _playlist;
-    // Dismiss animations can finish out of order. Resolve by stable song ID
-    // instead of trusting a list index captured before another item vanished.
-    if (expectedSongId != null) {
-      index = _queue.indexWhere((song) => song.id == expectedSongId);
+
+    // Serialize source mutations with queue replacement so simultaneous swipes
+    // cannot remove the wrong source or race a newly selected playlist.
+    final previousMutation = _queueMutationJob;
+    final mutationDone = Completer<void>();
+    _queueMutationJob = mutationDone.future;
+    try {
+      await previousMutation;
+      final player = await this.player;
+      final playlist = _playlist;
+
+      // Dismiss animations can finish out of order. Resolve by stable song ID
+      // instead of trusting a list index captured before another item vanished.
+      if (expectedSongId != null) {
+        index = _queue.indexWhere((song) => song.id == expectedSongId);
+      }
+      final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
+      // Only upcoming tracks are dismissible. Never remove the active track or
+      // an already-played item, and retain at least the active source.
+      if (playlist == null ||
+          index <= currentIndex ||
+          index < 0 ||
+          index >= _queue.length ||
+          _queue.length <= 1) {
+        return;
+      }
+
+      final removed = _queue[index];
+      _dismissedRecommendationIds.add(removed.id);
+      _pendingRecommendationCandidates = _pendingRecommendationCandidates
+          .where((song) => song.id != removed.id)
+          .toList();
+
+      // Invalidate any recommendation request already in flight. Its response
+      // will be discarded and the refill below will use the updated queue.
+      _queueGeneration++;
+      try {
+        await playlist.removeAt(index);
+      } catch (error) {
+        _dismissedRecommendationIds.remove(removed.id);
+        _audioLog.warning('Could not remove dismissed queue item: $error');
+        return;
+      }
+
+      _queue = List.of(_queue)..removeAt(index);
+      _queueController.add(List.unmodifiable(_queue));
+      _currentIndex = player.currentIndex;
+      _currentIndexController.add(_currentIndex);
+      unawaited(_syncRealtime(force: true));
+      await _syncOriginIsland(force: true);
+    } finally {
+      mutationDone.complete();
     }
-    final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
-    // Only upcoming tracks are dismissible. Never remove the active track or
-    // an already-played item, and retain at least the active source.
-    if (playlist == null ||
-        index <= currentIndex ||
-        index < 0 ||
-        index >= _queue.length ||
-        _queue.length <= 1)
-      return;
 
-    final removed = _queue[index];
-    _dismissedRecommendationIds.add(removed.id);
-    _pendingRecommendationCandidates = _pendingRecommendationCandidates
-        .where((song) => song.id != removed.id)
-        .toList();
-
-    // Invalidate any recommendation request already in flight. Its response
-    // will be discarded and the refill below will use the updated queue.
-    _queueGeneration++;
-    await playlist.removeAt(index);
-    _queue = List.of(_queue)..removeAt(index);
-    _queueController.add(List.unmodifiable(_queue));
-    _currentIndex = player.currentIndex;
-    _currentIndexController.add(_currentIndex);
-    unawaited(_syncRealtime(force: true));
-    await _syncOriginIsland(force: true);
     unawaited(_ensureRecommendations(force: true));
   }
 

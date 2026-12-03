@@ -7,7 +7,6 @@ import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import 'playlists_page.dart';
 import '../widgets/animated_morphing_eq.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/song_queue_menu.dart';
 
@@ -33,7 +32,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final audio = GlobalAudioService();
     return BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, libraryState) => Scaffold(
-      appBar: const LoopinAppBar(title: 'Your library'),
+      appBar: AppBar(title: const Text('Your library')),
       body: RefreshIndicator(
         onRefresh: _loadLikes,
         child: LayoutBuilder(

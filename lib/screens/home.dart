@@ -15,7 +15,6 @@ import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 import 'listening_history_page.dart';
@@ -325,7 +324,6 @@ class _HomePageState extends State<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
-    final topInset = MediaQuery.paddingOf(context).top + 64;
     final showSuggestions =
         _isSearchOpen &&
         (_searchController.text.trim().isNotEmpty ||
@@ -342,29 +340,29 @@ class _HomePageState extends State<HomePage> {
         }
       },
       child: Scaffold(
-        extendBodyBehindAppBar: true,
-        appBar: _buildAppBar(context, isDesktop, hPad),
-        body: Stack(
-          children: [
-            NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification is ScrollStartNotification &&
-                    notification.metrics.axis == Axis.vertical &&
-                    _isSearchOpen) {
-                  _closeSearch();
-                }
-                return false;
-              },
-              child: RefreshIndicator(
-                edgeOffset: topInset,
-                onRefresh: () => Future.wait([
-                  _loadStats(force: true),
-                  _loadPreferredArtists(),
-                ]),
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverToBoxAdapter(child: SizedBox(height: topInset + 10)),
+        body: SafeArea(
+          bottom: false,
+          child: Stack(
+            children: [
+              NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification is ScrollStartNotification &&
+                      notification.metrics.axis == Axis.vertical &&
+                      _isSearchOpen) {
+                    _closeSearch();
+                  }
+                  return false;
+                },
+                child: RefreshIndicator(
+                  onRefresh: () => Future.wait([
+                    _loadStats(force: true),
+                    _loadPreferredArtists(),
+                  ]),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(child: _header(context)),
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
                       SliverToBoxAdapter(child: _homeHeroCards()),
                       const SliverToBoxAdapter(child: SizedBox(height: 10)),
                       SliverToBoxAdapter(
@@ -465,7 +463,7 @@ class _HomePageState extends State<HomePage> {
               ),
               if (showSuggestions)
                 Positioned(
-                  top: topInset + 6,
+                  top: isDesktop ? 76 : 72,
                   left: hPad,
                   right: hPad,
                   child: TapRegion(
@@ -476,19 +474,18 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+      ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar(
-    BuildContext context,
-    bool isDesktop,
-    double hPad,
-  ) {
-    return LoopinAppBar(
-      toolbarHeight: 64,
-      automaticallyImplyLeading: false,
-      padding: EdgeInsets.symmetric(horizontal: hPad),
-      titleWidget: AnimatedSwitcher(
+  Widget _header(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 900;
+    final hPad = isDesktop ? 32.0 : 20.0;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 12),
+      child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,

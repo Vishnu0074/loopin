@@ -6,7 +6,6 @@ import '../services/artist_search_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class MusicPreferencesPage extends StatefulWidget {
@@ -321,8 +320,8 @@ class _MusicPreferencesPageState extends State<MusicPreferencesPage> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return Scaffold(
-      appBar: LoopinAppBar(
-        title: widget.onboarding ? 'Set your taste' : 'Music preferences',
+      appBar: AppBar(
+        title: Text(widget.onboarding ? 'Set your taste' : 'Music preferences'),
         actions: [
           if (!widget.onboarding)
             IconButton(

@@ -10,7 +10,6 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/animated_morphing_eq.dart';
-import '../widgets/loopin_app_bar.dart';
 import 'about_page.dart';
 import 'admin_page.dart';
 import 'audio_settings_page.dart';
@@ -116,7 +115,12 @@ class _SettingsPageState extends State<SettingsPage> {
     final palette = context.palette;
 
     return Scaffold(
-      appBar: const LoopinAppBar(title: 'Settings'),
+      appBar: AppBar(
+        title: const Text(
+          'Settings',
+          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),

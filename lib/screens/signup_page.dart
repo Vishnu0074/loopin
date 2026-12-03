@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/auth_bloc.dart';
 import '../theme/app_theme.dart';
-import '../widgets/loopin_app_bar.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class SignupPage extends StatefulWidget {
@@ -50,7 +49,10 @@ class _SignupPageState extends State<SignupPage>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const LoopinAppBar(title: 'Create account'),
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        title: const Text('Create account'),
+      ),
       body: ColoredBox(
         color: AppColors.background,
         child: Stack(

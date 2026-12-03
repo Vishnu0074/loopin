@@ -14,6 +14,8 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/monochrome_api.dart';
+import '../services/track_normalizer.dart';
+import '../services/youtube_music_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/loopin_snackbar.dart';
 
@@ -517,16 +519,65 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<String?> _resolveDirectStream(Song song) async {
-    final direct = await _api.resolveStream(song);
-    if (direct != null && direct.isNotEmpty) return direct;
+    if (!song.id.startsWith('ytm:')) {
+      final direct = await _api.resolveStream(song);
+      if (direct != null && direct.isNotEmpty) return direct;
+    }
 
-    // Fallback for YouTube Music / external IDs: match by title + artist.
-    if (song.title.trim().isNotEmpty) {
-      final query = '${song.title} ${song.artist}'.trim();
-      final candidates = await _api.search(query, pages: 1, limit: 5);
+    // Match by normalized title + artist so we don't pick an unrelated track.
+    final rawTitle = TrackNormalizer.unescapeHtml(song.title);
+    final cleanTitle = TrackNormalizer.normalizeTitle(rawTitle);
+    final titleQuery = cleanTitle.isNotEmpty ? cleanTitle : rawTitle;
+    final rawArtist = TrackNormalizer.unescapeHtml(
+      song.artist,
+    ).split('•').first.trim();
+    final cleanArtist = TrackNormalizer.primaryArtist(rawArtist);
+    final artistTokens = TrackNormalizer.extractArtistTokens(rawArtist).toSet();
+
+    if (titleQuery.isNotEmpty) {
+      var candidates = await _api.search(
+        '$titleQuery $cleanArtist'.trim(),
+        pages: 1,
+        limit: 5,
+      );
+      if (candidates.isEmpty && cleanArtist.isNotEmpty) {
+        candidates = await _api.search(titleQuery, pages: 1, limit: 5);
+      }
+      Song? best;
+      var bestScore = 0;
       for (final candidate in candidates) {
-        final resolved = await _api.resolveStream(candidate);
+        final cTitle = TrackNormalizer.normalizeTitle(candidate.title);
+        var score = 0;
+        if (cleanTitle.isNotEmpty && cTitle == cleanTitle) {
+          score += 3;
+        } else if (cleanTitle.isNotEmpty &&
+            (cTitle.contains(cleanTitle) || cleanTitle.contains(cTitle))) {
+          score += 1;
+        }
+        final cArtists = TrackNormalizer.extractArtistTokens(
+          candidate.artist,
+        ).toSet();
+        if (artistTokens.isNotEmpty &&
+            cArtists.intersection(artistTokens).isNotEmpty) {
+          score += 2;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+      if (best != null) {
+        final resolved = await _api.resolveStream(best);
         if (resolved != null && resolved.isNotEmpty) return resolved;
+      }
+    }
+
+    // For YouTube Music tracks without a matching catalog entry, resolve directly.
+    if (song.id.startsWith('ytm:')) {
+      final videoId = song.id.substring(4).trim();
+      if (videoId.isNotEmpty) {
+        final ytUrl = await YouTubeMusicService().resolveStream(videoId);
+        if (ytUrl != null && ytUrl.isNotEmpty) return ytUrl;
       }
     }
     return null;
@@ -586,7 +637,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         if (url == null || url.isEmpty) {
           throw StateError('Could not resolve ${song.title}');
         }
-        if (generation != _stateApplyGeneration && _current?.id != song.id) {
+        if (generation != _stateApplyGeneration) {
           return;
         }
         await player.setAudioSource(
@@ -604,6 +655,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
           preload: true,
         );
+        if (generation != _stateApplyGeneration) return;
         _listenerTrackId = song.id;
       } catch (error) {
         if (mounted) {

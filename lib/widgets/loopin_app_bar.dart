@@ -4,7 +4,81 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Unified lightweight frosted app bar used across Loopin screens.
+/// Smooth gradient-masked progressive top blur for headers and app bars.
+class ProgressiveBlur extends StatelessWidget {
+  const ProgressiveBlur({
+    super.key,
+    this.height = 160,
+    this.tintColor = const Color(0xFF000000),
+  });
+
+  final double height;
+  final Color tintColor;
+
+  Widget _blurLayer({
+    required double sigma,
+    required double opacity,
+    required double start,
+  }) {
+    return Positioned.fill(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) {
+          return LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [
+              Colors.transparent,
+              Colors.black.withValues(alpha: opacity),
+              Colors.black.withValues(alpha: opacity),
+            ],
+            stops: [0, start, 1],
+          ).createShader(bounds);
+        },
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ClipRect(
+        child: SizedBox(
+          height: height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _blurLayer(sigma: 3, opacity: 0.25, start: 0.0),
+              _blurLayer(sigma: 7, opacity: 0.35, start: 0.25),
+              _blurLayer(sigma: 12, opacity: 0.45, start: 0.50),
+              _blurLayer(sigma: 18, opacity: 0.60, start: 0.72),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      tintColor.withValues(alpha: 0.0),
+                      tintColor.withValues(alpha: 0.16),
+                      tintColor.withValues(alpha: 0.45),
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified custom app bar used across Loopin screens.
 class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String? title;
   final Widget? titleWidget;
@@ -95,62 +169,57 @@ class LoopinAppBar extends StatelessWidget implements PreferredSizeWidget {
           ],
         );
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                AppColors.background.withValues(alpha: 0.92),
-                AppColors.background.withValues(alpha: 0.78),
-              ],
-            ),
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.06),
-              ),
-            ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: toolbarHeight,
-                  child: Padding(
-                    padding: padding ??
-                        const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        if (effectiveLeading != null) effectiveLeading,
-                        if (centerTitle) ...[
-                          if (effectiveLeading == null &&
-                              (actions?.isNotEmpty ?? false))
-                            const SizedBox(width: 42),
-                          Expanded(child: Center(child: titleContent)),
-                        ] else
-                          Expanded(child: titleContent),
-                        if (actions != null && actions!.isNotEmpty)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: actions!,
-                          )
-                        else if (centerTitle && effectiveLeading != null)
-                          const SizedBox(width: 42),
-                      ],
-                    ),
-                  ),
-                ),
-                if (bottom != null) bottom!,
-              ],
-            ),
+    final topPadding = MediaQuery.paddingOf(context).top;
+    final blurHeight = topPadding + preferredSize.height + 28;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: ProgressiveBlur(
+            height: blurHeight,
+            tintColor: AppColors.background,
           ),
         ),
-      ),
+        SafeArea(
+          bottom: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: toolbarHeight,
+                child: Padding(
+                  padding: padding ??
+                      const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      if (effectiveLeading != null) effectiveLeading,
+                      if (centerTitle) ...[
+                        if (effectiveLeading == null &&
+                            (actions?.isNotEmpty ?? false))
+                          const SizedBox(width: 42),
+                        Expanded(child: Center(child: titleContent)),
+                      ] else
+                        Expanded(child: titleContent),
+                      if (actions != null && actions!.isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: actions!,
+                        )
+                      else if (centerTitle && effectiveLeading != null)
+                        const SizedBox(width: 42),
+                    ],
+                  ),
+                ),
+              ),
+              if (bottom != null) bottom!,
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

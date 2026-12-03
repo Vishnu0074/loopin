@@ -52,6 +52,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   // Tracks explicitly dismissed from the active radio queue so a later refill
   // cannot immediately put the same recommendation back.
   final Set<String> _dismissedRecommendationIds = <String>{};
+  final Set<String> _dismissedRecommendationKeys = <String>{};
   DateTime? _nextRecommendationRetryAt;
   StreamSubscription<int?>? _indexSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
@@ -584,6 +585,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       // generated for the previous seed track.
       _pendingRecommendationCandidates = [];
       _dismissedRecommendationIds.clear();
+      _dismissedRecommendationKeys.clear();
       _manualTransitionInProgress = false;
 
       final sources = songs
@@ -1171,6 +1173,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     return resolved;
   }
 
+  bool _wasRecommendationDismissed(Song song) =>
+      _dismissedRecommendationIds.contains(song.id) ||
+      _dismissedRecommendationKeys.contains(TrackNormalizer.trackFamilyKey(song));
+
   int get _remainingAhead {
     final index = _currentIndex;
     if (index == null || index < 0 || index >= _queue.length) return 0;
@@ -1325,7 +1331,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         // for every +12 refill and keeps recommendation generation off the
         // playback-critical path.
         _pendingRecommendationCandidates = _pendingRecommendationCandidates
-            .where((song) => !_dismissedRecommendationIds.contains(song.id))
+            .where((song) => !_wasRecommendationDismissed(song))
             .toList();
         if (_pendingRecommendationCandidates.isNotEmpty) {
           // Consume only the next resolution-sized slice. Clearing the whole
@@ -1366,7 +1372,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             return;
           }
           recommendations = recommendations
-              .where((song) => !_dismissedRecommendationIds.contains(song.id))
+              .where((song) => !_wasRecommendationDismissed(song))
               .toList();
           if (recommendations.length > _recommendationResolvePerRequest) {
             _pendingRecommendationCandidates = recommendations
@@ -1477,7 +1483,7 @@ class GlobalAudioService with WidgetsBindingObserver {
           // The backend owns recommendation filtering. The queue can still
           // change while network requests are in flight, so avoid appending a
           // track that has already been inserted by another result batch.
-          if (_dismissedRecommendationIds.contains(playable.id) ||
+          if (_wasRecommendationDismissed(playable) ||
               _queue.any(
                 (existing) => TrackNormalizer.isDuplicate(existing, playable),
               )) {
@@ -1980,6 +1986,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       final removed = _queue[index];
       _dismissedRecommendationIds.add(removed.id);
+      _dismissedRecommendationKeys.add(TrackNormalizer.trackFamilyKey(removed));
       _pendingRecommendationCandidates = _pendingRecommendationCandidates
           .where((song) => song.id != removed.id)
           .toList();
@@ -1991,6 +1998,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         await playlist.removeAt(index);
       } catch (error) {
         _dismissedRecommendationIds.remove(removed.id);
+        _dismissedRecommendationKeys.remove(TrackNormalizer.trackFamilyKey(removed));
         _audioLog.warning('Could not remove dismissed queue item: $error');
         return;
       }

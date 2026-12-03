@@ -586,3 +586,37 @@ button:disabled {
  .person-avatar{flex-basis:48px;width:48px;height:48px}
  .downloads-more-link{margin-left:0}
 }
+
+/* Dedicated downloads page */
+.downloads-page{min-height:100vh;background:radial-gradient(ellipse at 78% 8%,#ff075916,transparent 38%),#050505}
+.downloads-main{padding:140px 7vw 100px;max-width:1500px;margin:0 auto}
+.downloads-hero{max-width:850px;margin:0 auto 78px;text-align:center}
+.downloads-hero .script-heading{margin:28px 0;font-size:clamp(76px,11vw,150px);line-height:.78}
+.downloads-hero .script-heading em{color:var(--pink)}
+.downloads-hero>p:not(.overline){max-width:620px;margin:0 auto;color:#8b8588;font-size:14px;line-height:1.8}
+.downloads-hero-links{display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap;margin-top:32px}
+.download-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
+.download-product-card{display:flex;flex-direction:column;min-width:0;padding:28px;border:1px solid #30252b;border-radius:22px;background:linear-gradient(150deg,#121012,#080808 65%);box-shadow:0 24px 70px #0008}
+.download-android{border-color:#5a2639;background:linear-gradient(145deg,#1c0811,#090909 68%)}
+.download-product-top{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8b8588;font:8px var(--mono);letter-spacing:1px}
+.download-product-top b{color:var(--pink);font-weight:400}
+.download-product-icon{width:62px;height:62px;display:grid;place-items:center;margin:42px 0 24px;border:1px solid #592238;border-radius:18px;background:#ff075912;color:var(--pink);font-size:30px;box-shadow:0 0 34px #ff075914}
+.download-product-card h2{margin:0 0 12px;font-size:26px;letter-spacing:-1px}
+.download-product-card>p:not(.download-status):not(.download-count){min-height:100px;margin:0;color:#8b8588;font-size:12px;line-height:1.8}
+.download-product-card ul{display:grid;gap:11px;margin:24px 0 28px;padding:0;list-style:none;color:#c2bbbf;font-size:11px}
+.download-product-card li:before{content:'↗';margin-right:9px;color:var(--pink)}
+.download-cta{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:auto;padding:15px 18px;border:1px solid var(--pink);border-radius:999px;background:var(--pink);color:#080608;font:10px var(--mono);letter-spacing:.4px;transition:.25s}
+.download-cta:hover{transform:translateY(-3px);box-shadow:0 12px 34px #ff075933}
+.download-cta span{font-size:15px}
+.download-cta.is-disabled,.download-cta[aria-disabled=true]{border-color:#383236;background:#171416;color:#71696e;pointer-events:none;box-shadow:none}
+.download-status{min-height:20px;margin:12px 0 0;color:#a59ca1;font:8px var(--mono);letter-spacing:.3px}
+.download-count{margin:3px 0 0;color:#5f585d;font:8px var(--mono)}
+.download-note{margin-top:22px;padding-top:18px;border-top:1px solid #292326;color:#827a80;font-size:10px;line-height:1.8}
+.download-note b{color:#d8d1d5}
+.download-help{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:90px;padding:40px;border:1px solid #30252b;border-radius:22px;background:radial-gradient(ellipse at 0 0,#ff075915,transparent 65%),#090909}
+.download-help h2{margin:12px 0;font-size:38px}
+.download-help p:last-child{max-width:480px;margin:0;color:#827a80;font-size:12px;line-height:1.7}
+.downloads-page footer{display:flex;justify-content:space-between;gap:16px;padding:28px 7vw;border-top:1px solid #242124;color:#696267;font:8px var(--mono);letter-spacing:1px}
+.downloads-page footer a{color:#a59ca1}
+@media(max-width:1000px){.download-options{grid-template-columns:1fr 1fr}.download-web{grid-column:1/-1}.download-product-card>p:not(.download-status):not(.download-count){min-height:0}}
+@media(max-width:680px){.downloads-main{padding:112px 5vw 70px}.downloads-hero{margin-bottom:48px}.downloads-hero .script-heading{font-size:clamp(70px,17vw,112px)}.download-options{grid-template-columns:1fr}.download-web{grid-column:auto}.download-product-card{padding:23px}.download-product-icon{margin:28px 0 20px}.download-help{align-items:flex-start;flex-direction:column;padding:26px}.downloads-page footer{flex-wrap:wrap;padding:24px 5vw}.downloads-page .nav-actions{gap:14px}}

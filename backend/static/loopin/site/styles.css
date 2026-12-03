@@ -678,3 +678,40 @@ button:disabled {
 @media(max-width:800px){
   .nav::before,.nav::after{inset:0 0 -66px}
 }
+
+
+/* Soft cursor-following spotlight */
+.cursor{
+  width:560px;
+  height:560px;
+  border-radius:50%;
+  opacity:0;
+  background:radial-gradient(circle,
+    rgba(255,7,89,.13) 0%,
+    rgba(255,7,89,.075) 20%,
+    rgba(255,7,89,.032) 42%,
+    rgba(255,7,89,0) 70%);
+  mix-blend-mode:screen;
+  filter:blur(5px);
+  transition:opacity .28s ease;
+  will-change:transform,opacity;
+}
+.cursor.is-active{opacity:1}
+.cursor::after{
+  content:"";
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:rgba(255,102,143,.85);
+  box-shadow:0 0 12px 3px rgba(255,7,89,.42);
+  transform:translate(-50%,-50%);
+}
+@media (hover:none),(pointer:coarse){
+  .cursor{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .cursor{display:none}
+}

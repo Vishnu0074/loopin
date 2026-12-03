@@ -2095,29 +2095,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       itemBuilder: (context, index) {
         final song = queue[index];
         final isCurrent = index == currentIdx;
-        return Dismissible(
+        return _SwipeToDeleteTile(
           key: ValueKey('desktop-queue-${song.id}'),
-          direction: index <= currentIdx ? DismissDirection.none : DismissDirection.endToStart,
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 22),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
-          ),
-          secondaryBackground: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 22),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
-          ),
-          confirmDismiss: (_) async => index > currentIdx,
-          onDismissed: (_) => unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
+          canDismiss: !isCurrent && queue.length > 1,
+          borderRadius: 10,
+          onDismissed: () =>
+              unawaited(_audio.removeFromQueue(index, expectedSongId: song.id)),
           child: Material(
           key: ValueKey(song.id),
           type: MaterialType.transparency,
@@ -3124,31 +3107,14 @@ class _QueueSheet extends StatelessWidget {
                       itemBuilder: (context, index) {
                         final song = songs[index];
                         final active = index == currentIndex;
-                        return Dismissible(
+                        return _SwipeToDeleteTile(
                           key: ValueKey('queue-sheet-${song.id}'),
-                          direction: index <= currentIndex ? DismissDirection.none : DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 26),
-                            margin: const EdgeInsets.symmetric(vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
+                          canDismiss: !active && songs.length > 1,
+                          borderRadius: 14,
+                          backgroundMargin: const EdgeInsets.symmetric(vertical: 3),
+                          onDismissed: () => unawaited(
+                            audio.removeFromQueue(index, expectedSongId: song.id),
                           ),
-                          secondaryBackground: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 26),
-                            margin: const EdgeInsets.symmetric(vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
-                          ),
-                          confirmDismiss: (_) async => index > currentIndex,
-                          onDismissed: (_) => unawaited(audio.removeFromQueue(index, expectedSongId: song.id)),
                           child: Material(
                             type: MaterialType.transparency,
                             child: ListTile(
@@ -3221,6 +3187,102 @@ class _QueueSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SwipeToDeleteTile extends StatefulWidget {
+  const _SwipeToDeleteTile({
+    super.key,
+    required this.canDismiss,
+    required this.borderRadius,
+    required this.onDismissed,
+    required this.child,
+    this.backgroundMargin = EdgeInsets.zero,
+  });
+
+  final bool canDismiss;
+  final double borderRadius;
+  final EdgeInsetsGeometry backgroundMargin;
+  final VoidCallback onDismissed;
+  final Widget child;
+
+  @override
+  State<_SwipeToDeleteTile> createState() => _SwipeToDeleteTileState();
+}
+
+class _SwipeToDeleteTileState extends State<_SwipeToDeleteTile> {
+  double _progress = 0.0;
+
+  Widget _buildSwipeBackground() {
+    final p = _progress.clamp(0.0, 1.0);
+    return Container(
+      margin: widget.backgroundMargin,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ColoredBox(
+                color: AppColors.surfaceElevated.withValues(alpha: 0.45),
+              ),
+            ),
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: p,
+                  heightFactor: 1.0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(
+                        alpha: (0.28 + 0.72 * p).clamp(0.0, 1.0),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 24),
+                child: Transform.scale(
+                  scale: 0.85 + 0.25 * p,
+                  child: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Color.lerp(Colors.white70, Colors.white, p),
+                    size: 24,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = _buildSwipeBackground();
+    return Dismissible(
+      key: widget.key ?? UniqueKey(),
+      direction: widget.canDismiss
+          ? DismissDirection.endToStart
+          : DismissDirection.none,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      background: bg,
+      secondaryBackground: bg,
+      onUpdate: (details) {
+        if ((details.progress - _progress).abs() > 0.01 ||
+            (details.progress == 0.0 && _progress != 0.0)) {
+          setState(() => _progress = details.progress);
+        }
+      },
+      confirmDismiss: (_) async => widget.canDismiss,
+      onDismissed: (_) => widget.onDismissed(),
+      child: widget.child,
     );
   }
 }

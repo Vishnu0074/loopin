@@ -1986,10 +1986,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         index = _queue.indexWhere((song) => song.id == expectedSongId);
       }
       final currentIndex = player.currentIndex ?? _currentIndex ?? -1;
-      // Only upcoming tracks are dismissible. Never remove the active track or
-      // an already-played item, and retain at least the active source.
+      // Never remove the currently active track, and retain at least one source.
       if (playlist == null ||
-          index <= currentIndex ||
+          index == currentIndex ||
           index < 0 ||
           index >= _queue.length ||
           _queue.length <= 1) {

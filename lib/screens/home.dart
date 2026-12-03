@@ -82,32 +82,35 @@ class _HomePageState extends State<HomePage> {
         : 'New Update Available';
     final hasApk = update.apkAvailable && update.apkUrl.isNotEmpty;
 
+    var showDetails = false;
+
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Dismiss update modal',
       barrierColor: Colors.black.withValues(alpha: 0.45),
       transitionDuration: const Duration(milliseconds: 260),
-      pageBuilder: (ctx, _, __) => SafeArea(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Material(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(32),
-                clipBehavior: Clip.antiAlias,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
+      pageBuilder: (ctx, _, __) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Material(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(32),
+                  clipBehavior: Clip.antiAlias,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
                     ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(24, 34, 24, 24),
-                  child: Column(
+                    padding: const EdgeInsets.fromLTRB(24, 34, 24, 24),
+                    child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -150,20 +153,58 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ],
                       if (update.detailedDescription.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 140),
-                          child: SingleChildScrollView(
-                            child: Text(
-                              update.detailedDescription,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                fontSize: 12,
-                                height: 1.5,
-                              ),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          onPressed: () =>
+                              setModalState(() => showDetails = !showDetails),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.accent,
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          child: Text(
+                            showDetails ? 'View less' : 'View more',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutCubic,
+                          child: showDetails
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: 160,
+                                    ),
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.04,
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: Text(
+                                          update.detailedDescription,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            fontSize: 12.5,
+                                            height: 1.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                       ],
                       const SizedBox(height: 26),
@@ -214,6 +255,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
+      ),
       ),
       transitionBuilder: (ctx, animation, _, child) {
         final curved = CurvedAnimation(

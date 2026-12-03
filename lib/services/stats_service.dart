@@ -75,7 +75,7 @@ class StatsService {
     await _saveLocalProgress(0, song, isNewPlay: true, sessionId: _activeSessionId);
   }
 
-  /// Persist any sub-15-second tail before pause/background so it is not lost.
+  /// Persist any sub-3-minute tail before pause/background so it is not lost.
   Future<void> flushPendingProgress([Song? song]) async {
     final activeSong = song ?? _activeSong;
     final seconds = _sessionAccumulatedMilliseconds ~/ 1000;

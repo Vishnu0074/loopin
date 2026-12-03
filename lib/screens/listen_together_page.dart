@@ -69,7 +69,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
   String? _code;
   String? _error;
+  String? _selfUsername;
   bool _host = false;
+  bool _isCoHost = false;
+  bool get _canControl => _host || _isCoHost;
   bool _connected = false;
   bool _busy = false;
   bool _searching = false;
@@ -276,6 +279,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
     await _auth.refreshAccessToken();
     token = await _auth.accessToken() ?? token;
+    _selfUsername = (await _auth.restore())?.username;
 
     final base = Uri.parse(AuthService.baseUrl);
     final uri = Uri(
@@ -430,6 +434,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
         _connected = true;
         _host = isHost;
+        _isCoHost =
+            data['is_co_host'] == true ||
+            data['can_control'] == true ||
+            data['role'] == 'co_host';
         _code = data['code']?.toString() ?? _code;
         _queue = nextQueue;
         _current = nextCurrent;
@@ -486,13 +494,49 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         }
         _preloadUpcoming(_queue, _queueIndex);
       } else if (type == 'participants_update') {
+        final nextParticipants = (data['participants'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        final selfUsername = _selfUsername;
+        final selfCoHost = data['is_co_host'] == true ||
+            data['can_control'] == true ||
+            (selfUsername != null &&
+                nextParticipants.any(
+                  (p) =>
+                      p['username']?.toString() == selfUsername &&
+                      _isParticipantCoHost(p),
+                ));
         if (mounted) {
           setState(() {
-            _participants = (data['participants'] as List? ?? [])
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList();
+            _participants = nextParticipants;
+            if (!_host) _isCoHost = selfCoHost;
           });
+        }
+      } else if (type == 'role_update') {
+        final nextCoHost =
+            data['is_co_host'] == true ||
+            data['can_control'] == true ||
+            data['role'] == 'co_host';
+        final nextParticipants = data['participants'] is List
+            ? (data['participants'] as List)
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList()
+            : null;
+        if (mounted) {
+          setState(() {
+            if (!_host) _isCoHost = nextCoHost;
+            if (nextParticipants != null) _participants = nextParticipants;
+          });
+          if (!_host) {
+            CustomSnackBar.show(
+              context,
+              message: nextCoHost
+                  ? 'Host granted you playback control'
+                  : 'Host removed your playback control',
+            );
+          }
         }
       } else if (type == 'suggestions' || type == 'suggestion_decided') {
         if (mounted) {
@@ -856,9 +900,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _addSongDirectly(Song song) async {
-    if (!_host) return;
+    if (!_canControl) return;
     try {
-      final url = await _api.resolveStream(song);
+      final url = await _resolveDirectStream(song);
       if (url == null) throw StateError('No playable stream found.');
       final playable = Song(
         id: song.id,
@@ -874,17 +918,25 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         genre: song.genre,
         lyricsId: song.lyricsId,
       );
-      await _audio.appendSongToQueue(playable);
-      final updatedQueue = List<Song>.from(_audio.queue);
-      if (!updatedQueue.any((entry) => entry.id == playable.id)) {
-        updatedQueue.add(playable);
+      List<Song> updatedQueue;
+      int currentIndex;
+      if (_host) {
+        await _audio.appendSongToQueue(playable);
+        updatedQueue = List<Song>.from(_audio.queue);
+        if (!updatedQueue.any((entry) => entry.id == playable.id)) {
+          updatedQueue.add(playable);
+        }
+        currentIndex = _audio.currentIndex ?? 0;
+      } else {
+        updatedQueue = List<Song>.from(_queue)..add(playable);
+        currentIndex = _queueIndex;
       }
       if (mounted) setState(() => _queue = updatedQueue);
       _lastSentQueueKey = updatedQueue.map((s) => s.id).join(',');
       _send({
         'action': 'queue_update',
         'queue': updatedQueue.map((s) => s.toJson()).toList(),
-        'current_index': _audio.currentIndex ?? 0,
+        'current_index': currentIndex,
       });
       if (mounted) {
         CustomSnackBar.show(context, message: 'Added "${song.title}" to queue');
@@ -928,14 +980,28 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         genre: song.genre,
         lyricsId: song.lyricsId,
       );
-      if (playNext) {
-        await _audio.playNext(playable);
+      List<Song> updatedQueue;
+      int currentIndex;
+      if (_host) {
+        if (playNext) {
+          await _audio.playNext(playable);
+        } else {
+          await _audio.appendSongToQueue(playable);
+        }
+        updatedQueue = List<Song>.from(_audio.queue);
+        if (!updatedQueue.any((entry) => entry.id == playable.id)) {
+          updatedQueue.add(playable);
+        }
+        currentIndex = _audio.currentIndex ?? 0;
       } else {
-        await _audio.appendSongToQueue(playable);
-      }
-      final updatedQueue = List<Song>.from(_audio.queue);
-      if (!updatedQueue.any((entry) => entry.id == playable.id)) {
-        updatedQueue.add(playable);
+        updatedQueue = List<Song>.from(_queue);
+        if (playNext && updatedQueue.isNotEmpty) {
+          final insertAt = (_queueIndex + 1).clamp(0, updatedQueue.length);
+          updatedQueue.insert(insertAt, playable);
+        } else {
+          updatedQueue.add(playable);
+        }
+        currentIndex = _queueIndex;
       }
       if (mounted) setState(() => _queue = updatedQueue);
       _send({
@@ -943,7 +1009,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'suggestion_id': item['id'],
         'decision': 'added',
         'queue': updatedQueue.map((s) => s.toJson()).toList(),
-        'current_index': _audio.currentIndex ?? 0,
+        'current_index': currentIndex,
       });
       if (mounted) {
         CustomSnackBar.show(
@@ -962,31 +1028,83 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _toggle() async {
-    final player = await _audio.player;
-    final wasPlaying = player.playing;
-    final position = player.position.inMilliseconds;
-    _controlTimer?.cancel();
-    if (wasPlaying) {
-      unawaited(player.pause());
-    } else {
-      unawaited(player.play());
+    if (_host) {
+      final player = await _audio.player;
+      final wasPlaying = player.playing;
+      final position = player.position.inMilliseconds;
+      _controlTimer?.cancel();
+      if (wasPlaying) {
+        unawaited(player.pause());
+      } else {
+        unawaited(player.play());
+      }
+      _lastSentPlaying = !wasPlaying;
+      if (mounted) setState(() => _playing = !wasPlaying);
+      _send({
+        'action': 'playback',
+        'event': wasPlaying ? 'pause' : 'play',
+        'position_ms': position,
+        'target_epoch_ms':
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
+      });
+      return;
     }
-    _lastSentPlaying = !wasPlaying;
+
+    if (!_isCoHost) return;
+    final wasPlaying = _playing;
+    final position = _listener?.position.inMilliseconds ?? 0;
+    if (wasPlaying) {
+      unawaited(_listener?.pause());
+    } else {
+      unawaited(_listener?.play());
+    }
     if (mounted) setState(() => _playing = !wasPlaying);
     _send({
       'action': 'playback',
       'event': wasPlaying ? 'pause' : 'play',
       'position_ms': position,
       'target_epoch_ms':
-          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150,
     });
   }
 
   Future<void> _next() async {
-    final index = _audio.currentIndex ?? 0;
-    if (index + 1 < _audio.queue.length) {
-      await _audio.playAtIndex(index + 1);
-      await _publishTrackChanged();
+    if (_host) {
+      final index = _audio.currentIndex ?? 0;
+      if (index + 1 < _audio.queue.length) {
+        await _audio.playAtIndex(index + 1);
+        await _publishTrackChanged();
+      }
+      return;
+    }
+
+    if (!_isCoHost) return;
+    final nextIndex = _queueIndex + 1;
+    if (nextIndex < _queue.length) {
+      final nextSong = _queue[nextIndex];
+      if (mounted) {
+        setState(() {
+          _queueIndex = nextIndex;
+          _current = nextSong;
+          _playing = true;
+        });
+      }
+      final targetEpochMs =
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150;
+      _send({
+        'action': 'playback',
+        'event': 'track',
+        'track': nextSong.toJson(),
+        'position_ms': 0,
+        'playing': true,
+        'current_index': nextIndex,
+        'target_epoch_ms': targetEpochMs,
+      });
+      unawaited(_applyState({
+        'track': nextSong.toJson(),
+        'position_ms': 0,
+        'playing': true,
+      }, targetEpochMs));
     }
   }
 
@@ -1085,6 +1203,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         _code = null;
         _connected = false;
         _host = false;
+        _isCoHost = false;
         _suggestions = [];
         _participants = [];
         _queue = [];
@@ -2070,25 +2189,61 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     );
   }
 
+  bool _isParticipantCoHost(Map<String, dynamic> person) =>
+      person['is_co_host'] == true ||
+      person['can_control'] == true ||
+      person['role'] == 'co_host';
+
+  void _toggleParticipantCoHost(Map<String, dynamic> person) {
+    if (!_host) return;
+    final currentlyCoHost = _isParticipantCoHost(person);
+    final nextRole = currentlyCoHost ? 'listener' : 'co_host';
+    final name = (person['display_name'] ?? person['username'] ?? 'Listener')
+        .toString();
+    _send({
+      'action': 'set_role',
+      'user_id': person['user_id'] ?? person['id'],
+      'username': person['username'],
+      'role': nextRole,
+    });
+    setState(() {
+      person['is_co_host'] = !currentlyCoHost;
+      person['can_control'] = !currentlyCoHost;
+      person['role'] = nextRole;
+    });
+    CustomSnackBar.show(
+      context,
+      message: currentlyCoHost
+          ? 'Removed host privileges from $name'
+          : 'Granted host privileges to $name',
+    );
+  }
+
   Widget _buildParticipantRow(
     Map<String, dynamic> person, {
     required bool isHost,
   }) {
     final name = (person['display_name'] ?? person['username'] ?? 'Listener')
         .toString();
+    final isCoHost = !isHost && _isParticipantCoHost(person);
+    final privileged = isHost || isCoHost;
     return Padding(
       padding: const EdgeInsets.only(top: 7),
       child: Row(
         children: [
           CircleAvatar(
             radius: 14,
-            backgroundColor: isHost
+            backgroundColor: privileged
                 ? AppColors.accent.withValues(alpha: 0.16)
                 : Colors.white.withValues(alpha: 0.08),
             child: Icon(
-              isHost ? Icons.star_rounded : Icons.headphones_rounded,
+              isHost
+                  ? Icons.star_rounded
+                  : isCoHost
+                      ? Icons.admin_panel_settings_rounded
+                      : Icons.headphones_rounded,
               size: 14,
-              color: isHost ? AppColors.accent : Colors.white70,
+              color: privileged ? AppColors.accent : Colors.white70,
             ),
           ),
           const SizedBox(width: 9),
@@ -2100,10 +2255,45 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
+          if (_host && !isHost) ...[
+            GestureDetector(
+              onTap: () => _toggleParticipantCoHost(person),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isCoHost
+                      ? AppColors.accent.withValues(alpha: 0.16)
+                      : Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isCoHost
+                        ? AppColors.accent.withValues(alpha: 0.4)
+                        : Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: Text(
+                  isCoHost ? 'Revoke' : 'Make Co-Host',
+                  style: TextStyle(
+                    color: isCoHost ? AppColors.accent : Colors.white70,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           Text(
-            isHost ? 'HOST' : 'LISTENING',
+            isHost
+                ? 'HOST'
+                : isCoHost
+                    ? 'CO-HOST'
+                    : 'LISTENING',
             style: TextStyle(
-              color: isHost ? AppColors.accent : AppColors.muted,
+              color: privileged ? AppColors.accent : AppColors.muted,
               fontSize: 9,
               fontWeight: FontWeight.bold,
               letterSpacing: 0.7,
@@ -2471,16 +2661,16 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           const SizedBox(height: 14),
           Divider(color: AppColors.divider, height: 1),
           const SizedBox(height: 10),
-          if (_host)
+          if (_canControl)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
                   children: [
                     Icon(Icons.tune_rounded, color: AppColors.muted, size: 16),
-                    SizedBox(width: 6),
+                    const SizedBox(width: 6),
                     Text(
-                      'Host controls',
+                      _host ? 'Host controls' : 'Co-host controls',
                       style: TextStyle(color: AppColors.muted, fontSize: 11),
                     ),
                   ],
@@ -2721,7 +2911,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   letterSpacing: 1.2,
                 ),
               ),
-              if (_host)
+              if (_canControl)
                 TextButton.icon(
                   onPressed: () => setState(() => _roomTab = 2),
                   icon: Icon(
@@ -2743,8 +2933,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           buildDefaultDragHandles: false,
           itemCount: _queue.length,
           onReorderItem: (oldIndex, newIndex) {
-            if (!_host) return;
-            final currentIdx = _audio.currentIndex ?? _queueIndex;
+            if (!_canControl) return;
+            final currentIdx = _host ? (_audio.currentIndex ?? _queueIndex) : _queueIndex;
             if (oldIndex <= currentIdx || oldIndex >= _queue.length) return;
             final targetIndex =
                 newIndex.clamp(currentIdx + 1, _queue.length - 1).toInt();
@@ -2753,14 +2943,22 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               final moved = _queue.removeAt(oldIndex);
               _queue.insert(targetIndex, moved);
             });
-            unawaited(_audio.reorderQueue(oldIndex, newIndex));
+            if (_host) {
+              unawaited(_audio.reorderQueue(oldIndex, newIndex));
+            } else {
+              _send({
+                'action': 'queue_update',
+                'queue': _queue.map((s) => s.toJson()).toList(),
+                'current_index': _queueIndex,
+              });
+            }
           },
           itemBuilder: (context, index) {
             final song = _queue[index];
             final isPlayingNow = _current?.id == song.id;
-            final currentIdx = _audio.currentIndex ?? _queueIndex;
+            final currentIdx = _host ? (_audio.currentIndex ?? _queueIndex) : _queueIndex;
             final canMutate =
-                _host && !isPlayingNow && index > currentIdx && _queue.length > 1;
+                _canControl && !isPlayingNow && index > currentIdx && _queue.length > 1;
 
             return _QueueSwipeTile(
               key: ValueKey('lt-queue-${song.id}'),
@@ -2769,9 +2967,17 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 setState(() {
                   _queue.removeAt(index);
                 });
-                unawaited(
-                  _audio.removeFromQueue(index, expectedSongId: song.id),
-                );
+                if (_host) {
+                  unawaited(
+                    _audio.removeFromQueue(index, expectedSongId: song.id),
+                  );
+                } else {
+                  _send({
+                    'action': 'queue_update',
+                    'queue': _queue.map((s) => s.toJson()).toList(),
+                    'current_index': _queueIndex,
+                  });
+                }
               },
               child: Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -3021,7 +3227,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                         ],
                       ),
                     ),
-                    if (_host) ...[
+                    if (_canControl) ...[
                       IconButton.filledTonal(
                         onPressed: () => _decide(item, accept: true, playNext: true),
                         style: IconButton.styleFrom(
@@ -3225,7 +3431,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
-              trailing: _host
+              trailing: _canControl
                   ? FilledButton.tonalIcon(
                       onPressed: () => _addSongDirectly(song),
                       icon: const Icon(Icons.add_rounded, size: 16),

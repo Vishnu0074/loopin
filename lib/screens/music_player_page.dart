@@ -3218,46 +3218,18 @@ class _SwipeToDeleteTileState extends State<_SwipeToDeleteTile> {
     final p = _progress.clamp(0.0, 1.0);
     return Container(
       margin: widget.backgroundMargin,
-      child: ClipRRect(
+      decoration: BoxDecoration(
+        color: const Color(0xFFFF5C72).withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: ColoredBox(
-                color: AppColors.surfaceElevated.withValues(alpha: 0.45),
-              ),
-            ),
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: FractionallySizedBox(
-                  widthFactor: p,
-                  heightFactor: 1.0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(
-                        alpha: (0.28 + 0.72 * p).clamp(0.0, 1.0),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 24),
-                child: Transform.scale(
-                  scale: 0.85 + 0.25 * p,
-                  child: Icon(
-                    Icons.delete_outline_rounded,
-                    color: Color.lerp(Colors.white70, Colors.white, p),
-                    size: 24,
-                  ),
-                ),
-              ),
-            ),
-          ],
+      ),
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 24),
+      child: Transform.scale(
+        scale: 0.9 + 0.15 * p,
+        child: const Icon(
+          Icons.delete_outline_rounded,
+          color: Color(0xFFFF7A8A),
+          size: 24,
         ),
       ),
     );
@@ -3265,6 +3237,7 @@ class _SwipeToDeleteTileState extends State<_SwipeToDeleteTile> {
 
   @override
   Widget build(BuildContext context) {
+    final p = _progress.clamp(0.0, 1.0);
     final bg = _buildSwipeBackground();
     return Dismissible(
       key: widget.key ?? UniqueKey(),
@@ -3282,7 +3255,31 @@ class _SwipeToDeleteTileState extends State<_SwipeToDeleteTile> {
       },
       confirmDismiss: (_) async => widget.canDismiss,
       onDismissed: (_) => widget.onDismissed(),
-      child: widget.child,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        child: Stack(
+          children: [
+            if (p > 0)
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: p,
+                    heightFactor: 1.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(
+                          alpha: (0.20 + 0.65 * p).clamp(0.0, 1.0),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            widget.child,
+          ],
+        ),
+      ),
     );
   }
 }

@@ -264,14 +264,4 @@ class RecommendationService {
 
   Future<void> recordLike(Song song) => toggleLike(song).then((_) {});
 
-  Future<void> recordDislike(Song song) async {
-    if (!await _services.enabled('listening_sync')) throw StateError(await _services.message('listening_sync'));
-    await _backend.post('/listening/events/', {
-      'song_id': song.id, 'title': song.title, 'artist': song.artist,
-      'album': song.album ?? '', 'event_type': 'dislike',
-      'position_seconds': 0, 'duration_seconds': song.durationSeconds ?? 0,
-      'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'genre': song.genre ?? '', 'tempo': song.tempo ?? 0},
-    });
-  }
-
 }

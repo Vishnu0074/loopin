@@ -237,7 +237,7 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
                 style: TextStyle(
                   color: palette.text,
                   fontSize: 34,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: -1.1,
                 ),
               ),
@@ -298,7 +298,7 @@ class _ExploreWheelSlideState extends State<_ExploreWheelSlide>
             style: TextStyle(
               color: palette.text,
               fontSize: 24,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               letterSpacing: -0.7,
               height: 1.15,
             ),
@@ -493,7 +493,7 @@ class _SpatialAudioSlideState extends State<_SpatialAudioSlide>
             style: TextStyle(
               color: palette.text,
               fontSize: 34,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               letterSpacing: -1.1,
             ),
           ),
@@ -606,7 +606,7 @@ class _SpatialAudioSlideState extends State<_SpatialAudioSlide>
             style: TextStyle(
               color: palette.text,
               fontSize: 24,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               letterSpacing: -0.7,
               height: 1.15,
             ),
@@ -664,7 +664,7 @@ class _SharedListeningSlideState extends State<_SharedListeningSlide>
             style: TextStyle(
               color: palette.text,
               fontSize: 34,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               letterSpacing: -1.1,
             ),
           ),
@@ -793,7 +793,7 @@ class _SharedListeningSlideState extends State<_SharedListeningSlide>
             style: TextStyle(
               color: palette.text,
               fontSize: 24,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               letterSpacing: -0.7,
               height: 1.15,
             ),

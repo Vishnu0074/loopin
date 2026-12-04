@@ -96,7 +96,7 @@ class StatsService {
   }
 
   /// Persist any sub-3-minute tail before pause/background so it is not lost.
-  Future<void> flushPendingProgress([Song? song], {bool sync = false}) async {
+  Future<void> flushPendingProgress({Song? song, bool sync = false}) async {
     final activeSong = song ?? _activeSong;
     final seconds = _sessionAccumulatedMilliseconds ~/ 1000;
     _sessionAccumulatedMilliseconds %= 1000;
@@ -270,7 +270,7 @@ class StatsService {
     if (eventType != 'complete' && eventType != 'skip') return;
     // Persist the current track's final listening segment before its terminal
     // marker so the server creates history before applying completion/skip counts.
-    await flushPendingProgress(song);
+    await flushPendingProgress(song: song);
     await _saveLocalProgress(
       0,
       song,

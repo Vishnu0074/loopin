@@ -15,7 +15,6 @@ import logging
 from difflib import SequenceMatcher
 
 import requests
-from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from accounts.models import UserProfile
@@ -139,31 +138,6 @@ def _recommendation_reset_at(user):
         return user.profile.recommendation_reset_at
     except Exception:
         return None
-
-
-def _current_disliked_song_ids(user, reset_at=None):
-    """Return tracks whose latest explicit feedback is still a dislike."""
-    latest_feedback = ListeningEvent.objects.filter(
-        user=user,
-        song_id=OuterRef("song_id"),
-        event_type__in=("like", "dislike"),
-    )
-    if reset_at:
-        latest_feedback = latest_feedback.filter(created_at__gt=reset_at)
-    latest_feedback = latest_feedback.order_by("-created_at", "-pk")
-    dislikes = ListeningEvent.objects.filter(user=user, event_type="dislike")
-    if reset_at:
-        dislikes = dislikes.filter(created_at__gt=reset_at)
-    return set(
-        dislikes.annotate(
-            latest_feedback_type=Subquery(
-                latest_feedback.values("event_type")[:1]
-            )
-        )
-        .filter(latest_feedback_type="dislike")
-        .values_list("song_id", flat=True)
-        .distinct()
-    )
 
 
 def _taste_queries(user, current, preference_weight=0.20):
@@ -417,7 +391,6 @@ def _blocked_songs(user, queue, current):
 def _rank(user, candidates, current, limit, preference_weight=0.20):
     history = []
     likes = []
-    dislikes = set()
     if user and user.is_authenticated:
         reset_at = _recommendation_reset_at(user)
         history_qs = ListeningHistory.objects.filter(user=user)
@@ -431,7 +404,6 @@ def _rank(user, candidates, current, limit, preference_weight=0.20):
             .order_by("-last_played_at")[:300]
         )
         likes = list(likes_qs.only("song_id", "artist", "metadata")[:150])
-        dislikes = _current_disliked_song_ids(user, reset_at)
 
     artist_score, genre_score, language_score = Counter(), Counter(), Counter()
     short_artist_score, short_genre_score, short_language_score = Counter(), Counter(), Counter()
@@ -511,7 +483,7 @@ def _rank(user, candidates, current, limit, preference_weight=0.20):
     rejected_category_mismatch = 0
     for song in candidates:
         song_id = _text(song.get("id"))
-        if not song_id or song_id in seen_ids or song_id in dislikes:
+        if not song_id or song_id in seen_ids:
             continue
         seen_ids.add(song_id)
 
@@ -741,7 +713,7 @@ def _rank(user, candidates, current, limit, preference_weight=0.20):
             break
 
     # If strict diversity still leaves a short queue, relax artist diversity
-    # only. Never exceed two tracks from the same album; dislikes remain blocked.
+    # only. Never exceed two tracks from the same album.
     if len(selected) < limit:
         selected_ids = {_text(song.get("id")) for song in selected}
         for _, song in ranked:
@@ -893,12 +865,11 @@ def build_repeat_playlist(user, limit=25):
         history_qs = history_qs.filter(last_played_at__gt=reset_at)
         likes_qs = likes_qs.filter(liked_at__gt=reset_at)
 
-    disliked_ids = _current_disliked_song_ids(user, reset_at)
     pool = {}
 
     for row in history_qs.order_by("-play_count", "-last_played_at")[:150]:
         song_id = _text(row.song_id)
-        if not song_id or song_id in disliked_ids or is_blocked_album(row.album):
+        if not song_id or is_blocked_album(row.album):
             continue
         # Skip tracks the user almost always skips early unless they also completed them.
         early_skips = getattr(row, "early_skip_count", 0)
@@ -927,7 +898,7 @@ def build_repeat_playlist(user, limit=25):
 
     for row in likes_qs.order_by("-liked_at")[:80]:
         song_id = _text(row.song_id)
-        if not song_id or song_id in disliked_ids or is_blocked_album(row.album):
+        if not song_id or is_blocked_album(row.album):
             continue
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
         existing = pool.get(song_id)

@@ -271,12 +271,6 @@ class _AdminPageState extends State<AdminPage>
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('Disliked'),
-                selected: filter == 'dislike',
-                onSelected: (_) => _setFilter('dislike'),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
                 label: const Text('All'),
                 selected: filter == 'all',
                 onSelected: (_) => _setFilter('all'),

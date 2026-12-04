@@ -8,6 +8,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
+import '../services/recommendation_engine_service.dart';
 import '../services/playlist_service.dart';
 import '../widgets/animated_morphing_eq.dart';
 import 'playlists_page.dart';
@@ -47,10 +48,20 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
-  final Set<String> _dislikedIds = {};
+  bool _v2EngineEnabled = false;
+  bool _engineLoading = true;
+  bool _engineUpdating = false;
+  bool _engineHintVisible = false;
+  bool _enginePromptDismissed = false;
+  bool _enginePromptShowing = false;
+  int _enginePromptCount = 0;
+  Timer? _engineHintTimer;
+  Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
+  late final AnimationController _engineGlowController;
+  late final Animation<double> _engineGlowPulse;
   @override
   void initState() {
     super.initState();
@@ -62,6 +73,38 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       vsync: this,
       duration: const Duration(seconds: 8),
     );
+    _engineGlowController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3000),
+    );
+    _engineGlowPulse = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 0.0, end: 1.0).chain(
+          CurveTween(curve: Curves.easeOut),
+        ),
+        weight: 9,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 0.0).chain(
+          CurveTween(curve: Curves.easeIn),
+        ),
+        weight: 13,
+      ),
+      TweenSequenceItem(tween: ConstantTween(0.0), weight: 8),
+      TweenSequenceItem(
+        tween: Tween(begin: 0.0, end: 0.5).chain(
+          CurveTween(curve: Curves.easeOut),
+        ),
+        weight: 8,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 0.5, end: 0.0).chain(
+          CurveTween(curve: Curves.easeIn),
+        ),
+        weight: 14,
+      ),
+      TweenSequenceItem(tween: ConstantTween(0.0), weight: 48),
+    ]).animate(_engineGlowController);
     _syncAnimations();
     _init();
   }
@@ -81,6 +124,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Future<void> _init() async {
     _player = _audio.currentPlayer;
+    unawaited(_loadEnginePromptState());
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -124,10 +168,224 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
+  Future<void> _loadEnginePromptState() async {
+    final engine = RecommendationEngineService();
+    await engine.initialize();
+    final values = await Future.wait([
+      _storage.read(key: 'loopin_v2_prompt_dismissed'),
+      _storage.read(key: 'loopin_v2_prompt_count'),
+    ]);
+    if (!mounted) return;
+    final dismissed = values[0] == 'true';
+    final count = int.tryParse(values[1] ?? '') ?? 0;
+    setState(() {
+      _v2EngineEnabled = engine.isV2Enabled;
+      _engineLoading = false;
+      _enginePromptDismissed = dismissed;
+      _enginePromptCount = count.clamp(0, 2);
+    });
+    if (!dismissed && count < 2) {
+      _engineHintTimer = Timer(const Duration(seconds: 2), _showEngineHint);
+    }
+  }
+
+  Future<void> _setRecommendationEngine(bool useV2) async {
+    if (_engineLoading || _engineUpdating || _v2EngineEnabled == useV2) return;
+    setState(() => _engineUpdating = true);
+    try {
+      await RecommendationEngineService().select(
+        useV2 ? RecommendationEngine.v2 : RecommendationEngine.loopin,
+      );
+      if (mounted) setState(() => _v2EngineEnabled = useV2);
+      await _audio.clearUpcomingRecommendationQueue();
+    } catch (error) {
+      if (mounted) {
+        LoopinSnackBar.show(
+          context,
+          'Could not change recommendation engine: $error',
+          type: LoopinSnackBarType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _engineUpdating = false);
+    }
+  }
+
+  void _showEngineHint() {
+    if (!mounted || _enginePromptDismissed || _enginePromptCount >= 2) return;
+    setState(() => _engineHintVisible = true);
+    if (!_engineGlowController.isAnimating) {
+      _engineGlowController.repeat(reverse: true);
+    }
+    _engineHintHideTimer?.cancel();
+    _engineHintHideTimer = Timer(const Duration(seconds: 7), _hideEngineHint);
+  }
+
+  void _hideEngineHint() {
+    _engineHintHideTimer?.cancel();
+    _engineHintHideTimer = null;
+    _engineGlowController.stop();
+    if (mounted && _engineHintVisible) {
+      setState(() => _engineHintVisible = false);
+    }
+  }
+
+  Future<void> _onRecommendationEngineTap() async {
+    if (_engineLoading || _engineUpdating || _enginePromptShowing) return;
+    if (_enginePromptDismissed || _enginePromptCount >= 2) {
+      await _setRecommendationEngine(!_v2EngineEnabled);
+      return;
+    }
+    _engineHintTimer?.cancel();
+    _hideEngineHint();
+    _enginePromptShowing = true;
+    _enginePromptCount++;
+    await _storage.write(
+      key: 'loopin_v2_prompt_count',
+      value: _enginePromptCount.toString(),
+    );
+    if (!mounted) {
+      _enginePromptShowing = false;
+      return;
+    }
+    try {
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Dismiss V2 recommendations dialog',
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        transitionDuration: const Duration(milliseconds: 260),
+        pageBuilder: (dialogContext, _, __) => SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Material(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(32),
+                  clipBehavior: Clip.antiAlias,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(24, 30, 24, 22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 52,
+                          color: AppColors.accent,
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Try Loopin V2 recommendations',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Not feeling the songs in your queue? V2 uses YouTube Music recommendations to find a fresher mix. Enable it to rebuild upcoming songs while keeping your current track playing.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 13.5,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: FilledButton(
+                            onPressed: () {
+                              Navigator.of(dialogContext).pop();
+                              unawaited(_setRecommendationEngine(true));
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.accent,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text(
+                              'Enable',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            _enginePromptDismissed = true;
+                            _engineHintTimer?.cancel();
+                            _hideEngineHint();
+                            unawaited(
+                              _storage.write(
+                                key: 'loopin_v2_prompt_dismissed',
+                                value: 'true',
+                              ),
+                            );
+                            Navigator.of(dialogContext).pop();
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.muted,
+                            minimumSize: const Size(0, 40),
+                          ),
+                          child: const Text('I understood'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        transitionBuilder: (dialogContext, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: 8 * curved.value,
+              sigmaY: 8 * curved.value,
+            ),
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.12),
+                end: Offset.zero,
+              ).animate(curved),
+              child: FadeTransition(opacity: curved, child: child),
+            ),
+          );
+        },
+      );
+    } finally {
+      _enginePromptShowing = false;
+    }
+  }
+
   @override
   void dispose() {
+    _engineHintTimer?.cancel();
+    _engineHintHideTimer?.cancel();
     _waveController.dispose();
     _shapeController.dispose();
+    _engineGlowController.dispose();
     _indexSub?.cancel();
     _queueSub?.cancel();
     super.dispose();
@@ -2017,7 +2275,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                         setState(() {
                           if (nextLiked) {
                             _likedIds.add(track.id);
-                            _dislikedIds.remove(track.id);
                           } else {
                             _likedIds.remove(track.id);
                           }
@@ -2443,8 +2700,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Future<void> _skipNext() async {
+    final previousIndex = _audio.currentIndex;
     await _audio.next();
-    if (mounted) _preloadLyrics();
+    if (!mounted) return;
+    _preloadLyrics();
+    if (_audio.currentIndex != previousIndex) _showEngineHint();
   }
 
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) =>
@@ -2472,7 +2732,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             setState(() {
               if (liked) {
                 _likedIds.add(song.id);
-                _dislikedIds.remove(song.id);
               } else {
                 _likedIds.remove(song.id);
               }
@@ -2505,27 +2764,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         },
       ),
       const SizedBox(width: 10),
-      _actionTile(
-        _dislikedIds.contains(_current?.id)
-            ? Icons.thumb_down_rounded
-            : Icons.thumb_down_off_alt_rounded,
-        _dislikedIds.contains(_current?.id) ? 'Disliked' : 'Dislike',
-        () async {
-          final song = _current;
-          if (song == null) return;
-          try {
-            await _recommendations.recordDislike(song);
-            if (!mounted) return;
-            setState(() {
-              _dislikedIds.add(song.id);
-              _likedIds.remove(song.id);
-            });
-            LoopinSnackBar.show(context, 'We will recommend less like this.');
-          } catch (error) {
-            if (mounted) LoopinSnackBar.show(context, error.toString());
-          }
-        },
-      ),
+      _recommendationEngineTile(),
       const SizedBox(width: 10),
       _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
       const SizedBox(width: 10),
@@ -2534,7 +2773,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           valueListenable: _audio.spatial3dNotifier,
           builder: (context, enabled, _) => _actionTileContent(
             Icons.surround_sound_rounded,
-            enabled ? '((On))' : 'Effects',
+            enabled ? 'Effects' : 'Effects',
             onTap: _show3dAudioSheet,
             active: enabled,
           ),
@@ -2766,44 +3005,99 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) =>
       Expanded(child: _actionTileContent(icon, label, onTap: onTap));
 
+  Widget _recommendationEngineTile() => Expanded(
+    child: AnimatedBuilder(
+      animation: _engineGlowController,
+      builder: (context, _) {
+        final glow = _engineHintVisible ? _engineGlowPulse.value : 0.0;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: glow <= 0
+                ? const []
+                : [
+                    BoxShadow(
+                      color: AppColors.accent.withValues(alpha: 0.2 * glow),
+                      blurRadius: 3 + 7 * glow,
+                      spreadRadius: 0.2 + 0.8 * glow,
+                    ),
+                  ],
+          ),
+          child: _actionTileContent(
+            _v2EngineEnabled
+                ? Icons.auto_awesome_rounded
+                : Icons.graphic_eq_rounded,
+            _engineLoading
+                ? 'Loading'
+                : _engineUpdating
+                ? 'Switching'
+                : _v2EngineEnabled
+                ? 'V2'
+                : 'Loopin',
+            onTap: _onRecommendationEngineTap,
+            active: _v2EngineEnabled,
+          ),
+        );
+      },
+    ),
+  );
+
   Widget _actionTileContent(
     IconData icon,
     String label, {
     VoidCallback? onTap,
     bool active = false,
-  }) => Material(
-    color: active
-        ? AppColors.accent.withValues(alpha: .2)
-        : Colors.white.withValues(alpha: .08),
-    borderRadius: BorderRadius.circular(16),
-    child: InkWell(
-      onTap:
-          onTap ??
-          () =>
-              LoopinSnackBar.show(context, '$label is coming next in Loopin.'),
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 19,
-              color: active ? AppColors.accent : Colors.white70,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: active ? AppColors.accent : Colors.white60,
-                fontWeight: active ? FontWeight.w700 : FontWeight.normal,
+  }) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(begin: 0, end: active ? 1 : 0),
+    duration: const Duration(milliseconds: 700),
+    curve: Curves.easeInOut,
+    builder: (context, progress, _) {
+      final backgroundColor = Color.lerp(
+        Colors.white.withValues(alpha: .08),
+        AppColors.accent.withValues(alpha: .2),
+        progress,
+      )!;
+      final foregroundColor = Color.lerp(
+        Colors.white70,
+        AppColors.accent,
+        progress,
+      )!;
+      final labelColor = Color.lerp(
+        Colors.white60,
+        AppColors.accent,
+        progress,
+      )!;
+      return Material(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap:
+              onTap ??
+              () => LoopinSnackBar.show(
+                context,
+                '$label is coming next in Loopin.',
               ),
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Column(
+              children: [
+                Icon(icon, size: 19, color: foregroundColor),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: labelColor,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.normal,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 
   Widget _upNext() {

@@ -5,7 +5,7 @@ from django.db import models
 class ListeningEvent(models.Model):
     EVENT_CHOICES = [
         ('play', 'Play'), ('played', 'Played'), ('complete', 'Complete'), ('skip', 'Skip'), ('progress', 'Progress'),
-        ('like', 'Like'), ('dislike', 'Dislike'), ('search', 'Search'), ('queue_add', 'Queue add'),
+        ('like', 'Like'), ('search', 'Search'), ('queue_add', 'Queue add'),
         ('queue_generate', 'Queue generate'), ('recommendation', 'Recommendation'),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='listening_events')

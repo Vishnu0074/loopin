@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:loopin/screens/music_preferences_page.dart';
 
-import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
-import '../services/recommendation_engine_service.dart';
 import '../services/sync_player_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -30,9 +28,6 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _standaloneMode = false;
   bool _modeLoading = true;
   bool _modeUpdating = false;
-  bool _v2EngineEnabled = false;
-  bool _engineLoading = true;
-  bool _engineUpdating = false;
 
   Future<void> _checkAuth() async {
     final user = await AuthService().restore();
@@ -47,13 +42,6 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _checkAuth();
-    RecommendationEngineService().initialize().then((_) {
-      if (!mounted) return;
-      setState(() {
-        _v2EngineEnabled = RecommendationEngineService().isV2Enabled;
-        _engineLoading = false;
-      });
-    });
     Future.wait([
       RealtimePlayerService().initializeMode(),
       SyncPlayerService().initializeMode(),
@@ -64,31 +52,6 @@ class _SettingsPageState extends State<SettingsPage> {
         _modeLoading = false;
       });
     });
-  }
-
-  Future<void> _setRecommendationEngine(bool useV2) async {
-    if (_engineUpdating || _engineLoading) return;
-    setState(() => _engineUpdating = true);
-    try {
-      await RecommendationEngineService().select(
-        useV2 ? RecommendationEngine.v2 : RecommendationEngine.loopin,
-      );
-      if (mounted) setState(() => _v2EngineEnabled = useV2);
-
-      // Keep the current track and playhead, but discard the old upcoming
-      // recommendation batch so the selected engine takes effect immediately.
-      await GlobalAudioService().clearUpcomingRecommendationQueue();
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not change recommendation engine: $error'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _engineUpdating = false);
-    }
   }
 
   Future<void> _setStandaloneMode(bool enabled) async {
@@ -199,21 +162,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         builder: (_) => const MusicPreferencesPage(),
                       ),
                     ),
-                  ),
-                  _divider(palette),
-                  _switchTile(
-                    palette,
-                    icon: Icons.auto_awesome_rounded,
-                    title: 'Recommendation engine',
-                    subtitle: _engineLoading
-                        ? 'Loading engine preference…'
-                        : _v2EngineEnabled
-                        ? 'V2 Engine · YouTube Music recommendations'
-                        : 'Loopin Engine · Django and Monochrome pipeline',
-                    value: _v2EngineEnabled,
-                    onChanged: _engineLoading || _engineUpdating
-                        ? null
-                        : _setRecommendationEngine,
                   ),
                   _divider(palette),
                   _switchTile(

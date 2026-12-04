@@ -20,7 +20,12 @@ class RecommendationService {
   RecommendationService._internal();
 
   void recordPlay(Song song) {
-    _sendEvent(song, 'play');
+    // A track start is not proof that the listener actually played the song.
+    // The listening tracker submits `played` only after 120 seconds listened.
+    _recommendationLog.record('listening.track_started', {
+      'song_id': song.id,
+      'title': song.title,
+    });
   }
 
   void recordCompletion(Song song, {String? sessionId}) {

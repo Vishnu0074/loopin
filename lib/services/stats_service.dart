@@ -303,18 +303,18 @@ class StatsService {
       // One request per three-minute timer tick. A larger offline backlog
       // is drained gradually by subsequent ticks instead of burst-uploading.
       final raw = await _storage.read(key: _localTrackingKey);
-        if (raw == null) return;
-        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-        final pending = (map['pending_events'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
-        if (pending.isEmpty) return;
+      if (raw == null) return;
+      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final pending = (map['pending_events'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      if (pending.isEmpty) return;
 
         // Upload in bounded batches rather than one HTTP request per 15s
         // segment. This makes recovery after days offline practical.
-        final batch = pending.take(50).toList();
-        final response = await _api.post('/listening/events/', {
+      final batch = pending.take(50).toList();
+      final response = await _api.post('/listening/events/', {
           'events': batch.map((event) => {
             'song_id': event['song_id'],
             'title': event['title'] ?? '',
@@ -328,20 +328,20 @@ class StatsService {
             ),
           }).toList(),
         });
-        final processedIds = (response['processed_ids'] as List? ?? const [])
-            .map((id) => id.toString())
-            .toSet();
-        if (processedIds.isEmpty) return;
+      final processedIds = (response['processed_ids'] as List? ?? const [])
+          .map((id) => id.toString())
+          .toSet();
+      if (processedIds.isEmpty) return;
 
-        final latestRaw = await _storage.read(key: _localTrackingKey);
-        if (latestRaw == null) return;
-        final latest = Map<String, dynamic>.from(jsonDecode(latestRaw) as Map);
-        final latestPending = (latest['pending_events'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .where((item) => !processedIds.contains(item['event_id']?.toString()))
-            .toList();
-        latest['pending_events'] = latestPending;
+      final latestRaw = await _storage.read(key: _localTrackingKey);
+      if (latestRaw == null) return;
+      final latest = Map<String, dynamic>.from(jsonDecode(latestRaw) as Map);
+      final latestPending = (latest['pending_events'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .where((item) => !processedIds.contains(item['event_id']?.toString()))
+          .toList();
+      latest['pending_events'] = latestPending;
       await _storage.write(
         key: _localTrackingKey,
         value: jsonEncode(latest),

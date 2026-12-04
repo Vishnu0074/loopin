@@ -3047,39 +3047,57 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     String label, {
     VoidCallback? onTap,
     bool active = false,
-  }) => Material(
-    color: active
-        ? AppColors.accent.withValues(alpha: .2)
-        : Colors.white.withValues(alpha: .08),
-    borderRadius: BorderRadius.circular(16),
-    child: InkWell(
-      onTap:
-          onTap ??
-          () =>
-              LoopinSnackBar.show(context, '$label is coming next in Loopin.'),
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 19,
-              color: active ? AppColors.accent : Colors.white70,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: active ? AppColors.accent : Colors.white60,
-                fontWeight: active ? FontWeight.w700 : FontWeight.normal,
+  }) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(begin: 0, end: active ? 1 : 0),
+    duration: const Duration(milliseconds: 700),
+    curve: Curves.easeInOut,
+    builder: (context, progress, _) {
+      final backgroundColor = Color.lerp(
+        Colors.white.withValues(alpha: .08),
+        AppColors.accent.withValues(alpha: .2),
+        progress,
+      )!;
+      final foregroundColor = Color.lerp(
+        Colors.white70,
+        AppColors.accent,
+        progress,
+      )!;
+      final labelColor = Color.lerp(
+        Colors.white60,
+        AppColors.accent,
+        progress,
+      )!;
+      return Material(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap:
+              onTap ??
+              () => LoopinSnackBar.show(
+                context,
+                '$label is coming next in Loopin.',
               ),
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Column(
+              children: [
+                Icon(icon, size: 19, color: foregroundColor),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: labelColor,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.normal,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 
   Widget _upNext() {

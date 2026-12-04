@@ -3,6 +3,7 @@ import 'debug_log_service.dart';
 import 'auth_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
+import 'stats_service.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
@@ -29,11 +30,21 @@ class RecommendationService {
   }
 
   void recordCompletion(Song song, {String? sessionId}) {
-    _sendEvent(song, 'complete', position: song.durationSeconds?.toDouble() ?? 0, sessionId: sessionId);
+    unawaited(StatsService().recordPlaybackMarker(
+      song,
+      'complete',
+      positionSeconds: song.durationSeconds?.toDouble() ?? 0,
+      sessionId: sessionId,
+    ));
   }
 
   void recordSkip(Song song, {required Duration listened, String? sessionId}) {
-    _sendEvent(song, 'skip', position: listened.inSeconds.toDouble(), sessionId: sessionId);
+    unawaited(StatsService().recordPlaybackMarker(
+      song,
+      'skip',
+      positionSeconds: listened.inSeconds.toDouble(),
+      sessionId: sessionId,
+    ));
   }
 
   /// The backend now owns recommendation filtering. Flutter only reports which
@@ -185,18 +196,6 @@ class RecommendationService {
     'tempo': song.tempo ?? 0,
     'genre': song.genre ?? '',
   };
-
-  Future<void> _sendEvent(Song song, String type, {double position = 0, String? sessionId}) async {
-    if (!await _services.enabled('listening_sync')) return;
-    try {
-      await _backend.post('/listening/events/', {
-        'song_id': song.id, 'title': song.title, 'artist': song.artist,
-        'album': song.album ?? '', 'event_type': type,
-        'position_seconds': position, 'duration_seconds': song.durationSeconds ?? 0,
-        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': song.genre ?? '', if (sessionId != null) 'session_id': sessionId},
-      });
-    } catch (_) {}
-  }
 
   bool isLiked(String songId) => _likedIds.contains(songId);
 

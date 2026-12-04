@@ -33,13 +33,14 @@ class EventView(APIView):
         if isinstance(batch_events, list):
             processed_ids = []
             for payload in batch_events:
-                if not isinstance(payload, dict) or payload.get('event_type') != 'progress':
-                    return Response({'detail': 'Only progress events are accepted in a batch.'}, status=400)
+                if not isinstance(payload, dict) or payload.get('event_type') not in ('progress', 'played'):
+                    return Response({'detail': 'Only progress and played events are accepted in a batch.'}, status=400)
+                event_type = payload.get('event_type')
                 metadata = payload.get('metadata') if isinstance(payload.get('metadata'), dict) else {}
                 client_event_id = str(metadata.get('client_event_id') or '').strip()
                 if not client_event_id:
-                    return Response({'detail': 'client_event_id is required for progress events.'}, status=400)
-                if ListeningEvent.objects.filter(user=request.user, event_type='progress', metadata__client_event_id=client_event_id).exists():
+                    return Response({'detail': 'client_event_id is required for batched listening events.'}, status=400)
+                if ListeningEvent.objects.filter(user=request.user, event_type__in=('progress', 'played'), metadata__client_event_id=client_event_id).exists():
                     processed_ids.append(client_event_id)
                     continue
                 serializer = ListeningEventSerializer(data=payload)
@@ -49,8 +50,28 @@ class EventView(APIView):
                     return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
                 listened = max(0.0, min(float(data.get('position_seconds') or 0), 180.0))
                 if listened <= 0:
-                    return Response({'detail': 'Progress must contain positive listening time.'}, status=400)
-                serializer.save(user=request.user, position_seconds=listened)
+                    return Response({'detail': 'Listening events must contain positive listening time.'}, status=400)
+                event = serializer.save(user=request.user, position_seconds=listened)
+                if event_type == 'played':
+                    now = timezone.now()
+                    defaults = {
+                        'title': event.title, 'artist': event.artist, 'album': event.album,
+                        'image_url': metadata.get('image_url', ''), 'metadata': metadata,
+                        'play_count': 1, 'first_played_at': now, 'last_played_at': now,
+                    }
+                    history, created = ListeningHistory.objects.get_or_create(
+                        user=request.user, song_id=event.song_id, defaults=defaults,
+                    )
+                    if not created:
+                        ListeningHistory.objects.filter(pk=history.pk).update(
+                            title=event.title or history.title,
+                            artist=event.artist or history.artist,
+                            album=event.album or history.album,
+                            image_url=metadata.get('image_url') or history.image_url,
+                            metadata=_merge_song_metadata(history.metadata, metadata),
+                            play_count=F('play_count') + 1,
+                            last_played_at=now,
+                        )
                 processed_ids.append(client_event_id)
             return Response({'ok': True, 'processed_ids': processed_ids}, status=200)
 
@@ -246,13 +267,14 @@ class StatsView(APIView):
 
         user = request.user
         events = ListeningEvent.objects.filter(user=user).exclude(album__iexact=BLOCKED_ALBUM_TITLE)
-        listening_events = events.filter(event_type__in=('play', 'complete', 'skip', 'progress'))
+        listening_events = events.filter(event_type__in=('play', 'played', 'complete', 'skip', 'progress'))
         now = timezone.localtime(timezone.now())
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
         # Count completed/skipped listening time once. A track start and its
         # completion describe the same session and must not both add duration.
         terminal_events = listening_events.filter(event_type__in=('complete', 'skip'))
+        played_events = listening_events.filter(event_type='played')
         progress_events = listening_events.filter(event_type='progress')
         total_seconds = 0
         today_seconds = 0
@@ -275,8 +297,16 @@ class StatsView(APIView):
             if timezone.localtime(event.created_at) >= today_start:
                 today_seconds += listened
 
+        # A 'played' event counts a track once after the two-minute threshold;
+        # its duration is still listening time. Later progress segments in the
+        # same session are additive and must not suppress this first segment.
+        for event in played_events:
+            listened = max(0.0, event.position_seconds or 0.0)
+            total_seconds += listened
+            if timezone.localtime(event.created_at) >= today_start:
+                today_seconds += listened
+
         # Progress segments survive app termination and are deduplicated by client ID.
-        # New clients do not also submit complete/skip duration events.
         for event in progress_events:
             listened = max(0.0, event.position_seconds or 0.0)
             total_seconds += listened
@@ -349,7 +379,7 @@ class StatsView(APIView):
         # Daily play counts for streak heatmap over the past 365 days
         one_year_ago = (now - timedelta(days=365)).date()
         daily_play_counts = (
-            listening_events.filter(event_type__in=('complete', 'skip'), created_at__date__gte=one_year_ago)
+            listening_events.filter(event_type__in=('played', 'complete', 'skip'), created_at__date__gte=one_year_ago)
             .values('created_at__date')
             .annotate(count=Count('id'))
         )

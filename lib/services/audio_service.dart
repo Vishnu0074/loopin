@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import '../models/playback_queue_snapshot.dart';
 import '../models/song.dart';
 import 'app_storage.dart';
 import 'home_widget_service.dart';
@@ -32,6 +33,7 @@ final _audioLog = LoopinDebugLogService.instance;
 
 class GlobalAudioService with WidgetsBindingObserver {
   static final GlobalAudioService _instance = GlobalAudioService._internal();
+  static const _playbackSnapshotKey = 'loopin_playback_queue_snapshot';
   late final Future<void> ready;
   AudioPlayer? _player;
   ConcatenatingAudioSource? _playlist;
@@ -123,6 +125,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   Timer? _cacheDebounce;
   Timer? _cacheRetryTimer;
   String? _cacheWindowKey;
+  Timer? _playbackSnapshotTimer;
+  DateTime? _lastPlaybackSnapshotAt;
+  Future<void> _playbackSnapshotWriteJob = Future<void>.value();
+  bool _restoringPlaybackSnapshot = false;
   Future<void> _remoteCommandJob = Future<void>.value();
   Future<void>? _seekJob;
   Duration? _pendingSeekPosition;
@@ -208,6 +214,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       // Persist the current partial segment locally. Network uploads remain
       // batched and are sent on the next active three-minute window.
       unawaited(StatsService().flushPendingProgress());
+      unawaited(_persistPlaybackSnapshot());
       _stopListeningEventsTimer();
     }
     if (state == AppLifecycleState.resumed) {
@@ -258,6 +265,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _currentIndex = index;
       if (_replacingQueue) return;
       _scheduleUpcomingCache();
+      _schedulePlaybackSnapshotPersistence();
       _currentIndexController.add(index);
 
       final song = index != null && index >= 0 && index < _queue.length
@@ -300,6 +308,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       } else if (!state.playing) {
         _stopListeningHeartbeat();
         _stopListeningEventsTimer();
+        unawaited(_persistPlaybackSnapshot());
         if (_realtime.isPlaybackOwner) {
           unawaited(StatsService().flushPendingProgress());
         }
@@ -332,6 +341,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_syncOriginIsland());
       _updateWidgetLyricsLine();
       final index = _currentIndex;
+      final now = DateTime.now();
+      if (_lastPlaybackSnapshotAt == null ||
+          now.difference(_lastPlaybackSnapshotAt!) >=
+              const Duration(seconds: 5)) {
+        _lastPlaybackSnapshotAt = now;
+        unawaited(_persistPlaybackSnapshot());
+      }
       if (_realtime.isPlaybackOwner &&
           _player?.playing == true &&
           index != null &&
@@ -356,6 +372,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // If the WebSocket ownership handshake completed before the player was
     // initialized, publish the now-ready local state once initialization ends.
     unawaited(_syncRealtime(force: true));
+    unawaited(_restorePlaybackSnapshot());
   }
 
   /// Count a LoopMode.one replay from just_audio's semantic discontinuity
@@ -1453,6 +1470,24 @@ class GlobalAudioService with WidgetsBindingObserver {
         final resolved = await Future.wait(
           batch.map((candidate) async {
             try {
+              if (_playbackCache.readyPath(candidate.id) != null) {
+                return Song(
+                  id: candidate.id,
+                  title: TrackNormalizer.unescapeHtml(candidate.title),
+                  artist: TrackNormalizer.unescapeHtml(candidate.artist),
+                  album: candidate.album != null
+                      ? TrackNormalizer.unescapeHtml(candidate.album!)
+                      : null,
+                  imageUrl: candidate.imageUrl,
+                  mediaUrl: '',
+                  isrc: candidate.isrc,
+                  language: candidate.language,
+                  durationSeconds: candidate.durationSeconds,
+                  tempo: candidate.tempo,
+                  genre: candidate.genre,
+                  lyricsId: candidate.lyricsId,
+                );
+              }
               final mediaUrl = await _resolvePlaybackUrl(
                 candidate,
                 quality: _audioSettings.quality,
@@ -1978,7 +2013,139 @@ class GlobalAudioService with WidgetsBindingObserver {
   void _publishQueue() {
     _queueController.add(List.unmodifiable(_queue));
     _scheduleUpcomingCache();
+    _schedulePlaybackSnapshotPersistence();
   }
+
+  void _schedulePlaybackSnapshotPersistence() {
+    if (_restoringPlaybackSnapshot) return;
+    _playbackSnapshotTimer?.cancel();
+    _playbackSnapshotTimer = Timer(const Duration(milliseconds: 350), () {
+      _playbackSnapshotTimer = null;
+      unawaited(_persistPlaybackSnapshot());
+    });
+  }
+
+  Future<void> _persistPlaybackSnapshot() {
+    if (_restoringPlaybackSnapshot || _queue.isEmpty) {
+      return Future<void>.value();
+    }
+    final index = _currentIndex ?? _player?.currentIndex;
+    if (index == null || index < 0 || index >= _queue.length) {
+      return Future<void>.value();
+    }
+    final snapshot = PlaybackQueueSnapshot(
+      queue: _queue,
+      pendingCandidates: _pendingRecommendationCandidates,
+      currentIndex: index,
+      position: _player?.position ?? Duration.zero,
+      poolMode: _poolPlaybackActive,
+    );
+    final write = _playbackSnapshotWriteJob.then(
+      (_) => AppStorage().write(
+        key: _playbackSnapshotKey,
+        value: snapshot.encode(),
+      ),
+    );
+    _playbackSnapshotWriteJob = write.catchError((Object error) {
+      _audioLog.warning('AUDIO playback snapshot save failed: $error');
+    });
+    return write;
+  }
+
+  Future<void> _restorePlaybackSnapshot() async {
+    if (_queue.isNotEmpty) return;
+    try {
+      final raw = await AppStorage().read(key: _playbackSnapshotKey);
+      if (raw == null || raw.isEmpty) return;
+      String? proxyToken;
+      if (kIsWeb) {
+        proxyToken = await AuthService().accessToken().catchError(
+          (Object _) => null,
+        );
+      }
+      final snapshot = PlaybackQueueSnapshot.decode(
+        raw,
+        proxyToken: proxyToken,
+      );
+      if (snapshot == null || _queue.isNotEmpty) return;
+
+      await _playbackCache.ensureReady();
+      final queue = snapshot.queue.skip(snapshot.currentIndex).toList();
+      if (queue.isEmpty) return;
+      var currentSong = queue.first;
+      if (_playbackCache.readyPath(currentSong.id) == null) {
+        try {
+          final freshUrl = await _resolvePlaybackUrl(
+            currentSong,
+            quality: _audioSettings.quality,
+          );
+          if (freshUrl != null && freshUrl.isNotEmpty) {
+            currentSong = _songWithMediaUrl(currentSong, freshUrl);
+          }
+        } catch (error) {
+          _audioLog.warning('AUDIO restore stream refresh failed: $error');
+        }
+      }
+      if (_queue.isNotEmpty) return;
+      if (currentSong.mediaUrl.isEmpty &&
+          _playbackCache.readyPath(currentSong.id) == null) {
+        _audioLog.warning(
+          'AUDIO could not restore ${currentSong.id}: no stream or cached file',
+        );
+        return;
+      }
+      queue[0] = currentSong;
+      var position = snapshot.position;
+      final durationSeconds = currentSong.durationSeconds;
+      if (durationSeconds != null &&
+          position > Duration(seconds: durationSeconds)) {
+        position = Duration(seconds: durationSeconds);
+      }
+
+      _restoringPlaybackSnapshot = true;
+      try {
+        await setQueue(
+          queue,
+          initialIndex: 0,
+          initialPosition: position,
+          generateRecommendations: false,
+          recordSelection: false,
+          poolMode: snapshot.poolMode,
+        );
+        _pendingRecommendationCandidates = snapshot.pendingCandidates;
+      } finally {
+        _restoringPlaybackSnapshot = false;
+      }
+      _lastPlaybackSnapshotAt = DateTime.now();
+      unawaited(_persistPlaybackSnapshot());
+      _scheduleUpcomingCache();
+      if (!snapshot.poolMode &&
+          _remainingAhead < _recommendationRefillThreshold) {
+        unawaited(_ensureRecommendations(force: true));
+      }
+      _audioLog.info(
+        'AUDIO restored ${queue.length} queued tracks at ${position.inSeconds}s',
+      );
+    } catch (error) {
+      _restoringPlaybackSnapshot = false;
+      _audioLog.warning('AUDIO playback snapshot restore failed: $error');
+    }
+  }
+
+  Song _songWithMediaUrl(Song song, String mediaUrl) => Song(
+    id: song.id,
+    title: song.title,
+    artist: song.artist,
+    album: song.album,
+    imageUrl: song.imageUrl,
+    mediaUrl: mediaUrl,
+    isrc: song.isrc,
+    language: song.language,
+    durationSeconds: song.durationSeconds,
+    tempo: song.tempo,
+    genre: song.genre,
+    lyricsId: song.lyricsId,
+  );
 
   /// Keep the next three tracks on disk so playback can continue on a weak
   /// connection. Queue bursts are collapsed so a refill does not restart the
@@ -2065,6 +2232,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
       }
     }
+    pinned.addAll(_pendingRecommendationCandidates.map((song) => song.id));
     return pinned;
   }
 
@@ -3055,6 +3223,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   void dispose() {
     _cacheDebounce?.cancel();
     _cacheRetryTimer?.cancel();
+    _playbackSnapshotTimer?.cancel();
+    unawaited(_persistPlaybackSnapshot());
     _playbackCache.dispose();
     _backgroundSyncTimer?.cancel();
     _stopListeningHeartbeat();

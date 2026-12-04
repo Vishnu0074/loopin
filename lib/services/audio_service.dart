@@ -188,8 +188,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       await StatsService().sendHeartbeat();
       _audioLog.info('STATS background listening heartbeat sent');
     } catch (error) {
-      // Listening events remain in the persisted outbox and retry on the next
-      // heartbeat or app resume; heartbeat failures must never interrupt audio.
+      // Listening events remain in the persisted outbox for the next
+      // three-minute batch; heartbeat failures must never interrupt audio.
       _audioLog.warning('STATS background heartbeat failed: $error');
     }
   }

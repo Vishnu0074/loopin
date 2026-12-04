@@ -123,12 +123,16 @@ class StatsService {
     Song song, {
     String eventType = 'progress',
     String? sessionId,
+    double? eventPositionSeconds,
+    double? eventDurationSeconds,
   }) async {
     final write = _localWriteJob.then((_) => _saveLocalProgressNow(
           seconds,
           song,
           eventType: eventType,
           sessionId: sessionId,
+          eventPositionSeconds: eventPositionSeconds,
+          eventDurationSeconds: eventDurationSeconds,
         ));
     _localWriteJob = write.catchError((Object _) {});
     await write;
@@ -140,6 +144,8 @@ class StatsService {
     Song song, {
     String eventType = 'progress',
     String? sessionId,
+    double? eventPositionSeconds,
+    double? eventDurationSeconds,
   }) async {
     try {
       final raw = await _storage.read(key: _localTrackingKey);
@@ -214,7 +220,7 @@ class StatsService {
           (item) => Map<String, dynamic>.from(item),
         ),
       );
-      if (seconds > 0) {
+      if (seconds > 0 || eventType == 'complete' || eventType == 'skip') {
         final eventId = '${now.microsecondsSinceEpoch}-${song.id.hashCode}';
         pendingEvents.add({
           'event_id': eventId,
@@ -223,8 +229,8 @@ class StatsService {
           'artist': song.artist,
           'album': song.album ?? '',
           'event_type': eventType,
-          'position_seconds': seconds,
-          'duration_seconds': seconds,
+          'position_seconds': eventPositionSeconds ?? seconds.toDouble(),
+          'duration_seconds': eventDurationSeconds ?? seconds.toDouble(),
           'metadata': {
             'client_event_id': eventId,
             if (sessionId != null) 'session_id': sessionId,
@@ -253,7 +259,26 @@ class StatsService {
     } catch (_) {}
   }
 
-  /// Upload persisted listening segments with stable IDs. The server
+  /// Queue a completion/skip marker locally. It shares the same three-minute
+  /// batch upload as progress/played events instead of issuing its own request.
+  Future<void> recordPlaybackMarker(
+    Song song,
+    String eventType, {
+    double positionSeconds = 0,
+    String? sessionId,
+  }) async {
+    if (eventType != 'complete' && eventType != 'skip') return;
+    await _saveLocalProgress(
+      0,
+      song,
+      eventType: eventType,
+      sessionId: sessionId,
+      eventPositionSeconds: positionSeconds,
+      eventDurationSeconds: song.durationSeconds?.toDouble() ?? 0,
+    );
+  }
+
+  /// Upload persisted listening events with stable IDs. The server
   /// deduplicates retries, making offline recovery safe.
   Future<void> syncPendingProgress() {
     final existing = _pendingSyncJob;

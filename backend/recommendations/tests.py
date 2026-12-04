@@ -619,3 +619,67 @@ class RecommendationEngineTests(TestCase):
             2,
         )
 
+    def test_english_seed_rejects_known_malayalam_candidates(self):
+        self.current.update({"language": "English", "genre": "Pop"})
+        candidates = [
+            self.song(
+                "malayalam-result",
+                "Current Artist",
+                language="Malayalam",
+                genre="Pop",
+            ),
+            self.song(
+                "english-result",
+                "Different Artist",
+                language="English",
+                genre="Pop",
+            ),
+            self.song(
+                "unknown-language-result",
+                "Current Artist",
+                language="",
+                genre="Pop",
+            ),
+        ]
+
+        result = self.recommend(candidates)
+
+        result_ids = [song["id"] for song in result]
+        self.assertNotIn("malayalam-result", result_ids)
+        self.assertIn("english-result", result_ids)
+        # Missing provider language metadata is not enough to reject a track.
+        self.assertIn("unknown-language-result", result_ids)
+
+    def test_english_seed_does_not_discover_profile_or_history_malayalam_queries(self):
+        from .engine import _taste_queries
+
+        profile = self.user.profile
+        profile.preferred_languages = ["Malayalam", "English"]
+        profile.save(update_fields=["preferred_languages"])
+
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user,
+            song_id="history-ml-1",
+            title="Malayalam History Track",
+            artist="Malayalam History Artist",
+            metadata={"genre": "Melodic", "language": "Malayalam"},
+            play_count=10,
+            completion_count=6,
+            first_played_at=now - timedelta(days=4),
+            last_played_at=now - timedelta(days=1),
+        )
+
+        english_seed = {
+            "id": "english-seed",
+            "title": "English Seed",
+            "artist": "English Artist",
+            "genre": "Pop",
+            "language": "English",
+        }
+        queries = _taste_queries(self.user, english_seed, preference_weight=0.20)
+
+        self.assertIn("English songs", queries)
+        self.assertNotIn("Malayalam songs", queries)
+        self.assertIn("Malayalam History Artist", queries)
+\n

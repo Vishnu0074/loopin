@@ -251,17 +251,12 @@ def _taste_queries(user, current, preference_weight=0.20):
     # crowd out artists and styles learned from actual listening behaviour.
     preferred_artist_limit = 4 if preference_weight >= 0.5 else 2
     preferred_language_limit = 3 if preference_weight >= 0.5 else 2
-    current_genre = _text(current.get("genre") or current.get("category"))
-    current_language = _text(current.get("language"))
-    current_language_key = _normalize(current_language)
     for artist_name in preferred_artists[:preferred_artist_limit]:
         add(artist_name)
-    # A radio queue must follow the language of the active track. Profile
-    # language preferences are useful for Mix/Discover, but must not inject
-    # Malayalam searches into an English-song queue (or vice versa).
     for lang in preferred_languages[:preferred_language_limit]:
-        if not current_language_key or _normalize(lang) == current_language_key:
-            add(f"{lang} songs")
+        add(f"{lang} songs")
+    current_genre = _text(current.get("genre") or current.get("category"))
+    current_language = _text(current.get("language"))
     if current_genre:
         add(current_genre + " music")
     primary_artist = current_artists[0] if current_artists else current_artist
@@ -275,8 +270,7 @@ def _taste_queries(user, current, preference_weight=0.20):
     for value, _ in genres.most_common(2):
         add(value + " music")
     for value, _ in languages.most_common(2):
-        if not current_language_key or _normalize(value) == current_language_key:
-            add(value + " songs")
+        add(value + " songs")
     # Do not use language-only or trending searches for regular recommendations.
     # They repeatedly return the same chart-heavy pool regardless of taste.
     return queries[:MAX_DISCOVERY_QUERIES]
@@ -544,12 +538,6 @@ def _rank(user, candidates, current, limit, preference_weight=0.20):
         genre = _normalize(song.get("genre") or song.get("category"))
         language = _normalize(song.get("language"))
         tempo = _number(song.get("tempo"))
-
-        # When the seed has a known language, a candidate with a different
-        # known language is not compatible. A soft score penalty still allowed
-        # strong Malayalam profile affinity to outrank an English seed.
-        if current_language and language and language != current_language:
-            continue
 
         # Reject covers, remakes and near-identical title variants before
         # relevance scoring. They are not useful "next song" suggestions.

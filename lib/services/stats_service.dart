@@ -300,8 +300,9 @@ class StatsService {
     final token = await _api.accessToken();
     if (token == null || token.isEmpty) return;
     try {
-      while (true) {
-        final raw = await _storage.read(key: _localTrackingKey);
+      // One request per three-minute timer tick. A larger offline backlog
+      // is drained gradually by subsequent ticks instead of burst-uploading.
+      final raw = await _storage.read(key: _localTrackingKey);
         if (raw == null) return;
         final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
         final pending = (map['pending_events'] as List? ?? const [])
@@ -341,18 +342,17 @@ class StatsService {
             .where((item) => !processedIds.contains(item['event_id']?.toString()))
             .toList();
         latest['pending_events'] = latestPending;
-        await _storage.write(
-          key: _localTrackingKey,
-          value: jsonEncode(latest),
-        );
-      }
+      await _storage.write(
+        key: _localTrackingKey,
+        value: jsonEncode(latest),
+      );
     } catch (_) {
       // Preserve every unacknowledged event for the next resume/homepage sync.
     }
   }
 
-  /// Poll the authenticated listening stats endpoint. Progress uploads are
-  /// triggered independently when each three-minute segment is persisted.
+  /// Poll the authenticated listening stats endpoint separately from the
+  /// three-minute batched listening-event uploads.
   /// Guests are intentionally excluded because their listening data is local.
   Future<void> sendHeartbeat() async {
     final token = await _api.accessToken();

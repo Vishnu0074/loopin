@@ -8,6 +8,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
+import '../services/recommendation_engine_service.dart';
 import '../services/playlist_service.dart';
 import '../widgets/animated_morphing_eq.dart';
 import 'playlists_page.dart';
@@ -47,7 +48,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
-  final Set<String> _dislikedIds = {};
+  bool _v2EngineEnabled = false;
+  bool _engineLoading = true;
+  bool _engineUpdating = false;
   bool _sleeveOptionsOpen = false;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
@@ -81,6 +84,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Future<void> _init() async {
     _player = _audio.currentPlayer;
+    unawaited(_loadRecommendationEngine());
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -122,6 +126,39 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         setState(() => _likedIds = ids);
       }),
     );
+  }
+
+  Future<void> _loadRecommendationEngine() async {
+    final engine = RecommendationEngineService();
+    await engine.initialize();
+    if (!mounted) return;
+    setState(() {
+      _v2EngineEnabled = engine.isV2Enabled;
+      _engineLoading = false;
+    });
+  }
+
+  Future<void> _toggleRecommendationEngine() async {
+    if (_engineLoading || _engineUpdating) return;
+    final useV2 = !_v2EngineEnabled;
+    setState(() => _engineUpdating = true);
+    try {
+      await RecommendationEngineService().select(
+        useV2 ? RecommendationEngine.v2 : RecommendationEngine.loopin,
+      );
+      if (mounted) setState(() => _v2EngineEnabled = useV2);
+      await _audio.clearUpcomingRecommendationQueue();
+    } catch (error) {
+      if (mounted) {
+        LoopinSnackBar.show(
+          context,
+          'Could not change recommendation engine: $error',
+          type: LoopinSnackBarType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _engineUpdating = false);
+    }
   }
 
   @override
@@ -2017,7 +2054,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                         setState(() {
                           if (nextLiked) {
                             _likedIds.add(track.id);
-                            _dislikedIds.remove(track.id);
                           } else {
                             _likedIds.remove(track.id);
                           }
@@ -2472,7 +2508,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             setState(() {
               if (liked) {
                 _likedIds.add(song.id);
-                _dislikedIds.remove(song.id);
               } else {
                 _likedIds.remove(song.id);
               }
@@ -2506,25 +2541,17 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ),
       const SizedBox(width: 10),
       _actionTile(
-        _dislikedIds.contains(_current?.id)
-            ? Icons.thumb_down_rounded
-            : Icons.thumb_down_off_alt_rounded,
-        _dislikedIds.contains(_current?.id) ? 'Disliked' : 'Dislike',
-        () async {
-          final song = _current;
-          if (song == null) return;
-          try {
-            await _recommendations.recordDislike(song);
-            if (!mounted) return;
-            setState(() {
-              _dislikedIds.add(song.id);
-              _likedIds.remove(song.id);
-            });
-            LoopinSnackBar.show(context, 'We will recommend less like this.');
-          } catch (error) {
-            if (mounted) LoopinSnackBar.show(context, error.toString());
-          }
-        },
+        _v2EngineEnabled
+            ? Icons.auto_awesome_rounded
+            : Icons.graphic_eq_rounded,
+        _engineLoading
+            ? 'Loading'
+            : _engineUpdating
+            ? 'Switching'
+            : _v2EngineEnabled
+            ? 'V2'
+            : 'Loopin',
+        _toggleRecommendationEngine,
       ),
       const SizedBox(width: 10),
       _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),

@@ -135,16 +135,11 @@ class EventView(APIView):
                     'metadata': metadata,
                 },
             )
-        elif event.event_type == 'dislike':
-            LikedSong.objects.filter(user=request.user, song_id=event.song_id).delete()
         if history:
             merged = _merge_song_metadata(history.metadata, metadata)
             if event.event_type == 'like':
                 merged['liked'] = True
                 merged['last_liked_at'] = event.created_at.isoformat()
-            elif event.event_type == 'dislike':
-                merged['liked'] = False
-                merged['disliked'] = True
             updates = {'metadata': merged}
             if event.event_type == 'complete':
                 updates['completion_count'] = F('completion_count') + 1
@@ -197,14 +192,14 @@ class AdminListeningView(APIView):
         try: page=max(1,int(request.query_params.get('page',1))); page_size=min(100,max(1,int(request.query_params.get('page_size',25))))
         except (TypeError,ValueError): page,page_size=1,25
         event_type=request.query_params.get('type','all').lower()
-        if event_type not in ('all','like','dislike','history'): event_type='all'
+        if event_type not in ('all','like','history'): event_type='all'
         if event_type == 'history':
             qs=ListeningHistory.objects.select_related('user').exclude(album__iexact=BLOCKED_ALBUM_TITLE).order_by('-last_played_at')
             total=qs.count(); start=(page-1)*page_size; rows=qs[start:start+page_size]
             items=[{'id':row.id,'user_id':row.user_id,'email':row.user.email,'song_id':row.song_id,'title':row.title,'artist':row.artist,'album':row.album,'event_type':'play','play_count':row.play_count,'created_at':row.last_played_at,'last_played_at':row.last_played_at,'image_url':row.image_url} for row in rows]
         else:
             qs=ListeningEvent.objects.select_related('user').exclude(album__iexact=BLOCKED_ALBUM_TITLE).exclude(event_type__in=('queue_generate', 'recommendation')).order_by('-created_at')
-            if event_type in ('like','dislike'): qs=qs.filter(event_type=event_type)
+            if event_type == 'like': qs=qs.filter(event_type=event_type)
             total=qs.count(); start=(page-1)*page_size; rows=qs[start:start+page_size]
             items=[{'id':row.id,'user_id':row.user_id,'email':row.user.email,'song_id':row.song_id,'title':row.title,'artist':row.artist,'album':row.album,'event_type':row.event_type,'position_seconds':row.position_seconds,'duration_seconds':row.duration_seconds,'created_at':row.created_at,'image_url':row.metadata.get('image_url','') if isinstance(row.metadata,dict) else ''} for row in rows]
         return Response({'items':items,'total':total,'page':page,'page_size':page_size,'has_next':start+page_size<total})

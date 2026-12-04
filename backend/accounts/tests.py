@@ -22,7 +22,6 @@ class UserDataControlsTests(TestCase):
             first_played_at=timezone.now(), last_played_at=timezone.now(), play_count=1,
         )
         ListeningEvent.objects.create(user=self.user, song_id='generated-1', title='Generated', event_type='queue_generate')
-        ListeningEvent.objects.create(user=self.user, song_id='disliked-1', title='Disliked', event_type='dislike')
         playlist = Playlist.objects.create(user=self.user, name='My playlist')
         PlaylistSong.objects.create(playlist=playlist, song_id='playlist-1', title='Playlist track', artist='Artist')
         AudioSettings.objects.create(user=self.user)

@@ -247,11 +247,14 @@ def _taste_queries(user, current, preference_weight=0.20):
         add(artist_name)
     if len(current_artists) <= 1:
         add(current_artist)
-    if preference_weight >= 0.5:
-        for artist_name in preferred_artists[:4]:
-            add(artist_name)
-        for lang in preferred_languages[:3]:
-            add(f"{lang} songs")
+    # Keep onboarding preferences in the discovery pool, but do not let them
+    # crowd out artists and styles learned from actual listening behaviour.
+    preferred_artist_limit = 4 if preference_weight >= 0.5 else 2
+    preferred_language_limit = 3 if preference_weight >= 0.5 else 2
+    for artist_name in preferred_artists[:preferred_artist_limit]:
+        add(artist_name)
+    for lang in preferred_languages[:preferred_language_limit]:
+        add(f"{lang} songs")
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
@@ -259,13 +262,15 @@ def _taste_queries(user, current, preference_weight=0.20):
     primary_artist = current_artists[0] if current_artists else current_artist
     if primary_artist and current_language:
         add(primary_artist + " " + current_language + " songs")
-    for value, _ in artists.most_common(3):
+    # Historical signals are the primary source for Loopin Mix discovery.
+    # Language is included here as well as in profile preferences so the Mix
+    # can learn a listener's language habits even without onboarding choices.
+    for value, _ in artists.most_common(4):
         add(value)
     for value, _ in genres.most_common(2):
         add(value + " music")
-    if preference_weight < 0.5:
-        for artist_name in preferred_artists[:2]:
-            add(artist_name)
+    for value, _ in languages.most_common(2):
+        add(value + " songs")
     # Do not use language-only or trending searches for regular recommendations.
     # They repeatedly return the same chart-heavy pool regardless of taste.
     return queries[:MAX_DISCOVERY_QUERIES]
@@ -613,12 +618,14 @@ def _rank(user, candidates, current, limit, preference_weight=0.20):
         language_affinity = max(0.0, language_score[language])
         # Language is compatibility metadata, not personal taste evidence.
         taste_score = (
-            0.65 * (1.0 - math.exp(-artist_affinity / 4.0))
-            + 0.35 * (1.0 - math.exp(-genre_affinity / 6.0))
+            0.55 * (1.0 - math.exp(-artist_affinity / 4.0))
+            + 0.30 * (1.0 - math.exp(-genre_affinity / 6.0))
+            + 0.15 * (1.0 - math.exp(-language_affinity / 5.0))
         )
         short_affinity = (
-            0.65 * (1.0 - math.exp(-short_artist_affinity / 3.0))
-            + 0.35 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
+            0.55 * (1.0 - math.exp(-short_artist_affinity / 3.0))
+            + 0.30 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
+            + 0.15 * (1.0 - math.exp(-max(0.0, short_language_score[language]) / 4.0))
         )
 
         context_score = 0.0
@@ -783,16 +790,90 @@ def build_recommendations(user, current, queue, supplied_candidates, limit, pref
     return ranked
 
 
+def _mix_artist_keys(song):
+    """Return normalized artist credits used by the Mix diversity pass."""
+    parts = [_normalize(part) for part in _split_artists(song.get("artist"))]
+    parts = list(dict.fromkeys(part for part in parts if part))
+    if parts:
+        return parts
+    song_id = _text(song.get("id"))
+    return [f"unknown:{song_id}"] if song_id else []
+
+
+def _diversify_personal_mix(songs, limit):
+    """Interleave artist buckets while preserving each artist's ranked order."""
+    buckets = {}
+    seen_ids = set()
+    for song in songs:
+        if not isinstance(song, dict):
+            continue
+        song_id = _text(song.get("id"))
+        if not song_id or song_id in seen_ids:
+            continue
+        seen_ids.add(song_id)
+        artist_keys = _mix_artist_keys(song)
+        bucket_key = artist_keys[0] if artist_keys else f"unknown:{song_id}"
+        buckets.setdefault(bucket_key, []).append(song)
+
+    selected = []
+    selected_ids = set()
+    artist_counts = Counter()
+    album_counts = Counter()
+    cursors = {key: 0 for key in buckets}
+
+    def fill_with_artist_cap(max_per_artist):
+        made_progress = True
+        while made_progress and len(selected) < limit:
+            made_progress = False
+            for bucket_key, bucket in buckets.items():
+                if len(selected) >= limit:
+                    break
+                while cursors[bucket_key] < len(bucket):
+                    song = bucket[cursors[bucket_key]]
+                    cursors[bucket_key] += 1
+                    song_id = _text(song.get("id"))
+                    if not song_id or song_id in selected_ids:
+                        continue
+                    artist_keys = _mix_artist_keys(song)
+                    album_key = _normalize(song.get("album"))
+                    if any(artist_counts[key] >= max_per_artist for key in artist_keys):
+                        continue
+                    if album_key and album_counts[album_key] >= 2:
+                        continue
+
+                    selected.append(song)
+                    selected_ids.add(song_id)
+                    for key in artist_keys:
+                        artist_counts[key] += 1
+                    if album_key:
+                        album_counts[album_key] += 1
+                    made_progress = True
+                    break
+
+    # First pass strongly favours variety. If the catalogue is too narrow,
+    # relax the artist cap while keeping the two-per-album limit.
+    fill_with_artist_cap(3)
+    if len(selected) < limit:
+        fill_with_artist_cap(5)
+    return selected[:limit]
+
+
 def build_personal_mix(user, limit=25):
-    """Build a personalized playable collection for the user's Loopin Mix."""
-    songs = build_recommendations(user, {}, [], [], limit, preference_weight=0.80)
-    if len(songs) > 1:
-        # Keep top-ranked taste anchor near the front while adding variety.
-        head = songs[:3]
-        tail = songs[3:]
-        random.shuffle(tail)
-        songs = head + tail
-    return songs[:limit]
+    """Build a history-led, diverse playable collection for Loopin Mix."""
+    requested = max(1, min(int(limit), 50))
+    # Fetch a wider ranked pool so the diversity pass can replace same-artist
+    # results instead of returning a short Mix.
+    candidate_limit = min(50, max(requested, requested * 2))
+    songs = build_recommendations(
+        user,
+        {},
+        [],
+        [],
+        candidate_limit,
+        # Actual listening behaviour gets 65%; onboarding preferences get 35%.
+        preference_weight=0.35,
+    )
+    return _diversify_personal_mix(songs, requested)
 
 
 def build_repeat_playlist(user, limit=25):

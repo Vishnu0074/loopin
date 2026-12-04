@@ -36,9 +36,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   List<Song> _songs = const [];
   bool _loading = false;
-  bool _loadingMore = false;
-  bool _hasMore = true;
-  int _nextPage = 3;
   String? _error;
   String? _openingId;
   int _searchGeneration = 0;
@@ -101,18 +98,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _songs = const [];
         _error = null;
         _loading = false;
-        _loadingMore = false;
-        _hasMore = false;
-        _nextPage = 1;
       });
+      _loadSuggestions();
       return;
     }
 
     setState(() {
       _loading = true;
-      _loadingMore = false;
       _error = null;
-      _hasMore = false;
     });
 
     if (!await _services.enabled('search')) {
@@ -137,8 +130,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _songs = songs;
-        _nextPage = 3;
-        _hasMore = songs.isNotEmpty;
         _loading = false;
       });
     } catch (error) {
@@ -148,32 +139,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _loading = false;
         _error = 'We couldn’t load music right now.';
       });
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loadingMore || !_hasMore || _controller.text.trim().isEmpty) return;
-    final generation = _searchGeneration;
-    final query = _controller.text.trim();
-    setState(() => _loadingMore = true);
-    try {
-      final page = await _api.searchPage(query, page: _nextPage, limit: 20);
-      if (!mounted || generation != _searchGeneration) return;
-      if (query != _controller.text.trim()) {
-        setState(() => _loadingMore = false);
-        return;
-      }
-      final existing = _songs.map((song) => song.id).toSet();
-      final fresh = page.where((song) => existing.add(song.id)).toList();
-      setState(() {
-        _songs = [..._songs, ...fresh];
-        _nextPage++;
-        _hasMore = page.length >= 20 && fresh.isNotEmpty;
-        _loadingMore = false;
-      });
-    } catch (_) {
-      if (mounted && generation == _searchGeneration)
-        setState(() => _loadingMore = false);
     }
   }
 
@@ -304,44 +269,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           _songCard(_songs[index], index),
                     ),
                   ),
-                if (_hasMore)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        12,
-                        horizontalPadding,
-                        120,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 400),
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                            ),
-                            onPressed: _loadingMore ? null : _loadMore,
-                            icon: _loadingMore
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.expand_more_rounded),
-                            label: Text(
-                              _loadingMore
-                                  ? 'Loading more…'
-                                  : 'Load more songs',
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                const SliverToBoxAdapter(child: SizedBox(height: 120)),
               ],
             ),
           );
@@ -394,15 +322,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       tooltip: 'Clear',
                       onPressed: () {
                         _controller.clear();
-                        _searchGeneration++;
-                        setState(() {
-                          _songs = const [];
-                          _error = null;
-                          _loading = false;
-                          _loadingMore = false;
-                          _hasMore = false;
-                          _nextPage = 1;
-                        });
+                        _load('');
                       },
                       icon: const Icon(Icons.close_rounded),
                     ),

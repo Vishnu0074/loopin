@@ -6,9 +6,38 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/song.dart';
 import 'debug_log_service.dart';
 
-/// Unofficial YouTube Music client used only by the optional V2
-/// recommendation engine. Keep this isolated because the endpoints are
-/// undocumented and may change independently of Loopin's normal provider.
+enum YouTubeMusicEntityType { artist, album, playlist }
+
+class YouTubeMusicEntity {
+  const YouTubeMusicEntity({
+    required this.title,
+    required this.subtitle,
+    required this.imageUrl,
+    required this.browseId,
+    required this.type,
+  });
+
+  final String title;
+  final String subtitle;
+  final String imageUrl;
+  final String browseId;
+  final YouTubeMusicEntityType type;
+}
+
+class YouTubeMusicSearchPage {
+  const YouTubeMusicSearchPage({
+    this.tracks = const [],
+    this.entities = const [],
+    this.continuationToken,
+  });
+
+  final List<Song> tracks;
+  final List<YouTubeMusicEntity> entities;
+  final String? continuationToken;
+}
+
+/// Isolated WEB_REMIX client for optional recommendation and smart-search
+/// features. Its undocumented endpoints may change independently of Loopin.
 class YouTubeMusicService {
   static final YouTubeMusicService _instance = YouTubeMusicService._();
   factory YouTubeMusicService() => _instance;
@@ -104,6 +133,97 @@ class YouTubeMusicService {
       throw const FormatException('Unexpected YouTube Music response.');
     }
     return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<YouTubeMusicSearchPage> search(
+    String query, {
+    String? continuationToken,
+  }) async {
+    await _initialize();
+    final response = await _request('search', {
+      ..._contextBody(),
+      'query': query,
+      if (continuationToken != null) 'continuation': continuationToken,
+    });
+    return YouTubeMusicSearchPage(
+      tracks: _parseSearchTracks(response),
+      entities: _parseSearchEntities(response),
+      continuationToken: _continuationToken(response),
+    );
+  }
+
+  Future<YouTubeMusicSearchPage> browse(
+    String browseId, {
+    String? continuationToken,
+  }) async {
+    await _initialize();
+    final response = await _request('browse', {
+      ..._contextBody(),
+      if (continuationToken == null) 'browseId': browseId,
+      if (continuationToken != null) 'continuation': continuationToken,
+    });
+    return YouTubeMusicSearchPage(
+      tracks: _parseSearchTracks(response),
+      entities: _parseSearchEntities(response),
+      continuationToken: _continuationToken(response),
+    );
+  }
+
+  Future<List<String>> searchSuggestions(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) return const [];
+    await _initialize();
+    final response = await _request('music/get_search_suggestions', {
+      ..._contextBody(),
+      'input': clean,
+    });
+    final suggestions = <String>[];
+    final seen = <String>{};
+    for (final key in [
+      'searchSuggestionRenderer',
+      'musicSearchSuggestionRenderer',
+    ]) {
+      for (final wrapper in _mapsWithKey(response, key)) {
+        final renderer = wrapper[key];
+        if (renderer is! Map) continue;
+        final data = Map<String, dynamic>.from(renderer);
+        final text = _rendererText(data['suggestion']).isNotEmpty
+            ? _rendererText(data['suggestion'])
+            : _runsText(
+                _firstMap(data, 'searchEndpoint')?['query'],
+              );
+        final suggestion = text.trim();
+        if (suggestion.isNotEmpty &&
+            suggestion.toLowerCase() != clean.toLowerCase() &&
+            seen.add(suggestion.toLowerCase())) {
+          suggestions.add(suggestion);
+        }
+      }
+    }
+    return suggestions;
+  }
+
+  Future<String?> fetchLyrics(String videoId) async {
+    final cleanId = videoId.trim();
+    if (cleanId.isEmpty) return null;
+    await _initialize();
+    final response = await _request('lyrics', {
+      ..._contextBody(),
+      'videoId': cleanId,
+    });
+    for (final key in ['lyrics', 'lyricsText', 'plainLyrics', 'description']) {
+      final value = response[key];
+      final text = value is Map ? _rendererText(value) : _string(value);
+      if (text.trim().isNotEmpty) return text.trim();
+    }
+    for (final key in ['lyricsDescription', 'lyricsContent']) {
+      for (final wrapper in _mapsWithKey(response, key)) {
+        final value = wrapper[key];
+        final text = value is Map ? _rendererText(value) : _string(value);
+        if (text.trim().isNotEmpty) return text.trim();
+      }
+    }
+    return null;
   }
 
   Map<String, dynamic> _contextBody() {
@@ -245,18 +365,36 @@ class YouTubeMusicService {
 
   List<Map<String, String>> _searchSongs(Map<String, dynamic> response) {
     final results = <Map<String, String>>[];
+    for (final track in _parseSearchTracks(response)) {
+      results.add({
+        'videoId': track.id.substring('ytm:'.length),
+        'title': track.title,
+        'artist': track.artist,
+        'image': track.imageUrl,
+      });
+    }
+    return results;
+  }
+
+  List<Song> _parseSearchTracks(Map<String, dynamic> response) {
+    final tracks = <Song>[];
     final seen = <String>{};
-    for (final renderer in _mapsWithKey(response, 'musicResponsiveListItemRenderer')) {
-      final item = renderer['musicResponsiveListItemRenderer'];
+    for (final wrapper in _mapsWithKey(
+      response,
+      'musicResponsiveListItemRenderer',
+    )) {
+      final item = wrapper['musicResponsiveListItemRenderer'];
       if (item is! Map) continue;
       final data = Map<String, dynamic>.from(item);
       final playlistData = data['playlistItemData'];
-      var videoId = playlistData is Map ? _string(playlistData['videoId']) : '';
+      var videoId = playlistData is Map
+          ? _string(playlistData['videoId'])
+          : '';
       if (videoId.isEmpty) {
-        final watch = _firstMap(data, 'watchEndpoint');
-        videoId = _string(watch?['videoId']);
+        videoId = _string(_firstMap(data, 'watchEndpoint')?['videoId']);
       }
       if (videoId.isEmpty || !seen.add(videoId)) continue;
+
       final columns = data['flexColumns'];
       final title = columns is List && columns.isNotEmpty
           ? _columnText(columns[0])
@@ -271,14 +409,114 @@ class YouTubeMusicService {
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
       final image = _thumbnailUrl(data['thumbnail']);
-      results.add({
-        'videoId': videoId,
-        'title': title,
-        'artist': artist,
-        'image': image,
-      });
+      final duration = data['fixedColumns'] is List &&
+              (data['fixedColumns'] as List).isNotEmpty
+          ? _columnText((data['fixedColumns'] as List).first)
+          : '';
+      tracks.add(
+        Song(
+          id: 'ytm:$videoId',
+          title: title,
+          artist: artist.isEmpty ? 'Unknown Artist' : artist,
+          album: null,
+          imageUrl: image,
+          mediaUrl: '',
+          durationSeconds: _parseDuration(duration),
+          genre: 'YouTube Music',
+        ),
+      );
     }
-    return results;
+    return tracks;
+  }
+
+  List<YouTubeMusicEntity> _parseSearchEntities(
+    Map<String, dynamic> response,
+  ) {
+    final entities = <YouTubeMusicEntity>[];
+    final seen = <String>{};
+    for (final wrapper in _mapsWithKey(response, 'musicTwoRowItemRenderer')) {
+      final item = wrapper['musicTwoRowItemRenderer'];
+      if (item is! Map) continue;
+      final data = Map<String, dynamic>.from(item);
+      final endpoint = _firstMap(data, 'browseEndpoint');
+      final browseId = _string(endpoint?['browseId']);
+      final title = _rendererText(data['title']);
+      if (browseId.isEmpty || title.isEmpty || !seen.add(browseId)) continue;
+
+      final entity = _entityFromData(data, browseId, title);
+      if (entity != null) entities.add(entity);
+    }
+
+    for (final wrapper in _mapsWithKey(
+      response,
+      'musicResponsiveListItemRenderer',
+    )) {
+      final item = wrapper['musicResponsiveListItemRenderer'];
+      if (item is! Map) continue;
+      final data = Map<String, dynamic>.from(item);
+      final playlistData = data['playlistItemData'];
+      final videoId = playlistData is Map
+          ? _string(playlistData['videoId'])
+          : _string(_firstMap(data, 'watchEndpoint')?['videoId']);
+      if (videoId.isNotEmpty) continue;
+      final endpoint = _firstMap(data, 'browseEndpoint');
+      final browseId = _string(endpoint?['browseId']);
+      if (browseId.isEmpty || !seen.add(browseId)) continue;
+      final columns = data['flexColumns'];
+      final title = columns is List && columns.isNotEmpty
+          ? _columnText(columns[0])
+          : '';
+      if (title.isEmpty) continue;
+      final subtitle = columns is List && columns.length > 1
+          ? _columnText(columns[1])
+          : '';
+      final entity = _entityFromData(
+        data,
+        browseId,
+        title,
+        subtitle: subtitle,
+      );
+      if (entity != null) entities.add(entity);
+    }
+    return entities;
+  }
+
+  YouTubeMusicEntity? _entityFromData(
+    Map<String, dynamic> data,
+    String browseId,
+    String title, {
+    String? subtitle,
+  }) {
+    final pageType = _string(
+      _firstMap(data, 'browseEndpointContextMusicConfig')?['pageType'],
+    ).toUpperCase();
+    final type = pageType.contains('ARTIST') || browseId.startsWith('UC')
+        ? YouTubeMusicEntityType.artist
+        : pageType.contains('PLAYLIST') ||
+              browseId.startsWith('VL') ||
+              browseId.startsWith('PL')
+        ? YouTubeMusicEntityType.playlist
+        : YouTubeMusicEntityType.album;
+    return YouTubeMusicEntity(
+      title: title,
+      subtitle: subtitle ?? _rendererText(data['subtitle']),
+      imageUrl: _thumbnailUrl(data['thumbnailRenderer'] ?? data['thumbnail']),
+      browseId: browseId,
+      type: type,
+    );
+  }
+
+  String? _continuationToken(Map<String, dynamic> response) {
+    for (final key in ['nextContinuationData', 'continuationCommand']) {
+      for (final wrapper in _mapsWithKey(response, key)) {
+        final value = wrapper[key];
+        if (value is Map) {
+          final token = _string(value['continuation'] ?? value['token']);
+          if (token.isNotEmpty) return token;
+        }
+      }
+    }
+    return null;
   }
 
   Map<String, String> _bestSeed(List<Map<String, String>> items, Song current) {

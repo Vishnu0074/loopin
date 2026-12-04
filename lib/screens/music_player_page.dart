@@ -2291,42 +2291,49 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
           );
         }
-        return Material(
+        return _SwipeToDeleteTile(
           key: ObjectKey(track),
-          type: MaterialType.transparency,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                track.imageUrl,
-                width: 44,
-                height: 44,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(
+          canDismiss: !active && _audio.queue.length > 1,
+          borderRadius: 10,
+          onDismissed: () => unawaited(
+            _audio.removeFromQueue(actualIndex, expectedSongId: track.id),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  track.imageUrl,
                   width: 44,
                   height: 44,
-                  child: Icon(Icons.music_note_rounded),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(Icons.music_note_rounded),
+                  ),
                 ),
               ),
-            ),
-            title: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? accent : Colors.white,
+              title: Text(
+                track.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: active ? accent : Colors.white,
+                ),
               ),
+              subtitle: Text(
+                track.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+              trailing: handle,
+              onTap: () => _audio.playAtIndex(actualIndex),
             ),
-            subtitle: Text(
-              track.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
-            ),
-            trailing: handle,
-            onTap: () => _audio.playAtIndex(actualIndex),
           ),
         );
       },
@@ -3026,14 +3033,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           child: _actionTileContent(
             _v2EngineEnabled
                 ? Icons.auto_awesome_rounded
-                : Icons.graphic_eq_rounded,
-            _engineLoading
-                ? 'Loading'
-                : _engineUpdating
-                ? 'Switching'
-                : _v2EngineEnabled
+                : Icons.auto_awesome_rounded,
+             _v2EngineEnabled
                 ? 'V2'
-                : 'Loopin',
+                : 'V2',
             onTap: _onRecommendationEngineTap,
             active: _v2EngineEnabled,
           ),

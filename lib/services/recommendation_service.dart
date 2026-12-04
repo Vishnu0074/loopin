@@ -36,9 +36,8 @@ class RecommendationService {
   /// filtered queue returned by Django.
   void recordQueueGenerated(Iterable<Song> songs) {
     final batch = songs.where((song) => song.id.isNotEmpty).toList();
-    for (final song in batch) {
-      _sendEvent(song, 'queue_generate');
-    }
+    // Generated candidates are recommendation telemetry, not listening
+    // events. Keep local diagnostics without polluting /listening/events/.
     _recommendationLog.record('recommendation.generated_batch', {
       'count': batch.length,
       'tracks': batch.take(50).map((song) => {
@@ -48,7 +47,7 @@ class RecommendationService {
         'album': song.album,
       }).toList(),
     });
-    _recommendationLog.info('Recorded generated queue songs for backend filtering (${batch.length})');
+    _recommendationLog.info('Generated queue locally; no listening events submitted (${batch.length})');
   }
 
   Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(

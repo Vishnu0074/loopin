@@ -3026,14 +3026,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           child: _actionTileContent(
             _v2EngineEnabled
                 ? Icons.auto_awesome_rounded
-                : Icons.graphic_eq_rounded,
-            _engineLoading
-                ? 'Loading'
-                : _engineUpdating
-                ? 'Switching'
-                : _v2EngineEnabled
+                : Icons.auto_awesome_rounded,
+             _v2EngineEnabled
                 ? 'V2'
-                : 'Loopin',
+                : 'V2',
             onTap: _onRecommendationEngineTap,
             active: _v2EngineEnabled,
           ),

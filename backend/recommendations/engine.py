@@ -819,9 +819,10 @@ def _diversify_personal_mix(songs, limit):
     selected_ids = set()
     artist_counts = Counter()
     album_counts = Counter()
-    cursors = {key: 0 for key in buckets}
-
     def fill_with_artist_cap(max_per_artist):
+        # Each pass gets fresh cursors so candidates skipped by the strict
+        # artist cap can be reconsidered by the relaxed fallback pass.
+        cursors = {key: 0 for key in buckets}
         made_progress = True
         while made_progress and len(selected) < limit:
             made_progress = False

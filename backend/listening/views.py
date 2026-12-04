@@ -33,14 +33,14 @@ class EventView(APIView):
         if isinstance(batch_events, list):
             processed_ids = []
             for payload in batch_events:
-                if not isinstance(payload, dict) or payload.get('event_type') not in ('progress', 'played'):
-                    return Response({'detail': 'Only progress and played events are accepted in a batch.'}, status=400)
+                if not isinstance(payload, dict) or payload.get('event_type') not in ('progress', 'played', 'complete', 'skip'):
+                    return Response({'detail': 'Only progress, played, complete and skip events are accepted in a batch.'}, status=400)
                 event_type = payload.get('event_type')
                 metadata = payload.get('metadata') if isinstance(payload.get('metadata'), dict) else {}
                 client_event_id = str(metadata.get('client_event_id') or '').strip()
                 if not client_event_id:
                     return Response({'detail': 'client_event_id is required for batched listening events.'}, status=400)
-                if ListeningEvent.objects.filter(user=request.user, event_type__in=('progress', 'played'), metadata__client_event_id=client_event_id).exists():
+                if ListeningEvent.objects.filter(user=request.user, event_type__in=('progress', 'played', 'complete', 'skip'), metadata__client_event_id=client_event_id).exists():
                     processed_ids.append(client_event_id)
                     continue
                 serializer = ListeningEventSerializer(data=payload)
@@ -49,8 +49,8 @@ class EventView(APIView):
                 if is_blocked_album(data.get('album')):
                     return Response({'detail': 'This album is unavailable on Loopin.'}, status=400)
                 listened = max(0.0, min(float(data.get('position_seconds') or 0), 180.0))
-                if listened <= 0:
-                    return Response({'detail': 'Listening events must contain positive listening time.'}, status=400)
+                if event_type in ('progress', 'played') and listened <= 0:
+                    return Response({'detail': 'Progress and played events must contain positive listening time.'}, status=400)
                 event = serializer.save(user=request.user, position_seconds=listened)
                 if event_type == 'played':
                     now = timezone.now()
@@ -72,6 +72,20 @@ class EventView(APIView):
                             play_count=F('play_count') + 1,
                             last_played_at=now,
                         )
+                elif event_type in ('complete', 'skip'):
+                    history = ListeningHistory.objects.filter(user=request.user, song_id=event.song_id).first()
+                    if history:
+                        updates = {}
+                        if event_type == 'complete':
+                            updates['completion_count'] = F('completion_count') + 1
+                        else:
+                            updates['skip_count'] = F('skip_count') + 1
+                            if listened < 30:
+                                updates['early_skip_count'] = F('early_skip_count') + 1
+                            elif event.duration_seconds > 0 and listened / event.duration_seconds >= 0.8:
+                                updates['late_skip_count'] = F('late_skip_count') + 1
+                        if updates:
+                            ListeningHistory.objects.filter(pk=history.pk).update(**updates)
                 processed_ids.append(client_event_id)
             return Response({'ok': True, 'processed_ids': processed_ids}, status=200)
 
@@ -383,7 +397,7 @@ class StatsView(APIView):
         # Daily play counts for streak heatmap over the past 365 days
         one_year_ago = (now - timedelta(days=365)).date()
         daily_play_counts = (
-            listening_events.filter(event_type__in=('played', 'complete', 'skip'), created_at__date__gte=one_year_ago)
+            listening_events.filter(event_type='played', created_at__date__gte=one_year_ago)
             .values('created_at__date')
             .annotate(count=Count('id'))
         )

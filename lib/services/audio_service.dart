@@ -22,6 +22,8 @@ import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
 import 'auth_service.dart';
+import 'playback_cache_plan.dart';
+import 'playback_cache_service.dart';
 import 'realtime_player_service.dart';
 import 'media_session_service_stub.dart'
     if (dart.library.js_interop) 'media_session_service_web.dart';
@@ -117,6 +119,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   int _playSelectionGeneration = 0;
   int _transitionGeneration = 0;
   Future<void> _queueMutationJob = Future<void>.value();
+  final _playbackCache = PlaybackCacheService();
+  Timer? _cacheDebounce;
+  Timer? _cacheRetryTimer;
+  String? _cacheWindowKey;
   Future<void> _remoteCommandJob = Future<void>.value();
   Future<void>? _seekJob;
   Duration? _pendingSeekPosition;
@@ -231,6 +237,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // previous ordering made AudioPlayer readiness depend on a Django round-trip
     // (and its 20s HTTP timeout), even when a song already had a direct URL.
     _player = AudioPlayer();
+    unawaited(_playbackCache.ensureReady());
     try {
       final savedPool = await AppStorage().read(
         key: 'loopin_pool_playback_active',
@@ -250,6 +257,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _indexSubscription = _player!.currentIndexStream.listen((index) {
       _currentIndex = index;
       if (_replacingQueue) return;
+      _scheduleUpcomingCache();
       _currentIndexController.add(index);
 
       final song = index != null && index >= 0 && index < _queue.length
@@ -574,6 +582,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     bool poolMode = false,
   }) async {
     if (songs.isEmpty) return;
+    await _playbackCache.ensureReady();
     final activePlayer = await player;
     final previousMutation = _queueMutationJob;
     final mutationDone = Completer<void>();
@@ -608,20 +617,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _dismissedRecommendationKeys.clear();
       _manualTransitionInProgress = false;
 
-      final sources = songs
-          .map(
-            (song) => AudioSource.uri(
-              Uri.parse(song.mediaUrl),
-              tag: MediaItem(
-                id: song.id,
-                album: song.album ?? 'Loopin',
-                title: song.title,
-                artist: song.artist,
-                artUri: Uri.tryParse(song.imageUrl),
-              ),
-            ),
-          )
-          .toList();
+      final sources = songs.map(_audioSourceFor).toList();
       final safeIndex = initialIndex.clamp(0, sources.length - 1);
       final nextPlaylist = ConcatenatingAudioSource(children: sources);
 
@@ -651,7 +647,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         _replacingQueue = false;
       }
 
-      _queueController.add(List.unmodifiable(_queue));
+      _publishQueue();
       _currentIndexController.add(_currentIndex);
       final selectedSong = _queue[safeIndex];
       _syncWebMediaSession(song: selectedSong);
@@ -830,27 +826,18 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       for (final song in resolved) {
-        if (song.mediaUrl.isEmpty) continue;
+        if (song.mediaUrl.isEmpty && _playbackCache.readyPath(song.id) == null) {
+          continue;
+        }
         if (_queue.any((existing) => existing.id == song.id)) continue;
         try {
-          await playlist.add(
-            AudioSource.uri(
-              Uri.parse(song.mediaUrl),
-              tag: MediaItem(
-                id: song.id,
-                album: song.album ?? 'Loopin',
-                title: song.title,
-                artist: song.artist,
-                artUri: Uri.tryParse(song.imageUrl),
-              ),
-            ),
-          );
+          await playlist.add(_audioSourceFor(song));
           if (queueGeneration != _queueGeneration ||
               !identical(_playlist, playlist)) {
             return;
           }
           _queue = [..._queue, song];
-          _queueController.add(List.unmodifiable(_queue));
+          _publishQueue();
         } catch (_) {}
       }
     }
@@ -1520,18 +1507,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               )) {
             continue;
           }
-          await playlist.add(
-            AudioSource.uri(
-              Uri.parse(playable.mediaUrl),
-              tag: MediaItem(
-                id: playable.id,
-                album: playable.album ?? 'Loopin',
-                title: playable.title,
-                artist: playable.artist,
-                artUri: Uri.tryParse(playable.imageUrl),
-              ),
-            ),
-          );
+          await playlist.add(_audioSourceFor(playable));
           if (queueGeneration != _queueGeneration ||
               !identical(_playlist, playlist)) {
             return;
@@ -1569,7 +1545,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
       }
 
-      _queueController.add(List.unmodifiable(_queue));
+      _publishQueue();
       if (added > 0) {
         // Publish immediately so web, mobile, and desktop followers all receive
         // the exact same ordered queue without waiting for a position tick.
@@ -1917,7 +1893,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     await playlist.insert(insertAt, _audioSourceFor(playable));
     _queue = List<Song>.of(_queue)..insert(insertAt, playable);
     _currentIndex = activePlayer.currentIndex ?? current;
-    _queueController.add(List.unmodifiable(_queue));
+    _publishQueue();
     _currentIndexController.add(_currentIndex);
     unawaited(_syncRealtime(force: true));
   }
@@ -1940,7 +1916,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     final playable = await _prepareQueueSong(song);
     await playlist.add(_audioSourceFor(playable));
     _queue = [..._queue, playable];
-    _queueController.add(List.unmodifiable(_queue));
+    _publishQueue();
     unawaited(_syncRealtime(force: true));
   }
 
@@ -1978,16 +1954,163 @@ class GlobalAudioService with WidgetsBindingObserver {
     );
   }
 
-  AudioSource _audioSourceFor(Song song) => AudioSource.uri(
-    Uri.parse(song.mediaUrl),
-    tag: MediaItem(
-      id: song.id,
-      album: song.album ?? 'Loopin',
-      title: song.title,
-      artist: song.artist,
-      artUri: Uri.tryParse(song.imageUrl),
-    ),
+  MediaItem _mediaItemFor(Song song) => MediaItem(
+    id: song.id,
+    album: song.album ?? 'Loopin',
+    title: song.title,
+    artist: song.artist,
+    artUri: Uri.tryParse(song.imageUrl),
   );
+
+  AudioSource _networkSourceFor(Song song) => AudioSource.uri(
+    Uri.parse(song.mediaUrl),
+    tag: _mediaItemFor(song),
+  );
+
+  AudioSource _audioSourceFor(Song song) {
+    final cached = _playbackCache.readyPath(song.id);
+    if (cached != null) {
+      return AudioSource.file(cached, tag: _mediaItemFor(song));
+    }
+    return _networkSourceFor(song);
+  }
+
+  void _publishQueue() {
+    _queueController.add(List.unmodifiable(_queue));
+    _scheduleUpcomingCache();
+  }
+
+  /// Keep the next three tracks on disk so playback can continue on a weak
+  /// connection. Queue bursts are collapsed so a refill does not restart the
+  /// download that is already in progress.
+  void _scheduleUpcomingCache() {
+    if (kIsWeb) return;
+    _cacheDebounce?.cancel();
+    _cacheDebounce = Timer(
+      const Duration(milliseconds: 400),
+      _startUpcomingCache,
+    );
+  }
+
+  void _startUpcomingCache() {
+    _cacheDebounce = null;
+    if (_replacingQueue) {
+      _scheduleUpcomingCache();
+      return;
+    }
+    final upcoming = upcomingSongsToCache(_queue, _currentIndex);
+    final key =
+        '${_currentIndex ?? -1}:${upcoming.map((song) => song.id).join('|')}';
+    if (key == _cacheWindowKey) return;
+    _cacheWindowKey = key;
+    _cacheRetryTimer?.cancel();
+    _cacheRetryTimer = null;
+    if (upcoming.isNotEmpty) {
+      _audioLog.info(
+        'AUDIO caching the next ${upcoming.length} tracks for offline playback',
+      );
+    }
+    unawaited(_runUpcomingCache(key, upcoming));
+  }
+
+  Future<void> _runUpcomingCache(String key, List<Song> upcoming) async {
+    try {
+      final result = await _playbackCache.prefetch(
+        songs: upcoming,
+        pinnedIds: _pinnedPlaybackCacheIds(upcoming),
+        refreshUrl: (song) =>
+            _resolvePlaybackUrl(song, quality: _audioSettings.quality),
+        onReady: (song, path) {
+          unawaited(_promoteCachedTrack(song.id));
+        },
+      );
+      if (_cacheWindowKey != key) return;
+      if (result == PlaybackCacheRun.incomplete) {
+        _cacheWindowKey = null;
+        _cacheRetryTimer?.cancel();
+        _cacheRetryTimer = Timer(
+          const Duration(seconds: 15),
+          _scheduleUpcomingCache,
+        );
+      }
+    } catch (error) {
+      _audioLog.warning('AUDIO playback cache failed: $error');
+      if (_cacheWindowKey == key) {
+        _cacheWindowKey = null;
+        _cacheRetryTimer?.cancel();
+        _cacheRetryTimer = Timer(
+          const Duration(seconds: 15),
+          _scheduleUpcomingCache,
+        );
+      }
+    }
+  }
+
+  Set<String> _pinnedPlaybackCacheIds(List<Song> upcoming) {
+    final pinned = upcoming.map((song) => song.id).toSet();
+    final index = _currentIndex;
+    if (index != null && index >= 0 && index < _queue.length) {
+      pinned.add(_queue[index].id);
+      if (index > 0) pinned.add(_queue[index - 1].id);
+    }
+    final playlist = _playlist;
+    if (playlist != null) {
+      final limit = playlist.children.length < _queue.length
+          ? playlist.children.length
+          : _queue.length;
+      for (var i = 0; i < limit; i++) {
+        final child = playlist.children[i];
+        if (child is UriAudioSource && child.uri.isScheme('file')) {
+          pinned.add(_queue[i].id);
+        }
+      }
+    }
+    return pinned;
+  }
+
+  Future<void> _promoteCachedTrack(String songId) async {
+    final previousMutation = _queueMutationJob;
+    final mutationDone = Completer<void>();
+    _queueMutationJob = mutationDone.future;
+    try {
+      await previousMutation;
+      final playlist = _playlist;
+      final activePlayer = _player;
+      if (playlist == null || activePlayer == null || _replacingQueue) return;
+      final current = activePlayer.currentIndex ?? _currentIndex ?? -1;
+      if (_playbackCache.readyPath(songId) == null) return;
+      for (
+        var index = current + 1;
+        index < _queue.length && index < playlist.children.length;
+        index++
+      ) {
+        if (_queue[index].id != songId) continue;
+        if (!shouldPromoteCachedTrack(
+          trackIndex: index,
+          currentIndex: current,
+          duration: activePlayer.duration,
+          position: activePlayer.position,
+        )) {
+          continue;
+        }
+        final child = playlist.children[index];
+        if (child is UriAudioSource && child.uri.isScheme('file')) continue;
+        final song = _queue[index];
+        await playlist.removeAt(index);
+        try {
+          await playlist.insert(index, _audioSourceFor(song));
+        } catch (error) {
+          await playlist.insert(index, _networkSourceFor(song));
+          rethrow;
+        }
+        _audioLog.info('AUDIO upcoming track ready offline: ${song.title}');
+      }
+    } catch (error) {
+      _audioLog.warning('AUDIO cache swap failed for $songId: $error');
+    } finally {
+      mutationDone.complete();
+    }
+  }
 
   Future<void> removeFromQueue(int index, {String? expectedSongId}) async {
     if (!_realtime.isPlaybackOwner) return;
@@ -2037,7 +2160,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
 
       _queue = List.of(_queue)..removeAt(index);
-      _queueController.add(List.unmodifiable(_queue));
+      _publishQueue();
       _currentIndex = player.currentIndex;
       _currentIndexController.add(_currentIndex);
       unawaited(_syncRealtime(force: true));
@@ -2076,7 +2199,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     // Update local queue synchronously so ReorderableListView does not blink
     // the item back to its original position while playlist.move awaits.
     _queue = reordered;
-    _queueController.add(List.unmodifiable(_queue));
+    _publishQueue();
 
     try {
       final player = await this.player;
@@ -2086,7 +2209,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_syncRealtime(force: true));
     } catch (_) {
       _queue = previousQueue;
-      _queueController.add(List.unmodifiable(_queue));
+      _publishQueue();
       rethrow;
     }
   }
@@ -2257,19 +2380,11 @@ class GlobalAudioService with WidgetsBindingObserver {
                   !identical(_playlist, activePlaylist)) {
                 return;
               }
-              if (song.mediaUrl.isEmpty) continue;
-              await activePlaylist.add(
-                AudioSource.uri(
-                  Uri.parse(song.mediaUrl),
-                  tag: MediaItem(
-                    id: song.id,
-                    album: song.album ?? 'Loopin',
-                    title: song.title,
-                    artist: song.artist,
-                    artUri: Uri.tryParse(song.imageUrl),
-                  ),
-                ),
-              );
+              if (song.mediaUrl.isEmpty &&
+                  _playbackCache.readyPath(song.id) == null) {
+                continue;
+              }
+              await activePlaylist.add(_audioSourceFor(song));
               if (_realtime.isPlaybackOwner ||
                   queueGeneration != _queueGeneration ||
                   !identical(_playlist, activePlaylist)) {
@@ -2277,7 +2392,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               }
               _queue = [..._queue, song];
             }
-            _queueController.add(List.unmodifiable(_queue));
+            _publishQueue();
             // The current source remains loaded and playback continues.
             if (trackChanged) {
               final target = _queue.indexWhere(
@@ -2523,19 +2638,10 @@ class GlobalAudioService with WidgetsBindingObserver {
             !identical(_playlist, playlist)) {
           return;
         }
-        if (song.mediaUrl.isEmpty) continue;
-        await playlist.add(
-          AudioSource.uri(
-            Uri.parse(song.mediaUrl),
-            tag: MediaItem(
-              id: song.id,
-              album: song.album ?? 'Loopin',
-              title: song.title,
-              artist: song.artist,
-              artUri: Uri.tryParse(song.imageUrl),
-            ),
-          ),
-        );
+        if (song.mediaUrl.isEmpty && _playbackCache.readyPath(song.id) == null) {
+          continue;
+        }
+        await playlist.add(_audioSourceFor(song));
         if (_realtime.isPlaybackOwner ||
             queueGeneration != _queueGeneration ||
             !identical(_playlist, playlist)) {
@@ -2543,7 +2649,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         }
         _queue = [..._queue, song];
       }
-      _queueController.add(List.unmodifiable(_queue));
+      _publishQueue();
       return;
     }
     // Full queue replacement can interrupt a playing source. This handler
@@ -2940,24 +3046,16 @@ class GlobalAudioService with WidgetsBindingObserver {
             genre: song.genre,
             lyricsId: song.lyricsId,
           );
-    await playlist.add(
-      AudioSource.uri(
-        Uri.parse(playable.mediaUrl),
-        tag: MediaItem(
-          id: playable.id,
-          album: playable.album ?? 'Loopin',
-          title: playable.title,
-          artist: playable.artist,
-          artUri: Uri.tryParse(playable.imageUrl),
-        ),
-      ),
-    );
+    await playlist.add(_audioSourceFor(playable));
     _queue = [..._queue, playable];
-    _queueController.add(List.unmodifiable(_queue));
+    _publishQueue();
     unawaited(_syncRealtime(force: true));
   }
 
   void dispose() {
+    _cacheDebounce?.cancel();
+    _cacheRetryTimer?.cancel();
+    _playbackCache.dispose();
     _backgroundSyncTimer?.cancel();
     _stopListeningHeartbeat();
     WidgetsBinding.instance.removeObserver(this);

@@ -503,7 +503,7 @@ class RecommendationEngineTests(TestCase):
         ])
         self.assertEqual([item["id"] for item in result], ["collab-taste-1"])
 
-    def test_preferences_affect_regular_recommendations_20_percent_and_loopin_mix_80_percent(self):
+    def test_explicit_preference_weight_can_prioritize_onboarding_preferences(self):
         profile = self.user.profile
         profile.preferred_languages = ["Hindi"]
         profile.preferred_artists = ["Preferred Artist"]
@@ -539,3 +539,83 @@ class RecommendationEngineTests(TestCase):
             preference_weight=0.80,
         )
         self.assertEqual(mix[0]["id"], "pref-song")
+
+    def test_mix_discovery_includes_languages_learned_from_listening_history(self):
+        from .engine import _taste_queries
+
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user,
+            song_id="history-language-1",
+            title="Malayalam Favourite",
+            artist="History Artist",
+            metadata={"genre": "Melodic", "language": "Malayalam"},
+            play_count=12,
+            completion_count=8,
+            first_played_at=now - timedelta(days=5),
+            last_played_at=now - timedelta(days=1),
+        )
+
+        queries = _taste_queries(self.user, {}, preference_weight=0.35)
+
+        self.assertIn("History Artist", queries)
+        self.assertIn("Melodic music", queries)
+        self.assertIn("Malayalam songs", queries)
+
+    def test_personal_mix_fetches_a_wider_history_led_candidate_pool(self):
+        from .engine import build_personal_mix
+
+        candidates = [
+            self.song("mix-a", "Artist A"),
+            self.song("mix-b", "Artist B"),
+            self.song("mix-c", "Artist C"),
+        ]
+        with patch("recommendations.engine.build_recommendations", return_value=candidates) as build:
+            songs = build_personal_mix(self.user, limit=10)
+
+        build.assert_called_once_with(
+            self.user, {}, [], [], 20, preference_weight=0.35
+        )
+        self.assertEqual({song["id"] for song in songs}, {"mix-a", "mix-b", "mix-c"})
+
+    def test_personal_mix_interleaves_artists_and_limits_artist_repetition(self):
+        from .engine import _diversify_personal_mix
+
+        ranked = [
+            self.song("artist-a-1", "Artist A"),
+            self.song("artist-a-2", "Artist A"),
+            self.song("artist-a-3", "Artist A"),
+            self.song("artist-a-4", "Artist A"),
+            self.song("artist-b-1", "Artist B"),
+            self.song("artist-b-2", "Artist B"),
+            self.song("artist-c-1", "Artist C"),
+        ]
+
+        songs = _diversify_personal_mix(ranked, limit=7)
+
+        self.assertEqual(
+            [song["id"] for song in songs[:3]],
+            ["artist-a-1", "artist-b-1", "artist-c-1"],
+        )
+        counts = {}
+        for song in songs:
+            counts[song["artist"]] = counts.get(song["artist"], 0) + 1
+        self.assertLessEqual(counts.get("Artist A", 0), 5)
+
+    def test_personal_mix_never_returns_more_than_two_tracks_from_one_album(self):
+        from .engine import _diversify_personal_mix
+
+        ranked = [
+            self.song("album-a-1", "Artist A", album="Shared Album"),
+            self.song("album-b-1", "Artist B", album="Shared Album"),
+            self.song("album-c-1", "Artist C", album="Shared Album"),
+            self.song("album-d-1", "Artist D", album="Other Album"),
+        ]
+
+        songs = _diversify_personal_mix(ranked, limit=4)
+
+        self.assertEqual(
+            sum(song["album"] == "Shared Album" for song in songs),
+            2,
+        )
+

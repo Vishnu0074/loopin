@@ -323,8 +323,12 @@ def _discover(user, current, supplied, preference_weight=0.20):
         queries = ["top hits", "trending songs"]
     # JioSaavn's first page is stable and chart-heavy. Rotate pages by queue
     # generation so repeated refills explore different candidates predictably.
+    # Queue generation is no longer stored as a listening event. Rotate
+    # discovery pages from genuine listening activity instead.
     generation_index = (
-        ListeningEvent.objects.filter(user=user, event_type="queue_generate").count()
+        ListeningEvent.objects.filter(
+            user=user, event_type__in=("play", "played", "complete", "skip", "progress")
+        ).count()
         if user and user.is_authenticated else timezone.now().timetuple().tm_yday
     )
     page_by_query = {

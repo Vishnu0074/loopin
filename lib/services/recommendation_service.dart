@@ -1,8 +1,10 @@
+import 'dart:async';
 import '../models/song.dart';
 import 'debug_log_service.dart';
 import 'auth_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
+import 'stats_service.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
@@ -20,15 +22,30 @@ class RecommendationService {
   RecommendationService._internal();
 
   void recordPlay(Song song) {
-    _sendEvent(song, 'play');
+    // A track start is not proof that the listener actually played the song.
+    // The listening tracker submits `played` only after 120 seconds listened.
+    _recommendationLog.record('listening.track_started', {
+      'song_id': song.id,
+      'title': song.title,
+    });
   }
 
   void recordCompletion(Song song, {String? sessionId}) {
-    _sendEvent(song, 'complete', position: song.durationSeconds?.toDouble() ?? 0, sessionId: sessionId);
+    unawaited(StatsService().recordPlaybackMarker(
+      song,
+      'complete',
+      positionSeconds: song.durationSeconds?.toDouble() ?? 0,
+      sessionId: sessionId,
+    ));
   }
 
   void recordSkip(Song song, {required Duration listened, String? sessionId}) {
-    _sendEvent(song, 'skip', position: listened.inSeconds.toDouble(), sessionId: sessionId);
+    unawaited(StatsService().recordPlaybackMarker(
+      song,
+      'skip',
+      positionSeconds: listened.inSeconds.toDouble(),
+      sessionId: sessionId,
+    ));
   }
 
   /// The backend now owns recommendation filtering. Flutter only reports which
@@ -36,9 +53,8 @@ class RecommendationService {
   /// filtered queue returned by Django.
   void recordQueueGenerated(Iterable<Song> songs) {
     final batch = songs.where((song) => song.id.isNotEmpty).toList();
-    for (final song in batch) {
-      _sendEvent(song, 'queue_generate');
-    }
+    // Generated candidates are recommendation telemetry, not listening
+    // events. Keep local diagnostics without polluting /listening/events/.
     _recommendationLog.record('recommendation.generated_batch', {
       'count': batch.length,
       'tracks': batch.take(50).map((song) => {
@@ -48,7 +64,7 @@ class RecommendationService {
         'album': song.album,
       }).toList(),
     });
-    _recommendationLog.info('Recorded generated queue songs for backend filtering (${batch.length})');
+    _recommendationLog.info('Generated queue locally; no listening events submitted (${batch.length})');
   }
 
   Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(
@@ -181,18 +197,6 @@ class RecommendationService {
     'tempo': song.tempo ?? 0,
     'genre': song.genre ?? '',
   };
-
-  Future<void> _sendEvent(Song song, String type, {double position = 0, String? sessionId}) async {
-    if (!await _services.enabled('listening_sync')) return;
-    try {
-      await _backend.post('/listening/events/', {
-        'song_id': song.id, 'title': song.title, 'artist': song.artist,
-        'album': song.album ?? '', 'event_type': type,
-        'position_seconds': position, 'duration_seconds': song.durationSeconds ?? 0,
-        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': song.genre ?? '', if (sessionId != null) 'session_id': sessionId},
-      });
-    } catch (_) {}
-  }
 
   bool isLiked(String songId) => _likedIds.contains(songId);
 

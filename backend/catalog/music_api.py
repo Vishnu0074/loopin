@@ -35,6 +35,8 @@ def _decrypt(value):
 
 def _quality(url, has320=False):
     if not url.startswith(('http://', 'https://')): return ''
+    # Match Android's automatic quality selection: prefer 320 kbps when
+    # JioSaavn marks the track as available at that quality.
     return re.sub(r'_(96|160|320)(?=[._])', '_320' if has320 else r'_160', url)
 
 def _artwork(url):
@@ -115,7 +117,13 @@ class MusicSearchView(APIView):
         try: page=max(1,int(request.query_params.get('page',1))); limit=min(30,max(1,int(request.query_params.get('limit',20))))
         except ValueError: return Response({'detail':'Invalid pagination.'},status=400)
         params={'__call':'search.getResults','q':query,'n':limit,'p':page,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}
-        response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12); response.raise_for_status(); data=response.json()
+        try:
+            response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12)
+            response.raise_for_status()
+            data=response.json()
+        except (requests.RequestException, ValueError) as exc:
+            # Keep provider outages from surfacing as an unhandled Django 500.
+            return Response({'detail':'Music search is temporarily unavailable.'},status=502)
         rows=data.get('results',[]) if isinstance(data,dict) else []
         if not isinstance(rows,list): rows=data.get('songs',{}).get('data',[]) if isinstance(data.get('songs'),dict) else []
         results=[]; seen=set()

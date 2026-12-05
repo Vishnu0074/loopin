@@ -27,7 +27,8 @@ def _recommendation_response(request):
         limit,
     )
     return Response({
-        "recommendations": recommendations,
+        # `queue` is the canonical key consumed by Flutter. Returning the same
+        # full song list again under `recommendations` nearly doubles egress.
         "queue": recommendations,
         "count": len(recommendations),
         "requested": limit,
@@ -72,7 +73,6 @@ class PersonalMixView(APIView):
             limit = 25
         songs = build_personal_mix(request.user, limit=limit)
         return Response({
-            "recommendations": songs,
             "queue": songs,
             "count": len(songs),
             "source": "loopin_mix",

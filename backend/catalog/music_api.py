@@ -3,7 +3,7 @@ import html
 import re
 
 import requests
-from django.http import StreamingHttpResponse
+from django.http import HttpResponseRedirect, StreamingHttpResponse
 from Crypto.Cipher import DES
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import AccessToken
@@ -35,6 +35,8 @@ def _decrypt(value):
 
 def _quality(url, has320=False):
     if not url.startswith(('http://', 'https://')): return ''
+    # Match Android's automatic quality selection: prefer 320 kbps when
+    # JioSaavn marks the track as available at that quality.
     return re.sub(r'_(96|160|320)(?=[._])', '_320' if has320 else r'_160', url)
 
 def _artwork(url):
@@ -115,14 +117,24 @@ class MusicSearchView(APIView):
         try: page=max(1,int(request.query_params.get('page',1))); limit=min(30,max(1,int(request.query_params.get('limit',20))))
         except ValueError: return Response({'detail':'Invalid pagination.'},status=400)
         params={'__call':'search.getResults','q':query,'n':limit,'p':page,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}
-        response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12); response.raise_for_status(); data=response.json()
+        try:
+            response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12)
+            response.raise_for_status()
+            data=response.json()
+        except (requests.RequestException, ValueError) as exc:
+            # Keep provider outages from surfacing as an unhandled Django 500.
+            return Response({'detail':'Music search is temporarily unavailable.'},status=502)
         rows=data.get('results',[]) if isinstance(data,dict) else []
         if not isinstance(rows,list): rows=data.get('songs',{}).get('data',[]) if isinstance(data.get('songs'),dict) else []
         results=[]; seen=set()
         for raw in rows:
             song=_song(raw)
             if song and song['id'] not in seen: seen.add(song['id']); results.append(song)
-        return Response({'results':results,'count':len(results),'page':page})
+        result = Response({'results':results,'count':len(results),'page':page})
+        # Public search results are identical for all users for a given query/page.
+        # Let browsers reuse them briefly instead of downloading the same JSON again.
+        result['Cache-Control'] = 'public, max-age=300'
+        return result
 
 class MusicStreamView(APIView):
     # The resolved media URL is public catalog metadata. The proxy path still
@@ -141,6 +153,16 @@ class MusicStreamView(APIView):
         raw=rows[0] if isinstance(rows,list) and rows and isinstance(rows[0],dict) else None
         song=_song(raw) if raw else None
         if not song or not song['media_url']: return Response({'detail':'No playable stream found.'},status=404)
+
+        # Web playback should not relay the audio bytes through Render. A
+        # lightweight redirect lets the browser fetch the media directly from
+        # the provider, while preserving the existing proxy as a fallback for
+        # clients that explicitly request it.
+        if request.query_params.get('redirect') == '1':
+            redirect = HttpResponseRedirect(song['media_url'])
+            redirect['Cache-Control'] = 'no-store'
+            redirect['Referrer-Policy'] = 'no-referrer'
+            return redirect
 
         if request.query_params.get('proxy') == '1':
             token=request.query_params.get('token')
@@ -179,4 +201,8 @@ class MusicStreamView(APIView):
             response['Access-Control-Expose-Headers']='Content-Length, Content-Range, Accept-Ranges'
             return response
 
-        return Response({'media_url':song['media_url']})
+        result = Response({'media_url':song['media_url']})
+        # Stream URL lookup is metadata, not audio. Keep it browser-cacheable;
+        # the actual proxy audio response above remains no-store and uncached.
+        result['Cache-Control'] = 'public, max-age=300'
+        return result

@@ -139,10 +139,48 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('playlist owner can publish and unpublish a playlist', (
+    WidgetTester tester,
+  ) async {
+    final service = _FakePlaylistService();
+    final libraryBloc = LibraryBloc(service);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: libraryBloc,
+          child: PlaylistDetailPage(
+            playlist: Playlist(id: 1, name: 'Road Trip', songCount: 0),
+            api: service,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+
+    await tester.tap(find.text('Publish playlist'));
+    await tester.pump();
+    await tester.pump();
+    expect(service.lastVisibility, isTrue);
+    expect(find.text('Playlist is public'), findsOneWidget);
+
+    await tester.tap(find.text('Playlist is public'));
+    await tester.pump();
+    await tester.pump();
+    expect(service.lastVisibility, isFalse);
+    expect(find.text('Publish playlist'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 class _FakePlaylistService extends PlaylistService {
   Song? addedSong;
+  bool isPublic = false;
+  bool? lastVisibility;
 
   @override
   Future<Playlist> create(String name, {bool isPublic = false}) async {
@@ -157,8 +195,15 @@ class _FakePlaylistService extends PlaylistService {
   @override
   Future<Map<String, dynamic>> detail(int id) async => {
     'can_edit': true,
+    'is_public': isPublic,
     'songs': const [],
   };
+
+  @override
+  Future<void> setVisibility(int id, {required bool isPublic}) async {
+    this.isPublic = isPublic;
+    lastVisibility = isPublic;
+  }
 
   @override
   Future<Map<String, dynamic>> sources() async => {

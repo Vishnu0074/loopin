@@ -211,20 +211,23 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      // Persist the current partial segment locally. Network uploads remain
-      // batched and are sent on the next active three-minute window.
+      // Android playback is hosted by the media foreground service. Keep the
+      // three-minute event timer alive while that playback remains active;
+      // lifecycle visibility must not cancel listening uploads.
       unawaited(StatsService().flushPendingProgress());
       unawaited(_persistPlaybackSnapshot());
-      _stopListeningEventsTimer();
     }
     if (state == AppLifecycleState.resumed) {
-      if (_player?.playing == true && _realtime.isPlaybackOwner) {
+      if (defaultTargetPlatform == TargetPlatform.android &&
+          _player?.playing == true &&
+          _realtime.isPlaybackOwner) {
         _startListeningHeartbeat();
         _startListeningEventsTimer();
+        // Catch up immediately after suspension/reconnection instead of
+        // waiting for the next periodic tick. Failed uploads remain in outbox.
+        unawaited(StatsService().flushPendingProgress(sync: true));
       }
-      // Android can suspend the Dart isolate while the media foreground service
-      // keeps playback alive. Never close the socket on pause/background;
-      // instead reconnect and reconcile immediately when Flutter resumes.
+      // Reconnect and reconcile remote playback state when the UI returns.
       unawaited(_realtime.resume());
       unawaited(_syncRealtime(force: true));
     }

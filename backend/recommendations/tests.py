@@ -552,3 +552,59 @@ class RecommendationEngineTests(TestCase):
             2,
         )
 
+
+
+class RecommendationResponseBandwidthTests(TestCase):
+    """Keep recommendation responses from duplicating the same song array."""
+
+    def setUp(self):
+        from rest_framework.test import APIRequestFactory
+        from django.contrib.auth.models import AnonymousUser
+
+        self.factory = APIRequestFactory()
+        self.user = AnonymousUser()
+        self.songs = [{
+            "id": "song-1",
+            "title": "Song One",
+            "artist": "Artist One",
+            "album": "Album One",
+            "image_url": "https://cdn.example.test/song.jpg",
+            "media_url": "https://cdn.example.test/song.mp3",
+        }]
+
+    def _assert_single_song_list(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("queue", response.data)
+        self.assertNotIn("recommendations", response.data)
+        self.assertEqual(response.data["queue"], self.songs)
+
+    @patch("recommendations.views.service_map", return_value={})
+    @patch("recommendations.views.build_recommendations")
+    def test_discover_and_next_return_only_canonical_queue(self, build, _service_map):
+        from .views import DiscoverView, NextSongView
+
+        build.return_value = self.songs
+        for view in (DiscoverView, NextSongView):
+            request = self.factory.post("/", {}, format="json")
+            request.user = self.user
+            self._assert_single_song_list(view.as_view()(request))
+
+    @patch("recommendations.views.service_map", return_value={})
+    @patch("recommendations.views.build_personal_mix")
+    def test_mix_returns_only_canonical_queue(self, build, _service_map):
+        from .views import PersonalMixView
+
+        build.return_value = self.songs
+        request = self.factory.post("/", {}, format="json")
+        request.user = self.user
+        self._assert_single_song_list(PersonalMixView.as_view()(request))
+
+    @patch("recommendations.views.service_map", return_value={})
+    @patch("recommendations.views.build_repeat_playlist")
+    def test_repeat_returns_only_canonical_queue(self, build, _service_map):
+        from .views import RepeatPlaylistView
+
+        build.return_value = self.songs
+        request = self.factory.post("/", {}, format="json")
+        request.user = self.user
+        self._assert_single_song_list(RepeatPlaylistView.as_view()(request))

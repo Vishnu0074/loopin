@@ -36,6 +36,19 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  void _openPlaylists() {
+    final libraryBloc = context.read<LibraryBloc>();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BlocProvider.value(
+          value: libraryBloc,
+          child: const PlaylistsPage(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final audio = GlobalAudioService();
@@ -123,10 +136,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
             TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const PlaylistsPage()),
-              ),
+              onPressed: _openPlaylists,
               child: const Text('Open all'),
             ),
           ],
@@ -152,10 +162,7 @@ class _LibraryPageState extends State<LibraryPage> {
               'Create, reorder and build playlists from search, likes and recent plays.',
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const PlaylistsPage()),
-            ),
+            onTap: _openPlaylists,
           ),
         ),
       ],

@@ -13,6 +13,19 @@ import '../widgets/loopin_snackbar.dart';
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
  Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
+ Future<void> _openPlaylist(Playlist playlist) async {
+   final libraryBloc = context.read<LibraryBloc>();
+   await Navigator.push<void>(
+     context,
+     MaterialPageRoute<void>(
+       builder: (_) => BlocProvider.value(
+         value: libraryBloc,
+         child: PlaylistDetailPage(playlist: playlist),
+       ),
+     ),
+   );
+   if (mounted) await _load();
+ }
  Future<void> _create() async {
    final ctl = TextEditingController();
    bool isPublic = false;
@@ -106,7 +119,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         }
         final playlist = state.createdPlaylist!;
         context.read<LibraryBloc>().add(const PlaylistCreationAcknowledged());
-        Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: playlist))).then((_) => _load());
+        _openPlaylist(playlist);
       },
       child: BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, libraryState) {
@@ -204,10 +217,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: p)),
-        ).then((_) => _load()),
+        onTap: () => _openPlaylist(p),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Row(
@@ -274,7 +284,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(showOwner ? ' songs · ' : ' songs · '),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: p))).then((_) { _load(); }),
+      onTap: () => _openPlaylist(p),
     ),
   );
 }

@@ -13,15 +13,15 @@ void main() {
   test('reminder title variants stay short and personalized', () {
     expect(
       NotificationService.reminderTitleForUser('Vishnu', variant: 1),
-      'I love when you listen, Vishnu',
+      'I love when you listen, Vishnu ᴖ̈',
     );
     expect(
       NotificationService.reminderTitleForUser('Vishnu', variant: 2),
-      'Your music misses you, Vishnu',
+      'Your music misses you, Vishnu ᢉ𐭩',
     );
     expect(
       NotificationService.reminderTitleForUser('Vishnu', variant: 3),
-      'One more song, Vishnu?',
+      'One more song, Vishnu? .☘︎ ݁˖',
     );
   });
 

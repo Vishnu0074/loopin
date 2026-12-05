@@ -76,7 +76,7 @@ class MonochromeApi {
         final more = item['more_info'] is Map
             ? Map<String, dynamic>.from(item['more_info'] as Map)
             : <String, dynamic>{};
-        final artist = _firstString(item, ['primary_artists', 'singers', 'artist', 'subtitle']);
+        final artist = _primaryArtists(item, more);
         final album = _firstString(item, ['album']).isNotEmpty
             ? _firstString(item, ['album'])
             : _string(more, 'album');
@@ -327,6 +327,38 @@ class MonochromeApi {
       RegExp(r'(?<!\d)(50|150|320|500)x(?:50|150|320|500)(?=\.)'),
       '500x500',
     );
+  }
+
+  String _primaryArtists(
+    Map<String, dynamic> item,
+    Map<String, dynamic> more,
+  ) {
+    final direct = _firstString(item, ['primary_artists', 'singers', 'artist']);
+    if (direct.isNotEmpty) return direct;
+
+    final artistMap = more['artistMap'];
+    if (artistMap is Map) {
+      final primary = artistMap['primaryArtists'] ?? artistMap['primary_artists'];
+      if (primary is List) {
+        final names = primary
+            .whereType<Map>()
+            .map((artist) => _firstString(
+                  Map<String, dynamic>.from(artist),
+                  ['name', 'id'],
+                ))
+            .where((name) => name.isNotEmpty)
+            .toList();
+        if (names.isNotEmpty) return names.join(', ');
+      }
+      if (primary is String && primary.trim().isNotEmpty) {
+        return primary.trim();
+      }
+    }
+
+    final subtitle = _string(item, 'subtitle');
+    if (subtitle.isEmpty) return '';
+    final separator = subtitle.lastIndexOf(' - ');
+    return separator >= 0 ? subtitle.substring(0, separator).trim() : subtitle;
   }
 
   String _string(Map<String, dynamic> map, String key) =>

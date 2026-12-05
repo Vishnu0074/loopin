@@ -9,6 +9,7 @@ import 'package:loopin/models/playlist.dart';
 import 'package:loopin/models/song.dart';
 import 'package:loopin/screens/login_page.dart';
 import 'package:loopin/screens/playlists_page.dart';
+import 'package:loopin/screens/signup_page.dart';
 import 'package:loopin/screens/splash.dart';
 import 'package:loopin/services/auth_service.dart';
 import 'package:loopin/services/playlist_service.dart';
@@ -21,12 +22,10 @@ void main() {
     expect(find.byType(LoopinApp), findsOneWidget);
   });
 
-  testWidgets('SplashScreen renders and handles interactive touches', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: SplashScreen(),
-      ),
-    );
+  testWidgets('SplashScreen renders and handles interactive touches', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -38,7 +37,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   });
 
-  testWidgets('LoginPage renders minimal interface with fields and buttons', (WidgetTester tester) async {
+  testWidgets('LoginPage renders minimal interface with fields and buttons', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: BlocProvider(
@@ -56,6 +57,61 @@ void main() {
     expect(find.text('test@example.com'), findsOneWidget);
     expect(find.text('Continue as guest'), findsOneWidget);
     expect(find.text('Create one'), findsOneWidget);
+  });
+
+  testWidgets('successful signup returns to login with the email filled', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      BlocProvider(
+        create: (_) => AuthBloc(_FakeAuthService()),
+        child: MaterialApp(
+          home: BlocListener<AuthBloc, AuthState>(
+            listenWhen: (_, state) => state is AuthUnauthenticated,
+            listener: (context, state) {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+            },
+            child: const LoginPage(),
+          ),
+        ),
+      ),
+    );
+
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -250),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create one'));
+    await tester.tap(find.text('Create one'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(SignupPage), findsOneWidget);
+    expect(find.text('Join the loop.'), findsOneWidget);
+
+    final signupFields = find.descendant(
+      of: find.byType(SignupPage),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(signupFields.at(0), 'vishnu@gmail.com');
+    await tester.enterText(signupFields.at(1), '1234567890');
+    await tester.enterText(signupFields.at(2), 'password123');
+    await tester.enterText(signupFields.at(3), 'password123');
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignupPage), findsNothing);
+    expect(find.text('Sign In'), findsWidgets);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+      'vishnu@gmail.com',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('create playlist by name and stay on playlist list', (
@@ -123,7 +179,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
 
-    expect(find.text('Choose from your library or search music.'), findsOneWidget);
+    expect(
+      find.text('Choose from your library or search music.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('add-song-song-1')), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
     final cover = tester.widget<Image>(find.byType(Image));
@@ -184,12 +243,7 @@ class _FakePlaylistService extends PlaylistService {
 
   @override
   Future<Playlist> create(String name, {bool isPublic = false}) async {
-    return Playlist(
-      id: 1,
-      name: name,
-      songCount: 0,
-      isPublic: isPublic,
-    );
+    return Playlist(id: 1, name: name, songCount: 0, isPublic: isPublic);
   }
 
   @override
@@ -230,4 +284,14 @@ class _FakePlaylistService extends PlaylistService {
 
   @override
   Future<List<Song>> likedSongs() async => const [];
+}
+
+class _FakeAuthService extends AuthService {
+  @override
+  Future<void> register({
+    required String email,
+    required String phone,
+    required String password,
+    required String passwordConfirm,
+  }) async {}
 }

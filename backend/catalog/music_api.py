@@ -3,7 +3,7 @@ import html
 import re
 
 import requests
-from django.http import StreamingHttpResponse
+from django.http import HttpResponseRedirect, StreamingHttpResponse
 from Crypto.Cipher import DES
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import AccessToken
@@ -145,6 +145,16 @@ class MusicStreamView(APIView):
         raw=rows[0] if isinstance(rows,list) and rows and isinstance(rows[0],dict) else None
         song=_song(raw) if raw else None
         if not song or not song['media_url']: return Response({'detail':'No playable stream found.'},status=404)
+
+        # Web playback should not relay the audio bytes through Render. A
+        # lightweight redirect lets the browser fetch the media directly from
+        # the provider, while preserving the existing proxy as a fallback for
+        # clients that explicitly request it.
+        if request.query_params.get('redirect') == '1':
+            redirect = HttpResponseRedirect(song['media_url'])
+            redirect['Cache-Control'] = 'no-store'
+            redirect['Referrer-Policy'] = 'no-referrer'
+            return redirect
 
         if request.query_params.get('proxy') == '1':
             token=request.query_params.get('token')

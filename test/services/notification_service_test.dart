@@ -1,42 +1,38 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:loopin/models/auth_user.dart';
 import 'package:loopin/services/notification_service.dart';
 
 void main() {
-  test('reminder title uses the profile first name when available', () {
-    final user = AuthUser(
-      id: 1,
-      username: 'vishnu',
-      email: 'account@example.com',
-      phoneNumber: '',
-      firstName: 'Vishnu',
-    );
-
+  test('reminder title can include the cached display name', () {
     expect(
-      NotificationService.reminderTitleForUser(user),
+      NotificationService.reminderTitleForUser('Vishnu'),
       'Loopin misses you Vishnu♡ˎˊ˗',
     );
   });
 
-  test('reminder title falls back to a capitalized email prefix', () {
-    final user = AuthUser(
-      id: 1,
-      username: 'vishnu',
-      email: 'vishnu@gmail.com',
-      phoneNumber: '',
-    );
-
+  test('reminder title variants stay short and personalized', () {
     expect(
-      NotificationService.reminderTitleForUser(user),
-      'Loopin misses you Vishnu♡ˎˊ˗',
+      NotificationService.reminderTitleForUser('Vishnu', variant: 1),
+      'I love when you listen, Vishnu',
+    );
+    expect(
+      NotificationService.reminderTitleForUser('Vishnu', variant: 2),
+      'Your music misses you, Vishnu',
+    );
+    expect(
+      NotificationService.reminderTitleForUser('Vishnu', variant: 3),
+      'One more song, Vishnu?',
     );
   });
 
-  test('reminder title stays generic when no user identity is available', () {
+  test('reminder titles stay generic when no user name is cached', () {
     expect(
       NotificationService.reminderTitleForUser(null),
       'Loopin misses you ♡ˎˊ˗',
+    );
+    expect(
+      NotificationService.reminderTitleForUser(null, variant: 1),
+      'I love when you listen',
     );
   });
 }

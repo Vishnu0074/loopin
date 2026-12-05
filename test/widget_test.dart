@@ -3,10 +3,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:loopin/bloc/auth_bloc.dart';
+import 'package:loopin/bloc/library_bloc.dart';
 import 'package:loopin/main.dart';
+import 'package:loopin/models/playlist.dart';
+import 'package:loopin/models/song.dart';
 import 'package:loopin/screens/login_page.dart';
+import 'package:loopin/screens/playlists_page.dart';
 import 'package:loopin/screens/splash.dart';
 import 'package:loopin/services/auth_service.dart';
+import 'package:loopin/services/playlist_service.dart';
 
 void main() {
   testWidgets('Loopin app boots', (WidgetTester tester) async {
@@ -52,4 +57,132 @@ void main() {
     expect(find.text('Continue as guest'), findsOneWidget);
     expect(find.text('Create one'), findsOneWidget);
   });
+
+  testWidgets('create playlist by name and stay on playlist list', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider(
+          create: (_) => LibraryBloc(_FakePlaylistService()),
+          child: const PlaylistsPage(),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byIcon(Icons.add_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Create playlist'), findsNWidgets(2));
+    expect(find.text('Privacy'), findsNothing);
+    expect(find.text('Private'), findsNothing);
+    expect(find.text('Public'), findsNothing);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Create playlist'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.add_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField), 'Road Trip');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create playlist'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+
+    expect(find.text('Road Trip'), findsOneWidget);
+    expect(find.text('Your playlists'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('add songs sheet shows artwork and keeps LibraryBloc available', (
+    WidgetTester tester,
+  ) async {
+    final service = _FakePlaylistService();
+    final playlist = Playlist(id: 1, name: 'Road Trip', songCount: 0);
+    final libraryBloc = LibraryBloc(service);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: libraryBloc,
+          child: PlaylistDetailPage(playlist: playlist, api: service),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+
+    expect(find.text('Choose from your library or search music.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-song-song-1')), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    final cover = tester.widget<Image>(find.byType(Image));
+    expect((cover.image as NetworkImage).url, 'https://example.com/cover.jpg');
+    expect(find.text('Search music...'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Add to playlist'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(service.addedSong?.id, 'song-1');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+class _FakePlaylistService extends PlaylistService {
+  Song? addedSong;
+
+  @override
+  Future<Playlist> create(String name, {bool isPublic = false}) async {
+    return Playlist(
+      id: 1,
+      name: name,
+      songCount: 0,
+      isPublic: isPublic,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> detail(int id) async => {
+    'can_edit': true,
+    'songs': const [],
+  };
+
+  @override
+  Future<Map<String, dynamic>> sources() async => {
+    'liked': [
+      {
+        'song_id': 'song-1',
+        'title': 'First Song',
+        'artist': 'Example Artist',
+        'image_url': 'https://example.com/cover.jpg',
+      },
+    ],
+    'recent': const [],
+  };
+
+  @override
+  Future<void> addSong(int id, Song song) async {
+    addedSong = song;
+  }
+
+  @override
+  Future<List<Playlist>> list() async => [
+    Playlist(id: 1, name: 'Road Trip', songCount: 1),
+  ];
+
+  @override
+  Future<List<Song>> likedSongs() async => const [];
 }

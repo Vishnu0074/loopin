@@ -9,6 +9,7 @@ import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/custom_bottom_sheet.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
@@ -26,190 +27,152 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
    );
    if (mounted) await _load();
  }
- Future<void> _create() async {
-   String playlistName = '';
-   bool isPublic = false;
-   final result = await showGeneralDialog<Map<String, dynamic>>(
-     context: context,
-     barrierDismissible: true,
-     barrierLabel: 'Dismiss create playlist modal',
-     barrierColor: Colors.black.withValues(alpha: 0.45),
-     transitionDuration: const Duration(milliseconds: 260),
-     pageBuilder: (dialogContext, _, _) => StatefulBuilder(
-       builder: (context, setModalState) => SafeArea(
-         child: Align(
-           alignment: Alignment.bottomCenter,
-           child: Padding(
-             padding: EdgeInsets.fromLTRB(
-               12,
-               0,
-               12,
-               MediaQuery.of(context).viewInsets.bottom + 12,
-             ),
-             child: ConstrainedBox(
-               constraints: const BoxConstraints(maxWidth: 420),
-               child: Material(
-                 color: AppColors.surfaceElevated,
-                 borderRadius: BorderRadius.circular(32),
-                 clipBehavior: Clip.antiAlias,
-                 child: Container(
-                   decoration: BoxDecoration(
-                     borderRadius: BorderRadius.circular(32),
-                     border: Border.all(
-                       color: Colors.white.withValues(alpha: 0.08),
-                     ),
-                   ),
-                   padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-                   child: SingleChildScrollView(
-                     child: Column(
-                       mainAxisSize: MainAxisSize.min,
-                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                       children: [
-                         Center(
-                           child: Container(
-                             width: 72,
-                             height: 72,
-                             decoration: BoxDecoration(
-                               color: AppColors.accent.withValues(alpha: 0.16),
-                               shape: BoxShape.circle,
-                             ),
-                             child: Icon(
-                               Icons.queue_music_rounded,
-                               size: 36,
-                               color: AppColors.accent,
-                             ),
-                           ),
-                         ),
-                         const SizedBox(height: 18),
-                         const Text(
-                           'Create playlist',
-                           textAlign: TextAlign.center,
-                           style: TextStyle(
-                             color: Colors.white,
-                             fontSize: 22,
-                             fontWeight: FontWeight.w700,
-                             letterSpacing: -0.3,
-                     ),
-                         ),
-                         const SizedBox(height: 8),
-                         Text(
-                           'Build a collection and choose who can discover it.',
-                           textAlign: TextAlign.center,
-                           style: TextStyle(
-                             color: AppColors.muted,
-                             fontSize: 13.5,
-                             height: 1.45,
-                           ),
-                         ),
-                         const SizedBox(height: 22),
-                         TextField(
-                           autofocus: true,
-                           maxLength: 120,
-                           onChanged: (value) => playlistName = value,
-                           decoration: const InputDecoration(
-                             labelText: 'Playlist name',
-                             hintText: 'e.g. Late Night Malayalam',
-                           ),
-                         ),
-                         const SizedBox(height: 8),
-                         const Text(
-                           'Privacy',
-                           style: TextStyle(fontWeight: FontWeight.w700),
-                         ),
-                         const SizedBox(height: 8),
-                         Row(
-                           children: [
-                             Expanded(
-                               child: ChoiceChip(
-                                 label: const Text('Private'),
-                                 avatar: const Icon(
-                                   Icons.lock_outline,
-                                   size: 18,
-                                 ),
-                                 selected: !isPublic,
-                                 onSelected: (_) =>
-                                     setModalState(() => isPublic = false),
-                               ),
-                             ),
-                             const SizedBox(width: 10),
-                             Expanded(
-                               child: ChoiceChip(
-                                 label: const Text('Public'),
-                                 avatar: const Icon(Icons.public, size: 18),
-                                 selected: isPublic,
-                                 onSelected: (_) =>
-                                     setModalState(() => isPublic = true),
-                               ),
-                             ),
-                           ],
-                         ),
-                         const SizedBox(height: 6),
-                         Text(
-                           isPublic
-                               ? 'Anyone using Loopin can discover and play this playlist.'
-                               : 'Only you can see and edit this playlist.',
-                           textAlign: TextAlign.center,
-                           style: TextStyle(
-                             color: AppColors.muted,
-                             fontSize: 12.5,
-                             height: 1.4,
-                           ),
-                         ),
-                         const SizedBox(height: 22),
-                         SizedBox(
-                           height: 48,
-                           child: FilledButton(
-                             onPressed: () => Navigator.of(
-                               dialogContext,
-                             ).pop({
-                               'name': playlistName.trim(),
-                               'is_public': isPublic,
-                             }),
-                             style: FilledButton.styleFrom(
-                               backgroundColor: AppColors.accent,
-                               foregroundColor: Colors.white,
-                               shape: RoundedRectangleBorder(
-                                 borderRadius: BorderRadius.circular(14),
-                               ),
-                             ),
-                             child: const Text(
-                               'Create playlist',
-                               style: TextStyle(
-                                 fontSize: 14.5,
-                                 fontWeight: FontWeight.w600,
-                               ),
-                             ),
-                           ),
-                         ),
-                         const SizedBox(height: 4),
-                         TextButton(
-                           onPressed: () =>
-                               Navigator.of(dialogContext).pop(),
-                           style: TextButton.styleFrom(
-                             foregroundColor: AppColors.muted,
-                             minimumSize: const Size(0, 38),
-                           ),
-                           child: const Text('Cancel'),
-                         ),
-                       ],
-                     ),
-                   ),
-                 ),
-               ),
-             ),
-           ),
-         ),
-       ),
-     ),
-   );
-   if (result == null || result['name'].toString().isEmpty) return;
-   if (mounted) {
-     context.read<LibraryBloc>().add(PlaylistCreated(
-       result['name'].toString(),
-       isPublic: result['is_public'] == true,
-     ));
-   }
- }
+  Future<void> _create() async {
+    String playlistName = '';
+    bool isPublic = false;
+    final result = await showCustomBottomSheet<Map<String, dynamic>>(
+      context: context,
+      barrierLabel: 'Dismiss create playlist modal',
+      contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+      avoidKeyboard: true,
+      builder: (dialogContext) => SingleChildScrollView(
+        child: StatefulBuilder(
+          builder: (context, setModalState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.queue_music_rounded,
+                    size: 36,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Create playlist',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Build a collection and choose who can discover it.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 22),
+              TextField(
+                autofocus: true,
+                maxLength: 120,
+                onChanged: (value) => playlistName = value,
+                decoration: const InputDecoration(
+                  labelText: 'Playlist name',
+                  hintText: 'e.g. Late Night Malayalam',
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Privacy',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Text('Private'),
+                      avatar: const Icon(Icons.lock_outline, size: 18),
+                      selected: !isPublic,
+                      onSelected: (_) => setModalState(() => isPublic = false),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Text('Public'),
+                      avatar: const Icon(Icons.public, size: 18),
+                      selected: isPublic,
+                      onSelected: (_) => setModalState(() => isPublic = true),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                isPublic
+                    ? 'Anyone using Loopin can discover and play this playlist.'
+                    : 'Only you can see and edit this playlist.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 12.5,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop({'name': playlistName.trim(), 'is_public': isPublic}),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Create playlist',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.muted,
+                  minimumSize: const Size(0, 38),
+                ),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (result == null || result['name'].toString().isEmpty) return;
+    if (mounted) {
+      context.read<LibraryBloc>().add(
+        PlaylistCreated(
+          result['name'].toString(),
+          isPublic: result['is_public'] == true,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

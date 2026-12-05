@@ -15,6 +15,7 @@ import 'playlists_page.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/custom_bottom_sheet.dart';
 import '../services/app_storage.dart';
 
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve }
@@ -249,130 +250,77 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       return;
     }
     try {
-      await showGeneralDialog<void>(
+      await showCustomBottomSheet<void>(
         context: context,
-        barrierDismissible: true,
         barrierLabel: 'Dismiss V2 recommendations dialog',
-        barrierColor: Colors.black.withValues(alpha: 0.45),
-        transitionDuration: const Duration(milliseconds: 260),
-        pageBuilder: (dialogContext, _, __) => SafeArea(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Material(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(32),
-                  clipBehavior: Clip.antiAlias,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    padding: const EdgeInsets.fromLTRB(24, 30, 24, 22),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 52,
-                          color: AppColors.accent,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Try Loopin V2 recommendations',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 21,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Not feeling the songs in your queue? V2 uses YouTube Music recommendations to find a fresher mix. Enable it to rebuild upcoming songs while keeping your current track playing.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 13.5,
-                            height: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: FilledButton(
-                            onPressed: () {
-                              Navigator.of(dialogContext).pop();
-                              unawaited(_setRecommendationEngine(true));
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.accent,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: const Text(
-                              'Enable',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            _enginePromptDismissed = true;
-                            _engineHintTimer?.cancel();
-                            _hideEngineHint();
-                            unawaited(
-                              _storage.write(
-                                key: 'loopin_v2_prompt_dismissed',
-                                value: 'true',
-                              ),
-                            );
-                            Navigator.of(dialogContext).pop();
-                          },
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.muted,
-                            minimumSize: const Size(0, 40),
-                          ),
-                          child: const Text('I understood'),
-                        ),
-                      ],
-                    ),
+        contentPadding: const EdgeInsets.fromLTRB(24, 30, 24, 22),
+        builder: (dialogContext) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.auto_awesome_rounded, size: 52, color: AppColors.accent),
+            const SizedBox(height: 16),
+            const Text(
+              'Try Loopin V2 recommendations',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 21,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Not feeling the songs in your queue? V2 uses YouTube Music recommendations to find a fresher mix. Enable it to rebuild upcoming songs while keeping your current track playing.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.muted,
+                fontSize: 13.5,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(_setRecommendationEngine(true));
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
+                ),
+                child: const Text(
+                  'Enable',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
-          ),
+            TextButton(
+              onPressed: () {
+                _enginePromptDismissed = true;
+                _engineHintTimer?.cancel();
+                _hideEngineHint();
+                unawaited(
+                  _storage.write(
+                    key: 'loopin_v2_prompt_dismissed',
+                    value: 'true',
+                  ),
+                );
+                Navigator.of(dialogContext).pop();
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.muted,
+                minimumSize: const Size(0, 40),
+              ),
+              child: const Text('I understood'),
+            ),
+          ],
         ),
-        transitionBuilder: (dialogContext, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: 8 * curved.value,
-              sigmaY: 8 * curved.value,
-            ),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.12),
-                end: Offset.zero,
-              ).animate(curved),
-              child: FadeTransition(opacity: curved, child: child),
-            ),
-          );
-        },
       );
     } finally {
       _enginePromptShowing = false;

@@ -936,23 +936,26 @@ class GlobalAudioService with WidgetsBindingObserver {
       throw StateError('No playable stream was found for "${song.title}".');
     }
 
-    // Browsers can block cross-origin catalog/stream requests. Prefer Loopin's
-    // authenticated CORS-enabled stream proxy on web; keep direct provider
-    // playback first on native platforms where it is more resilient and avoids
-    // ephemeral JWT token expirations.
+    // Web playback uses a lightweight Django redirect to the provider's
+    // media URL. The browser then downloads audio from the provider directly,
+    // rather than relaying every audio byte through Render. Keep the authenticated
+    // byte proxy available as a fallback for signed-in sessions if source setup
+    // fails. Native platforms continue to use the direct provider URL.
     final accessToken = await accessTokenFuture;
     if (!_realtime.isPlaybackOwner ||
         selectionGeneration != _playSelectionGeneration)
       return;
+    String? redirectMediaUrl;
     String? proxyMediaUrl;
-    if (kIsWeb &&
-        accessToken != null &&
-        accessToken.isNotEmpty &&
-        !streamSong.id.startsWith('ytm:')) {
-      final proxyUri = Uri.parse(
+    if (kIsWeb && !streamSong.id.startsWith('ytm:')) {
+      redirectMediaUrl = Uri.parse(
         '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(streamSong.id)}/',
-      ).replace(queryParameters: {'proxy': '1', 'token': accessToken});
-      proxyMediaUrl = proxyUri.toString();
+      ).replace(queryParameters: {'redirect': '1'}).toString();
+      if (accessToken != null && accessToken.isNotEmpty) {
+        proxyMediaUrl = Uri.parse(
+          '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(streamSong.id)}/',
+        ).replace(queryParameters: {'proxy': '1', 'token': accessToken}).toString();
+      }
     }
     final playableSong = Song(
       id: song.id,
@@ -962,7 +965,7 @@ class GlobalAudioService with WidgetsBindingObserver {
           ? TrackNormalizer.unescapeHtml(song.album!)
           : null,
       imageUrl: song.imageUrl,
-      mediaUrl: kIsWeb ? (proxyMediaUrl ?? directMediaUrl) : directMediaUrl,
+      mediaUrl: kIsWeb ? (redirectMediaUrl ?? directMediaUrl) : directMediaUrl,
       isrc: song.isrc,
       language: song.language,
       durationSeconds: song.durationSeconds,
@@ -1011,7 +1014,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       if (!_realtime.isPlaybackOwner ||
           selectionGeneration != _playSelectionGeneration)
         return;
-      _audioLog.warning('Direct audio source failed: $error');
+      _audioLog.warning('Primary audio source failed: $error');
       if (proxyMediaUrl == null) rethrow;
       final proxySong = Song(
         id: playableSong.id,

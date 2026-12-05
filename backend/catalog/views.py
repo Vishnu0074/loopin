@@ -56,7 +56,7 @@ class PublicConfigView(APIView):
 
     def get(self, request):
         rows = service_map()
-        return Response({
+        response = Response({
             'services': {
                 key: {
                     'label': row.label,
@@ -66,6 +66,8 @@ class PublicConfigView(APIView):
                 for key, row in rows.items()
             }
         })
+        response['Cache-Control'] = 'public, max-age=60'
+        return response
 
 
 def _resolve_apk_info(request, settings):
@@ -94,13 +96,15 @@ class InstallationConfigView(APIView):
         settings = PlatformSettings.objects.first()
         apk_url, apk_available = _resolve_apk_info(request, settings)
         ide_url = settings.ide_url if settings else 'https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix'
-        return Response({
+        response = Response({
             'apk_url': apk_url,
             'apk_available': apk_available,
             'ide_url': ide_url,
             'apk_downloads': settings.apk_downloads if settings else 0,
             'ide_downloads': settings.ide_downloads if settings else 0,
         })
+        response['Cache-Control'] = 'public, max-age=300'
+        return response
 
 
 class AppUpdateView(APIView):
@@ -111,7 +115,7 @@ class AppUpdateView(APIView):
     def get(self, request):
         settings = PlatformSettings.objects.first()
         apk_url, apk_available = _resolve_apk_info(request, settings)
-        return Response({
+        response = Response({
             'update_available': bool(settings and settings.update_available),
             'latest_version': (settings.update_version or '').strip() if settings else '',
             'title': (settings.update_title or '').strip() if settings else '',
@@ -121,6 +125,8 @@ class AppUpdateView(APIView):
             'apk_available': apk_available,
             'updated_at': settings.updated_at.isoformat() if settings else None,
         })
+        response['Cache-Control'] = 'public, max-age=60'
+        return response
 
 
 def _download_fingerprint(request):

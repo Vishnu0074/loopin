@@ -318,10 +318,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   List<PlaylistSong> _songs = [];
   bool _loading = true;
   bool _canEdit = true;
+  bool _isPublic = false;
+  bool _updatingVisibility = false;
 
   @override
   void initState() {
     super.initState();
+    _isPublic = widget.playlist.isPublic;
     _load();
   }
 
@@ -329,7 +332,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     try {
       final d = await _api.detail(widget.playlist.id);
       final rows = (d['songs'] as List? ?? const []).whereType<Map>().map((x) => PlaylistSong.fromJson(Map<String, dynamic>.from(x))).toList();
-      if (mounted) setState(() { _songs = rows; _canEdit = d['can_edit'] != false; });
+      if (mounted) {
+        setState(() {
+          _songs = rows;
+          _canEdit = d['can_edit'] != false;
+          _isPublic = d['is_public'] == true;
+        });
+      }
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
     } finally {
@@ -370,11 +379,48 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Future<void> _play() async {
     if (_songs.isEmpty) return;
     final audio = GlobalAudioService();
-    await audio.playSong(
-      _songs.first.toSong(),
-      context: _songs.map((song) => song.toSong()).toList(growable: false),
+    final playlistQueue = _songs.map((song) => song.toSong()).toList(
+      growable: false,
     );
-    if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const MusicPlayerPage()));
+    try {
+      // Preserve playlist order before AudioService appends recommendations.
+      await audio.playSong(playlistQueue.first, context: playlistQueue);
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MusicPlayerPage(initialSong: playlistQueue.first),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) LoopinSnackBar.show(context, error.toString());
+    }
+  }
+
+  Future<void> _setPublic(bool isPublic) async {
+    if (!_canEdit || _updatingVisibility || _isPublic == isPublic) return;
+    final previous = _isPublic;
+    setState(() {
+      _isPublic = isPublic;
+      _updatingVisibility = true;
+    });
+    try {
+      await _api.setVisibility(widget.playlist.id, isPublic: isPublic);
+      if (mounted) {
+        LoopinSnackBar.show(
+          context,
+          isPublic ? 'Playlist published' : 'Playlist made private',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _isPublic = previous);
+        LoopinSnackBar.show(context, error.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _updatingVisibility = false);
+    }
   }
 
   @override
@@ -395,21 +441,59 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(' songs', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                if (widget.playlist.isPublic)
-                                  Text('Public playlist', style: TextStyle(fontSize: 12, color: AppColors.muted))
-                                else
-                                  Text('Private playlist', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                              ],
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_songs.length} songs',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              FilledButton.icon(
+                                onPressed: _play,
+                                icon: const Icon(Icons.play_arrow),
+                                label: const Text('Play'),
+                              ),
+                            ],
                           ),
-                          FilledButton.icon(onPressed: _play, icon: const Icon(Icons.play_arrow), label: const Text('Play')),
+                          if (_canEdit)
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              secondary: Icon(
+                                _isPublic
+                                    ? Icons.public_rounded
+                                    : Icons.lock_outline_rounded,
+                              ),
+                              title: Text(
+                                _isPublic
+                                    ? 'Playlist is public'
+                                    : 'Publish playlist',
+                              ),
+                              subtitle: Text(
+                                _isPublic
+                                    ? 'Anyone can find and play it.'
+                                    : 'Make this playlist visible to everyone.',
+                              ),
+                              value: _isPublic,
+                              onChanged: _updatingVisibility
+                                  ? null
+                                  : _setPublic,
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                _isPublic
+                                    ? 'Public playlist'
+                                    : 'Private playlist',
+                                style: TextStyle(color: AppColors.muted),
+                              ),
+                            ),
                         ],
                       ),
                     ),

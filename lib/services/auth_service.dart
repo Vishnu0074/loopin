@@ -14,7 +14,7 @@ class AuthService {
   AuthService({http.Client? client}) : _client = client ?? _defaultClient;
   static Future<void> Function()? onSessionExpired;
   static bool _expirationHandled = false;
-  static const _access='loopin_access_token', _refresh='loopin_refresh_token', _user='loopin_auth_user';
+  static const _access='loopin_access_token', _refresh='loopin_refresh_token', _user='loopin_auth_user', _notificationName='loopin_notification_name';
 
   String? _firstError(Map<String,dynamic> data){for(final v in data.values){if(v is List&&v.isNotEmpty)return v.first.toString();if(v is Map&&v.isNotEmpty)return _firstError(v.cast<String,dynamic>());if(v is String)return v;}return null;}
   Map<String,dynamic> _decode(http.Response r){
@@ -107,7 +107,48 @@ class AuthService {
     return AuthUser.fromJson(Map<String,dynamic>.from(rawUser));
   }
   Future<void> register({required String email,required String phone,required String password,required String passwordConfirm}) async {await _request('POST','/auth/register/',body:{'email':email,'phone_number':phone,'password':password,'password_confirm':passwordConfirm},authenticated:false);}
-  Future<void> _save(Map<String,dynamic> d) async {_expirationHandled=false;await _storage.write(key:_access,value:d['access']?.toString());await _storage.write(key:_refresh,value:d['refresh']?.toString());if(d['user'] is Map)await _storage.write(key:_user,value:jsonEncode(d['user']));}
+  Future<void> _save(Map<String,dynamic> d) async {
+    _expirationHandled=false;
+    await _storage.write(key:_access,value:d['access']?.toString());
+    await _storage.write(key:_refresh,value:d['refresh']?.toString());
+    if(d['user'] is Map) {
+      final userData=Map<String,dynamic>.from(d['user'] as Map);
+      await _storage.write(key:_user,value:jsonEncode(userData));
+      await _storeNotificationName(AuthUser.fromJson(userData));
+    }
+  }
+  Future<void> _storeNotificationName(AuthUser user) async {
+    final firstName=user.firstName.trim();
+    final emailPrefix=user.email.split('@').first.trim();
+    final rawName=firstName.isNotEmpty?firstName:emailPrefix;
+    final name=rawName
+        .replaceAll(RegExp(r'[._-]+'),' ')
+        .split(RegExp(r'\s+'))
+        .where((part)=>part.isNotEmpty)
+        .map((part)=>'${part[0].toUpperCase()}${part.substring(1).toLowerCase()}')
+        .join(' ');
+    if(name.isEmpty) {
+      await _storage.delete(key:_notificationName);
+    } else {
+      await _storage.write(key:_notificationName,value:name);
+    }
+  }
+  Future<String?> notificationName() async {
+    final name=(await _storage.read(key:_notificationName))?.trim();
+    if(name != null && name.isNotEmpty) return name;
+
+    final cachedUser=await _storage.read(key:_user);
+    if(cachedUser == null || cachedUser.isEmpty) return null;
+    try {
+      await _storeNotificationName(
+        AuthUser.fromJson(jsonDecode(cachedUser) as Map<String,dynamic>),
+      );
+      final restoredName=(await _storage.read(key:_notificationName))?.trim();
+      return restoredName == null || restoredName.isEmpty ? null : restoredName;
+    } catch (_) {
+      return null;
+    }
+  }
   Future<String?> accessToken()=>_storage.read(key:_access);
   Future<String?> _refreshToken()=>_storage.read(key:_refresh);
   Future<bool> refreshAccessToken() async {final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await _client.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await _expireSession();return false;}return false;}catch(_){return false;}}
@@ -122,7 +163,9 @@ class AuthService {
     final cached = await _storage.read(key: _user);
     if (cached != null && cached.isNotEmpty) {
       try {
-        return AuthUser.fromJson(jsonDecode(cached) as Map<String, dynamic>);
+        final user=AuthUser.fromJson(jsonDecode(cached) as Map<String, dynamic>);
+        await _storeNotificationName(user);
+        return user;
       } catch (_) {
         // Invalid cache: fall through to the authoritative profile request.
       }
@@ -134,6 +177,7 @@ class AuthService {
       );
       final user = AuthUser.fromJson(data);
       await _storage.write(key: _user, value: jsonEncode(data));
+      await _storeNotificationName(user);
       return user;
     } catch (_) {
       return null;
@@ -157,5 +201,6 @@ class AuthService {
     await _storage.delete(key: _access);
     await _storage.delete(key: _refresh);
     await _storage.delete(key: _user);
+    await _storage.delete(key: _notificationName);
   }
 }

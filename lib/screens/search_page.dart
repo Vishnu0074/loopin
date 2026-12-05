@@ -29,6 +29,7 @@ class _SearchPageState extends State<SearchPage> {
   bool _hasMore = true;
   int _nextPage = 3;
   String? _playingId;
+  int _searchGeneration = 0;
 
   @override
   void initState() {
@@ -44,45 +45,67 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _load(String query) async {
+    final generation = ++_searchGeneration;
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+
     if (!await _services.enabled('search')) {
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       final message = await _services.message('search');
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       LoopinSnackBar.show(context, message);
       return;
     }
-    final clean = query.trim();
-    if (clean.isEmpty) return;
+    if (!mounted || generation != _searchGeneration) return;
     FocusManager.instance.primaryFocus?.unfocus();
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadingMore = false;
+      _songs = const [];
+      _hasMore = false;
+    });
     try {
       final songs = await _api.search(clean, pages: 2);
-      if (mounted) setState(() { _songs = songs; _nextPage = 3; _hasMore = songs.isNotEmpty; });
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _songs = songs;
+        _nextPage = 3;
+        _hasMore = songs.isNotEmpty;
+        _loading = false;
+      });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() => _songs = const []);
       LoopinSnackBar.show(context, 'Unable to load music right now.', type: LoopinSnackBarType.error);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore || _search.text.trim().isEmpty) return;
+    final generation = _searchGeneration;
+    final query = _search.text.trim();
+    final pageNumber = _nextPage;
     setState(() => _loadingMore = true);
     try {
-      final page = await _api.searchPage(_search.text.trim(), page: _nextPage, limit: 20);
-      if (!mounted) return;
+      final page = await _api.searchPage(query, page: pageNumber, limit: 20);
+      if (!mounted || generation != _searchGeneration) return;
       final existing = _songs.map((song) => song.id).toSet();
       final fresh = page.where((song) => existing.add(song.id)).toList();
       setState(() {
         _songs = [..._songs, ...fresh];
-        _nextPage++;
+        _nextPage = pageNumber + 1;
         _hasMore = page.length >= 20 && fresh.isNotEmpty;
         _loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _loadingMore = false);
+      }
     }
   }
 

@@ -9,6 +9,9 @@ class PlaylistService {
   Future<List<Playlist>> publicList() async { final d=await _api.get('/playlists/'); return (d['public_playlists'] as List? ?? const []).whereType<Map>().map((x)=>Playlist.fromJson(Map<String,dynamic>.from(x))).toList(); }
   Future<Playlist> create(String name, {bool isPublic=false}) async { final d=await _api.post('/playlists/',{'name':name,'is_public':isPublic}); return Playlist.fromJson(d); }
   Future<Map<String,dynamic>> detail(int id) => _api.get('/playlists/$id/');
+  Future<void> setVisibility(int id, {required bool isPublic}) async {
+    await _api.patch('/playlists/$id/', {'is_public': isPublic});
+  }
   Future<void> addSong(int id,Song s) async { await _api.post('/playlists/$id/songs/',{'song_id':s.id,'title':s.title,'artist':s.artist,'album':s.album??'','image_url':s.imageUrl}); }
   Future<void> removeSong(int id,String songId) async { await _api.delete('/playlists/$id/songs/?song_id=${Uri.encodeComponent(songId)}'); }
   Future<void> reorder(int id,List<String> ids) async { await _api.patch('/playlists/$id/reorder/',{'song_ids':ids}); }

@@ -18,6 +18,7 @@ import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/custom_bottom_sheet.dart';
 import 'music_player_page.dart';
 import 'listening_history_page.dart';
 import 'discover_page.dart';
@@ -84,198 +85,143 @@ class _HomePageState extends State<HomePage> {
 
     var showDetails = false;
 
-    await showGeneralDialog<void>(
+    await showCustomBottomSheet<void>(
       context: context,
-      barrierDismissible: true,
       barrierLabel: 'Dismiss update modal',
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      transitionDuration: const Duration(milliseconds: 260),
-      pageBuilder: (ctx, _, __) => StatefulBuilder(
-        builder: (ctx, setModalState) => SafeArea(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Material(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(32),
-                  clipBehavior: Clip.antiAlias,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    padding: const EdgeInsets.fromLTRB(24, 34, 24, 24),
-                    child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Icon(
-                            Icons.brightness_7_rounded,
-                            size: 76,
-                            color: AppColors.accent.withValues(alpha: 0.24),
-                          ),
-                          Icon(
-                            Icons.arrow_downward_rounded,
-                            size: 32,
-                            color: AppColors.accent,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      if (update.shortDescription.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          update.shortDescription,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 13.5,
-                            height: 1.45,
-                          ),
-                        ),
-                      ],
-                      if (update.detailedDescription.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        TextButton(
-                          onPressed: () =>
-                              setModalState(() => showDetails = !showDetails),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.accent,
-                            minimumSize: const Size(0, 32),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          child: Text(
-                            showDetails ? 'View less' : 'View more',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+      contentPadding: const EdgeInsets.fromLTRB(24, 34, 24, 24),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.brightness_7_rounded,
+                  size: 76,
+                  color: AppColors.accent.withValues(alpha: 0.24),
+                ),
+                Icon(
+                  Icons.arrow_downward_rounded,
+                  size: 32,
+                  color: AppColors.accent,
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
+            if (update.shortDescription.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                update.shortDescription,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+            ],
+            if (update.detailedDescription.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () =>
+                    setModalState(() => showDetails = !showDetails),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accent,
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: Text(
+                  showDetails ? 'View less' : 'View more',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: showDetails
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 160),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: SingleChildScrollView(
+                              child: Text(
+                                update.detailedDescription,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontSize: 12.5,
+                                  height: 1.5,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                          child: showDetails
-                              ? Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxHeight: 160,
-                                    ),
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.04,
-                                        ),
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: SingleChildScrollView(
-                                        child: Text(
-                                          update.detailedDescription,
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.72,
-                                            ),
-                                            fontSize: 12.5,
-                                            height: 1.5,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ],
-                      const SizedBox(height: 26),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: FilledButton(
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            if (hasApk) {
-                              ExternalLinkService.open(context, update.apkUrl);
-                            }
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: Text(
-                            hasApk ? 'Update now' : 'Done',
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (hasApk) ...[
-                        const SizedBox(height: 6),
-                        TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.muted,
-                            minimumSize: const Size(0, 34),
-                          ),
-                          child: const Text(
-                            'Later',
-                            style: TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      ],
-                    ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+            const SizedBox(height: 26),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  if (hasApk) {
+                    ExternalLinkService.open(context, update.apkUrl);
+                  }
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  hasApk ? 'Update now' : 'Done',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ),
-          ),
+            if (hasApk) ...[
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.muted,
+                  minimumSize: const Size(0, 34),
+                ),
+                child: const Text('Later', style: TextStyle(fontSize: 13)),
+              ),
+            ],
+          ],
         ),
       ),
-      ),
-      transitionBuilder: (ctx, animation, _, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
-        return BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: 8 * curved.value,
-            sigmaY: 8 * curved.value,
-          ),
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.16),
-              end: Offset.zero,
-            ).animate(curved),
-            child: FadeTransition(opacity: curved, child: child),
-          ),
-        );
-      },
     );
   }
 

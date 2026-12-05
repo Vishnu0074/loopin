@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 
 import '../data/comeback_messages.dart';
 import '../models/song.dart';
 import 'app_storage.dart';
+import 'auth_service.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._();
@@ -19,10 +20,23 @@ class NotificationService {
   static const _promptedKey = 'loopin_notification_permission_prompted';
   static const _lastMessageKey = 'loopin_last_comeback_message';
   static const _songPoolKey = 'loopin_comeback_song_pool';
-  static const _title = 'Loopin misses you 🎧';
+  static const _title = 'Loopin misses you ♡ˎˊ˗';
+  static const _namedReminderTitles = [
+    'Loopin misses you {name}♡ˎˊ˗',
+    'I love when you listen, {name} ᴖ̈',
+    'Your music misses you, {name} ᢉ𐭩',
+    'One more song, {name}? .☘︎ ݁˖',
+  ];
+  static const _anonymousReminderTitles = [
+    _title,
+    'I love when you listen',
+    'Your music misses you',
+    'One more song?',
+  ];
   static const _reminderSlots = [
     (5201, 10), // 10:00 AM
     (5202, 14), // 2:00 PM
+    (5204, 20), // 8:00 PM
     (5203, 22), // 10:00 PM
   ];
 
@@ -32,6 +46,19 @@ class NotificationService {
 
   bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  @visibleForTesting
+  static String reminderTitleForUser(String? name, {int variant = 0}) {
+    final normalizedVariant = variant % _namedReminderTitles.length;
+    final cleanName = name?.trim() ?? '';
+    if (cleanName.isEmpty) {
+      return _anonymousReminderTitles[normalizedVariant];
+    }
+    return _namedReminderTitles[normalizedVariant].replaceAll(
+      '{name}',
+      cleanName,
+    );
+  }
 
   void registerSongTapHandler(void Function(Song song) onTap) {
     _songTapHandler = onTap;
@@ -163,6 +190,12 @@ class NotificationService {
     final suggestedSong = localSongs.isNotEmpty
         ? localSongs[random.nextInt(localSongs.length)]
         : null;
+    final userName = await AuthService().notificationName();
+    final titleVariants = List<int>.generate(
+      _namedReminderTitles.length,
+      (index) => index,
+    )..shuffle(random);
+    var titleVariantIndex = 0;
 
     final usedMessages = <String>{};
     String? lastPicked;
@@ -178,10 +211,16 @@ class NotificationService {
         triggerAt = triggerAt.add(const Duration(days: 1));
       }
 
-      // Middle slot (2 PM) features a random local-storage song suggestion
-      // when available; morning and night slots use playful comeback nudges.
+      // The 2 PM slot can suggest a local song; other slots use comeback nudges.
       final useSongSlot = i == 1 && suggestedSong != null;
-      final title = useSongSlot ? 'Tap to play 🎵' : _title;
+      final title = useSongSlot
+          ? 'Tap to play 🎵'
+          : reminderTitleForUser(
+              userName,
+              variant: titleVariants[
+                titleVariantIndex++ % titleVariants.length
+              ],
+            );
       final body = useSongSlot
           ? ComebackMessages.songPrompt(suggestedSong, now.day + i)
           : ComebackMessages.pickNext(previous, exclude: usedMessages);

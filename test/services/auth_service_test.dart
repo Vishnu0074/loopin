@@ -48,9 +48,10 @@ void main() {
             'user': {
               'id': 12,
               'username': 'person',
-              'email': 'person@example.com',
+              'email': 'vishnu@gmail.com',
               'phone_number': '+919876543210',
               'is_staff': false,
+              'first_name': 'Vishnu',
             },
             'access': 'access-token',
             'refresh': 'refresh-token',
@@ -60,13 +61,45 @@ void main() {
         );
       });
 
-      final user = await AuthService(client: client).login(
+      final service = AuthService(client: client);
+      final user = await service.login(
         ' Person@Example.com ',
         'password123',
       );
 
       expect(user.id, 12);
-      expect(user.email, 'person@example.com');
+      expect(user.email, 'vishnu@gmail.com');
+      expect(await service.notificationName(), 'Vishnu');
+      await service.logout();
+      expect(await service.notificationName(), isNull);
+      client.close();
+    });
+
+    test('notification name is cached from the email prefix without another request', () async {
+      var requestCount = 0;
+      final client = MockClient((request) async {
+        requestCount++;
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 13,
+              'username': 'vishnu',
+              'email': 'vishnu@gmail.com',
+              'phone_number': '',
+            },
+            'access': 'access-token',
+            'refresh': 'refresh-token',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final service = AuthService(client: client);
+
+      await service.login('vishnu@gmail.com', 'password123');
+
+      expect(await service.notificationName(), 'Vishnu');
+      expect(requestCount, 1);
       client.close();
     });
 

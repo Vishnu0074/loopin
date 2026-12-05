@@ -56,7 +56,7 @@ class ComebackNotificationReceiver : BroadcastReceiver() {
 object ComebackNotificationScheduler {
     private const val PREFS_NAME = "loopin_comeback_notifications"
     private const val CHANNEL_ID = "loopin_comeback_channel"
-    private val SLOT_IDS = intArrayOf(5201, 5202, 5203)
+    private val SLOT_IDS = intArrayOf(5201, 5202, 5203, 5204)
 
     fun schedule(
         context: Context,

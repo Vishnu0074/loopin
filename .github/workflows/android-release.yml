@@ -43,6 +43,9 @@ jobs:
       - name: Enable per-app Android audio routing
         run: python3 tool/patch_just_audio_output.py
 
+      - name: Remove stop from Android playback notification
+        run: python3 tool/patch_just_audio_background_controls.py
+
       - name: Analyze
         id: analyze
         run: flutter analyze --no-fatal-infos

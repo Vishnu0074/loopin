@@ -122,7 +122,11 @@ class MusicSearchView(APIView):
         for raw in rows:
             song=_song(raw)
             if song and song['id'] not in seen: seen.add(song['id']); results.append(song)
-        return Response({'results':results,'count':len(results),'page':page})
+        result = Response({'results':results,'count':len(results),'page':page})
+        # Public search results are identical for all users for a given query/page.
+        # Let browsers reuse them briefly instead of downloading the same JSON again.
+        result['Cache-Control'] = 'public, max-age=300'
+        return result
 
 class MusicStreamView(APIView):
     # The resolved media URL is public catalog metadata. The proxy path still
@@ -179,4 +183,8 @@ class MusicStreamView(APIView):
             response['Access-Control-Expose-Headers']='Content-Length, Content-Range, Accept-Ranges'
             return response
 
-        return Response({'media_url':song['media_url']})
+        result = Response({'media_url':song['media_url']})
+        # Stream URL lookup is metadata, not audio. Keep it browser-cacheable;
+        # the actual proxy audio response above remains no-store and uncached.
+        result['Cache-Control'] = 'public, max-age=300'
+        return result

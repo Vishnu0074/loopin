@@ -470,8 +470,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         .map((value) => value.toString().trim())
         .where((value) => value.isNotEmpty)
         .toList();
-    _preferredArtists = artists;
-    _preferredLanguages = languages;
+    if (!mounted) {
+      _preferredArtists = artists;
+      _preferredLanguages = languages;
+      return;
+    }
+    setState(() {
+      _preferredArtists = artists;
+      _preferredLanguages = languages;
+    });
   }
 
   Future<void> _loadPreferredArtists() async {

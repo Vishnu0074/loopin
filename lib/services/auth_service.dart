@@ -14,6 +14,7 @@ class AuthService {
   AuthService({http.Client? client}) : _client = client ?? _defaultClient;
   static Future<void> Function()? onSessionExpired;
   static bool _expirationHandled = false;
+  static final Map<String, Future<Map<String, dynamic>>> _inFlightGets = {};
   static const _access='loopin_access_token', _refresh='loopin_refresh_token', _user='loopin_auth_user', _notificationName='loopin_notification_name';
 
   String? _firstError(Map<String,dynamic> data){for(final v in data.values){if(v is List&&v.isNotEmpty)return v.first.toString();if(v is Map&&v.isNotEmpty)return _firstError(v.cast<String,dynamic>());if(v is String)return v;}return null;}
@@ -183,7 +184,19 @@ class AuthService {
       return null;
     }
   }
-  Future<Map<String,dynamic>> get(String path,{bool authenticated=true})=>_request('GET',path,authenticated:authenticated);
+  Future<Map<String,dynamic>> get(String path,{bool authenticated=true}) async {
+    final token = authenticated ? await accessToken() : null;
+    final key = '${authenticated ? 'auth' : 'public'}|${token ?? ''}|$baseUrl$path';
+    final existing = _inFlightGets[key];
+    if (existing != null) return existing;
+    final request = _request('GET',path,authenticated:authenticated);
+    _inFlightGets[key] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_inFlightGets[key], request)) _inFlightGets.remove(key);
+    }
+  }
   Future<Map<String,dynamic>> patch(String path,Map<String,dynamic> body)=>_request('PATCH',path,body:body);
   Future<Map<String,dynamic>> post(String path,Map<String,dynamic> body,{bool authenticated=true})=>_request('POST',path,body:body,authenticated:authenticated);
   Future<void> delete(String path) async { await _request('DELETE',path); }

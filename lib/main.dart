@@ -167,7 +167,7 @@ class _PreferenceGateState extends State<_PreferenceGate> {
         final completed = data['onboarding_completed'] == true &&
             languages is List && languages.length >= 3;
         return completed
-            ? const HomeShell()
+            ? HomeShell(initialPreferences: data)
             : const MusicPreferencesPage(onboarding: true);
       },
     );

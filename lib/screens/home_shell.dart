@@ -14,7 +14,8 @@ import 'mini_player.dart';
 import 'listen_together_page.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  final Map<String, dynamic>? initialPreferences;
+  const HomeShell({super.key, this.initialPreferences});
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -37,11 +38,11 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
-  static const _pages = <Widget>[
-    HomePage(),
-    ListenTogetherPage(),
-    DiscoverPage(),
-    LibraryPage(),
+  List<Widget> get _pages => [
+    HomePage(initialPreferences: widget.initialPreferences),
+    const ListenTogetherPage(),
+    const DiscoverPage(),
+    const LibraryPage(),
   ];
 
   void _selectTab(int value) {

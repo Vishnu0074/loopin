@@ -30,7 +30,9 @@ import 'loopin_pool_page.dart';
 import '../widgets/listening_streak_heatmap.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  final Map<String, dynamic>? initialPreferences;
+
+  const HomePage({super.key, this.initialPreferences});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -67,16 +69,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_initializeHomepage());
+    final initial = widget.initialPreferences;
+    if (initial != null) {
+      _applyPreferences(initial);
+    }
+    unawaited(_initializeHomepage(skipPreferences: initial != null));
     _loadSearchHistory();
     unawaited(_maybeShowAppUpdateModal());
   }
 
-  Future<void> _initializeHomepage() async {
+  Future<void> _initializeHomepage({bool skipPreferences = false}) async {
     await _restoreHomepageCache();
     if (!mounted) return;
     unawaited(_loadStats(force: true));
-    unawaited(_loadPreferredArtists());
+    if (!skipPreferences) unawaited(_loadPreferredArtists());
   }
 
   Future<void> _restoreHomepageCache() async {
@@ -455,22 +461,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  void _applyPreferences(Map<String, dynamic> data) {
+    final artists = (data['preferred_artists'] as List? ?? const [])
+        .map((value) => value.toString().trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    final languages = (data['preferred_languages'] as List? ?? const [])
+        .map((value) => value.toString().trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    _preferredArtists = artists;
+    _preferredLanguages = languages;
+  }
+
   Future<void> _loadPreferredArtists() async {
     try {
       final data = await _auth.get('/auth/preferences/');
       if (!mounted) return;
-      final artists = (data['preferred_artists'] as List? ?? const [])
-          .map((value) => value.toString().trim())
-          .where((value) => value.isNotEmpty)
-          .toList();
-      final languages = (data['preferred_languages'] as List? ?? const [])
-          .map((value) => value.toString().trim())
-          .where((value) => value.isNotEmpty)
-          .toList();
-      setState(() {
-        _preferredArtists = artists;
-        _preferredLanguages = languages;
-      });
+      _applyPreferences(data);
+      final artists = _preferredArtists;
+      final languages = _preferredLanguages;
       await _storage.write(
         key: _homePreferencesCacheKey,
         value: jsonEncode({

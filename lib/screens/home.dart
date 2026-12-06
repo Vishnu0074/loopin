@@ -70,9 +70,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final initial = widget.initialPreferences;
-    if (initial != null) {
-      _applyPreferences(initial);
-    }
     unawaited(_initializeHomepage(skipPreferences: initial != null));
     _loadSearchHistory();
     unawaited(_maybeShowAppUpdateModal());
@@ -81,6 +78,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _initializeHomepage({bool skipPreferences = false}) async {
     await _restoreHomepageCache();
     if (!mounted) return;
+    // The gate's fresh response wins over an older persisted preference cache.
+    final initial = widget.initialPreferences;
+    if (initial != null) _applyPreferences(initial);
     unawaited(_loadStats(force: true));
     if (!skipPreferences) unawaited(_loadPreferredArtists());
   }

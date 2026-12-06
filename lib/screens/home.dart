@@ -36,13 +36,15 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _audio = GlobalAudioService();
   final _auth = AuthService();
   final _storage = AppStorage();
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
   static const _searchHistoryKey = 'home_search_history';
+  static const _homeStatsCacheKey = 'home_cached_stats_v1';
+  static const _homePreferencesCacheKey = 'home_cached_preferences_v1';
   static const _searchTapRegionGroup = 'home_search';
   List<String> _preferredArtists = const [];
   List<String> _preferredLanguages = const [];
@@ -64,10 +66,49 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _loadStats();
-    _loadPreferredArtists();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_initializeHomepage());
     _loadSearchHistory();
     unawaited(_maybeShowAppUpdateModal());
+  }
+
+  Future<void> _initializeHomepage() async {
+    await _restoreHomepageCache();
+    if (!mounted) return;
+    unawaited(_loadStats(force: true));
+    unawaited(_loadPreferredArtists());
+  }
+
+  Future<void> _restoreHomepageCache() async {
+    try {
+      final rawStats = await _storage.read(key: _homeStatsCacheKey);
+      if (rawStats != null && rawStats.isNotEmpty) {
+        final cached = Map<String, dynamic>.from(jsonDecode(rawStats) as Map);
+        if (mounted) setState(() => _stats = cached);
+      }
+    } catch (_) {}
+    try {
+      final rawPreferences =
+          await _storage.read(key: _homePreferencesCacheKey);
+      if (rawPreferences == null || rawPreferences.isEmpty) return;
+      final cached = Map<String, dynamic>.from(jsonDecode(rawPreferences) as Map);
+      if (!mounted) return;
+      setState(() {
+        _preferredArtists = (cached['preferred_artists'] as List? ?? const [])
+            .map((value) => value.toString()).toList();
+        _preferredLanguages = (cached['preferred_languages'] as List? ?? const [])
+            .map((value) => value.toString()).toList();
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Revalidate stale homepage data quietly; cached content stays visible.
+      unawaited(_loadStats(force: true));
+      unawaited(_loadPreferredArtists());
+    }
   }
 
   Future<void> _maybeShowAppUpdateModal() async {
@@ -227,6 +268,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -382,6 +424,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final data = await _playlistService.stats();
       _statsLoadedAt = DateTime.now();
+      await _storage.write(key: _homeStatsCacheKey, value: jsonEncode(data));
       if (mounted) {
         setState(() => _stats = data);
       }
@@ -428,6 +471,13 @@ class _HomePageState extends State<HomePage> {
         _preferredArtists = artists;
         _preferredLanguages = languages;
       });
+      await _storage.write(
+        key: _homePreferencesCacheKey,
+        value: jsonEncode({
+          'preferred_artists': artists,
+          'preferred_languages': languages,
+        }),
+      );
     } catch (_) {
       // Fall back to default artists when preferences are unavailable.
     }

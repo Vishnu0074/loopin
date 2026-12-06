@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
+import '../services/app_storage.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
@@ -38,34 +40,67 @@ class RecentListeningSection extends StatefulWidget {
 
 class _RecentListeningSectionState extends State<RecentListeningSection> {
   final _api = PlaylistService();
+  final _storage = AppStorage();
+  static const _cacheKey = 'home_recent_history_v1';
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
+  bool _requestInFlight = false;
+  Timer? _refreshDebounce;
   StreamSubscription<int?>? _trackSubscription;
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreCache());
     _load();
     _trackSubscription = GlobalAudioService().currentIndexStream.listen((_) {
-      if (mounted) _load();
+      if (!mounted) return;
+      _refreshDebounce?.cancel();
+      _refreshDebounce = Timer(
+        const Duration(milliseconds: 650),
+        () => _load(),
+      );
     });
   }
 
+  Future<void> _restoreCache() async {
+    try {
+      final raw = await _storage.read(key: _cacheKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final rows = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      if (mounted && _items.isEmpty) {
+        setState(() {
+          _items = rows;
+          _loading = false;
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
+    if (_requestInFlight) return;
+    _requestInFlight = true;
     try {
       final data = await _api.historyPage(page: 1, pageSize: 12);
       final rows = (data['items'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      await _storage.write(key: _cacheKey, value: jsonEncode(rows));
       if (mounted) setState(() => _items = rows);
     } catch (_) {
+      // Keep cached history visible while the API is unavailable/waking up.
     } finally {
+      _requestInFlight = false;
       if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   void dispose() {
+    _refreshDebounce?.cancel();
     _trackSubscription?.cancel();
     super.dispose();
   }

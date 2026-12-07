@@ -23,6 +23,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   bool _isNavCollapsed = false;
+  bool _isMiniPlayerExpanded = false;
   late final LibraryBloc _libraryBloc;
   bool _libraryLoaded = false;
   DateTime? _lastBackPressAt;
@@ -176,6 +177,13 @@ class _HomeShellState extends State<HomeShell> {
                 bottomNavigationBar: const MiniPlayer(),
               );
             }
+            final bottomInset = MediaQuery.paddingOf(context).bottom;
+            final bottomMargin = bottomInset > 0 ? bottomInset + 4 : 14.0;
+            final miniPlayerBottom =
+                (_isNavCollapsed && !_isMiniPlayerExpanded)
+                    ? (bottomMargin - 6).clamp(0.0, double.infinity)
+                    : (64.0 + bottomMargin + 6.0);
+
             return Scaffold(
               body: Stack(
                 children: [
@@ -189,18 +197,25 @@ class _HomeShellState extends State<HomeShell> {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const MiniPlayer(),
-                        _FloatingPillNavigationBar(
-                          selectedIndex: _index,
-                          isCollapsed: _isNavCollapsed,
-                          onDestinationSelected: _selectTab,
-                          onExpand: () =>
-                              setState(() => _isNavCollapsed = false),
-                        ),
-                      ],
+                    child: _FloatingPillNavigationBar(
+                      selectedIndex: _index,
+                      isCollapsed: _isNavCollapsed,
+                      onDestinationSelected: _selectTab,
+                      onExpand: () => setState(() => _isNavCollapsed = false),
+                    ),
+                  ),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    left: 0,
+                    right: 0,
+                    bottom: miniPlayerBottom,
+                    child: MiniPlayer(
+                      onExpandedChanged: (expanded) {
+                        if (mounted) {
+                          setState(() => _isMiniPlayerExpanded = expanded);
+                        }
+                      },
                     ),
                   ),
                 ],
@@ -261,8 +276,12 @@ class _FloatingPillNavigationBar extends StatelessWidget {
         final expandedWidth = (constraints.maxWidth - 40).clamp(64.0, 420.0);
         final targetWidth = isCollapsed ? 64.0 : expandedWidth;
 
-        return Align(
-          alignment: Alignment.bottomCenter,
+        return AnimatedAlign(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: isCollapsed
+              ? Alignment.bottomLeft
+              : Alignment.bottomCenter,
           child: Padding(
             padding: EdgeInsets.fromLTRB(20, 6, 20, bottomMargin),
             child: AnimatedContainer(

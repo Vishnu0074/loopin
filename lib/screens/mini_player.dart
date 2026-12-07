@@ -11,7 +11,9 @@ import 'lyrics_page.dart';
 import 'music_player_page.dart';
 
 class MiniPlayer extends StatefulWidget {
-  const MiniPlayer({super.key});
+  final ValueChanged<bool>? onExpandedChanged;
+
+  const MiniPlayer({super.key, this.onExpandedChanged});
 
   @override
   State<MiniPlayer> createState() => _MiniPlayerState();
@@ -63,12 +65,14 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   }
 
   void _expand() {
+    widget.onExpandedChanged?.call(true);
     _expandController.forward();
     _startAutoCollapse();
   }
 
   void _collapse() {
     _cancelAutoCollapse();
+    widget.onExpandedChanged?.call(false);
     _expandController.reverse();
   }
 

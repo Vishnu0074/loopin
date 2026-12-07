@@ -61,6 +61,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   bool _sleeveOptionsOpen = false;
   bool _controlsLocked = false;
   double _playerDragDistance = 0;
+  double _dragOffset = 0;
+  int _swipeDirection = 1;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
   late final AnimationController _engineGlowController;
@@ -376,29 +378,70 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: _toggleControlsLock,
-        onHorizontalDragUpdate: (details) =>
-            _playerDragDistance += details.delta.dx,
+        onHorizontalDragUpdate: (details) {
+          if (_controlsLocked) return;
+          setState(() {
+            _playerDragDistance += details.delta.dx;
+            _dragOffset = (_playerDragDistance * 0.38).clamp(-84.0, 84.0);
+          });
+        },
+        onHorizontalDragCancel: () {
+          if (_dragOffset != 0 || _playerDragDistance != 0) {
+            setState(() {
+              _playerDragDistance = 0;
+              _dragOffset = 0;
+            });
+          }
+        },
         onHorizontalDragEnd: _handlePlayerSwipe,
         child: StreamBuilder<SequenceState?>(
         stream: player?.sequenceStateStream,
-        builder: (context, _) => Stack(
+        builder: (context, _) {
+          final activeSong = _current ?? song;
+          return Stack(
           fit: StackFit.expand,
           children: [
             if (_mode == PlayerMode.cinematic)
-              _cinematicBackground(_current ?? song)
+              _cinematicBackground(activeSong)
             else
-              _background(_current ?? song),
+              _background(activeSong),
             SafeArea(
               top: _mode != PlayerMode.vinyl,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  if (_mode != PlayerMode.classic) {
-                    return _alternateLayout(
-                      _current ?? song,
-                      player,
-                      constraints,
-                    );
-                  }
+              child: Transform.translate(
+                offset: Offset(_dragOffset, 0),
+                child: Opacity(
+                  opacity: (1.0 - (_dragOffset.abs() / 220)).clamp(0.65, 1.0),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final isIncoming = child.key == ValueKey(activeSong.id);
+                      final offsetTween = isIncoming
+                          ? Tween<Offset>(
+                              begin: Offset(0.18 * _swipeDirection, 0),
+                              end: Offset.zero,
+                            )
+                          : Tween<Offset>(
+                              begin: Offset(-0.18 * _swipeDirection, 0),
+                              end: Offset.zero,
+                            );
+                      return SlideTransition(
+                        position: animation.drive(offsetTween),
+                        child: FadeTransition(opacity: animation, child: child),
+                      );
+                    },
+                    child: KeyedSubtree(
+                      key: ValueKey(activeSong.id),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          if (_mode != PlayerMode.classic) {
+                            return _alternateLayout(
+                              activeSong,
+                              player,
+                              constraints,
+                            );
+                          }
                   final isDesktop = constraints.maxWidth >= 900;
                   if (isDesktop) {
                     return Column(
@@ -532,6 +575,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     ],
                   );
                 },
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
             if (_controlsLocked)
@@ -554,7 +601,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 ),
               ),
           ],
-        ),
+        );
+        },
       ),
       ),
     );
@@ -568,12 +616,22 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   void _handlePlayerSwipe(DragEndDetails details) {
     final distance = _playerDragDistance;
     _playerDragDistance = 0;
-    if (_controlsLocked) return;
+    if (_controlsLocked) {
+      if (_dragOffset != 0) setState(() => _dragOffset = 0);
+      return;
+    }
     final velocity = details.primaryVelocity ?? 0;
     final movedEnough = distance.abs() >= 64;
     final flickedEnough = velocity.abs() >= 350;
-    if (!movedEnough && !flickedEnough) return;
+    if (!movedEnough && !flickedEnough) {
+      if (_dragOffset != 0) setState(() => _dragOffset = 0);
+      return;
+    }
     final direction = movedEnough ? distance : velocity;
+    setState(() {
+      _dragOffset = 0;
+      _swipeDirection = direction < 0 ? 1 : -1;
+    });
     if (direction < 0) {
       unawaited(_skipNext());
     } else {

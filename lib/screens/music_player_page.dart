@@ -850,6 +850,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 right: 0,
                 height: artHeight,
                 child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onDoubleTap: _lockDeviceScreen,
                   child: ShaderMask(
                     shaderCallback: (bounds) => const LinearGradient(
@@ -2981,6 +2982,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _artworkSlideTransition(Song song, Widget child) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onDoubleTap: _lockDeviceScreen,
       child: LayoutBuilder(
         builder: (context, constraints) {

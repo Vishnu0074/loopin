@@ -43,6 +43,8 @@ class MainActivity : AudioServiceActivity() {
     private val systemAudioEvents = "com.example.loopin/system_audio_events"
     private val systemAudioRequestCode = 8841
     private val systemAudioPermissionCode = 8842
+    private val deviceAdminRequestCode = 8843
+    private var pendingDeviceLockResult: MethodChannel.Result? = null
     private var pendingSystemAudioResult: MethodChannel.Result? = null
     private var pcmTrack: AudioTrack? = null
     private var equalizer: Equalizer? = null
@@ -197,7 +199,10 @@ class MainActivity : AudioServiceActivity() {
                     if (dpm.isAdminActive(admin)) {
                         dpm.lockNow()
                         result.success(true)
+                    } else if (pendingDeviceLockResult != null) {
+                        result.success(false)
                     } else {
+                        pendingDeviceLockResult = result
                         val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
                             putExtra(
@@ -205,8 +210,7 @@ class MainActivity : AudioServiceActivity() {
                                 "Allow Loopin to lock your device screen when double-tapping the cover image.",
                             )
                         }
-                        startActivity(intent)
-                        result.success(false)
+                        startActivityForResult(intent, deviceAdminRequestCode)
                     }
                 } catch (e: Exception) {
                     result.error("DEVICE_LOCK", e.message, null)
@@ -392,6 +396,22 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == deviceAdminRequestCode) {
+            val callback = pendingDeviceLockResult
+            pendingDeviceLockResult = null
+            if (resultCode == Activity.RESULT_OK) {
+                try {
+                    val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                    dpm.lockNow()
+                    callback?.success(true)
+                } catch (e: Exception) {
+                    callback?.error("DEVICE_LOCK", e.message, null)
+                }
+            } else {
+                callback?.success(false)
+            }
+            return
+        }
         if (requestCode != systemAudioRequestCode) return
         val callback = pendingSystemAudioResult
         pendingSystemAudioResult = null

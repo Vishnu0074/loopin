@@ -205,8 +205,8 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ),
                   AnimatedPositioned(
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeInOutCubic,
                     left: 0,
                     right: 0,
                     bottom: miniPlayerBottom,
@@ -277,16 +277,16 @@ class _FloatingPillNavigationBar extends StatelessWidget {
         final targetWidth = isCollapsed ? 64.0 : expandedWidth;
 
         return AnimatedAlign(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeInOutCubic,
           alignment: isCollapsed
               ? Alignment.bottomLeft
               : Alignment.bottomCenter,
           child: Padding(
             padding: EdgeInsets.fromLTRB(20, 6, 20, bottomMargin),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutCubic,
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeInOutCubic,
               width: targetWidth,
               height: 64,
               decoration: BoxDecoration(
@@ -331,9 +331,9 @@ class _FloatingPillNavigationBar extends StatelessWidget {
                       ),
                     ),
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
+                      duration: const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeInOutCubic,
+                      switchOutCurve: Curves.easeInOutCubic,
                       child: isCollapsed
                           ? Material(
                               key: const ValueKey('collapsed_nav'),

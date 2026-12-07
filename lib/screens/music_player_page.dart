@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:marqflow/marqflow.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
@@ -938,15 +939,22 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  song.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.2,
+                                Marqflow(
+                                  restartKey: song.id,
+                                  alignment: Alignment.centerLeft,
+                                  config: const MarqflowConfig(
+                                    loop: true,
+                                    count: 0,
+                                  ),
+                                  child: Text(
+                                    song.title,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 3),

@@ -22,6 +22,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  bool _isNavCollapsed = false;
+  bool _isMiniPlayerExpanded = false;
   late final LibraryBloc _libraryBloc;
   bool _libraryLoaded = false;
   DateTime? _lastBackPressAt;
@@ -50,7 +52,29 @@ class _HomeShellState extends State<HomeShell> {
       _libraryLoaded = true;
       _libraryBloc.add(const LibraryRequested());
     }
-    setState(() => _index = value);
+    setState(() {
+      _index = value;
+      _isNavCollapsed = false;
+    });
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0;
+      if (notification.metrics.pixels <= 16) {
+        if (_isNavCollapsed) {
+          setState(() => _isNavCollapsed = false);
+        }
+        return false;
+      }
+      if (delta > 6 && !_isNavCollapsed) {
+        setState(() => _isNavCollapsed = true);
+      } else if (delta < -6 && _isNavCollapsed) {
+        setState(() => _isNavCollapsed = false);
+      }
+    }
+    return false;
   }
 
   void _handleBackPress() {
@@ -153,23 +177,45 @@ class _HomeShellState extends State<HomeShell> {
                 bottomNavigationBar: const MiniPlayer(),
               );
             }
+            final bottomInset = MediaQuery.paddingOf(context).bottom;
+            final bottomMargin = bottomInset > 0 ? bottomInset + 4 : 14.0;
+            final miniPlayerBottom =
+                (_isNavCollapsed && !_isMiniPlayerExpanded)
+                    ? (bottomMargin - 6).clamp(0.0, double.infinity)
+                    : (64.0 + bottomMargin + 6.0);
+
             return Scaffold(
               body: Stack(
                 children: [
-                  Positioned.fill(child: content),
+                  Positioned.fill(
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _handleScrollNotification,
+                      child: content,
+                    ),
+                  ),
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const MiniPlayer(),
-                        _FloatingPillNavigationBar(
-                          selectedIndex: _index,
-                          onDestinationSelected: _selectTab,
-                        ),
-                      ],
+                    child: _FloatingPillNavigationBar(
+                      selectedIndex: _index,
+                      isCollapsed: _isNavCollapsed,
+                      onDestinationSelected: _selectTab,
+                      onExpand: () => setState(() => _isNavCollapsed = false),
+                    ),
+                  ),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeInOutCubic,
+                    left: 0,
+                    right: 0,
+                    bottom: miniPlayerBottom,
+                    child: MiniPlayer(
+                      onExpandedChanged: (expanded) {
+                        if (mounted) {
+                          setState(() => _isMiniPlayerExpanded = expanded);
+                        }
+                      },
                     ),
                   ),
                 ],
@@ -184,11 +230,15 @@ class _HomeShellState extends State<HomeShell> {
 
 class _FloatingPillNavigationBar extends StatelessWidget {
   final int selectedIndex;
+  final bool isCollapsed;
   final ValueChanged<int> onDestinationSelected;
+  final VoidCallback onExpand;
 
   const _FloatingPillNavigationBar({
     required this.selectedIndex,
+    required this.isCollapsed,
     required this.onDestinationSelected,
+    required this.onExpand,
   });
 
   static const _items = [
@@ -218,74 +268,139 @@ class _FloatingPillNavigationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final bottomMargin = bottomInset > 0 ? bottomInset + 4 : 14.0;
+    final palette = context.palette;
+    final activeItem = _items[selectedIndex.clamp(0, _items.length - 1)];
 
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 6, 20, bottomMargin),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Container(
-            height: 64,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 24,
-                  spreadRadius: 0,
-                  offset: const Offset(0, 8),
-                ),
-                BoxShadow(
-                  color: AppColors.accent.withValues(alpha: 0.12),
-                  blurRadius: 20,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 0,
-                    vertical: 6,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final expandedWidth = (constraints.maxWidth - 40).clamp(64.0, 420.0);
+        final targetWidth = isCollapsed ? 64.0 : expandedWidth;
+
+        return AnimatedAlign(
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeInOutCubic,
+          alignment: isCollapsed
+              ? Alignment.bottomLeft
+              : Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 6, 20, bottomMargin),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeInOutCubic,
+              width: targetWidth,
+              height: 64,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(32),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 24,
+                    spreadRadius: 0,
+                    offset: const Offset(0, 8),
                   ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(32),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        const Color(0xFF222228).withValues(alpha: 0.45),
-                        const Color(0xFF141418).withValues(alpha: 0.30),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      width: 1.2,
-                    ),
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: 0.12),
+                    blurRadius: 20,
+                    spreadRadius: -4,
+                    offset: const Offset(0, 4),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: List.generate(_items.length, (index) {
-                      final item = _items[index];
-                      final isSelected = selectedIndex == index;
-                      return _PillTabItem(
-                        item: item,
-                        isSelected: isSelected,
-                        onTap: () => onDestinationSelected(index),
-                      );
-                    }),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 0,
+                      vertical: isCollapsed ? 0 : 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(32),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          const Color(0xFF222228).withValues(alpha: 0.45),
+                          const Color(0xFF141418).withValues(alpha: 0.30),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeInOutCubic,
+                      switchOutCurve: Curves.easeInOutCubic,
+                      child: isCollapsed
+                          ? Material(
+                              key: const ValueKey('collapsed_nav'),
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: onExpand,
+                                borderRadius: BorderRadius.circular(32),
+                                splashColor: palette.accent.withValues(
+                                  alpha: 0.22,
+                                ),
+                                child: Center(
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: palette.accent.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                      border: Border.all(
+                                        color: palette.accent.withValues(
+                                          alpha: 0.38,
+                                        ),
+                                        width: 1.2,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      activeItem.selectedIcon,
+                                      size: 22,
+                                      color: palette.accent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : SingleChildScrollView(
+                              key: const ValueKey('expanded_nav'),
+                              scrollDirection: Axis.horizontal,
+                              physics: const NeverScrollableScrollPhysics(),
+                              child: SizedBox(
+                                width: expandedWidth,
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  children: List.generate(_items.length, (
+                                    index,
+                                  ) {
+                                    final item = _items[index];
+                                    final isSelected = selectedIndex == index;
+                                    return _PillTabItem(
+                                      item: item,
+                                      isSelected: isSelected,
+                                      onTap: () =>
+                                          onDestinationSelected(index),
+                                    );
+                                  }),
+                                ),
+                              ),
+                            ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
@@ -32,6 +33,8 @@ class DiscoverPage extends StatefulWidget {
 
 class _DiscoverPageState extends State<DiscoverPage> {
   final _controller = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  final _searchTapRegionGroup = Object();
   final _api = MonochromeApi();
   final _audio = GlobalAudioService();
   final _services = ServiceConfigService();
@@ -62,6 +65,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
   Timer? _searchDebounce;
   List<String> _searchHistory = const [];
   List<String> _querySuggestions = const [];
+  List<Song> _instantSongs = const [];
+  bool _showSuggestionsPanel = false;
   List<YouTubeMusicEntity> _searchEntities = const [];
   Set<String> _lyricsMatchIds = const {};
   Map<String, String> _youtubeVideoIds = const {};
@@ -81,14 +86,43 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void initState() {
     super.initState();
     _controller.text = widget.initialQuery ?? '';
+    _searchFocusNode.addListener(_onSearchFocusChanged);
     unawaited(_initializePage());
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    _searchFocusNode.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onSearchFocusChanged() {
+    if (!mounted) return;
+    if (_searchFocusNode.hasFocus &&
+        _songs.isEmpty &&
+        !_loading &&
+        _searchEntities.isEmpty) {
+      setState(() => _showSuggestionsPanel = true);
+    }
+  }
+
+  void _closeSuggestionsPanel() {
+    _searchFocusNode.unfocus();
+    if (_showSuggestionsPanel) {
+      setState(() => _showSuggestionsPanel = false);
+    }
+  }
+
+  void _fillSearchQuery(String query) {
+    _controller.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    _onQueryChanged(query);
+    _searchFocusNode.requestFocus();
   }
 
   Future<void> _initializePage() async {
@@ -151,8 +185,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   void _onQueryChanged(String query) {
     ++_searchGeneration;
+    _searchDebounce?.cancel();
+    final requestId = ++_suggestionGeneration;
+    final clean = query.trim();
+
     setState(() {
-      if (_selectedEntity?.title != query.trim()) _selectedEntity = null;
+      if (_selectedEntity?.title != clean) _selectedEntity = null;
       _songs = const [];
       _searchEntities = const [];
       _loading = false;
@@ -161,56 +199,80 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _loadingMore = false;
       _usingFallback = false;
       _lyricsMatchIds = const {};
+      _showSuggestionsPanel = _searchFocusNode.hasFocus || clean.isNotEmpty;
     });
-    _searchDebounce?.cancel();
-    final requestId = ++_suggestionGeneration;
-    final clean = query.trim();
-    if (!_v2SearchEnabled || clean.length < 2) {
-      final matches = clean.isEmpty
-          ? const <String>[]
-          : _searchHistory
-                .where(
-                  (item) => item.toLowerCase().contains(clean.toLowerCase()),
-                )
-                .take(5)
-                .toList();
+
+    if (clean.isEmpty) {
       setState(() {
-        _querySuggestions = matches;
+        _querySuggestions = const [];
+        _instantSongs = const [];
         _loadingSearchSuggestions = false;
       });
       return;
     }
 
+    final lower = clean.toLowerCase();
     final historyMatches = _searchHistory
-        .where((item) => item.toLowerCase().contains(clean.toLowerCase()))
-        .take(5)
+        .where((item) => item.toLowerCase().contains(lower))
+        .take(3)
         .toList();
     setState(() {
       _querySuggestions = historyMatches;
       _loadingSearchSuggestions = true;
     });
-    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
-      try {
-        final suggestions = await _smartSearch.suggestions(clean);
-        if (!mounted || requestId != _suggestionGeneration) return;
-        final seen = {for (final item in historyMatches) item.toLowerCase()};
-        final merged = [...historyMatches];
-        for (final item in suggestions) {
-          if (seen.add(item.toLowerCase())) merged.add(item);
-          if (merged.length >= 8) break;
+
+    _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
+      List<String> remoteSuggestions = const [];
+      List<Song> instantSongs = const [];
+
+      await Future.wait([
+        if (_v2SearchEnabled && clean.length >= 2)
+          _smartSearch
+              .suggestions(clean)
+              .then((value) => remoteSuggestions = value)
+              .catchError((error) {
+                _log.warning('Smart search suggestions failed: $error');
+                return const <String>[];
+              }),
+        _api
+            .searchPage(clean, limit: 6)
+            .then((value) => instantSongs = value)
+            .catchError((error) {
+              _log.warning('Instant search suggestions failed: $error');
+              return const <Song>[];
+            }),
+      ]);
+
+      if (!mounted || requestId != _suggestionGeneration) return;
+
+      final seen = <String>{for (final h in historyMatches) h.toLowerCase()};
+      final merged = <String>[...historyMatches];
+
+      if (remoteSuggestions.isNotEmpty) {
+        for (final item in remoteSuggestions) {
+          if (seen.add(item.toLowerCase())) {
+            merged.add(item);
+            if (merged.length >= 5) break;
+          }
         }
-        setState(() {
-          _querySuggestions = merged;
-          _loadingSearchSuggestions = false;
-        });
-      } catch (error) {
-        if (!mounted || requestId != _suggestionGeneration) return;
-        _log.warning('Search suggestions failed: $error');
-        setState(() {
-          _querySuggestions = historyMatches;
-          _loadingSearchSuggestions = false;
-        });
+      } else {
+        for (final song in instantSongs) {
+          for (final candidate in [song.title.trim(), song.artist.trim()]) {
+            if (candidate.isEmpty) continue;
+            if (seen.add(candidate.toLowerCase())) {
+              merged.add(candidate);
+              if (merged.length >= 4) break;
+            }
+          }
+          if (merged.length >= 4) break;
+        }
       }
+
+      setState(() {
+        _querySuggestions = merged;
+        _instantSongs = instantSongs;
+        _loadingSearchSuggestions = false;
+      });
     });
   }
 
@@ -220,6 +282,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     setState(() {
       _v2SearchEnabled = enabled;
       _querySuggestions = const [];
+      _instantSongs = const [];
+      _showSuggestionsPanel = false;
       _searchEntities = const [];
       _selectedEntity = null;
       _continuationToken = null;
@@ -299,8 +363,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
     });
     _searchDebounce?.cancel();
     ++_suggestionGeneration;
+    _searchFocusNode.unfocus();
     setState(() {
       _querySuggestions = const [];
+      _instantSongs = const [];
+      _showSuggestionsPanel = false;
       _loadingSearchSuggestions = false;
     });
 
@@ -553,17 +620,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 SliverToBoxAdapter(
                   child: _searchBox(horizontalPadding, isDesktop),
                 ),
-                if (_v2SearchEnabled && _controller.text.trim().isEmpty)
-                  SliverToBoxAdapter(
-                    child: _searchHistorySection(horizontalPadding),
-                  ),
-                if (_v2SearchEnabled &&
-                    _controller.text.trim().isNotEmpty &&
-                    (_querySuggestions.isNotEmpty ||
-                        _loadingSearchSuggestions))
-                  SliverToBoxAdapter(
-                    child: _searchSuggestionsSection(horizontalPadding),
-                  ),
                 if (_controller.text.trim().isEmpty && !_loading) ...[
                   SliverToBoxAdapter(
                     child: _personalizedSection(horizontalPadding),
@@ -710,6 +766,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Widget _searchBox(double horizontalPadding, bool isDesktop) {
+    final showSuggestions =
+        _showSuggestionsPanel &&
+        (_controller.text.trim().isNotEmpty ||
+            _loadingSearchSuggestions ||
+            _instantSongs.isNotEmpty ||
+            _searchHistory.isNotEmpty);
+
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 20),
       child: Align(
@@ -718,164 +781,406 @@ class _DiscoverPageState extends State<DiscoverPage> {
           constraints: BoxConstraints(
             maxWidth: isDesktop ? 650 : double.infinity,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _controller,
-                  textInputAction: TextInputAction.search,
-                  onChanged: _onQueryChanged,
-                  onSubmitted: _load,
-                  decoration: InputDecoration(
-                    hintText: 'Search music...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _controller.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear',
-                            onPressed: () {
-                              _controller.clear();
-                              _load('');
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Semantics(
-                button: true,
-                toggled: _v2SearchEnabled,
-                label: 'YouTube Music smart search',
-                child: Tooltip(
-                  message: _v2SearchEnabled
-                      ? 'Turn off smart search'
-                      : 'Turn on YouTube Music smart search',
-                  child: Material(
-                    color: _v2SearchEnabled
-                        ? AppColors.accent.withValues(alpha: .16)
-                        : Colors.white.withValues(alpha: .06),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: _v2SearchEnabled
-                            ? AppColors.accent.withValues(alpha: .55)
-                            : Colors.white.withValues(alpha: .14),
+          child: TapRegion(
+            groupId: _searchTapRegionGroup,
+            onTapOutside: (_) {
+              if (_showSuggestionsPanel) _closeSuggestionsPanel();
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _searchFocusNode,
+                        textInputAction: TextInputAction.search,
+                        onTap: () {
+                          if (!_showSuggestionsPanel) {
+                            setState(() => _showSuggestionsPanel = true);
+                          }
+                        },
+                        onChanged: _onQueryChanged,
+                        onSubmitted: _load,
+                        decoration: InputDecoration(
+                          hintText: 'Search music...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _controller.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear',
+                                  onPressed: () {
+                                    _controller.clear();
+                                    _onQueryChanged('');
+                                    _load('');
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                        ),
                       ),
                     ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _toggleV2Search(!_v2SearchEnabled),
-                      child: SizedBox(
-                        height: 56,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 17,
-                                color: _v2SearchEnabled
-                                    ? AppColors.accent
-                                    : Colors.white60,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'V2',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: _v2SearchEnabled
-                                      ? AppColors.accent
-                                      : Colors.white70,
+                    const SizedBox(width: 8),
+                    Semantics(
+                      button: true,
+                      toggled: _v2SearchEnabled,
+                      label: 'YouTube Music smart search',
+                      child: Tooltip(
+                        message: _v2SearchEnabled
+                            ? 'Turn off smart search'
+                            : 'Turn on YouTube Music smart search',
+                        child: Material(
+                          color: _v2SearchEnabled
+                              ? AppColors.accent.withValues(alpha: .16)
+                              : Colors.white.withValues(alpha: .06),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(
+                              color: _v2SearchEnabled
+                                  ? AppColors.accent.withValues(alpha: .55)
+                                  : Colors.white.withValues(alpha: .14),
+                            ),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => _toggleV2Search(!_v2SearchEnabled),
+                            child: SizedBox(
+                              height: 56,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: 17,
+                                      color: _v2SearchEnabled
+                                          ? AppColors.accent
+                                          : Colors.white60,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'V2',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: _v2SearchEnabled
+                                            ? AppColors.accent
+                                            : Colors.white70,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ),
-            ],
+                if (showSuggestions) ...[
+                  const SizedBox(height: 10),
+                  _buildSuggestionsPanel(context),
+                ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _searchHistorySection(double horizontalPadding) {
-    if (_searchHistory.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        horizontalPadding,
-        0,
-        horizontalPadding,
-        18,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Recent searches',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: _searchHistory
-                .map(
-                  (query) => InputChip(
-                    avatar: const Icon(Icons.history_rounded, size: 16),
-                    label: Text(query),
-                    onPressed: () {
-                      _controller.text = query;
-                      _load(query);
-                    },
-                    onDeleted: () => _removeSearchHistory(query),
-                  ),
-                )
-                .toList(),
-          ),
-        ],
+  Widget _querySuggestionRow(String text, {bool isHistory = false}) {
+    return InkWell(
+      onTap: () {
+        _controller.text = text;
+        _load(text);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              isHistory ? Icons.history_rounded : Icons.search_rounded,
+              size: 18,
+              color: AppColors.muted,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (isHistory)
+              IconButton(
+                tooltip: 'Remove from history',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: AppColors.muted,
+                ),
+                onPressed: () => _removeSearchHistory(text),
+              ),
+            IconButton(
+              tooltip: 'Fill search',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              icon: Icon(
+                Icons.north_west_rounded,
+                size: 16,
+                color: AppColors.muted,
+              ),
+              onPressed: () => _fillSearchQuery(text),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _searchSuggestionsSection(double horizontalPadding) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        horizontalPadding,
-        0,
-        horizontalPadding,
-        16,
+  Widget _buildSuggestionsPanel(BuildContext context) {
+    final query = _controller.text.trim();
+    final panelContent = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.5,
       ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ..._querySuggestions.map(
-            (query) => ActionChip(
-              avatar: const Icon(Icons.search_rounded, size: 16),
-              label: Text(query),
-              onPressed: () {
-                _controller.text = query;
-                _load(query);
-              },
+          if (query.isEmpty)
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: _searchHistory.length,
+                itemBuilder: (_, index) =>
+                    _querySuggestionRow(_searchHistory[index], isHistory: true),
+              ),
+            )
+          else if (_loadingSearchSuggestions &&
+              _instantSongs.isEmpty &&
+              _querySuggestions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Searching for "$query"...',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+            )
+          else if (_instantSongs.isEmpty && _querySuggestions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'No instant matches for "$query"',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => _load(query),
+                    icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                    label: const Text('Search everywhere on Loopin'),
+                  ),
+                ],
+              ),
+            )
+          else
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  for (final suggestion in _querySuggestions)
+                    _querySuggestionRow(
+                      suggestion,
+                      isHistory: _searchHistory.any(
+                        (h) => h.toLowerCase() == suggestion.toLowerCase(),
+                      ),
+                    ),
+                  if (_querySuggestions.isNotEmpty && _instantSongs.isNotEmpty)
+                    Divider(
+                      height: 8,
+                      thickness: 0.6,
+                      color: AppColors.divider,
+                    ),
+                  for (final song in _instantSongs)
+                    ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: song.imageUrl.isNotEmpty
+                            ? Image.network(
+                                song.imageUrl,
+                                width: 42,
+                                height: 42,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    _coverPlaceholder(),
+                              )
+                            : _coverPlaceholder(),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.text,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      trailing: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.accent.withValues(alpha: 0.15),
+                        ),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          size: 18,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                      onTap: () {
+                        if (query.isNotEmpty) {
+                          unawaited(_saveSearchHistory(query));
+                        }
+                        _closeSuggestionsPanel();
+                        unawaited(_play(song));
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (_loadingSearchSuggestions)
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
+          if (query.isNotEmpty)
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.25),
+                border: Border(
+                  top: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: InkWell(
+                onTap: () => _load(query),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'See all results for "$query"',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: AppColors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
         ],
       ),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated.withValues(alpha: 0.54),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.divider, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: kIsWeb
+            ? panelContent
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                child: panelContent,
+              ),
+      ),
+    );
+  }
+
+  Widget _coverPlaceholder() {
+    return Container(
+      width: 42,
+      height: 42,
+      color: Colors.white10,
+      child: Icon(Icons.music_note_rounded, size: 20, color: AppColors.muted),
     );
   }
 

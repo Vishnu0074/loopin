@@ -2,7 +2,7 @@ name: loopin
 description: "Loopin a music player app"
 publish_to: 'none'
 
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.8.1
@@ -29,6 +29,7 @@ dependencies:
   youtube_explode_dart: ^3.1.0
   package_info_plus: ^9.0.1
   sqflite: ^2.4.2
+  marqflow: ^0.1.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

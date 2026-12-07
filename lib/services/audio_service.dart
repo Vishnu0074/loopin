@@ -19,6 +19,7 @@ import 'youtube_music_service.dart';
 import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
+import 'native_audio_engine_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
@@ -41,6 +42,15 @@ class GlobalAudioService with WidgetsBindingObserver {
   final _currentIndexController = StreamController<int?>.broadcast();
   final _seekEventController = StreamController<Duration>.broadcast();
   final _repeatEventController = StreamController<void>.broadcast();
+  final _positionStreamController = StreamController<Duration>.broadcast();
+  final _playerStateStreamController = StreamController<PlayerState>.broadcast();
+  bool _usingNativeEngine = false;
+  Timer? _nativeStateTimer;
+  bool _nativePlaying = false;
+  Duration _nativePosition = Duration.zero;
+  Duration _nativeDuration = Duration.zero;
+  int _nativeSessionId = 0;
+  bool _nativeTransitioningMode = false;
   final _recommendations = RecommendationService();
   final _lyricsService = LyricsService();
   LyricsData? _currentLyricsData;
@@ -300,6 +310,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       },
     );
     _playerStateSubscription = _player!.playerStateStream.listen((state) {
+      if (!_usingNativeEngine) {
+        _playerStateStreamController.add(state);
+      }
+      if (_usingNativeEngine) return;
       if (_replacingQueue) {
         _lastObservedPlaying = state.playing;
         return;
@@ -337,6 +351,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
     });
     _positionSubscription = _player!.positionStream.listen((pos) {
+      if (!_usingNativeEngine) {
+        _positionStreamController.add(pos);
+      }
+      if (_usingNativeEngine) return;
       if (_replacingQueue) return;
       _syncWebMediaSession();
       // Position ticks are local UI/lyrics updates. Explicit events and periodic
@@ -491,17 +509,33 @@ class GlobalAudioService with WidgetsBindingObserver {
   Stream<int?> get currentIndexStream => _currentIndexController.stream;
   Stream<Duration> get seekEventStream => _seekEventController.stream;
   Stream<void> get repeatEventStream => _repeatEventController.stream;
-  Stream<Duration> get positionStream =>
-      _player?.positionStream ?? const Stream.empty();
+  Stream<Duration> get positionStream => _positionStreamController.stream;
   Stream<PlayerState> get playerStateStream =>
-      _player?.playerStateStream ?? const Stream.empty();
-  Duration get currentPosition => _player?.position ?? Duration.zero;
+      _playerStateStreamController.stream;
+  Duration get currentPosition =>
+      _usingNativeEngine ? _nativePosition : (_player?.position ?? Duration.zero);
+  Duration? get currentDuration => _usingNativeEngine
+      ? (_nativeDuration > Duration.zero ? _nativeDuration : null)
+      : _player?.duration;
+  bool get isPlaying =>
+      _usingNativeEngine ? _nativePlaying : (_player?.playing ?? false);
   List<Song> get queue => List.unmodifiable(_queue);
   int? get currentIndex => _currentIndex;
 
   Future<void> seek(Duration position) async {
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendCommand('seek', positionMs: position.inMilliseconds);
+      return;
+    }
+    if (_usingNativeEngine) {
+      var target = position.isNegative ? Duration.zero : position;
+      if (_nativeDuration > Duration.zero && target > _nativeDuration) {
+        target = _nativeDuration;
+      }
+      await NativeAudioEngineService().seek(target.inMilliseconds);
+      _nativePosition = target;
+      _positionStreamController.add(target);
+      _seekEventController.add(target);
       return;
     }
     final p = await player;
@@ -1683,15 +1717,174 @@ class GlobalAudioService with WidgetsBindingObserver {
   void set3dPlaybackSpeed(double speed) {
     final value = speed.clamp(0.75, 1.25).toDouble();
     spatial3dPlaybackSpeedNotifier.value = value;
-    final player = _player;
-    if (player != null) unawaited(player.setSpeed(value));
+    if (_usingNativeEngine) {
+      unawaited(NativeAudioEngineService().setSpeed(value));
+    } else {
+      final player = _player;
+      if (player != null) unawaited(player.setSpeed(value));
+    }
   }
 
   void _refresh3dDsp() {
-    final id = _player?.androidAudioSessionId;
+    if (_usingNativeEngine) {
+      unawaited(
+        NativeAudioEngineService().setReverb(
+          wetMix: spatial3dReverbNotifier.value,
+          roomSize: (0.45 + spatial3dAmbienceNotifier.value * 0.45)
+              .clamp(0.0, 0.95),
+          damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
+              .clamp(0.02, 0.95),
+          ambience: spatial3dAmbienceNotifier.value,
+        ),
+      );
+    }
+    unawaited(_syncNativeEngineMode());
+    final id = _usingNativeEngine
+        ? (_nativeSessionId > 0 ? _nativeSessionId : null)
+        : _player?.androidAudioSessionId;
     if (id != null && spatial3dNotifier.value) {
       unawaited(_applyNativeEffects(id));
     }
+  }
+
+  Future<void> _syncNativeEngineMode() async {
+    if (!NativeAudioEngineService().isSupported || _nativeTransitioningMode) {
+      return;
+    }
+    final wantNative = spatial3dNotifier.value &&
+        (spatial3dReverbNotifier.value > 0.001 ||
+            spatial3dAmbienceNotifier.value > 0.001);
+    if (wantNative == _usingNativeEngine) return;
+
+    _nativeTransitioningMode = true;
+    try {
+      final player = await this.player;
+      if (wantNative) {
+        if (_queue.isEmpty) return;
+        final idx = (_currentIndex ?? player.currentIndex ?? 0)
+            .clamp(0, _queue.length - 1);
+        final posMs = player.position.inMilliseconds;
+        final wasPlaying = player.playing;
+
+        // Resolve local cached paths or direct URLs; ensure the active track has
+        // a valid playable URI before pausing just_audio.
+        final urls = <String>[];
+        for (var i = 0; i < _queue.length; i++) {
+          final s = _queue[i];
+          final cached = _playbackCache.readyPath(s.id);
+          if (cached != null) {
+            urls.add(Uri.file(cached).toString());
+          } else if (s.mediaUrl.trim().isNotEmpty) {
+            urls.add(s.mediaUrl.trim());
+          } else if (i == idx) {
+            final resolved = await _resolvePlaybackUrl(
+              s,
+              quality: _audioSettings.quality,
+            );
+            urls.add(resolved?.trim() ?? '');
+          } else {
+            urls.add('');
+          }
+        }
+        if (urls[idx].isEmpty) return;
+
+        await player.pause();
+        await NativeAudioEngineService().setReverb(
+          wetMix: spatial3dReverbNotifier.value,
+          roomSize: (0.45 + spatial3dAmbienceNotifier.value * 0.45)
+              .clamp(0.0, 0.95),
+          damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
+              .clamp(0.02, 0.95),
+          ambience: spatial3dAmbienceNotifier.value,
+        );
+        await NativeAudioEngineService().setQueue(
+          urls: urls,
+          startIndex: idx,
+          startPositionMs: posMs,
+          autoPlay: wasPlaying,
+        );
+        if (spatial3dPlaybackSpeedNotifier.value != 1.0) {
+          await NativeAudioEngineService().setSpeed(
+            spatial3dPlaybackSpeedNotifier.value,
+          );
+        }
+        _usingNativeEngine = true;
+        _nativePlaying = wasPlaying;
+        _nativePosition = Duration(milliseconds: posMs);
+        _nativeDuration = player.duration ?? Duration.zero;
+        _playerStateStreamController.add(
+          PlayerState(_nativePlaying, ProcessingState.ready),
+        );
+        _positionStreamController.add(_nativePosition);
+        _startNativeStatePolling();
+      } else {
+        final state = await NativeAudioEngineService().getState();
+        _stopNativeStatePolling();
+        _usingNativeEngine = false;
+        await NativeAudioEngineService().pause();
+        final posMs = (state?['positionMs'] as num?)?.toInt() ??
+            _nativePosition.inMilliseconds;
+        final idx = (state?['currentIndex'] as num?)?.toInt() ??
+            (_currentIndex ?? 0);
+        final wasPlaying = state?['playing'] == true || _nativePlaying;
+        if (idx >= 0 && idx < (player.sequence?.length ?? 0)) {
+          await player.seek(Duration(milliseconds: posMs), index: idx);
+        } else {
+          await player.seek(Duration(milliseconds: posMs));
+        }
+        if (wasPlaying) {
+          unawaited(player.play());
+        }
+      }
+    } finally {
+      _nativeTransitioningMode = false;
+    }
+  }
+
+  void _startNativeStatePolling() {
+    _nativeStateTimer?.cancel();
+    _nativeStateTimer = Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) async {
+        if (!_usingNativeEngine) return;
+        final state = await NativeAudioEngineService().getState();
+        if (state == null || !_usingNativeEngine) return;
+        final playing = state['playing'] == true;
+        final posMs = (state['positionMs'] as num?)?.toInt() ?? 0;
+        final durMs = (state['durationMs'] as num?)?.toInt() ?? 0;
+        final idx = (state['currentIndex'] as num?)?.toInt();
+        final playbackState = (state['playbackState'] as num?)?.toInt() ?? 1;
+        final sessionId = (state['audioSessionId'] as num?)?.toInt() ?? 0;
+
+        _nativePlaying = playing;
+        _nativePosition = Duration(milliseconds: posMs);
+        if (durMs > 0) _nativeDuration = Duration(milliseconds: durMs);
+        if (sessionId > 0 && sessionId != _nativeSessionId) {
+          _nativeSessionId = sessionId;
+          unawaited(_applyNativeEffects(sessionId));
+        }
+        if (idx != null && idx != _currentIndex && idx < _queue.length) {
+          _currentIndex = idx;
+          _currentIndexController.add(idx);
+        }
+        final proc = switch (playbackState) {
+          2 => ProcessingState.buffering,
+          3 => ProcessingState.ready,
+          4 => ProcessingState.completed,
+          _ => ProcessingState.idle,
+        };
+        _playerStateStreamController.add(PlayerState(playing, proc));
+        _positionStreamController.add(_nativePosition);
+        if (playbackState == 4) {
+          unawaited(next());
+        }
+      },
+    );
+  }
+
+  void _stopNativeStatePolling() {
+    _nativeStateTimer?.cancel();
+    _nativeStateTimer = null;
   }
 
   void set3dEqIntensity(double value) {
@@ -1721,6 +1914,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     if (!enabled) {
       _spatial3dPhase = 0.0;
+      unawaited(_syncNativeEngineMode());
       final id = _player?.androidAudioSessionId;
       set3dPlaybackSpeed(1.0);
       if (id != null) {
@@ -1738,12 +1932,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     const tickMs = 80;
     const baseCycleSeconds = 8.0;
     _spatial3dTimer = Timer.periodic(const Duration(milliseconds: tickMs), (_) {
-      final player = _player;
-      if (player == null || !player.playing) return;
+      final currentlyPlaying =
+          _usingNativeEngine ? _nativePlaying : (_player?.playing == true);
+      if (!currentlyPlaying) return;
       final cycleSeconds = baseCycleSeconds / spatial3dSpeedNotifier.value;
       final phaseStep = (2 * math.pi) / (cycleSeconds / (tickMs / 1000.0));
       _spatial3dPhase = (_spatial3dPhase + phaseStep) % (2 * math.pi);
-      final id = player.androidAudioSessionId;
+      final id = _usingNativeEngine
+          ? (_nativeSessionId > 0 ? _nativeSessionId : null)
+          : _player?.androidAudioSessionId;
       if (id == null) return;
       final pan = (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
           .clamp(-1.0, 1.0);
@@ -1756,7 +1953,10 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     });
 
-    final id = _player?.androidAudioSessionId;
+    await _syncNativeEngineMode();
+    final id = _usingNativeEngine
+        ? (_nativeSessionId > 0 ? _nativeSessionId : null)
+        : _player?.androidAudioSessionId;
     if (id != null) await _applyNativeEffects(id);
     return true;
   }
@@ -1864,6 +2064,17 @@ class GlobalAudioService with WidgetsBindingObserver {
     _currentIndex = targetIndex;
     _currentIndexController.add(targetIndex);
     try {
+      if (_usingNativeEngine) {
+        await NativeAudioEngineService().seek(0, index: targetIndex);
+        await NativeAudioEngineService().play();
+        _nativePlaying = true;
+        _nativePosition = Duration.zero;
+        _playerStateStreamController.add(
+          PlayerState(true, ProcessingState.ready),
+        );
+        _positionStreamController.add(Duration.zero);
+        return;
+      }
       // Never fade the output to silence while a next-track source is loading.
       await player.seek(Duration.zero, index: targetIndex);
       if (transitionGen != _transitionGeneration) return;
@@ -1882,6 +2093,19 @@ class GlobalAudioService with WidgetsBindingObserver {
   Future<void> togglePlayback() async {
     if (!_realtime.isPlaybackOwner) {
       await _realtime.sendCommand('toggle');
+      return;
+    }
+    if (_usingNativeEngine) {
+      if (_nativePlaying) {
+        await NativeAudioEngineService().pause();
+        _nativePlaying = false;
+      } else {
+        await NativeAudioEngineService().play();
+        _nativePlaying = true;
+      }
+      _playerStateStreamController.add(
+        PlayerState(_nativePlaying, ProcessingState.ready),
+      );
       return;
     }
     final p = await player;

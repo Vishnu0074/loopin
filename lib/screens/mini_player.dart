@@ -11,7 +11,9 @@ import 'lyrics_page.dart';
 import 'music_player_page.dart';
 
 class MiniPlayer extends StatefulWidget {
-  const MiniPlayer({super.key});
+  final ValueChanged<bool>? onExpandedChanged;
+
+  const MiniPlayer({super.key, this.onExpandedChanged});
 
   @override
   State<MiniPlayer> createState() => _MiniPlayerState();
@@ -63,12 +65,14 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   }
 
   void _expand() {
+    widget.onExpandedChanged?.call(true);
     _expandController.forward();
     _startAutoCollapse();
   }
 
   void _collapse() {
     _cancelAutoCollapse();
+    widget.onExpandedChanged?.call(false);
     _expandController.reverse();
   }
 
@@ -245,7 +249,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         ),
                         const SizedBox(width: 6),
                         StreamBuilder<PlayerState>(
-                          stream: player?.playerStateStream,
+                          stream: audio.playerStateStream,
                           initialData: player?.playerState,
                           builder: (context, state) {
                             final playing = state.data?.playing ?? false;
@@ -325,7 +329,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
 
                     // Progress Slider Row
                     StreamBuilder<Duration>(
-                      stream: player?.positionStream,
+                      stream: audio.positionStream,
                       initialData: Duration.zero,
                       builder: (context, posSnap) {
                         return StreamBuilder<Duration?>(
@@ -487,7 +491,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
     Song song,
   ) {
     return StreamBuilder<PlayerState>(
-      stream: player?.playerStateStream,
+      stream: audio.playerStateStream,
       initialData: player?.playerState,
       builder: (context, state) {
         final isPlaying = state.data?.playing ?? false;

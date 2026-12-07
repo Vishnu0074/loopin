@@ -815,79 +815,86 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   ) {
     final compact = constraints.maxHeight < 720;
     final artHeight = (constraints.maxHeight * .40).clamp(210.0, 360.0);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 4, 22, 12),
-      child: Column(
-        children: [
-          _header(),
-          SizedBox(height: compact ? 8 : 18),
-          Expanded(
-            flex: 5,
+    return Column(
+      children: [
+        _header(),
+        Expanded(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(22, 4, 22, 18),
             child: Center(
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: artHeight, maxWidth: 560),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Image.network(
-                      song.imageUrl,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      errorBuilder: (_, __, ___) => const ColoredBox(
-                        color: Colors.black26,
-                        child: Icon(Icons.music_note_rounded, size: 84),
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  children: [
+                    SizedBox(height: compact ? 4 : 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: artHeight),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Image.network(
+                            song.imageUrl,
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
+                            errorBuilder: (_, __, ___) => const ColoredBox(
+                              color: Colors.black26,
+                              child: Icon(Icons.music_note_rounded, size: 84),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    SizedBox(height: compact ? 10 : 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                song.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 21, height: 1.15, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 7),
+                              Text(
+                                song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Colors.white.withValues(alpha: .72), fontSize: 14),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'More song actions',
+                          onPressed: _showSongActions,
+                          icon: const Icon(Icons.more_vert_rounded),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: compact ? 10 : 16),
+                    _progress(player),
+                    SizedBox(height: compact ? 2 : 10),
+                    _mainControls(player),
+                    SizedBox(height: compact ? 8 : 16),
+                    _cinematicVolume(player),
+                    SizedBox(height: compact ? 8 : 14),
+                    _secondaryActions(),
+                    if (!compact) ...[
+                      const SizedBox(height: 14),
+                      _upNext(),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
-          SizedBox(height: compact ? 10 : 20),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 21, height: 1.15, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      song.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white.withValues(alpha: .72), fontSize: 14),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'More song actions',
-                onPressed: _showSongActions,
-                icon: const Icon(Icons.more_vert_rounded),
-              ),
-            ],
-          ),
-          SizedBox(height: compact ? 10 : 16),
-          _progress(player),
-          SizedBox(height: compact ? 2 : 10),
-          _mainControls(player),
-          SizedBox(height: compact ? 8 : 16),
-          _cinematicVolume(player),
-          SizedBox(height: compact ? 8 : 14),
-          _secondaryActions(),
-          if (!compact) ...[
-            const SizedBox(height: 14),
-            _upNext(),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 

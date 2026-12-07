@@ -60,6 +60,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
   bool _controlsLocked = false;
+  double _playerDragDistance = 0;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
   late final AnimationController _engineGlowController;
@@ -375,6 +376,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: _toggleControlsLock,
+        onHorizontalDragUpdate: (details) =>
+            _playerDragDistance += details.delta.dx,
         onHorizontalDragEnd: _handlePlayerSwipe,
         child: StreamBuilder<SequenceState?>(
         stream: player?.sequenceStateStream,
@@ -563,10 +566,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   void _handlePlayerSwipe(DragEndDetails details) {
+    final distance = _playerDragDistance;
+    _playerDragDistance = 0;
     if (_controlsLocked) return;
     final velocity = details.primaryVelocity ?? 0;
-    if (velocity.abs() < 350) return;
-    if (velocity < 0) {
+    final movedEnough = distance.abs() >= 64;
+    final flickedEnough = velocity.abs() >= 350;
+    if (!movedEnough && !flickedEnough) return;
+    final direction = movedEnough ? distance : velocity;
+    if (direction < 0) {
       unawaited(_skipNext());
     } else {
       _audio.previous();

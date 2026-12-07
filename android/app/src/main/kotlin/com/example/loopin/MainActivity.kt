@@ -7,8 +7,7 @@ import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.app.Activity
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
+import android.provider.Settings
 import android.media.AudioTrack
 import android.media.AudioFormat
 import android.media.AudioAttributes
@@ -43,8 +42,6 @@ class MainActivity : AudioServiceActivity() {
     private val systemAudioEvents = "com.example.loopin/system_audio_events"
     private val systemAudioRequestCode = 8841
     private val systemAudioPermissionCode = 8842
-    private val deviceAdminRequestCode = 8843
-    private var pendingDeviceLockResult: MethodChannel.Result? = null
     private var pendingSystemAudioResult: MethodChannel.Result? = null
     private var pcmTrack: AudioTrack? = null
     private var equalizer: Equalizer? = null
@@ -194,23 +191,14 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, deviceLockChannel).setMethodCallHandler { call, result ->
             if (call.method == "lockDevice") {
                 try {
-                    val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-                    val admin = ComponentName(this, LoopinDeviceAdminReceiver::class.java)
-                    if (dpm.isAdminActive(admin)) {
-                        dpm.lockNow()
+                    if (LoopinLockAccessibilityService.lockScreen()) {
                         result.success(true)
-                    } else if (pendingDeviceLockResult != null) {
-                        result.success(false)
                     } else {
-                        pendingDeviceLockResult = result
-                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                            putExtra(
-                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "Allow Loopin to lock your device screen when double-tapping the cover image.",
-                            )
+                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        startActivityForResult(intent, deviceAdminRequestCode)
+                        startActivity(intent)
+                        result.success(false)
                     }
                 } catch (e: Exception) {
                     result.error("DEVICE_LOCK", e.message, null)
@@ -397,22 +385,6 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == deviceAdminRequestCode) {
-            val callback = pendingDeviceLockResult
-            pendingDeviceLockResult = null
-            if (resultCode == Activity.RESULT_OK) {
-                try {
-                    val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-                    dpm.lockNow()
-                    callback?.success(true)
-                } catch (e: Exception) {
-                    callback?.error("DEVICE_LOCK", e.message, null)
-                }
-            } else {
-                callback?.success(false)
-            }
-            return
-        }
         if (requestCode != systemAudioRequestCode) return
         val callback = pendingSystemAudioResult
         pendingSystemAudioResult = null

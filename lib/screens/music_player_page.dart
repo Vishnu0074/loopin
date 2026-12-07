@@ -567,7 +567,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Future<void> _lockDeviceScreen() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      await _deviceLockChannel.invokeMethod<bool>('lockDevice');
+      final locked = await _deviceLockChannel.invokeMethod<bool>('lockDevice');
+      if (locked != true && mounted) {
+        LoopinSnackBar.show(
+          context,
+          'Enable "Loopin Screen Lock" in Accessibility settings to lock on double-tap.',
+        );
+      }
     } catch (_) {}
   }
 

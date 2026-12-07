@@ -94,16 +94,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } catch (_) {}
     try {
-      final rawPreferences =
-          await _storage.read(key: _homePreferencesCacheKey);
+      final rawPreferences = await _storage.read(key: _homePreferencesCacheKey);
       if (rawPreferences == null || rawPreferences.isEmpty) return;
-      final cached = Map<String, dynamic>.from(jsonDecode(rawPreferences) as Map);
+      final cached = Map<String, dynamic>.from(
+        jsonDecode(rawPreferences) as Map,
+      );
       if (!mounted) return;
       setState(() {
         _preferredArtists = (cached['preferred_artists'] as List? ?? const [])
-            .map((value) => value.toString()).toList();
-        _preferredLanguages = (cached['preferred_languages'] as List? ?? const [])
-            .map((value) => value.toString()).toList();
+            .map((value) => value.toString())
+            .toList();
+        _preferredLanguages =
+            (cached['preferred_languages'] as List? ?? const [])
+                .map((value) => value.toString())
+                .toList();
       });
     } catch (_) {}
   }
@@ -2929,7 +2933,7 @@ class _RotatingUpdateBadgeState extends State<_RotatingUpdateBadge>
         RotationTransition(
           turns: _controller,
           child: Icon(
-            Icons.brightness_7_rounded,
+            Icons.filter_vintage_outlined,
             size: 76,
             color: AppColors.accent.withValues(alpha: 0.24),
           ),

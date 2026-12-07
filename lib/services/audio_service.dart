@@ -1726,6 +1726,17 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   void _refresh3dDsp() {
+    if (_usingNativeEngine) {
+      unawaited(
+        NativeAudioEngineService().setReverb(
+          wetMix: spatial3dReverbNotifier.value,
+          roomSize: (0.45 + spatial3dAmbienceNotifier.value * 0.45)
+              .clamp(0.0, 0.95),
+          damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
+              .clamp(0.02, 0.95),
+        ),
+      );
+    }
     unawaited(_syncNativeEngineMode());
     final id = _usingNativeEngine
         ? (_nativeSessionId > 0 ? _nativeSessionId : null)
@@ -1752,7 +1763,29 @@ class GlobalAudioService with WidgetsBindingObserver {
             .clamp(0, _queue.length - 1);
         final posMs = player.position.inMilliseconds;
         final wasPlaying = player.playing;
-        final urls = _queue.map((s) => s.mediaUrl).toList();
+
+        // Resolve local cached paths or direct URLs; ensure the active track has
+        // a valid playable URI before pausing just_audio.
+        final urls = <String>[];
+        for (var i = 0; i < _queue.length; i++) {
+          final s = _queue[i];
+          final cached = _playbackCache.readyPath(s.id);
+          if (cached != null) {
+            urls.add(Uri.file(cached).toString());
+          } else if (s.mediaUrl.trim().isNotEmpty) {
+            urls.add(s.mediaUrl.trim());
+          } else if (i == idx) {
+            final resolved = await _resolvePlaybackUrl(
+              s,
+              quality: _audioSettings.quality,
+            );
+            urls.add(resolved?.trim() ?? '');
+          } else {
+            urls.add('');
+          }
+        }
+        if (urls[idx].isEmpty) return;
+
         await player.pause();
         await NativeAudioEngineService().setReverb(
           wetMix: spatial3dReverbNotifier.value,

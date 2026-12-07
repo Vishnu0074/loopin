@@ -72,11 +72,19 @@ class LoopinNativeAudioEngine(private val context: Context) {
         autoPlay: Boolean,
     ) {
         cancelCrossfade(keepIncoming = false)
+        val indexed = urls.mapIndexedNotNull { idx, url ->
+            val clean = url.trim()
+            if (clean.isEmpty()) null else idx to MediaItem.fromUri(clean)
+        }
+        if (indexed.isEmpty()) return
+        val mappedPosition = indexed.indexOfFirst { it.first == startIndex }
+            .let { if (it >= 0) it else 0 }
         val player = ensurePrimary()
-        val items = urls.filter { it.isNotBlank() }.map(MediaItem::fromUri)
-        if (items.isEmpty()) return
-        val safeIndex = startIndex.coerceIn(0, items.lastIndex)
-        player.setMediaItems(items, safeIndex, startPositionMs.coerceAtLeast(0L))
+        player.setMediaItems(
+            indexed.map { it.second },
+            mappedPosition,
+            startPositionMs.coerceAtLeast(0L),
+        )
         player.prepare()
         player.playWhenReady = autoPlay
     }

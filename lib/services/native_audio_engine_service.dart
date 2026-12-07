@@ -19,6 +19,7 @@ class NativeAudioEngineService {
     required double wetMix,
     double roomSize = 0.62,
     double damping = 0.28,
+    double ambience = 0.0,
   }) async {
     if (!isSupported) return;
     try {
@@ -26,6 +27,7 @@ class NativeAudioEngineService {
         'wetMix': wetMix.clamp(0.0, 1.0),
         'roomSize': roomSize.clamp(0.0, 0.95),
         'damping': damping.clamp(0.02, 0.95),
+        'ambience': ambience.clamp(0.0, 1.0),
       });
     } catch (_) {}
   }

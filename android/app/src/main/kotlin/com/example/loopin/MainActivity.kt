@@ -228,7 +228,8 @@ class MainActivity : AudioServiceActivity() {
                     val wetMix = (call.argument<Number>("wetMix")?.toFloat() ?: 0f).coerceIn(0f, 1f)
                     val roomSize = (call.argument<Number>("roomSize")?.toFloat() ?: 0.62f).coerceIn(0f, 0.95f)
                     val damping = (call.argument<Number>("damping")?.toFloat() ?: 0.28f).coerceIn(0.02f, 0.95f)
-                    engine.setReverb(wetMix, roomSize, damping)
+                    val ambience = (call.argument<Number>("ambience")?.toFloat() ?: 0f).coerceIn(0f, 1f)
+                    engine.setReverb(wetMix, roomSize, damping, ambience)
                     result.success(null)
                 }
                 "setQueue" -> {
@@ -550,6 +551,7 @@ class MainActivity : AudioServiceActivity() {
                 wetMix = reverbAmount.toFloat(),
                 roomSize = (0.45 + ambienceAmount * 0.45).toFloat().coerceIn(0f, 0.95f),
                 damping = (0.42 - ambienceAmount * 0.25).toFloat().coerceIn(0.02f, 0.95f),
+                ambience = ambienceAmount.toFloat(),
             )
 
             try {

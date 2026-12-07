@@ -41,7 +41,7 @@ class LoopinNativeAudioEngine(private val context: Context) {
     }
 
     private fun applyOffloadPreference(player: ExoPlayer) {
-        val dspActive = reverbProcessor.wetMix > 0.001f
+        val dspActive = reverbProcessor.wetMix > 0.001f || reverbProcessor.ambience > 0.001f
         val mode = if (dspActive) {
             AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
         } else {
@@ -57,10 +57,11 @@ class LoopinNativeAudioEngine(private val context: Context) {
             .build()
     }
 
-    fun setReverb(wetMix: Float, roomSize: Float, damping: Float) {
+    fun setReverb(wetMix: Float, roomSize: Float, damping: Float, ambience: Float = 0f) {
         reverbProcessor.wetMix = wetMix
         reverbProcessor.roomSize = roomSize
         reverbProcessor.damping = damping
+        reverbProcessor.ambience = ambience
         primaryPlayer?.let(::applyOffloadPreference)
         incomingPlayer?.let(::applyOffloadPreference)
     }

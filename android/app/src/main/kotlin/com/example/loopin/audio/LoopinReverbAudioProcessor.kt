@@ -17,6 +17,8 @@ class LoopinReverbAudioProcessor : BaseAudioProcessor() {
         set(value) { field = value.coerceIn(0f, 0.95f) }
     @Volatile var damping: Float = 0.28f
         set(value) { field = value.coerceIn(0.02f, 0.95f) }
+    @Volatile var ambience: Float = 0f
+        set(value) { field = value.coerceIn(0f, 1f) }
 
     private var sampleRate = 0
     private var channelCount = 0
@@ -43,28 +45,48 @@ class LoopinReverbAudioProcessor : BaseAudioProcessor() {
         val frameCount = inputBuffer.remaining() / frameSize
         val output = replaceOutputBuffer(frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
         val input = inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-        if (wetMix <= 0.0001f) {
+        val effectiveMix = maxOf(wetMix, ambience * 0.35f)
+        if (effectiveMix <= 0.0001f && ambience <= 0.0001f) {
             output.put(input)
             output.flip()
             return
         }
 
-        repeat(frameCount) {
-            repeat(channelCount) { channel ->
+        if (channelCount == 2) {
+            val width = 1f + ambience * 0.75f
+            repeat(frameCount) {
+                val dryL = if (encoding == C.ENCODING_PCM_FLOAT) input.float else input.short.toFloat() / 32768f
+                val dryR = if (encoding == C.ENCODING_PCM_FLOAT) input.float else input.short.toFloat() / 32768f
+                val mid = 0.5f * (dryL + dryR)
+                val side = 0.5f * (dryL - dryR) * width
+                val wideL = (mid + side).coerceIn(-1f, 1f)
+                val wideR = (mid - side).coerceIn(-1f, 1f)
+                val wetL = processSample(0, wideL)
+                val wetR = processSample(1, wideR)
+                val outL = wideL * (1f - effectiveMix) + wetL * effectiveMix
+                val outR = wideR * (1f - effectiveMix) + wetR * effectiveMix
+                writeSample(output, outL)
+                writeSample(output, outR)
+            }
+        } else {
+            repeat(frameCount) {
                 val dry = if (encoding == C.ENCODING_PCM_FLOAT) input.float else input.short.toFloat() / 32768f
-                val wet = processSample(channel, dry)
-                val mix = wetMix
-                val mixed = dry * (1f - mix) + wet * mix
-                if (encoding == C.ENCODING_PCM_FLOAT) {
-                    output.putFloat(mixed.coerceIn(-1f, 1f))
-                } else {
-                    val pcm = (mixed.coerceIn(-1f, 0.9999695f) * 32768f).toInt()
-                    output.putShort(pcm.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
-                }
+                val wet = processSample(0, dry)
+                val mixed = dry * (1f - effectiveMix) + wet * effectiveMix
+                writeSample(output, mixed)
             }
         }
         output.flip()
         inputBuffer.position(inputBuffer.limit())
+    }
+
+    private fun writeSample(output: ByteBuffer, sample: Float) {
+        if (encoding == C.ENCODING_PCM_FLOAT) {
+            output.putFloat(sample.coerceIn(-1f, 1f))
+        } else {
+            val pcm = (sample.coerceIn(-1f, 0.9999695f) * 32768f).toInt()
+            output.putShort(pcm.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+        }
     }
 
     private fun processSample(channel: Int, input: Float): Float {

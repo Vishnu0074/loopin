@@ -1734,6 +1734,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               .clamp(0.0, 0.95),
           damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
               .clamp(0.02, 0.95),
+          ambience: spatial3dAmbienceNotifier.value,
         ),
       );
     }
@@ -1750,8 +1751,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!NativeAudioEngineService().isSupported || _nativeTransitioningMode) {
       return;
     }
-    final wantNative =
-        spatial3dNotifier.value && spatial3dReverbNotifier.value > 0.001;
+    final wantNative = spatial3dNotifier.value &&
+        (spatial3dReverbNotifier.value > 0.001 ||
+            spatial3dAmbienceNotifier.value > 0.001);
     if (wantNative == _usingNativeEngine) return;
 
     _nativeTransitioningMode = true;
@@ -1793,6 +1795,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               .clamp(0.0, 0.95),
           damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
               .clamp(0.02, 0.95),
+          ambience: spatial3dAmbienceNotifier.value,
         );
         await NativeAudioEngineService().setQueue(
           urls: urls,

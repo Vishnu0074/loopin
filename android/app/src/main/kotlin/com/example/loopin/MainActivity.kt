@@ -19,10 +19,13 @@ import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.example.loopin.audio.LoopinNativeAudioEngine
 import com.ryanheise.audioservice.AudioServiceActivity
 
+@androidx.media3.common.util.UnstableApi
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
+    private val nativeAudioChannel = "com.example.loopin/native_audio"
     private val audioOutputChannel = "com.example.loopin/audio_output"
     private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
@@ -47,6 +50,7 @@ class MainActivity : AudioServiceActivity() {
     private var effectSessionId: Int = 0
     private var notificationsMethodChannel: MethodChannel? = null
     private var pendingNotificationSongJson: String? = null
+    private var nativeAudioEngine: LoopinNativeAudioEngine? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,6 +183,65 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioEffectsChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "apply" -> applyAudioEffects(call, result)
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, nativeAudioChannel).setMethodCallHandler { call, result ->
+            val engine = nativeAudioEngine ?: LoopinNativeAudioEngine(applicationContext).also {
+                nativeAudioEngine = it
+            }
+            when (call.method) {
+                "setReverb" -> {
+                    val wetMix = (call.argument<Number>("wetMix")?.toFloat() ?: 0f).coerceIn(0f, 1f)
+                    val roomSize = (call.argument<Number>("roomSize")?.toFloat() ?: 0.62f).coerceIn(0f, 0.95f)
+                    val damping = (call.argument<Number>("damping")?.toFloat() ?: 0.28f).coerceIn(0.02f, 0.95f)
+                    engine.setReverb(wetMix, roomSize, damping)
+                    result.success(null)
+                }
+                "setQueue" -> {
+                    val urls = call.argument<List<*>>("urls")?.mapNotNull { it?.toString() }.orEmpty()
+                    val startIndex = call.argument<Number>("startIndex")?.toInt() ?: 0
+                    val startPositionMs = call.argument<Number>("startPositionMs")?.toLong() ?: 0L
+                    val autoPlay = call.argument<Boolean>("autoPlay") ?: true
+                    engine.setQueue(urls, startIndex, startPositionMs, autoPlay)
+                    result.success(null)
+                }
+                "play" -> { engine.play(); result.success(null) }
+                "pause" -> { engine.pause(); result.success(null) }
+                "seek" -> {
+                    val posMs = call.argument<Number>("positionMs")?.toLong() ?: 0L
+                    val index = call.argument<Number>("index")?.toInt()
+                    engine.seek(posMs, index)
+                    result.success(null)
+                }
+                "setSpeed" -> {
+                    val speed = call.argument<Number>("speed")?.toFloat() ?: 1f
+                    engine.setSpeed(speed)
+                    result.success(null)
+                }
+                "setVolume" -> {
+                    val volume = call.argument<Number>("volume")?.toFloat() ?: 1f
+                    engine.setVolume(volume)
+                    result.success(null)
+                }
+                "crossfadeTo" -> {
+                    val url = call.argument<String>("url").orEmpty()
+                    val durationMs = call.argument<Number>("durationMs")?.toLong() ?: 1800L
+                    val startPositionMs = call.argument<Number>("startPositionMs")?.toLong() ?: 0L
+                    engine.crossfadeTo(url, durationMs, startPositionMs)
+                    result.success(null)
+                }
+                "cancelCrossfade" -> {
+                    val keepIncoming = call.argument<Boolean>("keepIncoming") ?: false
+                    engine.cancelCrossfade(keepIncoming)
+                    result.success(null)
+                }
+                "getState" -> result.success(engine.getState())
+                "release" -> {
+                    engine.release()
+                    nativeAudioEngine = null
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -434,6 +497,12 @@ class MainActivity : AudioServiceActivity() {
             val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
             val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
 
+            nativeAudioEngine?.setReverb(
+                wetMix = reverbAmount.toFloat(),
+                roomSize = (0.45 + ambienceAmount * 0.45).toFloat().coerceIn(0f, 0.95f),
+                damping = (0.42 - ambienceAmount * 0.25).toFloat().coerceIn(0.02f, 0.95f),
+            )
+
             try {
                 virtualizer?.let { virt ->
                     val active = ambienceAmount > 0.001
@@ -524,6 +593,8 @@ class MainActivity : AudioServiceActivity() {
         environmentalReverb = null
         presetReverb = null
         virtualizer = null
+        nativeAudioEngine?.release()
+        nativeAudioEngine = null
         super.onDestroy()
     }
 

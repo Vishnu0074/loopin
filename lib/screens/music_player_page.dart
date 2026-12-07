@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
@@ -59,7 +61,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Timer? _engineHintTimer;
   Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
-  bool _controlsLocked = false;
+  static const _deviceLockChannel = MethodChannel('com.example.loopin/device_lock');
   double _playerDragDistance = 0;
   double _dragOffset = 0;
   int _swipeDirection = 1;
@@ -377,9 +379,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       backgroundColor: Colors.black,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: _toggleControlsLock,
         onHorizontalDragUpdate: (details) {
-          if (_controlsLocked) return;
           setState(() {
             _playerDragDistance += details.delta.dx;
             _dragOffset = (_playerDragDistance * 0.38).clamp(-84.0, 84.0);
@@ -551,25 +551,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 },
               ),
             ),
-            if (_controlsLocked)
-              Positioned.fill(
-                child: AbsorbPointer(
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.42),
-                    alignment: Alignment.center,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lock_rounded, color: Colors.white, size: 34),
-                        const SizedBox(height: 10),
-                        const Text('PLAYER LOCKED', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2)),
-                        const SizedBox(height: 6),
-                        Text('Double tap anywhere to unlock', style: TextStyle(color: Colors.white.withValues(alpha: .72), fontSize: 12)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
           ],
         );
         },
@@ -578,18 +559,16 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  void _toggleControlsLock() {
-    if (!mounted) return;
-    setState(() => _controlsLocked = !_controlsLocked);
+  Future<void> _lockDeviceScreen() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _deviceLockChannel.invokeMethod<bool>('lockDevice');
+    } catch (_) {}
   }
 
   void _handlePlayerSwipe(DragEndDetails details) {
     final distance = _playerDragDistance;
     _playerDragDistance = 0;
-    if (_controlsLocked) {
-      if (_dragOffset != 0) setState(() => _dragOffset = 0);
-      return;
-    }
     final velocity = details.primaryVelocity ?? 0;
     final movedEnough = distance.abs() >= 64;
     final flickedEnough = velocity.abs() >= 350;
@@ -2687,71 +2666,122 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     ),
   );
 
-  Widget _artworkSlideTransition(Song song, Widget child) => Transform.translate(
-    offset: Offset(_dragOffset, 0),
-    child: Opacity(
-      opacity: (1.0 - (_dragOffset.abs() / 220)).clamp(0.65, 1.0),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          final isIncoming = child.key == ValueKey('art-${song.id}');
-          final offsetTween = isIncoming
-              ? Tween<Offset>(
-                  begin: Offset(0.24 * _swipeDirection, 0),
-                  end: Offset.zero,
-                )
-              : Tween<Offset>(
-                  begin: Offset(-0.24 * _swipeDirection, 0),
-                  end: Offset.zero,
-                );
-          return SlideTransition(
-            position: animation.drive(offsetTween),
-            child: FadeTransition(opacity: animation, child: child),
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey('art-${song.id}'),
-          child: child,
-        ),
+  Widget _coverCard(Song song, {bool withHero = true}) {
+    final card = Container(
+      constraints: const BoxConstraints(maxWidth: 390),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .5),
+            blurRadius: 42,
+            offset: const Offset(0, 18),
+          ),
+        ],
       ),
-    ),
-  );
-
-  Widget _artwork(Song song) => _artworkSlideTransition(
-    song,
-    Hero(
-      tag: 'player-art-${song.id}',
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 390),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .5),
-              blurRadius: 42,
-              offset: const Offset(0, 18),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Image.network(
-              song.imageUrl,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (_, __, ___) => ColoredBox(
-                color: AppColors.surfaceElevated,
-                child: Icon(Icons.music_note_rounded, size: 80),
-              ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Image.network(
+            song.imageUrl,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+            errorBuilder: (_, __, ___) => ColoredBox(
+              color: AppColors.surfaceElevated,
+              child: const Icon(Icons.music_note_rounded, size: 80),
             ),
           ),
         ),
       ),
-    ),
+    );
+    return withHero ? Hero(tag: 'player-art-${song.id}', child: card) : card;
+  }
+
+  Widget _artworkSlideTransition(Song song, Widget child) {
+    return GestureDetector(
+      onDoubleTap: _lockDeviceScreen,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cardWidth = constraints.maxWidth.clamp(120.0, 390.0);
+          final queue = _audio.queue;
+          final currentIdx = _audio.currentIndex ?? -1;
+          final isNext = _dragOffset < 0;
+          final peekIdx = isNext ? currentIdx + 1 : currentIdx - 1;
+          final Song? peekSong = (_dragOffset != 0 &&
+                  currentIdx >= 0 &&
+                  peekIdx >= 0 &&
+                  peekIdx < queue.length)
+              ? queue[peekIdx]
+              : null;
+          final dragProgress = (_dragOffset.abs() / 84.0).clamp(0.0, 1.0);
+          final gap = 18.0;
+          final currentSlideX = _dragOffset * 1.9;
+          final peekOffsetX = isNext
+              ? cardWidth + gap + currentSlideX
+              : -cardWidth - gap + currentSlideX;
+
+          return ClipRect(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (peekSong != null)
+                  Transform.translate(
+                    offset: Offset(peekOffsetX, 0),
+                    child: Transform.scale(
+                      scale: 0.90 + 0.10 * dragProgress,
+                      child: Opacity(
+                        opacity: (0.35 + 0.65 * dragProgress).clamp(0.0, 1.0),
+                        child: _coverCard(peekSong, withHero: false),
+                      ),
+                    ),
+                  ),
+                Transform.translate(
+                  offset: Offset(currentSlideX, 0),
+                  child: Opacity(
+                    opacity: (1.0 - (_dragOffset.abs() / 220)).clamp(0.65, 1.0),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        final isIncoming =
+                            child.key == ValueKey('art-${song.id}');
+                        final offsetTween = isIncoming
+                            ? Tween<Offset>(
+                                begin: Offset(0.24 * _swipeDirection, 0),
+                                end: Offset.zero,
+                              )
+                            : Tween<Offset>(
+                                begin: Offset(-0.24 * _swipeDirection, 0),
+                                end: Offset.zero,
+                              );
+                        return SlideTransition(
+                          position: animation.drive(offsetTween),
+                          child: FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey('art-${song.id}'),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _artwork(Song song) => _artworkSlideTransition(
+    song,
+    _coverCard(song),
   );
 
   Widget _metadata(Song song) => Row(

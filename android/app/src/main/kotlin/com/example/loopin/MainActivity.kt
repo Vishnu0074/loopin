@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.media.AudioTrack
 import android.media.AudioFormat
 import android.media.AudioAttributes
@@ -26,6 +28,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 class MainActivity : AudioServiceActivity() {
     private val audioEffectsChannel = "com.example.loopin/audio_effects"
     private val nativeAudioChannel = "com.example.loopin/native_audio"
+    private val deviceLockChannel = "com.example.loopin/device_lock"
     private val audioOutputChannel = "com.example.loopin/audio_output"
     private val originIslandChannel = "com.example.loopin/origin_island"
     private val homeWidgetsChannel = "com.example.loopin/home_widgets"
@@ -184,6 +187,32 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "apply" -> applyAudioEffects(call, result)
                 else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, deviceLockChannel).setMethodCallHandler { call, result ->
+            if (call.method == "lockDevice") {
+                try {
+                    val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                    val admin = ComponentName(this, LoopinDeviceAdminReceiver::class.java)
+                    if (dpm.isAdminActive(admin)) {
+                        dpm.lockNow()
+                        result.success(true)
+                    } else {
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                            putExtra(
+                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "Allow Loopin to lock your device screen when double-tapping the cover image.",
+                            )
+                        }
+                        startActivity(intent)
+                        result.success(false)
+                    }
+                } catch (e: Exception) {
+                    result.error("DEVICE_LOCK", e.message, null)
+                }
+            } else {
+                result.notImplemented()
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, nativeAudioChannel).setMethodCallHandler { call, result ->

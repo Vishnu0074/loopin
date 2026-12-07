@@ -375,7 +375,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         body: Center(child: Text('Nothing is playing')),
       );
     }
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -406,7 +410,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             else
               _background(activeSong),
             SafeArea(
-              top: _mode != PlayerMode.vinyl,
+              top: _mode != PlayerMode.vinyl && _mode != PlayerMode.cinematic,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   if (_mode != PlayerMode.classic) {
@@ -554,6 +558,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ],
         );
         },
+      ),
       ),
       ),
     );
@@ -828,7 +833,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     AudioPlayer? player,
     BoxConstraints constraints,
   ) {
-    final artHeight = (constraints.maxHeight * 0.46).clamp(240.0, 440.0);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final artHeight =
+        (constraints.maxHeight * 0.46 + topInset).clamp(260.0, 480.0);
     final isLiked = _likedIds.contains(song.id);
 
     return Column(
@@ -876,7 +883,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               ),
               // Subtle top drag handle + back/mode controls.
               Positioned(
-                top: 6,
+                top: topInset + 6,
                 left: 12,
                 right: 12,
                 child: Row(

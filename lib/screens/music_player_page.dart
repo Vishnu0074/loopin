@@ -18,7 +18,7 @@ import '../widgets/loopin_snackbar.dart';
 import '../widgets/custom_bottom_sheet.dart';
 import '../services/app_storage.dart';
 
-enum PlayerMode { classic, pulse, vinyl, echo, sleeve }
+enum PlayerMode { classic, pulse, vinyl, echo, sleeve, cinematic }
 
 class MusicPlayerPage extends StatefulWidget {
   static PlayerMode cachedMode = PlayerMode.classic;
@@ -59,6 +59,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Timer? _engineHintTimer;
   Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
+  bool _controlsLocked = false;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
   late final AnimationController _engineGlowController;
@@ -371,12 +372,19 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     }
     return Scaffold(
       backgroundColor: Colors.black,
-      body: StreamBuilder<SequenceState?>(
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: _toggleControlsLock,
+        onHorizontalDragEnd: _handlePlayerSwipe,
+        child: StreamBuilder<SequenceState?>(
         stream: player?.sequenceStateStream,
         builder: (context, _) => Stack(
           fit: StackFit.expand,
           children: [
-            _background(_current ?? song),
+            if (_mode == PlayerMode.cinematic)
+              _cinematicBackground(_current ?? song)
+            else
+              _background(_current ?? song),
             SafeArea(
               top: _mode != PlayerMode.vinyl,
               child: LayoutBuilder(
@@ -523,10 +531,47 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 },
               ),
             ),
+            if (_controlsLocked)
+              Positioned.fill(
+                child: AbsorbPointer(
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.42),
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.lock_rounded, color: Colors.white, size: 34),
+                        const SizedBox(height: 10),
+                        const Text('PLAYER LOCKED', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2)),
+                        const SizedBox(height: 6),
+                        Text('Double tap anywhere to unlock', style: TextStyle(color: Colors.white.withValues(alpha: .72), fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
+      ),
     );
+  }
+
+  void _toggleControlsLock() {
+    if (!mounted) return;
+    setState(() => _controlsLocked = !_controlsLocked);
+  }
+
+  void _handlePlayerSwipe(DragEndDetails details) {
+    if (_controlsLocked) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 350) return;
+    if (velocity < 0) {
+      unawaited(_skipNext());
+    } else {
+      _audio.previous();
+      _preloadLyrics();
+    }
   }
 
   Future<void> _selectMode(PlayerMode mode) async {
@@ -599,6 +644,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     'Sleeve',
                     'Album sleeve with peeking disc and tracklist',
                     Icons.library_music_rounded,
+                  ),
+                  PlayerMode.cinematic => (
+                    'Cinematic',
+                    'Full-screen artwork, ambient backdrop and immersive controls',
+                    Icons.fullscreen_rounded,
                   ),
                 };
                 return Padding(
@@ -697,11 +747,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         ],
       );
     }
+    if (_mode == PlayerMode.cinematic) {
+      return _cinematicLayout(song, player, constraints);
+    }
     final content = switch (_mode) {
       PlayerMode.pulse => _pulseLayout(song, player, wide),
       PlayerMode.echo => _echoLayout(song, player, wide),
       PlayerMode.sleeve => _sleeveLayout(song, player, wide),
-      PlayerMode.vinyl || PlayerMode.classic => const SizedBox.shrink(),
+      PlayerMode.vinyl || PlayerMode.classic || PlayerMode.cinematic => const SizedBox.shrink(),
     };
     return Column(
       children: [
@@ -728,6 +781,146 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       ],
     );
   }
+
+  Widget _cinematicBackground(Song song) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Image.network(
+          song.imageUrl,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
+        ),
+      ),
+      ColoredBox(color: Colors.black.withValues(alpha: .48)),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x22000000), Color(0x44000000), Color(0xD9000000)],
+            stops: [0, .48, 1],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _cinematicLayout(
+    Song song,
+    AudioPlayer? player,
+    BoxConstraints constraints,
+  ) {
+    final compact = constraints.maxHeight < 720;
+    final artHeight = (constraints.maxHeight * .40).clamp(210.0, 360.0);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 12),
+      child: Column(
+        children: [
+          _header(),
+          SizedBox(height: compact ? 8 : 18),
+          Expanded(
+            flex: 5,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: artHeight, maxWidth: 560),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: Image.network(
+                      song.imageUrl,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                      errorBuilder: (_, __, ___) => const ColoredBox(
+                        color: Colors.black26,
+                        child: Icon(Icons.music_note_rounded, size: 84),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: compact ? 10 : 20),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 21, height: 1.15, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white.withValues(alpha: .72), fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'More song actions',
+                onPressed: _showSongActions,
+                icon: const Icon(Icons.more_vert_rounded),
+              ),
+            ],
+          ),
+          SizedBox(height: compact ? 10 : 16),
+          _progress(player),
+          SizedBox(height: compact ? 2 : 10),
+          _mainControls(player),
+          SizedBox(height: compact ? 8 : 16),
+          _cinematicVolume(player),
+          SizedBox(height: compact ? 8 : 14),
+          _secondaryActions(),
+          if (!compact) ...[
+            const SizedBox(height: 14),
+            _upNext(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _cinematicVolume(AudioPlayer? player) => StreamBuilder<double>(
+    stream: player?.volumeStream,
+    initialData: player?.volume ?? 1,
+    builder: (context, snapshot) {
+      final volume = (snapshot.data ?? 1).clamp(0.0, 1.0);
+      return Row(
+        children: [
+          const Icon(Icons.volume_down_rounded, size: 19, color: Colors.white70),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+              ),
+              child: Slider(
+                value: volume,
+                min: 0,
+                max: 1,
+                activeColor: Colors.white,
+                inactiveColor: Colors.white30,
+                onChanged: player == null ? null : (value) => player.setVolume(value),
+              ),
+            ),
+          ),
+          const Icon(Icons.volume_up_rounded, size: 19, color: Colors.white70),
+        ],
+      );
+    },
+  );
 
   Widget _pulseLayout(Song song, AudioPlayer? player, bool wide) {
     final accent = Theme.of(context).colorScheme.primary;

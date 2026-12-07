@@ -61,9 +61,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Timer? _engineHintTimer;
   Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
-  static const _deviceLockChannel = MethodChannel(
-    'com.example.loopin/device_lock',
-  );
   static const _audioOutputChannel = MethodChannel(
     'com.example.loopin/audio_output',
   );
@@ -629,19 +626,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Future<void> _lockDeviceScreen() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    try {
-      final locked = await _deviceLockChannel.invokeMethod<bool>('lockDevice');
-      if (locked != true && mounted) {
-        LoopinSnackBar.show(
-          context,
-          'Enable "Loopin Screen Lock" in Accessibility settings to lock on double-tap.',
-        );
-      }
-    } catch (_) {}
-  }
-
   void _handlePlayerSwipe(DragEndDetails details) {
     final distance = _playerDragDistance;
     _playerDragDistance = 0;
@@ -924,10 +908,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 left: 0,
                 right: 0,
                 height: artHeight,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onDoubleTap: _lockDeviceScreen,
-                  child: ShaderMask(
+                child: ShaderMask(
                     shaderCallback: (bounds) => const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
@@ -955,7 +936,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       ),
                     ),
                   ),
-                ),
               ),
               // Word-by-word / two-word typographic lyrics on bottom-right of cover.
               Positioned(
@@ -3255,10 +3235,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   }
 
   Widget _artworkSlideTransition(Song song, Widget child) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onDoubleTap: _lockDeviceScreen,
-      child: LayoutBuilder(
+    return LayoutBuilder(
         builder: (context, constraints) {
           final cardWidth = constraints.maxWidth.clamp(120.0, 390.0);
           final queue = _audio.queue;
@@ -3333,8 +3310,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ),
           );
         },
-      ),
-    );
+      );
   }
 
   Widget _artwork(Song song) => _artworkSlideTransition(song, _coverCard(song));

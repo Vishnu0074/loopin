@@ -52,7 +52,42 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
         isAuthenticated: isAuthed,
         username
       });
+      if (isAuthed) {
+        void this.pushLikedSongIds();
+      } else {
+        this.postMessage({ type: 'likedSongs', songIds: [] });
+      }
     });
+
+    // Listen to theme settings changes
+    this.themeIlluminator.onDidChangeSettings((settings) => {
+      this.postMessage({
+        type: 'themeSettings',
+        ...settings
+      });
+    });
+
+    // Listen to repeat mode changes
+    this.stateManager.onDidChangeRepeat((repeatOne) => {
+      this.postMessage({
+        type: 'repeat',
+        repeatOne
+      });
+    });
+  }
+
+  private async pushLikedSongIds() {
+    try {
+      const isAuthed = await this.authManager.isAuthenticated();
+      if (!isAuthed) {
+        this.postMessage({ type: 'likedSongs', songIds: [] });
+        return;
+      }
+      const songIds = await this.authManager.getLikedSongIds();
+      this.postMessage({ type: 'likedSongs', songIds });
+    } catch {
+      // Ignore transient network errors on initial liked songs fetch
+    }
   }
 
   public resolveWebviewView(
@@ -96,6 +131,16 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           }
           break;
 
+        case 'toggleTheme':
+          await this.themeIlluminator.setThemeEnabled(Boolean(data.enabled));
+          break;
+
+        case 'setThemeIntensity':
+          if (typeof data.intensity === 'number') {
+            await this.themeIlluminator.setThemeIntensity(data.intensity);
+          }
+          break;
+
         case 'togglePlay':
           this.wsClient.togglePlay();
           break;
@@ -122,6 +167,10 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
           }
           break;
 
+        case 'toggleRepeat':
+          this.stateManager.toggleRepeatOne();
+          break;
+
         case 'searchSongs':
           try {
             const results = await this.authManager.searchSongs(String(data.query || ''));
@@ -133,9 +182,44 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
 
         case 'playTrack':
           if (data.track && this.wsClient.playTrack(data.track)) {
-            this.postMessage({ type: 'playTrackResult', success: true });
+            this.postMessage({ type: 'playTrackResult', success: true, trackId: String(data.track.id) });
           } else {
-            this.postMessage({ type: 'playTrackResult', success: false, error: 'WebSocket is not connected.' });
+            this.postMessage({ type: 'playTrackResult', success: false, trackId: data.track ? String(data.track.id) : undefined, error: 'WebSocket is not connected.' });
+          }
+          break;
+
+        case 'appendTrack':
+          if (data.track && this.wsClient.appendTrack(data.track)) {
+            this.postMessage({ type: 'appendTrackResult', success: true, trackId: String(data.track.id) });
+          } else {
+            this.postMessage({ type: 'appendTrackResult', success: false, trackId: data.track ? String(data.track.id) : undefined, error: 'WebSocket is not connected.' });
+          }
+          break;
+
+        case 'reorderQueue':
+          if (Array.isArray(data.queue)) {
+            this.wsClient.reorderQueue(data.queue);
+          }
+          break;
+
+        case 'toggleLike':
+          if (data.track) {
+            try {
+              const liked = await this.authManager.toggleLike(data.track);
+              this.postMessage({
+                type: 'likeResult',
+                success: true,
+                songId: String(data.track.id),
+                liked
+              });
+            } catch (err: any) {
+              this.postMessage({
+                type: 'likeResult',
+                success: false,
+                songId: String(data.track.id),
+                error: err?.message || 'Failed to update like'
+              });
+            }
           }
           break;
 
@@ -192,11 +276,25 @@ export class LoopinViewProvider implements vscode.WebviewViewProvider {
     });
 
     this.postMessage({
+      type: 'themeSettings',
+      ...this.themeIlluminator.getThemeSettings()
+    });
+
+    this.postMessage({
+      type: 'repeat',
+      repeatOne: this.stateManager.getRepeatOne()
+    });
+
+    this.postMessage({
       type: 'state',
       state: this.stateManager.getState(),
       parsedLyrics: this.stateManager.getParsedLyrics(),
       activeLyricIndex: this.stateManager.getActiveLyricIndex()
     });
+
+    if (isAuthed) {
+      void this.pushLikedSongIds();
+    }
   }
 
   public postMessage(message: any) {

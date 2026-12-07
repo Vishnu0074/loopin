@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 import { PlayerStateManager } from './playerStateManager';
 import { ThemeColors } from './themeIlluminator';
 
-const GLYPHS = [' ✦', ' ✧', ' ⋆'] as const;
-const ALPHAS = ['cc', '88', '4d'] as const;
+const STAR_SIZES = [22, 18, 14] as const;
+const STAR_ALPHAS = [0.95, 0.7, 0.45] as const;
 
 export class EditorTwinkleManager implements vscode.Disposable {
   private _decorationTypes: vscode.TextEditorDecorationType[] = [];
@@ -40,7 +40,7 @@ export class EditorTwinkleManager implements vscode.Disposable {
 
   private shouldTwinkle(): boolean {
     const config = vscode.workspace.getConfiguration('loopin');
-    const enabled = config.get<boolean>('illuminateIdeTheme', true);
+    const enabled = config.get<boolean>('illuminateIdeTheme', false);
     const mode = config.get<string>('illuminateMode', 'full');
     const state = this.stateManager.getState();
     return Boolean(enabled && mode === 'full' && state.track && state.playing && this._colors);
@@ -61,19 +61,39 @@ export class EditorTwinkleManager implements vscode.Disposable {
     }
   }
 
+  private buildStarSvgUri(hexColor: string, size: number, alpha: number): vscode.Uri {
+    const clean = hexColor.replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16) || 255;
+    const g = parseInt(clean.slice(2, 4), 16) || 42;
+    const b = parseInt(clean.slice(4, 6), 16) || 109;
+    const mid = size / 2;
+    const coreRadius = Math.max(1.4, size * 0.12);
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+      `<defs><radialGradient id="g" cx="50%" cy="50%" r="50%">` +
+      `<stop offset="0%" stop-color="rgb(${r},${g},${b})" stop-opacity="${alpha}"/>` +
+      `<stop offset="38%" stop-color="rgb(${r},${g},${b})" stop-opacity="${(alpha * 0.45).toFixed(2)}"/>` +
+      `<stop offset="100%" stop-color="rgb(${r},${g},${b})" stop-opacity="0"/>` +
+      `</radialGradient></defs>` +
+      `<circle cx="${mid}" cy="${mid}" r="${mid}" fill="url(#g)"/>` +
+      `<circle cx="${mid}" cy="${mid}" r="${coreRadius.toFixed(1)}" fill="rgba(255,255,255,${Math.min(1, alpha * 1.15).toFixed(2)})"/>` +
+      `</svg>`;
+    return vscode.Uri.parse(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
+  }
+
   private rebuildDecorationTypes() {
     this.disposeDecorationTypes();
     if (!this._colors) {
       return;
     }
     const baseHex = this._colors.primary;
-    this._decorationTypes = GLYPHS.map((glyph, idx) =>
+    this._decorationTypes = STAR_SIZES.map((size, idx) =>
       vscode.window.createTextEditorDecorationType({
         after: {
-          contentText: glyph,
-          color: `${baseHex}${ALPHAS[idx]}`,
-          margin: '0 0 0 14px',
-          fontWeight: idx === 0 ? 'bold' : 'normal'
+          contentIconPath: this.buildStarSvgUri(baseHex, size, STAR_ALPHAS[idx]),
+          width: `${size}px`,
+          height: `${size}px`,
+          margin: '0 0 0 12px'
         },
         rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed
       })
@@ -93,7 +113,7 @@ export class EditorTwinkleManager implements vscode.Disposable {
         const startLine = visibleRanges[0].start.line;
         const endLine = visibleRanges[visibleRanges.length - 1].end.line;
         const span = Math.max(1, endLine - startLine + 1);
-        const count = Math.min(6, Math.max(2, Math.floor(span / 8)));
+        const count = Math.min(8, Math.max(3, Math.floor(span / 6)));
         const usedLines = new Set<number>();
 
         for (let i = 0; i < count; i++) {

@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Loopin IDE Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/ide"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/ide/out/**/*.js"
+      ],
+      "preLaunchTask": "Compile Loopin IDE Extension"
+    }
+  ]
+}

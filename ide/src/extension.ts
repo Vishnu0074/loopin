@@ -21,6 +21,13 @@ export async function activate(context: vscode.ExtensionContext) {
   activeThemeIlluminator = themeIlluminator;
 
   const wsClient = new LoopinWsClient(authManager, stateManager);
+  stateManager.onDidRequestRepeat((trackToReplay) => {
+    if (trackToReplay) {
+      wsClient.playTrack(trackToReplay);
+    } else {
+      wsClient.seek(0);
+    }
+  });
   const viewProvider = new LoopinViewProvider(context, authManager, stateManager, wsClient, themeIlluminator);
 
   // Register Webview View
@@ -30,7 +37,11 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Minimal status bar playback controls (no song metadata or visualizer).
+  // Status bar live lyrics + playback controls (near Ln/Col/Spaces in bottom bar).
+  const statusBarLyric = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  statusBarLyric.command = 'loopin.showSidebar';
+  statusBarLyric.tooltip = 'Loopin: Focus Sidebar Player & Lyrics';
+
   const statusBarPrev = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
   statusBarPrev.command = 'loopin.previous';
   statusBarPrev.text = '$(chevron-left)';
@@ -46,10 +57,17 @@ export async function activate(context: vscode.ExtensionContext) {
   statusBarNext.text = '$(chevron-right)';
   statusBarNext.tooltip = 'Loopin: Next Track';
 
+  const statusBarRepeat = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 96);
+  statusBarRepeat.command = 'loopin.toggleRepeat';
+  statusBarRepeat.text = '$(sync)';
+  statusBarRepeat.tooltip = 'Loopin: Repeat Song (OFF)';
+
   context.subscriptions.push(
+    statusBarLyric,
     statusBarPrev,
     statusBarPlay,
     statusBarNext,
+    statusBarRepeat,
     stateManager,
     wsClient,
     themeIlluminator,
@@ -59,22 +77,58 @@ export async function activate(context: vscode.ExtensionContext) {
   function updateStatusBar() {
     const config = vscode.workspace.getConfiguration('loopin');
     const showControls = config.get<boolean>('statusBar.showControls', true);
+    const showLyrics = config.get<boolean>('statusBar.showLyrics', true);
     const state = stateManager.getState();
+
+    if (state.track && showLyrics) {
+      const parsed = stateManager.getParsedLyrics();
+      const idx = stateManager.getActiveLyricIndex();
+      const activeText = idx >= 0 && idx < parsed.length ? parsed[idx].text.trim() : '';
+      const fallback = `${state.track.title}${state.track.artist ? ' — ' + state.track.artist : ''}`;
+      const raw = activeText || fallback;
+      const clipped = raw.length > 48 ? raw.slice(0, 47) + '…' : raw;
+      const nextText = `$(music) ${clipped}`;
+      if (statusBarLyric.text !== nextText) {
+        statusBarLyric.text = nextText;
+      }
+      statusBarLyric.tooltip = activeText
+        ? `${activeText}\n${state.track.title} — ${state.track.artist || ''}`
+        : fallback;
+      statusBarLyric.show();
+    } else {
+      statusBarLyric.hide();
+    }
 
     if (showControls && state.track) {
       statusBarPlay.text = state.playing ? '$(debug-pause)' : '$(play)';
+      const repeatOn = stateManager.getRepeatOne();
+      statusBarRepeat.text = repeatOn ? '$(sync) 1' : '$(sync)';
+      statusBarRepeat.tooltip = repeatOn ? 'Loopin: Repeat Song (ON)' : 'Loopin: Repeat Song (OFF)';
+      statusBarRepeat.color = repeatOn ? new vscode.ThemeColor('statusBarItem.prominentForeground') : undefined;
+      statusBarRepeat.backgroundColor = repeatOn ? new vscode.ThemeColor('statusBarItem.prominentBackground') : undefined;
       statusBarPrev.show();
       statusBarPlay.show();
       statusBarNext.show();
+      statusBarRepeat.show();
     } else {
       statusBarPrev.hide();
       statusBarPlay.hide();
       statusBarNext.hide();
+      statusBarRepeat.hide();
     }
   }
 
   stateManager.onDidChangeState(() => updateStatusBar());
+  stateManager.onDidChangeTick(() => updateStatusBar());
+  stateManager.onDidChangeRepeat(() => updateStatusBar());
   stateManager.onDidChangeStatus(() => updateStatusBar());
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('loopin.statusBar.showControls') || e.affectsConfiguration('loopin.statusBar.showLyrics')) {
+        updateStatusBar();
+      }
+    })
+  );
 
   // Register Commands
   context.subscriptions.push(
@@ -153,6 +207,10 @@ export async function activate(context: vscode.ExtensionContext) {
       wsClient.previous();
     }),
 
+    vscode.commands.registerCommand('loopin.toggleRepeat', () => {
+      stateManager.toggleRepeatOne();
+    }),
+
     vscode.commands.registerCommand('loopin.seek', async () => {
       const input = await vscode.window.showInputBox({
         prompt: 'Enter seek position in seconds or mm:ss (e.g. 90 or 1:30)',
@@ -181,7 +239,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand('loopin.toggleThemeIllumination', async () => {
       const config = vscode.workspace.getConfiguration('loopin');
-      const current = config.get<boolean>('illuminateIdeTheme', true);
+      const current = config.get<boolean>('illuminateIdeTheme', false);
       const nextVal = !current;
       await config.update('illuminateIdeTheme', nextVal, vscode.ConfigurationTarget.Global);
       vscode.window.showInformationMessage(`Loopin: IDE Theme Illumination ${nextVal ? 'Enabled' : 'Disabled'}.`);

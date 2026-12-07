@@ -66,6 +66,9 @@ export class ThemeIlluminator implements vscode.Disposable {
   private _onDidChangeColors = new vscode.EventEmitter<ThemeColors>();
   public readonly onDidChangeColors = this._onDidChangeColors.event;
 
+  private _onDidChangeSettings = new vscode.EventEmitter<{ enabled: boolean; intensity: number }>();
+  public readonly onDidChangeSettings = this._onDidChangeSettings.event;
+
   constructor(private readonly stateManager: PlayerStateManager) {
     // Listen for state changes (track change, playback pause/resume, stop)
     this._disposables.push(
@@ -81,10 +84,14 @@ export class ThemeIlluminator implements vscode.Disposable {
     // Listen for configuration changes
     this._disposables.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('loopin.illuminateIdeTheme') || e.affectsConfiguration('loopin.illuminateMode')) {
-          const config = vscode.workspace.getConfiguration('loopin');
-          const enabled = config.get<boolean>('illuminateIdeTheme', true);
-          if (!enabled) {
+        if (
+          e.affectsConfiguration('loopin.illuminateIdeTheme') ||
+          e.affectsConfiguration('loopin.illuminateMode') ||
+          e.affectsConfiguration('loopin.illuminateIntensity')
+        ) {
+          const settings = this.getThemeSettings();
+          this._onDidChangeSettings.fire(settings);
+          if (!settings.enabled) {
             this.restoreOriginals();
           } else if (this._currentColors) {
             this.applyTheme(this._currentColors);
@@ -92,6 +99,30 @@ export class ThemeIlluminator implements vscode.Disposable {
         }
       })
     );
+  }
+
+  public getThemeSettings(): { enabled: boolean; intensity: number } {
+    const config = vscode.workspace.getConfiguration('loopin');
+    const enabled = config.get<boolean>('illuminateIdeTheme', false);
+    const rawIntensity = config.get<number>('illuminateIntensity', 0.4);
+    const intensity = Math.min(2, Math.max(0, Number.isFinite(rawIntensity) ? rawIntensity : 0.4));
+    return { enabled, intensity };
+  }
+
+  public async setThemeEnabled(enabled: boolean): Promise<void> {
+    const config = vscode.workspace.getConfiguration('loopin');
+    await config.update('illuminateIdeTheme', enabled, vscode.ConfigurationTarget.Global);
+    if (!enabled) {
+      await this.restoreOriginals();
+    } else if (this._currentColors) {
+      await this.applyTheme(this._currentColors);
+    }
+  }
+
+  public async setThemeIntensity(intensity: number): Promise<void> {
+    const clamped = Math.min(2, Math.max(0, Number(intensity.toFixed(2))));
+    const config = vscode.workspace.getConfiguration('loopin');
+    await config.update('illuminateIntensity', clamped, vscode.ConfigurationTarget.Global);
   }
 
   public setColors(colors: ThemeColors) {
@@ -105,7 +136,7 @@ export class ThemeIlluminator implements vscode.Disposable {
 
   public async applyTheme(colors: ThemeColors): Promise<void> {
     const config = vscode.workspace.getConfiguration('loopin');
-    const enabled = config.get<boolean>('illuminateIdeTheme', true);
+    const enabled = config.get<boolean>('illuminateIdeTheme', false);
     if (!enabled) {
       return;
     }
@@ -129,8 +160,9 @@ export class ThemeIlluminator implements vscode.Disposable {
     const rgbToHex = (cr: number, cg: number, cb: number) => '#' + toHex(cr) + toHex(cg) + toHex(cb);
 
     const isPlaying = this.stateManager.getState().playing;
+    const { intensity: userIntensity } = this.getThemeSettings();
     // When playing, provide rich full color immersion; when paused, provide slightly deeper tone
-    const intensity = isPlaying ? 1.0 : 0.65;
+    const intensity = (isPlaying ? 1.0 : 0.65) * userIntensity;
 
     // Deep ambient editor, terminal, panels & welcome screen background
     const editorBg = rgbToHex(10 + r * 0.24 * intensity, 10 + g * 0.24 * intensity, 14 + b * 0.24 * intensity);
@@ -283,6 +315,7 @@ export class ThemeIlluminator implements vscode.Disposable {
   public dispose() {
     this.restoreOriginals();
     this._onDidChangeColors.dispose();
+    this._onDidChangeSettings.dispose();
     for (const d of this._disposables) {
       d.dispose();
     }

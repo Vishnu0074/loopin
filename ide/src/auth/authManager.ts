@@ -129,6 +129,82 @@ export class AuthManager {
     return Array.isArray(data.results) ? data.results : [];
   }
 
+  private async fetchWithAuth(path: string, init: RequestInit = {}): Promise<Response> {
+    let token = await this.getUsableAccessToken();
+    if (!token) {
+      throw new Error('Please sign in to Loopin first.');
+    }
+    const baseUrl = this.getBaseApiUrl();
+    const headers: Record<string, string> = {
+      'Accept': 'application/json',
+      ...(init.headers as Record<string, string> | undefined),
+      'Authorization': `Bearer ${token}`
+    };
+    let response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (response.status === 401) {
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed) {
+        token = refreshed;
+        response = await fetch(`${baseUrl}${path}`, {
+          ...init,
+          headers: { ...headers, 'Authorization': `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000)
+        });
+      }
+    }
+    return response;
+  }
+
+  public async getLikedSongIds(): Promise<string[]> {
+    const response = await this.fetchWithAuth('/api/listening/likes/');
+    if (!response.ok) {
+      throw new Error(`Failed to fetch liked songs: HTTP ${response.status}`);
+    }
+    const data: any = await response.json();
+    const likes = Array.isArray(data?.likes) ? data.likes : [];
+    return likes
+      .map((item: any) => String(item?.song_id ?? item?.id ?? '').trim())
+      .filter((id: string) => id.length > 0);
+  }
+
+  public async toggleLike(track: import('../models/types').Track): Promise<boolean> {
+    const songId = String(track.id ?? '').trim();
+    const title = String(track.title ?? '').trim();
+    if (!songId || !title) {
+      throw new Error('Track ID and title are required to like a song.');
+    }
+    const response = await this.fetchWithAuth('/api/listening/likes/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        song_id: songId,
+        title,
+        artist: track.artist || '',
+        album: track.album || '',
+        image_url: track.image_url || '',
+        metadata: {
+          image_url: track.image_url || ''
+        }
+      })
+    });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const err: any = await response.json();
+        detail = err?.detail || err?.error || detail;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(detail);
+    }
+    const data: any = await response.json();
+    return Boolean(data?.liked);
+  }
+
   public async refreshAccessToken(): Promise<string | null> {
     if (this.refreshInFlight) return this.refreshInFlight;
     this.refreshInFlight = this.performTokenRefresh();

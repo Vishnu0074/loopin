@@ -79,6 +79,12 @@
         "icon": "$(chevron-left)"
       },
       {
+        "command": "loopin.toggleRepeat",
+        "title": "Loopin: Toggle Repeat Song",
+        "category": "Loopin",
+        "icon": "$(sync)"
+      },
+      {
         "command": "loopin.showSidebar",
         "title": "Loopin: Focus Sidebar Player & Lyrics",
         "category": "Loopin"
@@ -130,7 +136,12 @@
         "loopin.statusBar.showControls": {
           "type": "boolean",
           "default": true,
-          "description": "Show quick playback buttons (prev, play/pause, next) in status bar"
+          "description": "Show quick playback buttons (prev, play/pause, next, repeat) in status bar"
+        },
+        "loopin.statusBar.showLyrics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the current synced lyric line (or track title) in the bottom status bar"
         },
         "loopin.autoScrollLyrics": {
           "type": "boolean",
@@ -139,7 +150,7 @@
         },
         "loopin.illuminateIdeTheme": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Dynamically illuminate IDE theme colors (status bar, activity bar, and accents) to match the playing song"
         },
         "loopin.illuminateEditorBackground": {
@@ -156,6 +167,20 @@
           ],
           "default": "full",
           "description": "Scope of song theme illumination: full (editor, sidebar, tabs, terminal, title bar) or subtle (status bar and active indicators)"
+        },
+        "loopin.illuminateIntensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 0.4,
+          "description": "Intensity multiplier for the song background theme (0.0 to 2.0)"
+        },
+        "loopin.lyricsOffsetMs": {
+          "type": "number",
+          "minimum": -3000,
+          "maximum": 3000,
+          "default": 250,
+          "description": "Lyrics sync lead/offset in milliseconds to compensate for WebSocket and UI latency"
         }
       }
     }

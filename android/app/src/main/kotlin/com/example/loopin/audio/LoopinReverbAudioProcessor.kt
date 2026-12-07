@@ -43,6 +43,11 @@ class LoopinReverbAudioProcessor : BaseAudioProcessor() {
         val frameCount = inputBuffer.remaining() / frameSize
         val output = replaceOutputBuffer(frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
         val input = inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
+        if (wetMix <= 0.0001f) {
+            output.put(input)
+            output.flip()
+            return
+        }
 
         repeat(frameCount) {
             repeat(channelCount) { channel ->

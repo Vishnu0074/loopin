@@ -4,7 +4,12 @@
   "description": "Stream live music player state, queue, synced LRC lyrics, and playback controls directly in VS Code & Antigravity IDE connected to Loopin.",
   "version": "0.1.5",
   "publisher": "Loopin",
+  "license": "MIT",
   "icon": "media/Lloopin.png",
+  "galleryBanner": {
+    "color": "#11090e",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/Loopin/loopin-vscode.git"

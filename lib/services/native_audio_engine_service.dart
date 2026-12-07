@@ -71,6 +71,15 @@ class NativeAudioEngineService {
     } catch (_) {}
   }
 
+  Future<void> setSpeed(double speed) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setSpeed', {
+        'speed': speed.clamp(0.25, 2.5),
+      });
+    } catch (_) {}
+  }
+
   Future<void> crossfadeTo(
     String url, {
     int durationMs = 1800,

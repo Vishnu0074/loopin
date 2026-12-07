@@ -83,7 +83,7 @@ class LoopinReverbAudioProcessor : BaseAudioProcessor() {
             indices[line] = if (index + 1 == lines[line].size) 0 else index + 1
             sum += delayed
         }
-        return (sum * 0.25f).coerceIn(-1f, 1f)
+        return (sum * 0.45f).coerceIn(-1f, 1f)
     }
 
     private fun allocateDelayNetwork() {

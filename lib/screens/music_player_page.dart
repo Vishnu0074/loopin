@@ -1070,7 +1070,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     AudioPlayer? player,
     Color accent,
   ) => StreamBuilder<Duration>(
-    stream: player?.positionStream,
+    stream: _audio.positionStream,
     initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
@@ -1172,7 +1172,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ],
           ),
           child: StreamBuilder<PlayerState>(
-            stream: player?.playerStateStream,
+            stream: _audio.playerStateStream,
             initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
@@ -1369,7 +1369,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _vinylWaveformScrubber(Song song, AudioPlayer? player, Color accent) {
     return StreamBuilder<Duration>(
-      stream: player?.positionStream,
+      stream: _audio.positionStream,
       initialData: Duration.zero,
       builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
         stream: player?.durationStream,
@@ -1493,7 +1493,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               ],
             ),
             child: StreamBuilder<PlayerState>(
-              stream: player?.playerStateStream,
+              stream: _audio.playerStateStream,
               initialData: player?.playerState,
               builder: (context, snapshot) {
                 final state = snapshot.data;
@@ -1815,7 +1815,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     AudioPlayer? player,
     Color accent,
   ) => StreamBuilder<Duration>(
-    stream: player?.positionStream,
+    stream: _audio.positionStream,
     initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
@@ -1926,7 +1926,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             ],
           ),
           child: StreamBuilder<PlayerState>(
-            stream: player?.playerStateStream,
+            stream: _audio.playerStateStream,
             initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;
@@ -2207,7 +2207,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               child: child,
             ),
             child: StreamBuilder<PlayerState>(
-              stream: player?.playerStateStream,
+              stream: _audio.playerStateStream,
               initialData: player?.playerState,
               builder: (context, snapshot) {
                 final state = snapshot.data;
@@ -2254,7 +2254,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     AudioPlayer? player,
     Color accent,
   ) => StreamBuilder<Duration>(
-    stream: player?.positionStream,
+    stream: _audio.positionStream,
     initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
@@ -2831,7 +2831,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Widget _progress(AudioPlayer? player) => StreamBuilder<Duration>(
-    stream: player?.positionStream,
+    stream: _audio.positionStream,
     initialData: player?.position ?? Duration.zero,
     builder: (context, positionSnapshot) => StreamBuilder<Duration?>(
       stream: player?.durationStream,
@@ -2913,7 +2913,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             shape: BoxShape.circle,
           ),
           child: StreamBuilder<PlayerState>(
-            stream: player?.playerStateStream,
+            stream: _audio.playerStateStream,
             initialData: player?.playerState,
             builder: (context, snapshot) {
               final state = snapshot.data;

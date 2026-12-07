@@ -179,6 +179,20 @@ class MainActivity : AudioServiceActivity() {
                         }
                     result.success(outputs)
                 }
+                "getSystemVolume" -> {
+                    val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    result.success(cur.toDouble() / max.toDouble())
+                }
+                "setSystemVolume" -> {
+                    val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val volume = (call.argument<Number>("volume")?.toDouble() ?: 0.5).coerceIn(0.0, 1.0)
+                    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val target = kotlin.math.round(volume * max).toInt().coerceIn(0, max)
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                    result.success(target.toDouble() / max.toDouble())
+                }
                 else -> result.notImplemented()
             }
         }

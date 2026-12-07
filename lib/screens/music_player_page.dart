@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:marqflow/marqflow.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
@@ -63,6 +62,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
   static const _deviceLockChannel = MethodChannel('com.example.loopin/device_lock');
+  static const _audioOutputChannel = MethodChannel('com.example.loopin/audio_output');
+  double _systemVolume = 1.0;
+  LyricsData? _inlineLyrics;
+  String? _inlineLyricsSongId;
   double _playerDragDistance = 0;
   double _dragOffset = 0;
   int _swipeDirection = 1;
@@ -133,6 +136,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Future<void> _init() async {
     _player = _audio.currentPlayer;
     unawaited(_loadEnginePromptState());
+    unawaited(_loadSystemVolume());
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
       if (!mounted) return;
@@ -346,10 +350,37 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     super.dispose();
   }
 
+  Future<void> _loadSystemVolume() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final vol =
+          await _audioOutputChannel.invokeMethod<double>('getSystemVolume');
+      if (vol != null && mounted) {
+        setState(() => _systemVolume = vol.clamp(0.0, 1.0));
+      }
+    } catch (_) {}
+  }
+
   void _preloadLyrics() {
     final song = _current;
     if (song != null) {
       LyricsService.preload(song);
+      if (_inlineLyricsSongId != song.id) {
+        _inlineLyricsSongId = song.id;
+        final cached = LyricsService.getCached(song);
+        if (cached != null) {
+          _inlineLyrics = cached;
+        } else {
+          _inlineLyrics = null;
+          unawaited(
+            LyricsService().fetch(song).then((data) {
+              if (mounted && _current?.id == song.id) {
+                setState(() => _inlineLyrics = data);
+              }
+            }).catchError((_) {}),
+          );
+        }
+      }
     }
     LyricsService.preloadQueue(_audio.queue, _audio.currentIndex ?? 0);
   }
@@ -889,6 +920,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   ),
                 ),
               ),
+              // Word-by-word / two-word typographic lyrics on bottom-right of cover.
+              Positioned(
+                right: 18,
+                left: 60,
+                top: artHeight - 108,
+                height: 82,
+                child: IgnorePointer(child: _cinematicCoverLyrics(song)),
+              ),
               // Subtle top drag handle + back/mode controls.
               Positioned(
                 top: topInset + 6,
@@ -939,22 +978,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Marqflow(
-                                  restartKey: song.id,
-                                  alignment: Alignment.centerLeft,
-                                  config: const MarqflowConfig(
-                                    loop: true,
-                                    count: 0,
-                                  ),
-                                  child: Text(
-                                    song.title,
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.2,
-                                    ),
+                                Text(
+                                  song.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
                                   ),
                                 ),
                                 const SizedBox(height: 3),
@@ -1209,11 +1241,133 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     },
   );
 
-  Widget _cinematicVolume(AudioPlayer? player) => StreamBuilder<double>(
-    stream: player?.volumeStream,
-    initialData: player?.volume ?? 1,
-    builder: (context, snapshot) {
-      final volume = (snapshot.data ?? 1).clamp(0.0, 1.0);
+  Widget _cinematicCoverLyrics(Song song) {
+    final lyrics = _inlineLyricsSongId == song.id ? _inlineLyrics : null;
+    if (lyrics == null || lyrics.lines.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return StreamBuilder<Duration>(
+      stream: _audio.positionStream,
+      initialData: _audio.currentPosition,
+      builder: (context, snapshot) {
+        final pos = snapshot.data ?? Duration.zero;
+        final lines = lyrics.lines;
+        var activeIdx = 0;
+        if (lyrics.isSynced) {
+          for (var i = lines.length - 1; i >= 0; i--) {
+            final t = lines[i].time;
+            if (t != null && pos >= t) {
+              activeIdx = i;
+              break;
+            }
+          }
+        } else {
+          activeIdx = (pos.inMilliseconds ~/ 3200) % lines.length;
+        }
+
+        final line = lines[activeIdx];
+        final words = line.text
+            .trim()
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty)
+            .toList();
+        if (words.isEmpty) return const SizedBox.shrink();
+
+        final chunks = <String>[];
+        for (var i = 0; i < words.length; i += 2) {
+          chunks.add(
+            i + 1 < words.length ? '${words[i]} ${words[i + 1]}' : words[i],
+          );
+        }
+
+        var chunkIdx = 0;
+        if (lyrics.isSynced && line.time != null) {
+          final startMs = line.time!.inMilliseconds;
+          final nextTime = (activeIdx + 1 < lines.length)
+              ? lines[activeIdx + 1].time
+              : null;
+          final lineDurMs = nextTime != null
+              ? (nextTime.inMilliseconds - startMs).clamp(600, 12000)
+              : chunks.length * 900;
+          final elapsedMs = (pos.inMilliseconds - startMs).clamp(0, lineDurMs);
+          chunkIdx = ((elapsedMs / lineDurMs) * chunks.length)
+              .floor()
+              .clamp(0, chunks.length - 1);
+        } else {
+          chunkIdx = ((pos.inMilliseconds % 3200) ~/ 900)
+              .clamp(0, chunks.length - 1);
+        }
+
+        final activePhrase = chunks[chunkIdx];
+        return ShaderMask(
+          shaderCallback: (bounds) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.transparent,
+              Colors.black,
+              Colors.black,
+              Colors.transparent,
+            ],
+            stops: [0.0, 0.22, 0.72, 1.0],
+          ).createShader(bounds),
+          blendMode: BlendMode.dstIn,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                final isIncoming =
+                    child.key == ValueKey('$activeIdx-$chunkIdx-$activePhrase');
+                final tween = isIncoming
+                    ? Tween<Offset>(
+                        begin: const Offset(0, 0.38),
+                        end: Offset.zero,
+                      )
+                    : Tween<Offset>(
+                        begin: const Offset(0, -0.38),
+                        end: Offset.zero,
+                      );
+                return SlideTransition(
+                  position: animation.drive(tween),
+                  child: FadeTransition(opacity: animation, child: child),
+                );
+              },
+              child: Text(
+                activePhrase,
+                key: ValueKey('$activeIdx-$chunkIdx-$activePhrase'),
+                textAlign: TextAlign.right,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                  letterSpacing: -0.4,
+                  shadows: [
+                    Shadow(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      blurRadius: 12,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _cinematicVolume(AudioPlayer? player) {
+    final useSystemVolume =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (useSystemVolume) {
       return Row(
         children: [
           const Icon(Icons.volume_down_rounded, size: 19, color: Colors.white70),
@@ -1225,20 +1379,59 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
               ),
               child: Slider(
-                value: volume,
+                value: _systemVolume.clamp(0.0, 1.0),
                 min: 0,
                 max: 1,
                 activeColor: Colors.white,
                 inactiveColor: Colors.white30,
-                onChanged: player == null ? null : (value) => player.setVolume(value),
+                onChanged: (value) {
+                  setState(() => _systemVolume = value);
+                  unawaited(
+                    _audioOutputChannel.invokeMethod<double>(
+                      'setSystemVolume',
+                      {'volume': value},
+                    ),
+                  );
+                },
               ),
             ),
           ),
           const Icon(Icons.volume_up_rounded, size: 19, color: Colors.white70),
         ],
       );
-    },
-  );
+    }
+
+    return StreamBuilder<double>(
+      stream: player?.volumeStream,
+      initialData: player?.volume ?? 1,
+      builder: (context, snapshot) {
+        final volume = (snapshot.data ?? 1).clamp(0.0, 1.0);
+        return Row(
+          children: [
+            const Icon(Icons.volume_down_rounded, size: 19, color: Colors.white70),
+            Expanded(
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                ),
+                child: Slider(
+                  value: volume,
+                  min: 0,
+                  max: 1,
+                  activeColor: Colors.white,
+                  inactiveColor: Colors.white30,
+                  onChanged: player == null ? null : (value) => player.setVolume(value),
+                ),
+              ),
+            ),
+            const Icon(Icons.volume_up_rounded, size: 19, color: Colors.white70),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _pulseLayout(Song song, AudioPlayer? player, bool wide) {
     final accent = Theme.of(context).colorScheme.primary;

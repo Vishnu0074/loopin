@@ -23,7 +23,7 @@ import '../services/app_storage.dart';
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve, cinematic }
 
 class MusicPlayerPage extends StatefulWidget {
-  static PlayerMode cachedMode = PlayerMode.classic;
+  static PlayerMode cachedMode = PlayerMode.cinematic;
 
   static Future<void> preloadMode() async {
     final savedMode = await AppStorage().read(key: 'music_player_mode');
@@ -32,7 +32,7 @@ class MusicPlayerPage extends StatefulWidget {
         .toList();
     cachedMode = matchingModes.isNotEmpty
         ? matchingModes.first
-        : PlayerMode.classic;
+        : PlayerMode.cinematic;
   }
 
   final Song? initialSong;

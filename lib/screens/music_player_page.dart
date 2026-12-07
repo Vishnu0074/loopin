@@ -1435,12 +1435,16 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                 inactiveColor: Colors.white30,
                 onChanged: (value) {
                   setState(() => _systemVolume = value);
-                  unawaited(
-                    _audioOutputChannel.invokeMethod<double>(
-                      'setSystemVolume',
-                      {'volume': value},
-                    ),
-                  );
+                  unawaited(() async {
+                    try {
+                      await _audioOutputChannel.invokeMethod<double>(
+                        'setSystemVolume',
+                        {'volume': value},
+                      );
+                    } on MissingPluginException {
+                      await player?.setVolume(value);
+                    } catch (_) {}
+                  }());
                 },
               ),
             ),

@@ -6,7 +6,7 @@ All work in this document is confined to `feature/native-audio-engine`.
 
 - `LoopinReverbAudioProcessor` performs a low-cost multi-delay reverb on decoded mono/stereo PCM16 or float PCM.
 - `LoopinRenderersFactory` injects that processor into a Media3 `DefaultAudioSink`.
-- `LoopinCrossfadeCurve` provides equal-power gains for the native two-player crossfade coordinator.
+- `LoopinCrossfadeCurve` provides equal-power gains, and `LoopinCrossfadeController` applies them to two already-prepared native ExoPlayer instances.
 
 ## Integration status
 

@@ -94,16 +94,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } catch (_) {}
     try {
-      final rawPreferences =
-          await _storage.read(key: _homePreferencesCacheKey);
+      final rawPreferences = await _storage.read(key: _homePreferencesCacheKey);
       if (rawPreferences == null || rawPreferences.isEmpty) return;
-      final cached = Map<String, dynamic>.from(jsonDecode(rawPreferences) as Map);
+      final cached = Map<String, dynamic>.from(
+        jsonDecode(rawPreferences) as Map,
+      );
       if (!mounted) return;
       setState(() {
         _preferredArtists = (cached['preferred_artists'] as List? ?? const [])
-            .map((value) => value.toString()).toList();
-        _preferredLanguages = (cached['preferred_languages'] as List? ?? const [])
-            .map((value) => value.toString()).toList();
+            .map((value) => value.toString())
+            .toList();
+        _preferredLanguages =
+            (cached['preferred_languages'] as List? ?? const [])
+                .map((value) => value.toString())
+                .toList();
       });
     } catch (_) {}
   }
@@ -141,21 +145,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  Icons.brightness_7_rounded,
-                  size: 76,
-                  color: AppColors.accent.withValues(alpha: 0.24),
-                ),
-                Icon(
-                  Icons.arrow_downward_rounded,
-                  size: 32,
-                  color: AppColors.accent,
-                ),
-              ],
-            ),
+            const _RotatingUpdateBadge(),
             const SizedBox(height: 18),
             Text(
               title,
@@ -2905,6 +2895,51 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
         size: 30,
         color: AppColors.muted.withValues(alpha: 0.45),
       ),
+    );
+  }
+}
+
+class _RotatingUpdateBadge extends StatefulWidget {
+  const _RotatingUpdateBadge();
+
+  @override
+  State<_RotatingUpdateBadge> createState() => _RotatingUpdateBadgeState();
+}
+
+class _RotatingUpdateBadgeState extends State<_RotatingUpdateBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        RotationTransition(
+          turns: _controller,
+          child: Icon(
+            Icons.filter_vintage_outlined,
+            size: 76,
+            color: AppColors.accent.withValues(alpha: 0.24),
+          ),
+        ),
+        Icon(Icons.music_note_rounded, size: 32, color: AppColors.accent),
+      ],
     );
   }
 }

@@ -407,41 +407,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               _background(activeSong),
             SafeArea(
               top: _mode != PlayerMode.vinyl,
-              child: Transform.translate(
-                offset: Offset(_dragOffset, 0),
-                child: Opacity(
-                  opacity: (1.0 - (_dragOffset.abs() / 220)).clamp(0.65, 1.0),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) {
-                      final isIncoming = child.key == ValueKey(activeSong.id);
-                      final offsetTween = isIncoming
-                          ? Tween<Offset>(
-                              begin: Offset(0.18 * _swipeDirection, 0),
-                              end: Offset.zero,
-                            )
-                          : Tween<Offset>(
-                              begin: Offset(-0.18 * _swipeDirection, 0),
-                              end: Offset.zero,
-                            );
-                      return SlideTransition(
-                        position: animation.drive(offsetTween),
-                        child: FadeTransition(opacity: animation, child: child),
-                      );
-                    },
-                    child: KeyedSubtree(
-                      key: ValueKey(activeSong.id),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          if (_mode != PlayerMode.classic) {
-                            return _alternateLayout(
-                              activeSong,
-                              player,
-                              constraints,
-                            );
-                          }
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (_mode != PlayerMode.classic) {
+                    return _alternateLayout(
+                      activeSong,
+                      player,
+                      constraints,
+                    );
+                  }
                   final isDesktop = constraints.maxWidth >= 900;
                   if (isDesktop) {
                     return Column(
@@ -575,10 +549,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     ],
                   );
                 },
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ),
             if (_controlsLocked)
@@ -2717,31 +2687,66 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     ),
   );
 
-  Widget _artwork(Song song) => Hero(
-    tag: 'player-art-${song.id}',
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 390),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .5),
-            blurRadius: 42,
-            offset: const Offset(0, 18),
-          ),
-        ],
+  Widget _artworkSlideTransition(Song song, Widget child) => Transform.translate(
+    offset: Offset(_dragOffset, 0),
+    child: Opacity(
+      opacity: (1.0 - (_dragOffset.abs() / 220)).clamp(0.65, 1.0),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          final isIncoming = child.key == ValueKey('art-${song.id}');
+          final offsetTween = isIncoming
+              ? Tween<Offset>(
+                  begin: Offset(0.24 * _swipeDirection, 0),
+                  end: Offset.zero,
+                )
+              : Tween<Offset>(
+                  begin: Offset(-0.24 * _swipeDirection, 0),
+                  end: Offset.zero,
+                );
+          return SlideTransition(
+            position: animation.drive(offsetTween),
+            child: FadeTransition(opacity: animation, child: child),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey('art-${song.id}'),
+          child: child,
+        ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: Image.network(
-            song.imageUrl,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (_, __, ___) => ColoredBox(
-              color: AppColors.surfaceElevated,
-              child: Icon(Icons.music_note_rounded, size: 80),
+    ),
+  );
+
+  Widget _artwork(Song song) => _artworkSlideTransition(
+    song,
+    Hero(
+      tag: 'player-art-${song.id}',
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 390),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .5),
+              blurRadius: 42,
+              offset: const Offset(0, 18),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: Image.network(
+              song.imageUrl,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
+              errorBuilder: (_, __, ___) => ColoredBox(
+                color: AppColors.surfaceElevated,
+                child: Icon(Icons.music_note_rounded, size: 80),
+              ),
             ),
           ),
         ),

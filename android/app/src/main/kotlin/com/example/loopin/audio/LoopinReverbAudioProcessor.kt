@@ -150,8 +150,8 @@ class LoopinReverbAudioProcessor(
         }
 
         val wetOut = Array(channelCount) { FloatArray(BLOCK_SIZE) }
-        val dryGain = 1f - mix * 0.55f
-        val wetGain = mix
+        val dryGain = 1f - mix * 0.85f
+        val wetGain = mix * 0.85f
 
         for (ch in 0 until channelCount) {
             fftWork.fill(0f)

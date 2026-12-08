@@ -78,6 +78,11 @@ class LoopinNativeAudioEngine(private val context: Context) {
         incomingPlayer?.let { applyOffloadPreference(it, isPrimary = false) }
     }
 
+    fun ownsSession(sessionId: Int): Boolean =
+        sessionId > 0 &&
+            (primaryPlayer?.audioSessionId == sessionId ||
+                incomingPlayer?.audioSessionId == sessionId)
+
     fun setReverb(wetMix: Float, roomSize: Float, damping: Float, ambience: Float = 0f) {
         setDspConfig(
             dspConfig.copy(

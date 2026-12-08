@@ -1688,7 +1688,11 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   Future<void> applyAudioSettings(AudioSettings settings) async {
     _audioSettings = settings;
-    final id = _player?.androidAudioSessionId;
+    final id = _usingNativeEngine
+        ? (_nativeSessionId > 0
+              ? _nativeSessionId
+              : _player?.androidAudioSessionId)
+        : _player?.androidAudioSessionId;
     if (id != null) await _applyNativeEffects(id);
   }
 

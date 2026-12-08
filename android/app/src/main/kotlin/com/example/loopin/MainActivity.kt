@@ -459,66 +459,7 @@ class MainActivity : AudioServiceActivity() {
             val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
             val balance = (call.argument<Number>("balance")?.toDouble() ?: 0.0).coerceIn(-1.0, 1.0)
 
-            if (effectSessionId != sessionId) {
-                releaseAudioEffects()
-                environmentalReverb = try {
-                    EnvironmentalReverb(0, sessionId)
-                } catch (_: Exception) {
-                    // Some Android audio effect engines do not expose EnvironmentalReverb.
-                    null
-                }
-                presetReverb = if (environmentalReverb == null) {
-                    try {
-                        PresetReverb(0, sessionId)
-                    } catch (_: Exception) {
-                        null
-                    }
-                } else {
-                    null
-                }
-                virtualizer = try {
-                    Virtualizer(0, sessionId)
-                } catch (_: Exception) {
-                    null
-                }
-                effectSessionId = sessionId
-            }
-
-            if (eqEnabled && equalizer == null) {
-                equalizer = try {
-                    Equalizer(0, sessionId)
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            try {
-                equalizer?.let { eq ->
-                    eq.enabled = eqEnabled
-                    if (eqEnabled) {
-                        val range = eq.bandLevelRange
-                        for (i in 0 until eq.numberOfBands.toInt()) {
-                            val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
-                            val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
-                            val storedGain = if (storedEqEnabled && key != null) {
-                                (bands[key] as? Number)?.toDouble() ?: 0.0
-                            } else 0.0
-                            // Pronounced warm tilt: boosts sub/low-mid warmth and softens harsh highs.
-                            val warmGain = when {
-                                freq < 120.0 -> 6.0 * eqIntensity
-                                freq < 500.0 -> 4.0 * eqIntensity
-                                freq < 1500.0 -> 1.2 * eqIntensity
-                                freq < 6000.0 -> -2.0 * eqIntensity
-                                else -> -4.5 * eqIntensity
-                            }
-                            val gain = (storedGain + warmGain)
-                                .coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
-                            eq.setBandLevel(i.toShort(), (gain * 100).toInt().toShort())
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Keep playback alive if Equalizer is unsupported on this device/session.
-            }
+            val handledByNativePcm = nativeAudioEngine?.ownsSession(sessionId) == true
 
             val nativeBands = bands.entries.mapNotNull { (k, v) ->
                 val freq = k.toFloatOrNull()
@@ -535,50 +476,112 @@ class MainActivity : AudioServiceActivity() {
                 ),
             )
 
-            try {
-                virtualizer?.let { virt ->
-                    val active = ambienceAmount > 0.001
-                    virt.enabled = active
-                    if (active && virt.strengthSupported) {
-                        virt.setStrength((ambienceAmount * 1000.0).toInt().coerceIn(0, 1000).toShort())
+            if (handledByNativePcm) {
+                // Media3 PCM processors handle EQ, reverb, and ambience directly;
+                // disable platform AudioEffects on this session to prevent double-processing noise.
+                try { equalizer?.enabled = false } catch (_: Exception) {}
+                try { virtualizer?.enabled = false } catch (_: Exception) {}
+                try { environmentalReverb?.enabled = false } catch (_: Exception) {}
+                try { presetReverb?.enabled = false } catch (_: Exception) {}
+            } else {
+                if (effectSessionId != sessionId) {
+                    releaseAudioEffects()
+                    environmentalReverb = try {
+                        EnvironmentalReverb(0, sessionId)
+                    } catch (_: Exception) {
+                        null
                     }
+                    presetReverb = if (environmentalReverb == null) {
+                        try {
+                            PresetReverb(0, sessionId)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    virtualizer = try {
+                        Virtualizer(0, sessionId)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    effectSessionId = sessionId
                 }
-            } catch (_: Exception) {
-                // Keep the rest of the audio chain running if virtualizer is unsupported.
-            }
 
-            try {
-                environmentalReverb?.let { fx ->
-                    val active = reverbAmount > 0.001 || ambienceAmount > 0.001
-                    fx.enabled = active
-                    if (active) {
-                        val levelFactor = maxOf(reverbAmount, ambienceAmount * 0.75)
-                        fx.roomLevel = (-2400.0 + levelFactor * 2400.0).toInt().toShort()
-                        fx.roomHFLevel = (-1800.0 + ambienceAmount * 1600.0).toInt().toShort()
-                        fx.decayTime = (400.0 + reverbAmount * 3200.0 + ambienceAmount * 1000.0).toInt()
-                        fx.decayHFRatio = (600.0 + ambienceAmount * 400.0).toInt().toShort()
-                        fx.reflectionsLevel = (-2000.0 + levelFactor * 2000.0).toInt().toShort()
-                        fx.reflectionsDelay = (15.0 + ambienceAmount * 75.0).toInt()
-                        fx.reverbLevel = (-1500.0 + reverbAmount * 3000.0).toInt().toShort()
-                        fx.diffusion = (600.0 + ambienceAmount * 400.0).toInt().toShort()
-                        fx.density = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                if (eqEnabled && equalizer == null) {
+                    equalizer = try {
+                        Equalizer(0, sessionId)
+                    } catch (_: Exception) {
+                        null
                     }
                 }
-                presetReverb?.let { pr ->
-                    val combined = maxOf(reverbAmount, ambienceAmount * 0.7)
-                    val active = combined > 0.001
-                    pr.enabled = active
-                    if (active) {
-                        pr.preset = when {
-                            combined > 0.75 -> PresetReverb.PRESET_LARGEHALL
-                            combined > 0.45 -> PresetReverb.PRESET_MEDIUMHALL
-                            combined > 0.2 -> PresetReverb.PRESET_MEDIUMROOM
-                            else -> PresetReverb.PRESET_SMALLROOM
+                try {
+                    equalizer?.let { eq ->
+                        eq.enabled = eqEnabled
+                        if (eqEnabled) {
+                            val range = eq.bandLevelRange
+                            for (i in 0 until eq.numberOfBands.toInt()) {
+                                val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
+                                val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
+                                val storedGain = if (storedEqEnabled && key != null) {
+                                    (bands[key] as? Number)?.toDouble() ?: 0.0
+                                } else 0.0
+                                val warmGain = when {
+                                    freq < 120.0 -> 6.0 * eqIntensity
+                                    freq < 500.0 -> 4.0 * eqIntensity
+                                    freq < 1500.0 -> 1.2 * eqIntensity
+                                    freq < 6000.0 -> -2.0 * eqIntensity
+                                    else -> -4.5 * eqIntensity
+                                }
+                                val gain = (storedGain + warmGain)
+                                    .coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
+                                eq.setBandLevel(i.toShort(), (gain * 100).toInt().toShort())
+                            }
                         }
                     }
-                }
-            } catch (_: Exception) {
-                // Keep the rest of the audio chain running if reverb is unsupported.
+                } catch (_: Exception) {}
+
+                try {
+                    virtualizer?.let { virt ->
+                        val active = ambienceAmount > 0.001
+                        virt.enabled = active
+                        if (active && virt.strengthSupported) {
+                            virt.setStrength((ambienceAmount * 1000.0).toInt().coerceIn(0, 1000).toShort())
+                        }
+                    }
+                } catch (_: Exception) {}
+
+                try {
+                    environmentalReverb?.let { fx ->
+                        val active = reverbAmount > 0.001 || ambienceAmount > 0.001
+                        fx.enabled = active
+                        if (active) {
+                            val levelFactor = maxOf(reverbAmount, ambienceAmount * 0.75)
+                            fx.roomLevel = (-2400.0 + levelFactor * 2400.0).toInt().toShort()
+                            fx.roomHFLevel = (-1800.0 + ambienceAmount * 1600.0).toInt().toShort()
+                            fx.decayTime = (400.0 + reverbAmount * 3200.0 + ambienceAmount * 1000.0).toInt()
+                            fx.decayHFRatio = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                            fx.reflectionsLevel = (-2000.0 + levelFactor * 2000.0).toInt().toShort()
+                            fx.reflectionsDelay = (15.0 + ambienceAmount * 75.0).toInt()
+                            fx.reverbLevel = (-1500.0 + reverbAmount * 3000.0).toInt().toShort()
+                            fx.diffusion = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                            fx.density = (600.0 + ambienceAmount * 400.0).toInt().toShort()
+                        }
+                    }
+                    presetReverb?.let { pr ->
+                        val combined = maxOf(reverbAmount, ambienceAmount * 0.7)
+                        val active = combined > 0.001
+                        pr.enabled = active
+                        if (active) {
+                            pr.preset = when {
+                                combined > 0.75 -> PresetReverb.PRESET_LARGEHALL
+                                combined > 0.45 -> PresetReverb.PRESET_MEDIUMHALL
+                                combined > 0.2 -> PresetReverb.PRESET_MEDIUMROOM
+                                else -> PresetReverb.PRESET_SMALLROOM
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 try {

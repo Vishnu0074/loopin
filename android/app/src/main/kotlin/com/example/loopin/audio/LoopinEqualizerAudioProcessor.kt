@@ -160,8 +160,9 @@ class LoopinEqualizerAudioProcessor(
             return
         }
 
-        // Apply automatic headroom cut to prevent clipping when bands boost.
-        val preampDb = -max(0f, maxPositiveDb)
+        // Apply automatic headroom cut (+2 dB margin for overlapping Q=1.41 skirts)
+        // to prevent digital clipping when bands boost.
+        val preampDb = if (maxPositiveDb > 0f) -(maxPositiveDb + 2.0f) else 0f
         preampLinear = 10.0.pow(preampDb / 20.0).toFloat()
 
         val q = 1.41

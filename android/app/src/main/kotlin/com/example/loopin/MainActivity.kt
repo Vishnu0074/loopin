@@ -432,17 +432,34 @@ class MainActivity : AudioServiceActivity() {
         else -> "Audio output"
     }
 
+    private fun releaseAudioEffects() {
+        try { equalizer?.release() } catch (_: Exception) {}
+        try { dynamics?.release() } catch (_: Exception) {}
+        try { environmentalReverb?.release() } catch (_: Exception) {}
+        try { presetReverb?.release() } catch (_: Exception) {}
+        try { virtualizer?.release() } catch (_: Exception) {}
+        equalizer = null
+        dynamics = null
+        environmentalReverb = null
+        presetReverb = null
+        virtualizer = null
+        effectSessionId = 0
+    }
+
     private fun applyAudioEffects(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         val sessionId = call.argument<Int>("sessionId") ?: 0
         if (sessionId <= 0) { result.error("SESSION", "Invalid audio session", null); return }
         try {
+            val storedEqEnabled = call.argument<Boolean>("equalizerEnabled") ?: false
+            val eqIntensity = (call.argument<Number>("eqIntensity")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+            val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
+            val eqEnabled = storedEqEnabled || eqIntensity > 0.001
+            val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+            val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+            val balance = (call.argument<Number>("balance")?.toDouble() ?: 0.0).coerceIn(-1.0, 1.0)
+
             if (effectSessionId != sessionId) {
-                equalizer?.release()
-                dynamics?.release()
-                environmentalReverb?.release()
-                presetReverb?.release()
-                virtualizer?.release()
-                equalizer = Equalizer(0, sessionId)
+                releaseAudioEffects()
                 environmentalReverb = try {
                     EnvironmentalReverb(0, sessionId)
                 } catch (_: Exception) {
@@ -464,53 +481,43 @@ class MainActivity : AudioServiceActivity() {
                     null
                 }
                 effectSessionId = sessionId
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val builder = DynamicsProcessing.Config.Builder(
-                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                        2,
-                        false,
-                        0,
-                        false,
-                        0,
-                        false,
-                        0,
-                        false
-                    )
-                    dynamics = DynamicsProcessing(0, sessionId, builder.build())
-                    dynamics?.enabled = true
-                }
-            }
-            equalizer?.let { eq ->
-                val storedEqEnabled = call.argument<Boolean>("equalizerEnabled") ?: false
-                val eqIntensity = (call.argument<Number>("eqIntensity")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
-                val bands = call.argument<Map<String, Any>>("bands") ?: emptyMap()
-                val enabled = storedEqEnabled || eqIntensity > 0.001
-                eq.enabled = enabled
-                if (enabled) {
-                    val range = eq.bandLevelRange
-                    for (i in 0 until eq.numberOfBands.toInt()) {
-                        val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
-                        val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
-                        val storedGain = if (storedEqEnabled && key != null) {
-                            (bands[key] as? Number)?.toDouble() ?: 0.0
-                        } else 0.0
-                        // Pronounced warm tilt: boosts sub/low-mid warmth and softens harsh highs.
-                        val warmGain = when {
-                            freq < 120.0 -> 6.0 * eqIntensity
-                            freq < 500.0 -> 4.0 * eqIntensity
-                            freq < 1500.0 -> 1.2 * eqIntensity
-                            freq < 6000.0 -> -2.0 * eqIntensity
-                            else -> -4.5 * eqIntensity
-                        }
-                        val gain = (storedGain + warmGain)
-                            .coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
-                        eq.setBandLevel(i.toShort(), (gain * 100).toInt().toShort())
-                    }
-                }
             }
 
-            val reverbAmount = (call.argument<Number>("reverb")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
-            val ambienceAmount = (call.argument<Number>("ambience")?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
+            if (eqEnabled && equalizer == null) {
+                equalizer = try {
+                    Equalizer(0, sessionId)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            try {
+                equalizer?.let { eq ->
+                    eq.enabled = eqEnabled
+                    if (eqEnabled) {
+                        val range = eq.bandLevelRange
+                        for (i in 0 until eq.numberOfBands.toInt()) {
+                            val freq = eq.getCenterFreq(i.toShort()).toDouble() / 1000.0
+                            val key = bands.keys.minByOrNull { kotlin.math.abs((it.toDoubleOrNull() ?: freq) - freq) }
+                            val storedGain = if (storedEqEnabled && key != null) {
+                                (bands[key] as? Number)?.toDouble() ?: 0.0
+                            } else 0.0
+                            // Pronounced warm tilt: boosts sub/low-mid warmth and softens harsh highs.
+                            val warmGain = when {
+                                freq < 120.0 -> 6.0 * eqIntensity
+                                freq < 500.0 -> 4.0 * eqIntensity
+                                freq < 1500.0 -> 1.2 * eqIntensity
+                                freq < 6000.0 -> -2.0 * eqIntensity
+                                else -> -4.5 * eqIntensity
+                            }
+                            val gain = (storedGain + warmGain)
+                                .coerceIn(range[0].toDouble() / 100.0, range[1].toDouble() / 100.0)
+                            eq.setBandLevel(i.toShort(), (gain * 100).toInt().toShort())
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep playback alive if Equalizer is unsupported on this device/session.
+            }
 
             nativeAudioEngine?.setReverb(
                 wetMix = reverbAmount.toFloat(),
@@ -565,22 +572,43 @@ class MainActivity : AudioServiceActivity() {
                 // Keep the rest of the audio chain running if reverb is unsupported.
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val d = dynamics
-                if (d != null) {
-                    val balance = (call.argument<Number>("balance")?.toDouble() ?: 0.0).coerceIn(-1.0, 1.0)
-                    val leftDb = when {
-                        balance <= 0.0 -> 0.0f
-                        balance >= 0.98 -> -90.0f
-                        else -> (20.0 * kotlin.math.log10(1.0 - balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                try {
+                    val needsBalance = kotlin.math.abs(balance) > 0.01
+                    if (needsBalance && dynamics == null) {
+                        val builder = DynamicsProcessing.Config.Builder(
+                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                            2,
+                            false,
+                            0,
+                            false,
+                            0,
+                            false,
+                            0,
+                            false
+                        )
+                        dynamics = DynamicsProcessing(0, sessionId, builder.build())
                     }
-                    val rightDb = when {
-                        balance >= 0.0 -> 0.0f
-                        balance <= -0.98 -> -90.0f
-                        else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    dynamics?.let { d ->
+                        d.enabled = needsBalance
+                        if (needsBalance) {
+                            val leftDb = when {
+                                balance <= 0.0 -> 0.0f
+                                balance >= 0.98 -> -90.0f
+                                else -> (20.0 * kotlin.math.log10(1.0 - balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                            }
+                            val rightDb = when {
+                                balance >= 0.0 -> 0.0f
+                                balance <= -0.98 -> -90.0f
+                                else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                            }
+                            d.setInputGainbyChannel(0, leftDb)
+                            d.setInputGainbyChannel(1, rightDb)
+                        }
                     }
-                    d.setInputGainbyChannel(0, leftDb)
-                    d.setInputGainbyChannel(1, rightDb)
-                    d.enabled = true
+                } catch (_: Exception) {
+                    // DynamicsProcessing can throw or destabilize audio HAL on some Android 9+ devices.
+                    try { dynamics?.release() } catch (_: Exception) {}
+                    dynamics = null
                 }
             }
             result.success(null)
@@ -597,18 +625,9 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
-        equalizer?.release()
-        dynamics?.release()
-        environmentalReverb?.release()
-        presetReverb?.release()
-        virtualizer?.release()
+        releaseAudioEffects()
         if (syncMulticastLock?.isHeld == true) syncMulticastLock?.release()
         syncMulticastLock = null
-        equalizer = null
-        dynamics = null
-        environmentalReverb = null
-        presetReverb = null
-        virtualizer = null
         nativeAudioEngine?.release()
         nativeAudioEngine = null
         super.onDestroy()

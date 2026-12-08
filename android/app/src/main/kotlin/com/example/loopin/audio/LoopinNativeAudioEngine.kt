@@ -32,6 +32,8 @@ class LoopinNativeAudioEngine(private val context: Context) {
                     .build(),
                 true,
             )
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .also { applyOffloadPreference(it) }
     }

@@ -61,6 +61,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DateTime? _statsLoadedAt;
   List<Playlist> _publicPlaylists = const [];
   bool _publicPlaylistsLoading = false;
+  bool _publicPlaylistsLoaded = false;
   String? _loadingHeroCard;
 
   bool _isSearchOpen = false;
@@ -94,15 +95,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _loadPublicPlaylists() async {
     if (_publicPlaylistsLoading) return;
-    _publicPlaylistsLoading = true;
+    if (mounted) {
+      setState(() => _publicPlaylistsLoading = true);
+    } else {
+      _publicPlaylistsLoading = true;
+    }
     try {
       final list = await _playlistService.publicList();
       if (mounted) {
-        setState(() => _publicPlaylists = list.take(3).toList());
+        setState(() {
+          _publicPlaylists = list.take(3).toList();
+          _publicPlaylistsLoaded = true;
+        });
       }
     } catch (_) {
+      if (mounted) {
+        setState(() => _publicPlaylistsLoaded = true);
+      }
     } finally {
-      _publicPlaylistsLoading = false;
+      if (mounted) {
+        setState(() => _publicPlaylistsLoading = false);
+      } else {
+        _publicPlaylistsLoading = false;
+      }
     }
   }
 
@@ -165,6 +180,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Revalidate stale homepage data quietly; cached content stays visible.
       unawaited(_loadStats(force: true));
       unawaited(_loadPreferredArtists());
+      unawaited(_loadPublicPlaylists());
     }
   }
 
@@ -612,6 +628,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   onRefresh: () => Future.wait([
                     _loadStats(force: true),
                     _loadPreferredArtists(),
+                    _loadPublicPlaylists(),
                   ]),
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -660,16 +677,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       ),
                       SliverToBoxAdapter(child: _languageRow()),
-                      if (_publicPlaylists.isNotEmpty) ...[
-                        SliverToBoxAdapter(
-                          child: _sectionTitle(
-                            'Public playlists',
-                            'See all',
-                            _openPlaylistsPage,
-                          ),
+                      SliverToBoxAdapter(
+                        child: _sectionTitle(
+                          'Public playlists',
+                          'See all',
+                          _openPlaylistsPage,
                         ),
-                        SliverToBoxAdapter(child: _publicPlaylistsSection()),
-                      ],
+                      ),
+                      SliverToBoxAdapter(child: _publicPlaylistsSection()),
                       SliverToBoxAdapter(
                         child: _sectionTitle(
                           _preferredArtists.isNotEmpty
@@ -2612,6 +2627,85 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final isDesktop = width >= 900;
     final hPad = isDesktop ? 32.0 : 20.0;
     final palette = context.palette;
+
+    if (!_publicPlaylistsLoaded && !_publicPlaylistsLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_publicPlaylistsLoaded && !_publicPlaylistsLoading) {
+          unawaited(_loadPublicPlaylists());
+        }
+      });
+    }
+
+    if (_publicPlaylistsLoading && _publicPlaylists.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
+        child: Column(
+          children: List.generate(
+            3,
+            (_) => Container(
+              height: 72,
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.divider),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_publicPlaylists.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: _openPlaylistsPage,
+            child: Ink(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.divider),
+              ),
+              child: Row(
+                children: [
+                  _publicPlaylistFallback(palette),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'No public playlists yet',
+                          style: TextStyle(
+                            color: palette.text,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Explore or share playlists with the community.',
+                          style: TextStyle(
+                            color: palette.muted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: palette.muted),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),

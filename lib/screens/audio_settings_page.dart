@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/audio_settings.dart';
@@ -15,6 +16,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
   AudioSettings s = const AudioSettings();
   bool loading = true;
   final _svc = AudioSettingsService();
+  Timer? _saveDebounce;
 
   static const _defaultBands = {
     '60': 0.0,
@@ -78,6 +80,12 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _saveDebounce?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final v = await _svc.load();
     if (mounted) {
@@ -90,8 +98,11 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 
   Future<void> _save(AudioSettings v) async {
     setState(() => s = v);
-    await _svc.save(v);
-    await GlobalAudioService().applyAudioSettings(v);
+    unawaited(GlobalAudioService().applyAudioSettings(v));
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 250), () {
+      unawaited(_svc.save(v));
+    });
   }
 
   String _activePreset(Map<String, double> bands) {
@@ -353,7 +364,14 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
           ),
           Switch(
             value: s.equalizerEnabled,
+            activeThumbColor:
+                ThemeData.estimateBrightnessForColor(AppColors.accent) ==
+                    Brightness.dark
+                ? Colors.white
+                : Colors.black,
             activeTrackColor: AppColors.accent,
+            inactiveThumbColor: AppColors.muted,
+            inactiveTrackColor: AppColors.surfaceElevated,
             onChanged: (v) {
               HapticFeedback.selectionClick();
               _save(s.copyWith(equalizerEnabled: v));

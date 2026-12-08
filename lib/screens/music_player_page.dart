@@ -64,7 +64,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   static const _audioOutputChannel = MethodChannel(
     'com.example.loopin/audio_output',
   );
-  double _systemVolume = 1.0;
   LyricsData? _inlineLyrics;
   String? _inlineLyricsSongId;
   double _playerDragDistance = 0;
@@ -362,7 +361,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         'getSystemVolume',
       );
       if (vol != null && mounted) {
-        setState(() => _systemVolume = vol.clamp(0.0, 1.0));
       }
     } catch (_) {}
   }
@@ -1091,8 +1089,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                         },
                       ),
                       const SizedBox(height: 14),
-                      _cinematicVolume(player),
-                      const SizedBox(height: 14),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -1389,96 +1385,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Widget _cinematicVolume(AudioPlayer? player) {
-    final useSystemVolume =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-    if (useSystemVolume) {
-      return Row(
-        children: [
-          const Icon(
-            Icons.volume_down_rounded,
-            size: 19,
-            color: Colors.white70,
-          ),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-              ),
-              child: Slider(
-                value: _systemVolume.clamp(0.0, 1.0),
-                min: 0,
-                max: 1,
-                activeColor: Colors.white,
-                inactiveColor: Colors.white30,
-                onChanged: (value) {
-                  setState(() => _systemVolume = value);
-                  unawaited(() async {
-                    try {
-                      await _audioOutputChannel.invokeMethod<double>(
-                        'setSystemVolume',
-                        {'volume': value},
-                      );
-                    } on MissingPluginException {
-                      await player?.setVolume(value);
-                    } catch (_) {}
-                  }());
-                },
-              ),
-            ),
-          ),
-          const Icon(Icons.volume_up_rounded, size: 19, color: Colors.white70),
-        ],
-      );
-    }
-
-    return StreamBuilder<double>(
-      stream: player?.volumeStream,
-      initialData: player?.volume ?? 1,
-      builder: (context, snapshot) {
-        final volume = (snapshot.data ?? 1).clamp(0.0, 1.0);
-        return Row(
-          children: [
-            const Icon(
-              Icons.volume_down_rounded,
-              size: 19,
-              color: Colors.white70,
-            ),
-            Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 3,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 4,
-                  ),
-                  overlayShape: const RoundSliderOverlayShape(
-                    overlayRadius: 10,
-                  ),
-                ),
-                child: Slider(
-                  value: volume,
-                  min: 0,
-                  max: 1,
-                  activeColor: Colors.white,
-                  inactiveColor: Colors.white30,
-                  onChanged: player == null
-                      ? null
-                      : (value) => player.setVolume(value),
-                ),
-              ),
-            ),
-            const Icon(
-              Icons.volume_up_rounded,
-              size: 19,
-              color: Colors.white70,
-            ),
-          ],
-        );
-      },
-    );
-  }
 
   Widget _pulseLayout(Song song, AudioPlayer? player, bool wide) {
     final accent = Theme.of(context).colorScheme.primary;

@@ -15,15 +15,18 @@ import androidx.media3.exoplayer.ExoPlayer
  */
 @UnstableApi
 class LoopinNativeAudioEngine(private val context: Context) {
-    private val reverbProcessor = LoopinReverbAudioProcessor()
+    @Volatile
+    private var dspConfig = LoopinDspConfig()
     private val crossfadeController = LoopinCrossfadeController()
 
     private var primaryPlayer: ExoPlayer? = null
     private var incomingPlayer: ExoPlayer? = null
+    private var primaryOffloadDisabled: Boolean? = null
+    private var incomingOffloadDisabled: Boolean? = null
     private var pendingCrossfadeListener: Player.Listener? = null
 
     private fun buildPlayer(): ExoPlayer {
-        val renderersFactory = LoopinRenderersFactory(context, reverbProcessor)
+        val renderersFactory = LoopinRenderersFactory(context) { dspConfig }
         return ExoPlayer.Builder(context, renderersFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -32,16 +35,28 @@ class LoopinNativeAudioEngine(private val context: Context) {
                     .build(),
                 true,
             )
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setHandleAudioBecomingNoisy(true)
             .build()
-            .also { applyOffloadPreference(it) }
     }
 
     private fun ensurePrimary(): ExoPlayer {
-        return primaryPlayer ?: buildPlayer().also { primaryPlayer = it }
+        return primaryPlayer ?: buildPlayer().also {
+            primaryPlayer = it
+            primaryOffloadDisabled = null
+            applyOffloadPreference(it, isPrimary = true)
+        }
     }
 
-    private fun applyOffloadPreference(player: ExoPlayer) {
-        val dspActive = reverbProcessor.wetMix > 0.001f || reverbProcessor.ambience > 0.001f
+    private fun applyOffloadPreference(player: ExoPlayer, isPrimary: Boolean) {
+        val dspActive = dspConfig.isAnyDspActive
+        val prev = if (isPrimary) primaryOffloadDisabled else incomingOffloadDisabled
+        if (prev == dspActive) return
+        if (isPrimary) {
+            primaryOffloadDisabled = dspActive
+        } else {
+            incomingOffloadDisabled = dspActive
+        }
         val mode = if (dspActive) {
             AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
         } else {
@@ -57,13 +72,24 @@ class LoopinNativeAudioEngine(private val context: Context) {
             .build()
     }
 
+    fun setDspConfig(config: LoopinDspConfig) {
+        dspConfig = config
+        primaryPlayer?.let { applyOffloadPreference(it, isPrimary = true) }
+        incomingPlayer?.let { applyOffloadPreference(it, isPrimary = false) }
+    }
+
+    fun ownsSession(sessionId: Int): Boolean =
+        sessionId > 0 &&
+            (primaryPlayer?.audioSessionId == sessionId ||
+                incomingPlayer?.audioSessionId == sessionId)
+
     fun setReverb(wetMix: Float, roomSize: Float, damping: Float, ambience: Float = 0f) {
-        reverbProcessor.wetMix = wetMix
-        reverbProcessor.roomSize = roomSize
-        reverbProcessor.damping = damping
-        reverbProcessor.ambience = ambience
-        primaryPlayer?.let(::applyOffloadPreference)
-        incomingPlayer?.let(::applyOffloadPreference)
+        setDspConfig(
+            dspConfig.copy(
+                reverbMix = wetMix.coerceIn(0f, 1f),
+                ambience = ambience.coerceIn(0f, 1f),
+            ),
+        )
     }
 
     fun setQueue(
@@ -124,6 +150,8 @@ class LoopinNativeAudioEngine(private val context: Context) {
 
         val incoming = buildPlayer()
         incomingPlayer = incoming
+        incomingOffloadDisabled = null
+        applyOffloadPreference(incoming, isPrimary = false)
         incoming.setMediaItem(MediaItem.fromUri(url), startPositionMs.coerceAtLeast(0L))
         incoming.volume = 0f
 
@@ -171,9 +199,9 @@ class LoopinNativeAudioEngine(private val context: Context) {
             "currentIndex" to (player?.currentMediaItemIndex ?: 0),
             "playbackState" to (player?.playbackState ?: Player.STATE_IDLE),
             "audioSessionId" to (player?.audioSessionId ?: 0),
-            "reverbWetMix" to reverbProcessor.wetMix.toDouble(),
-            "reverbRoomSize" to reverbProcessor.roomSize.toDouble(),
-            "reverbDamping" to reverbProcessor.damping.toDouble(),
+            "reverbWetMix" to dspConfig.reverbMix.toDouble(),
+            "reverbRoomSize" to (0.45 + dspConfig.ambience * 0.45).coerceIn(0.0, 0.95),
+            "reverbDamping" to (0.42 - dspConfig.ambience * 0.25).coerceIn(0.02, 0.95),
         )
     }
 
@@ -181,6 +209,6 @@ class LoopinNativeAudioEngine(private val context: Context) {
         cancelCrossfade(keepIncoming = false)
         primaryPlayer?.release()
         primaryPlayer = null
-        reverbProcessor.reset()
+        dspConfig = LoopinDspConfig()
     }
 }

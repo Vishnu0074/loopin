@@ -19,6 +19,7 @@ import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.example.loopin.audio.LoopinDspConfig
 import com.example.loopin.audio.LoopinNativeAudioEngine
 import com.ryanheise.audioservice.AudioServiceActivity
 
@@ -519,11 +520,19 @@ class MainActivity : AudioServiceActivity() {
                 // Keep playback alive if Equalizer is unsupported on this device/session.
             }
 
-            nativeAudioEngine?.setReverb(
-                wetMix = reverbAmount.toFloat(),
-                roomSize = (0.45 + ambienceAmount * 0.45).toFloat().coerceIn(0f, 0.95f),
-                damping = (0.42 - ambienceAmount * 0.25).toFloat().coerceIn(0.02f, 0.95f),
-                ambience = ambienceAmount.toFloat(),
+            val nativeBands = bands.entries.mapNotNull { (k, v) ->
+                val freq = k.toFloatOrNull()
+                val gain = (v as? Number)?.toFloat()
+                if (freq != null && gain != null) freq to gain else null
+            }.toMap()
+            nativeAudioEngine?.setDspConfig(
+                LoopinDspConfig(
+                    equalizerEnabled = storedEqEnabled,
+                    eqIntensity = eqIntensity.toFloat(),
+                    bandsDb = nativeBands,
+                    reverbMix = reverbAmount.toFloat(),
+                    ambience = ambienceAmount.toFloat(),
+                ),
             )
 
             try {

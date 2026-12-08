@@ -7,11 +7,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 
-/** Renderer factory that installs Loopin's PCM processor in Media3's audio sink. */
+/** Renderer factory that installs fresh per-player PCM DSP processors in Media3's audio sink. */
 @UnstableApi
 class LoopinRenderersFactory(
     context: Context,
-    private val reverbProcessor: LoopinReverbAudioProcessor,
+    private val configProvider: () -> LoopinDspConfig,
 ) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
@@ -20,6 +20,11 @@ class LoopinRenderersFactory(
     ): AudioSink = DefaultAudioSink.Builder(context)
         .setEnableFloatOutput(enableFloatOutput)
         .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-        .setAudioProcessors(arrayOf<AudioProcessor>(reverbProcessor))
+        .setAudioProcessors(
+            arrayOf<AudioProcessor>(
+                LoopinEqualizerAudioProcessor(configProvider),
+                LoopinReverbAudioProcessor(configProvider),
+            ),
+        )
         .build()
 }

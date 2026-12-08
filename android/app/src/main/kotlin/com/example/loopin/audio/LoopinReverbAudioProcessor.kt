@@ -1,83 +1,215 @@
 package com.example.loopin.audio
 
 import androidx.media3.common.C
-import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-/** Low-cost Schroeder-style reverb for decoded mono/stereo PCM. */
+/**
+ * Per-player Media3 PCM partitioned convolution reverb + stereo ambience processor.
+ * Synthesizes a deterministic stereo impulse response (with pre-delay, early
+ * reflections, progressive high-frequency damping, and unit-energy normalization)
+ * and runs overlap-add FFT convolution with sample-aligned dry/wet blending.
+ */
 @UnstableApi
-class LoopinReverbAudioProcessor : BaseAudioProcessor() {
-    @Volatile var wetMix: Float = 0f
-        set(value) { field = value.coerceIn(0f, 1f) }
-    @Volatile var roomSize: Float = 0.62f
-        set(value) { field = value.coerceIn(0f, 0.95f) }
-    @Volatile var damping: Float = 0.28f
-        set(value) { field = value.coerceIn(0.02f, 0.95f) }
-    @Volatile var ambience: Float = 0f
-        set(value) { field = value.coerceIn(0f, 1f) }
+class LoopinReverbAudioProcessor(
+    private val configProvider: () -> LoopinDspConfig,
+) : BaseAudioProcessor() {
+
+    companion object {
+        private const val BLOCK_SIZE = 512
+        private const val FFT_SIZE = BLOCK_SIZE * 2
+        private const val MAX_PARTITIONS = 96
+    }
 
     private var sampleRate = 0
     private var channelCount = 0
     private var encoding = C.ENCODING_INVALID
-    private var delayLines: Array<Array<FloatArray>> = emptyArray()
-    private var delayIndices: Array<IntArray> = emptyArray()
-    private var lowPassState: Array<FloatArray> = emptyArray()
+
+    private var cachedSampleRate = 0
+    private var cachedAmbienceStep = -1
+    private var numPartitions = 0
+
+    // Precomputed FFT spectra of IR partitions: [channel][partition][re/im interleaved 2 * FFT_SIZE]
+    private var irSpectra: Array<Array<FloatArray>> = emptyArray()
+
+    // Frequency-domain delay line: [channel][partition][2 * FFT_SIZE]
+    private var fdl: Array<Array<FloatArray>> = emptyArray()
+    private var fdlHead = 0
+
+    // Overlap-add tail & input block accumulator per channel
+    private var overlapTail: Array<FloatArray> = emptyArray()
+    private var dryBlock: Array<FloatArray> = emptyArray()
+    private var blockFill = 0
+
+    // Scratch buffers for FFT/IFFT
+    private val fftWork = FloatArray(FFT_SIZE * 2)
+    private val accumSpectrum = FloatArray(FFT_SIZE * 2)
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val supported = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
             inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
-        if (!supported || inputAudioFormat.channelCount !in 1..2) return AudioProcessor.AudioFormat.NOT_SET
+        if (!supported || inputAudioFormat.channelCount !in 1..2) {
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         encoding = inputAudioFormat.encoding
-        allocateDelayNetwork()
+        allocateBuffers()
+        rebuildImpulseIfNeeded(configProvider(), force = true)
         return inputAudioFormat
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
+        val cfg = configProvider()
+        rebuildImpulseIfNeeded(cfg, force = false)
+
         val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val frameSize = bytesPerSample * channelCount
         val frameCount = inputBuffer.remaining() / frameSize
-        val output = replaceOutputBuffer(frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
         val input = inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-        val effectiveMix = maxOf(wetMix, ambience * 0.35f)
-        if (effectiveMix <= 0.0001f && ambience <= 0.0001f) {
+
+        if (!cfg.isReverbActive && blockFill == 0) {
+            val output = replaceOutputBuffer(frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
             output.put(input)
             output.flip()
             return
         }
 
-        if (channelCount == 2) {
-            val width = 1f + ambience * 0.75f
-            repeat(frameCount) {
-                val dryL = if (encoding == C.ENCODING_PCM_FLOAT) input.float else input.short.toFloat() / 32768f
-                val dryR = if (encoding == C.ENCODING_PCM_FLOAT) input.float else input.short.toFloat() / 32768f
-                val mid = 0.5f * (dryL + dryR)
-                val side = 0.5f * (dryL - dryR) * width
-                val wideL = (mid + side).coerceIn(-1f, 1f)
-                val wideR = (mid - side).coerceIn(-1f, 1f)
-                val wetL = processSample(0, wideL)
-                val wetR = processSample(1, wideR)
-                val outL = wideL * (1f - effectiveMix) + wetL * effectiveMix
-                val outR = wideR * (1f - effectiveMix) + wetR * effectiveMix
-                writeSample(output, outL)
-                writeSample(output, outR)
+        val maxOutFrames = ((blockFill + frameCount) / BLOCK_SIZE) * BLOCK_SIZE
+        val output = replaceOutputBuffer(maxOutFrames * frameSize).order(ByteOrder.LITTLE_ENDIAN)
+
+        val mix = max(cfg.reverbMix, cfg.ambience * 0.35f).coerceIn(0f, 1f)
+        val ambience = cfg.ambience.coerceIn(0f, 1f)
+        val width = 1f + ambience * 0.65f
+
+        var remaining = frameCount
+        while (remaining > 0) {
+            val take = min(remaining, BLOCK_SIZE - blockFill)
+            for (i in 0 until take) {
+                if (channelCount == 2) {
+                    val dryL = readSample(input)
+                    val dryR = readSample(input)
+                    val mid = 0.5f * (dryL + dryR)
+                    val side = 0.5f * (dryL - dryR) * width
+                    dryBlock[0][blockFill + i] = (mid + side).coerceIn(-1f, 1f)
+                    dryBlock[1][blockFill + i] = (mid - side).coerceIn(-1f, 1f)
+                } else {
+                    dryBlock[0][blockFill + i] = readSample(input)
+                }
             }
-        } else {
-            repeat(frameCount) {
-                val dry = if (encoding == C.ENCODING_PCM_FLOAT) input.float else input.short.toFloat() / 32768f
-                val wet = processSample(0, dry)
-                val mixed = dry * (1f - effectiveMix) + wet * effectiveMix
+            blockFill += take
+            remaining -= take
+
+            if (blockFill == BLOCK_SIZE) {
+                processBlock(output, BLOCK_SIZE, mix)
+                blockFill = 0
+            }
+        }
+
+        output.flip()
+        inputBuffer.position(inputBuffer.limit())
+    }
+
+    override fun onQueueEndOfStream() {
+        if (blockFill > 0 && sampleRate > 0 && channelCount in 1..2) {
+            val cfg = configProvider()
+            val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+            val frameSize = bytesPerSample * channelCount
+            val output = replaceOutputBuffer(blockFill * frameSize).order(ByteOrder.LITTLE_ENDIAN)
+            for (ch in 0 until channelCount) {
+                dryBlock[ch].fill(0f, blockFill, BLOCK_SIZE)
+            }
+            val mix = max(cfg.reverbMix, cfg.ambience * 0.35f).coerceIn(0f, 1f)
+            processBlock(output, blockFill, mix)
+            blockFill = 0
+            output.flip()
+        }
+    }
+
+    private fun processBlock(output: ByteBuffer, emitCount: Int, mix: Float) {
+        if (numPartitions == 0 || irSpectra.isEmpty()) {
+            for (i in 0 until emitCount) {
+                for (ch in 0 until channelCount) {
+                    writeSample(output, dryBlock[ch][i])
+                }
+            }
+            return
+        }
+
+        val wetOut = Array(channelCount) { FloatArray(BLOCK_SIZE) }
+        val dryGain = 1f - mix * 0.55f
+        val wetGain = mix
+
+        for (ch in 0 until channelCount) {
+            fftWork.fill(0f)
+            for (i in 0 until BLOCK_SIZE) {
+                fftWork[i * 2] = dryBlock[ch][i]
+            }
+            fft(fftWork, inverse = false)
+
+            // Store current block spectrum in FDL
+            System.arraycopy(fftWork, 0, fdl[ch][fdlHead], 0, fftWork.size)
+
+            // Partitioned complex multiply-accumulate
+            accumSpectrum.fill(0f)
+            val irCh = irSpectra[ch]
+            val fdlCh = fdl[ch]
+            for (p in 0 until numPartitions) {
+                var slot = fdlHead - p
+                if (slot < 0) slot += numPartitions
+                val x = fdlCh[slot]
+                val h = irCh[p]
+                var k = 0
+                while (k < FFT_SIZE * 2) {
+                    val xr = x[k]
+                    val xi = x[k + 1]
+                    val hr = h[k]
+                    val hi = h[k + 1]
+                    accumSpectrum[k] += xr * hr - xi * hi
+                    accumSpectrum[k + 1] += xr * hi + xi * hr
+                    k += 2
+                }
+            }
+
+            fft(accumSpectrum, inverse = true)
+
+            val tail = overlapTail[ch]
+            val outCh = wetOut[ch]
+            for (i in 0 until BLOCK_SIZE) {
+                outCh[i] = accumSpectrum[i * 2] + tail[i]
+                tail[i] = accumSpectrum[(BLOCK_SIZE + i) * 2]
+            }
+        }
+
+        fdlHead = (fdlHead + 1) % numPartitions
+
+        for (i in 0 until emitCount) {
+            for (ch in 0 until channelCount) {
+                val mixed = dryBlock[ch][i] * dryGain + wetOut[ch][i] * wetGain
                 writeSample(output, mixed)
             }
         }
-        output.flip()
-        inputBuffer.position(inputBuffer.limit())
+    }
+
+    private fun readSample(input: ByteBuffer): Float {
+        return if (encoding == C.ENCODING_PCM_FLOAT) {
+            input.float
+        } else {
+            input.short.toFloat() / 32768f
+        }
     }
 
     private fun writeSample(output: ByteBuffer, sample: Float) {
@@ -89,40 +221,149 @@ class LoopinReverbAudioProcessor : BaseAudioProcessor() {
         }
     }
 
-    private fun processSample(channel: Int, input: Float): Float {
-        val lines = delayLines[channel]
-        val indices = delayIndices[channel]
-        val filters = lowPassState[channel]
-        val feedback = roomSize
-        val dampingAmount = damping
-        var sum = 0f
-        for (line in lines.indices) {
-            val index = indices[line]
-            val delayed = lines[line][index]
-            val filtered = filters[line] + (delayed - filters[line]) * dampingAmount
-            filters[line] = filtered
-            lines[line][index] = input + filtered * feedback
-            indices[line] = if (index + 1 == lines[line].size) 0 else index + 1
-            sum += delayed
-        }
-        return (sum * 0.45f).coerceIn(-1f, 1f)
+    private fun allocateBuffers() {
+        overlapTail = Array(channelCount) { FloatArray(BLOCK_SIZE) }
+        dryBlock = Array(channelCount) { FloatArray(BLOCK_SIZE) }
+        blockFill = 0
+        fdlHead = 0
     }
 
-    private fun allocateDelayNetwork() {
-        val delaysMs = intArrayOf(29, 37, 41, 43)
-        delayLines = Array(channelCount) { channel ->
-            Array(delaysMs.size) { line ->
-                val stereoOffset = if (channel == 1) line * 7 else 0
-                FloatArray(max(1, sampleRate * delaysMs[line] / 1000 + stereoOffset))
+    private fun rebuildImpulseIfNeeded(cfg: LoopinDspConfig, force: Boolean) {
+        if (sampleRate <= 0 || channelCount !in 1..2) return
+        val ambienceStep = (cfg.ambience.coerceIn(0f, 1f) * 20f).roundToInt()
+        if (!force && sampleRate == cachedSampleRate && ambienceStep == cachedAmbienceStep) {
+            return
+        }
+        cachedSampleRate = sampleRate
+        cachedAmbienceStep = ambienceStep
+
+        val ambience = ambienceStep / 20f
+        val rt60 = 0.55f + ambience * 1.35f
+        val maxSamples = MAX_PARTITIONS * BLOCK_SIZE
+        val irLength = min(maxSamples, (rt60 * sampleRate).toInt().coerceAtLeast(BLOCK_SIZE))
+        val partitions = ((irLength + BLOCK_SIZE - 1) / BLOCK_SIZE).coerceIn(1, MAX_PARTITIONS)
+        numPartitions = partitions
+
+        val preDelaySamples = ((4f + ambience * 20f) * sampleRate / 1000f).toInt()
+        val initialCutoffHz = 8500f - ambience * 4200f
+        val earlyTapsMs = intArrayOf(7, 13, 19, 29)
+        val earlyGains = floatArrayOf(0.55f, 0.42f, 0.30f, 0.22f)
+
+        val newIrSpectra = Array(channelCount) { ch ->
+            val ir = FloatArray(partitions * BLOCK_SIZE)
+            val rng = Random(0x4C4F4F50494E0001L + ch * 7919L)
+            var lp = 0f
+
+            for (t in earlyTapsMs.indices) {
+                val idx = preDelaySamples + (earlyTapsMs[t] * sampleRate / 1000) + ch * 5
+                if (idx in ir.indices) {
+                    ir[idx] += earlyGains[t] * (if (t % 2 == 0) 1f else -1f)
+                }
+            }
+
+            for (n in preDelaySamples until irLength) {
+                val progress = (n - preDelaySamples).toFloat() / max(1, irLength - preDelaySamples)
+                val env = exp(-6.907755f * (n - preDelaySamples).toFloat() / (rt60 * sampleRate))
+                val noise = (rng.nextFloat() * 2f - 1f) * env
+                val cutoff = (initialCutoffHz * (1f - 0.65f * progress)).coerceAtLeast(900f)
+                val alpha = (2.0 * PI * cutoff / sampleRate).toFloat().coerceIn(0.02f, 0.95f)
+                lp += (noise - lp) * alpha
+                ir[n] += lp
+            }
+
+            var energy = 0.0
+            for (s in ir) energy += s * s
+            val norm = if (energy > 1e-9) (1.0 / sqrt(energy)).toFloat() else 1f
+            for (i in ir.indices) ir[i] *= norm
+
+            Array(partitions) { p ->
+                val spec = FloatArray(FFT_SIZE * 2)
+                val offset = p * BLOCK_SIZE
+                for (i in 0 until BLOCK_SIZE) {
+                    spec[i * 2] = ir[offset + i]
+                }
+                fft(spec, inverse = false)
+                spec
             }
         }
-        delayIndices = Array(channelCount) { IntArray(delaysMs.size) }
-        lowPassState = Array(channelCount) { FloatArray(delaysMs.size) }
+
+        irSpectra = newIrSpectra
+        fdl = Array(channelCount) { Array(partitions) { FloatArray(FFT_SIZE * 2) } }
+        fdlHead = 0
+        overlapTail.forEach { it.fill(0f) }
+        dryBlock.forEach { it.fill(0f) }
+        blockFill = 0
+    }
+
+    /** In-place radix-2 Cooley-Tukey FFT on interleaved [re, im] pairs of length [FFT_SIZE]. */
+    private fun fft(data: FloatArray, inverse: Boolean) {
+        val n = FFT_SIZE
+        var j = 0
+        for (i in 1 until n) {
+            var bit = n shr 1
+            while (j and bit != 0) {
+                j = j xor bit
+                bit = bit shr 1
+            }
+            j = j xor bit
+            if (i < j) {
+                val i2 = i * 2
+                val j2 = j * 2
+                val tr = data[i2]
+                val ti = data[i2 + 1]
+                data[i2] = data[j2]
+                data[i2 + 1] = data[j2 + 1]
+                data[j2] = tr
+                data[j2 + 1] = ti
+            }
+        }
+
+        val dir = if (inverse) 1.0 else -1.0
+        var len = 2
+        while (len <= n) {
+            val half = len shr 1
+            val angle = dir * 2.0 * PI / len
+            val wLenR = cos(angle).toFloat()
+            val wLenI = sin(angle).toFloat()
+            var i = 0
+            while (i < n) {
+                var wr = 1f
+                var wi = 0f
+                for (k in 0 until half) {
+                    val uIdx = (i + k) * 2
+                    val vIdx = (i + k + half) * 2
+                    val vr = data[vIdx] * wr - data[vIdx + 1] * wi
+                    val vi = data[vIdx] * wi + data[vIdx + 1] * wr
+                    val ur = data[uIdx]
+                    val ui = data[uIdx + 1]
+                    data[uIdx] = ur + vr
+                    data[uIdx + 1] = ui + vi
+                    data[vIdx] = ur - vr
+                    data[vIdx + 1] = ui - vi
+                    val nextWr = wr * wLenR - wi * wLenI
+                    wi = wr * wLenI + wi * wLenR
+                    wr = nextWr
+                }
+                i += len
+            }
+            len = len shl 1
+        }
+
+        if (inverse) {
+            val invN = 1f / n
+            for (k in data.indices) {
+                data[k] *= invN
+            }
+        }
     }
 
     override fun onFlush() {
         super.onFlush()
-        resetDelayNetwork()
+        fdl.forEach { ch -> ch.forEach { it.fill(0f) } }
+        overlapTail.forEach { it.fill(0f) }
+        dryBlock.forEach { it.fill(0f) }
+        fdlHead = 0
+        blockFill = 0
     }
 
     override fun onReset() {
@@ -130,14 +371,14 @@ class LoopinReverbAudioProcessor : BaseAudioProcessor() {
         sampleRate = 0
         channelCount = 0
         encoding = C.ENCODING_INVALID
-        delayLines = emptyArray()
-        delayIndices = emptyArray()
-        lowPassState = emptyArray()
-    }
-
-    private fun resetDelayNetwork() {
-        delayLines.forEach { channel -> channel.forEach { it.fill(0f) } }
-        delayIndices.forEach { it.fill(0) }
-        lowPassState.forEach { it.fill(0f) }
+        cachedSampleRate = 0
+        cachedAmbienceStep = -1
+        numPartitions = 0
+        irSpectra = emptyArray()
+        fdl = emptyArray()
+        overlapTail = emptyArray()
+        dryBlock = emptyArray()
+        fdlHead = 0
+        blockFill = 0
     }
 }

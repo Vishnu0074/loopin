@@ -5,7 +5,6 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/song_queue_menu.dart';
 import 'music_player_page.dart';
@@ -53,7 +52,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final audio = GlobalAudioService();
     final palette = context.palette;
 
     return BlocBuilder<LibraryBloc, LibraryState>(
@@ -69,70 +67,22 @@ class _LibraryPageState extends State<LibraryPage> {
               builder: (context, constraints) {
                 final isDesktop = constraints.maxWidth >= 900;
 
-                if (isDesktop) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(32, 20, 32, 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _topHeader(palette, audio),
-                        const SizedBox(height: 22),
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 6,
-                                child: ListView(
-                                  padding: const EdgeInsets.only(right: 14),
-                                  children: [
-                                    _playlistsCard(palette),
-                                    const SizedBox(height: 26),
-                                    _likedSongsHeader(palette),
-                                    const SizedBox(height: 12),
-                                    _likedSongsContent(palette),
-                                  ],
-                                ),
-                              ),
-                              VerticalDivider(
-                                width: 28,
-                                thickness: 1,
-                                color: palette.divider,
-                              ),
-                              Expanded(
-                                flex: 5,
-                                child: ListView(
-                                  padding: const EdgeInsets.only(left: 14),
-                                  children: [
-                                    _queueHeader(palette, audio),
-                                    const SizedBox(height: 12),
-                                    _queueContent(palette, audio),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
                 return ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 140),
+                  padding: EdgeInsets.fromLTRB(
+                    isDesktop ? 32 : 20,
+                    isDesktop ? 20 : 16,
+                    isDesktop ? 32 : 20,
+                    isDesktop ? 40 : 140,
+                  ),
                   children: [
-                    _topHeader(palette, audio),
+                    _topHeader(palette),
                     const SizedBox(height: 20),
                     _playlistsCard(palette),
                     const SizedBox(height: 26),
                     _likedSongsHeader(palette),
                     const SizedBox(height: 12),
                     _likedSongsContent(palette),
-                    const SizedBox(height: 28),
-                    _queueHeader(palette, audio),
-                    const SizedBox(height: 12),
-                    _queueContent(palette, audio),
                   ],
                 );
               },
@@ -143,7 +93,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _topHeader(AppPalette palette, GlobalAudioService audio) {
+  Widget _topHeader(AppPalette palette) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -162,7 +112,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Playlists, liked tracks & active queue',
+                'Playlists & liked tracks',
                 style: TextStyle(
                   color: palette.muted,
                   fontSize: 13,
@@ -172,41 +122,34 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         ),
-        StreamBuilder<List<Song>>(
-          stream: audio.queueStream,
-          initialData: audio.queue,
-          builder: (context, snapshot) {
-            final queueCount = (snapshot.data ?? const <Song>[]).length;
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: palette.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: palette.accent.withValues(alpha: 0.30),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: palette.accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: palette.accent.withValues(alpha: 0.30),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.favorite_rounded,
+                size: 14,
+                color: palette.accent,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${_liked.length} liked',
+                style: TextStyle(
+                  color: palette.accent,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.library_music_rounded,
-                    size: 15,
-                    color: palette.accent,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${_liked.length} liked · $queueCount queued',
-                    style: TextStyle(
-                      color: palette.accent,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+            ],
+          ),
         ),
       ],
     );
@@ -388,111 +331,6 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           )
           .toList(),
-    );
-  }
-
-  Widget _queueHeader(AppPalette palette, GlobalAudioService audio) {
-    return StreamBuilder<List<Song>>(
-      stream: audio.queueStream,
-      initialData: audio.queue,
-      builder: (context, snapshot) {
-        final count = (snapshot.data ?? const <Song>[]).length;
-        return Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Current queue',
-                style: TextStyle(
-                  color: palette.text,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ),
-            if (count > 0)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: palette.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: palette.divider),
-                ),
-                child: Text(
-                  '$count queued',
-                  style: TextStyle(
-                    color: palette.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _queueContent(AppPalette palette, GlobalAudioService audio) {
-    return StreamBuilder<List<Song>>(
-      stream: audio.queueStream,
-      initialData: audio.queue,
-      builder: (context, snapshot) {
-        final songs = snapshot.data ?? const <Song>[];
-        if (songs.isEmpty) {
-          return _emptyCard(
-            palette: palette,
-            icon: Icons.queue_music_rounded,
-            title: 'Your queue is empty',
-            subtitle: 'Play any song to start your queue.',
-          );
-        }
-        return StreamBuilder<int?>(
-          stream: audio.currentIndexStream,
-          initialData: audio.currentIndex,
-          builder: (context, indexSnap) {
-            final activeIndex = indexSnap.data ?? audio.currentIndex;
-            return Column(
-              children: songs.asMap().entries.map((entry) {
-                final index = entry.key;
-                final song = entry.value;
-                final active = index == activeIndex;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _trackTile(
-                    palette: palette,
-                    song: song,
-                    active: active,
-                    onTap: () => audio.playAtIndex(index),
-                    trailing: active
-                        ? Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: AnimatedMorphingEq(color: palette.accent),
-                          )
-                        : Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: palette.surfaceElevated,
-                              border: Border.all(color: palette.divider),
-                            ),
-                            child: Icon(
-                              Icons.play_arrow_rounded,
-                              size: 19,
-                              color: palette.muted,
-                            ),
-                          ),
-                  ),
-                );
-              }).toList(),
-            );
-          },
-        );
-      },
     );
   }
 

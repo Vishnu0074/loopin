@@ -21,6 +21,8 @@ class LoopinNativeAudioEngine(private val context: Context) {
 
     private var primaryPlayer: ExoPlayer? = null
     private var incomingPlayer: ExoPlayer? = null
+    private var primaryOffloadDisabled: Boolean? = null
+    private var incomingOffloadDisabled: Boolean? = null
     private var pendingCrossfadeListener: Player.Listener? = null
 
     private fun buildPlayer(): ExoPlayer {
@@ -36,15 +38,25 @@ class LoopinNativeAudioEngine(private val context: Context) {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setHandleAudioBecomingNoisy(true)
             .build()
-            .also { applyOffloadPreference(it) }
     }
 
     private fun ensurePrimary(): ExoPlayer {
-        return primaryPlayer ?: buildPlayer().also { primaryPlayer = it }
+        return primaryPlayer ?: buildPlayer().also {
+            primaryPlayer = it
+            primaryOffloadDisabled = null
+            applyOffloadPreference(it, isPrimary = true)
+        }
     }
 
-    private fun applyOffloadPreference(player: ExoPlayer) {
+    private fun applyOffloadPreference(player: ExoPlayer, isPrimary: Boolean) {
         val dspActive = dspConfig.isAnyDspActive
+        val prev = if (isPrimary) primaryOffloadDisabled else incomingOffloadDisabled
+        if (prev == dspActive) return
+        if (isPrimary) {
+            primaryOffloadDisabled = dspActive
+        } else {
+            incomingOffloadDisabled = dspActive
+        }
         val mode = if (dspActive) {
             AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
         } else {
@@ -62,8 +74,8 @@ class LoopinNativeAudioEngine(private val context: Context) {
 
     fun setDspConfig(config: LoopinDspConfig) {
         dspConfig = config
-        primaryPlayer?.let(::applyOffloadPreference)
-        incomingPlayer?.let(::applyOffloadPreference)
+        primaryPlayer?.let { applyOffloadPreference(it, isPrimary = true) }
+        incomingPlayer?.let { applyOffloadPreference(it, isPrimary = false) }
     }
 
     fun setReverb(wetMix: Float, roomSize: Float, damping: Float, ambience: Float = 0f) {
@@ -133,6 +145,8 @@ class LoopinNativeAudioEngine(private val context: Context) {
 
         val incoming = buildPlayer()
         incomingPlayer = incoming
+        incomingOffloadDisabled = null
+        applyOffloadPreference(incoming, isPrimary = false)
         incoming.setMediaItem(MediaItem.fromUri(url), startPositionMs.coerceAtLeast(0L))
         incoming.volume = 0f
 

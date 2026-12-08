@@ -1726,7 +1726,13 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   void _refresh3dDsp() {
-    if (_usingNativeEngine) {
+    unawaited(_syncNativeEngineMode());
+    final id = _usingNativeEngine
+        ? (_nativeSessionId > 0 ? _nativeSessionId : null)
+        : _player?.androidAudioSessionId;
+    if (id != null && spatial3dNotifier.value) {
+      unawaited(_applyNativeEffects(id));
+    } else if (_usingNativeEngine) {
       unawaited(
         NativeAudioEngineService().setReverb(
           wetMix: spatial3dReverbNotifier.value,
@@ -1737,13 +1743,6 @@ class GlobalAudioService with WidgetsBindingObserver {
           ambience: spatial3dAmbienceNotifier.value,
         ),
       );
-    }
-    unawaited(_syncNativeEngineMode());
-    final id = _usingNativeEngine
-        ? (_nativeSessionId > 0 ? _nativeSessionId : null)
-        : _player?.androidAudioSessionId;
-    if (id != null && spatial3dNotifier.value) {
-      unawaited(_applyNativeEffects(id));
     }
   }
 

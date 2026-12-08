@@ -28,9 +28,9 @@ class LoopinReverbAudioProcessor(
 ) : BaseAudioProcessor() {
 
     companion object {
-        private const val BLOCK_SIZE = 512
+        private const val BLOCK_SIZE = 1024
         private const val FFT_SIZE = BLOCK_SIZE * 2
-        private const val MAX_PARTITIONS = 96
+        private const val MAX_PARTITIONS = 32
     }
 
     private var sampleRate = 0
@@ -224,6 +224,7 @@ class LoopinReverbAudioProcessor(
     private fun allocateBuffers() {
         overlapTail = Array(channelCount) { FloatArray(BLOCK_SIZE) }
         dryBlock = Array(channelCount) { FloatArray(BLOCK_SIZE) }
+        fdl = Array(channelCount) { Array(MAX_PARTITIONS) { FloatArray(FFT_SIZE * 2) } }
         blockFill = 0
         fdlHead = 0
     }
@@ -288,11 +289,6 @@ class LoopinReverbAudioProcessor(
         }
 
         irSpectra = newIrSpectra
-        fdl = Array(channelCount) { Array(partitions) { FloatArray(FFT_SIZE * 2) } }
-        fdlHead = 0
-        overlapTail.forEach { it.fill(0f) }
-        dryBlock.forEach { it.fill(0f) }
-        blockFill = 0
     }
 
     /** In-place radix-2 Cooley-Tukey FFT on interleaved [re, im] pairs of length [FFT_SIZE]. */

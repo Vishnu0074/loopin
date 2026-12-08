@@ -505,8 +505,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
               animation: _expandAnimation,
               builder: (context, child) {
                 final anim = _expandAnimation.value;
-                final currentWidth =
-                    (64.0 + (maxPillWidth - 64.0) * anim).clamp(64.0, maxPillWidth);
+                final currentWidth = (64.0 + (maxPillWidth - 64.0) * anim)
+                    .clamp(64.0, maxPillWidth);
                 final currentAlignment = Alignment.lerp(
                   Alignment.bottomRight,
                   Alignment.bottomCenter,
@@ -588,8 +588,12 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                   colors: [
-                                    const Color(0xFF222228).withValues(alpha: 0.45),
-                                    const Color(0xFF141418).withValues(alpha: 0.30),
+                                    const Color(
+                                      0xFF222228,
+                                    ).withValues(alpha: 0.45),
+                                    const Color(
+                                      0xFF141418,
+                                    ).withValues(alpha: 0.30),
                                   ],
                                 ),
                                 border: Border.all(
@@ -602,14 +606,25 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                   // --- Circle Mode View (fades out as it expands) ---
                                   if (anim < 0.95)
                                     Opacity(
-                                      opacity: (1.0 - anim * 2.0).clamp(0.0, 1.0),
-                                      child: _buildCircleMode(context, audio, player, song),
+                                      opacity: (1.0 - anim * 2.0).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                      child: _buildCircleMode(
+                                        context,
+                                        audio,
+                                        player,
+                                        song,
+                                      ),
                                     ),
 
                                   // --- Pill Mode View (fades in as it expands) ---
                                   if (anim > 0.05)
                                     Opacity(
-                                      opacity: ((anim - 0.2) / 0.8).clamp(0.0, 1.0),
+                                      opacity: ((anim - 0.2) / 0.8).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
                                       child: OverflowBox(
                                         minWidth: maxPillWidth,
                                         maxWidth: maxPillWidth,
@@ -671,14 +686,19 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                       final pos = posSnap.data ?? Duration.zero;
                       final dur = durSnap.data ?? Duration.zero;
                       final progress = dur.inMilliseconds > 0
-                          ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                          ? (pos.inMilliseconds / dur.inMilliseconds).clamp(
+                              0.0,
+                              1.0,
+                            )
                           : 0.0;
 
                       return CircularProgressIndicator(
                         value: progress,
                         strokeWidth: 2.2,
                         backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        valueColor: AlwaysStoppedAnimation<Color>(context.palette.accent),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.palette.accent,
+                        ),
                       );
                     },
                   );
@@ -689,33 +709,20 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
             // Rotating Vinyl / Circular Cover Artwork
             RotationTransition(
               turns: _spinController,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.4),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: Image.network(
-                    song.imageUrl,
+              child: ClipOval(
+                child: Image.network(
+                  song.imageUrl,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
                     width: 44,
                     height: 44,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 44,
-                      height: 44,
-                      color: AppColors.surface,
-                      child: Icon(
-                        Icons.music_note_rounded,
-                        color: AppColors.muted,
-                        size: 20,
-                      ),
+                    color: AppColors.surface,
+                    child: Icon(
+                      Icons.music_note_rounded,
+                      color: AppColors.muted,
+                      size: 20,
                     ),
                   ),
                 ),
@@ -845,7 +852,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                   IconButton(
                     tooltip: isPlaying ? 'Pause' : 'Play',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                    constraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 38,
+                    ),
                     onPressed: () async {
                       _startAutoCollapse();
                       await audio.togglePlayback();
@@ -860,7 +870,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                 IconButton(
                   tooltip: 'Next',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
                   onPressed: () {
                     _startAutoCollapse();
                     audio.next();
@@ -870,7 +883,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                 IconButton(
                   tooltip: 'Minimize to circle',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   onPressed: _collapse,
                   icon: Icon(
                     Icons.unfold_less_rounded,
@@ -898,7 +914,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                     final pos = posSnap.data ?? Duration.zero;
                     final dur = durSnap.data ?? Duration.zero;
                     final progress = dur.inMilliseconds > 0
-                        ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                        ? (pos.inMilliseconds / dur.inMilliseconds).clamp(
+                            0.0,
+                            1.0,
+                          )
                         : 0.0;
 
                     return ClipRRect(

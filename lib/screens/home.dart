@@ -677,14 +677,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       ),
                       SliverToBoxAdapter(child: _languageRow()),
-                      SliverToBoxAdapter(
-                        child: _sectionTitle(
-                          'Public playlists',
-                          'See all',
-                          _openPlaylistsPage,
-                        ),
-                      ),
-                      SliverToBoxAdapter(child: _publicPlaylistsSection()),
+                      // SliverToBoxAdapter(
+                      //   child: _sectionTitle(
+                      //     'Public playlists',
+                      //     'See all',
+                      //     _openPlaylistsPage,
+                      //   ),
+                      // ),
+                      // SliverToBoxAdapter(child: _publicPlaylistsSection()),
                       SliverToBoxAdapter(
                         child: _sectionTitle(
                           _preferredArtists.isNotEmpty
@@ -2656,62 +2656,64 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     }
 
-    if (_publicPlaylists.isEmpty) {
-      return Padding(
-        padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _openPlaylistsPage,
-            child: Ink(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: palette.divider),
-              ),
-              child: Row(
-                children: [
-                  _publicPlaylistFallback(palette),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'No public playlists yet',
-                          style: TextStyle(
-                            color: palette.text,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Explore or share playlists with the community.',
-                          style: TextStyle(
-                            color: palette.muted,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right_rounded, color: palette.muted),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    // if (_publicPlaylists.isEmpty) {
+    //   return Padding(
+    //     padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
+    //     child: Material(
+    //       color: Colors.transparent,
+    //       child: InkWell(
+    //         borderRadius: BorderRadius.circular(16),
+    //         onTap: _openPlaylistsPage,
+    //         child: Ink(
+    //           padding: const EdgeInsets.all(16),
+    //           decoration: BoxDecoration(
+    //             color: palette.surface,
+    //             borderRadius: BorderRadius.circular(16),
+    //             border: Border.all(color: palette.divider),
+    //           ),
+    //           child: Row(
+    //             children: [
+    //               _publicPlaylistFallback(palette),
+    //               const SizedBox(width: 12),
+    //               Expanded(
+    //                 child: Column(
+    //                   crossAxisAlignment: CrossAxisAlignment.start,
+    //                   children: [
+    //                     Text(
+    //                       'No public playlists yet',
+    //                       style: TextStyle(
+    //                         color: palette.text,
+    //                         fontSize: 14.5,
+    //                         fontWeight: FontWeight.w700,
+    //                       ),
+    //                     ),
+    //                     const SizedBox(height: 2),
+    //                     Text(
+    //                       'Explore or share playlists with the community.',
+    //                       style: TextStyle(
+    //                         color: palette.muted,
+    //                         fontSize: 12.5,
+    //                       ),
+    //                     ),
+    //                   ],
+    //                 ),
+    //               ),
+    //               Icon(Icons.chevron_right_rounded, color: palette.muted),
+    //             ],
+    //           ),
+    //         ),
+    //       ),
+    //     ),
+    //   );
+    // }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
       child: Column(
         children: _publicPlaylists.take(3).map((p) {
-          final songLabel = p.songCount == 1 ? '1 song' : '${p.songCount} songs';
+          final songLabel = p.songCount == 1
+              ? '1 song'
+              : '${p.songCount} songs';
           final ownerLabel = (p.owner != null && p.owner!.isNotEmpty)
               ? ' · by ${p.owner}'
               : '';
@@ -2777,10 +2779,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: palette.muted,
-                      ),
+                      Icon(Icons.chevron_right_rounded, color: palette.muted),
                     ],
                   ),
                 ),

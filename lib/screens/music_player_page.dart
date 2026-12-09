@@ -3170,11 +3170,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Future<void> _skipNext() async {
-    final previousIndex = _audio.currentIndex;
     await _audio.next();
     if (!mounted) return;
     _preloadLyrics();
-    if (_audio.currentIndex != previousIndex) _showEngineHint();
+
   }
 
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) =>

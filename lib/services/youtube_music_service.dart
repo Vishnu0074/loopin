@@ -245,6 +245,7 @@ class YouTubeMusicService {
   Future<List<Song>> recommendationsFor(
     Song current, {
     int limit = 50,
+    Iterable<Song> currentQueue = const [],
   }) async {
     final response = await _api.post(
       '/recommendations/youtube/next/',
@@ -255,6 +256,7 @@ class YouTubeMusicService {
           'artist': current.artist,
           'album': current.album ?? '',
         },
+        'queue': currentQueue.map((song) => {'id': song.id}).toList(),
         'limit': limit.clamp(1, 50).toInt(),
       },
       authenticated: false,

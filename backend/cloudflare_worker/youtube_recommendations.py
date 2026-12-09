@@ -9,8 +9,6 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
-from js import fetch
-
 YOUTUBE_MUSIC_HOST = "https://music.youtube.com"
 YOUTUBE_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
 SONG_SEARCH_PARAMS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
@@ -179,6 +177,7 @@ def choose_seed(tracks, current):
 
 
 async def _youtube_request(endpoint, body):
+    from js import fetch
     url = f"{YOUTUBE_MUSIC_HOST}/youtubei/v1/{endpoint}?{urlencode({'alt': 'json', 'key': YOUTUBE_API_KEY})}"
     init = {
         "method": "POST",

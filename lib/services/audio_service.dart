@@ -24,6 +24,7 @@ import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
 import 'auth_service.dart';
+import 'usage_monitoring_service.dart';
 import 'playback_cache_plan.dart';
 import 'playback_cache_service.dart';
 import 'realtime_player_service.dart';
@@ -1038,6 +1039,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!_realtime.isPlaybackOwner ||
         selectionGeneration != _playSelectionGeneration)
       return;
+    var usedProxy = false;
     try {
       await setQueue(
         [playableSong],
@@ -1053,6 +1055,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       _audioLog.warning('Primary audio source failed: $error');
       if (proxyMediaUrl == null) rethrow;
+      usedProxy = true;
       final proxySong = Song(
         id: playableSong.id,
         title: playableSong.title,
@@ -1077,6 +1080,23 @@ class GlobalAudioService with WidgetsBindingObserver {
         selectionGeneration != _playSelectionGeneration)
       return;
     final player = await this.player;
+    final usage = UsageMonitoringService.instance;
+    final playbackGeneration = usage.beginPlayback(
+      direct: !usedProxy,
+      provider: song.id.startsWith('ytm:') ? 'youtube' : 'monochrome',
+    );
+    StreamSubscription<PlayerState>? usagePlaybackSubscription;
+    usagePlaybackSubscription = player.playerStateStream.listen((state) {
+      usage.setPlaybackPlaying(playbackGeneration, state.playing);
+      usage.setPlaybackBuffering(
+        playbackGeneration,
+        state.processingState == ProcessingState.buffering,
+      );
+      if (state.processingState == ProcessingState.completed) {
+        usage.endPlayback(playbackGeneration);
+        usagePlaybackSubscription?.cancel();
+      }
+    });
 
     // just_audio's play() future completes when playback stops or finishes,
     // not when playback has merely started. Do not await it here: awaiting it
@@ -1084,6 +1104,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     // Kick off playback first, then let queue generation run independently.
     unawaited(
       player.play().catchError((Object error, StackTrace stack) {
+        usage.endPlayback(playbackGeneration, failed: true);
+        usagePlaybackSubscription?.cancel();
         _audioLog.error('AUDIO failed to start playback: $error');
         _audioLog.error(
           stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
@@ -1461,7 +1483,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       } catch (error, stackTrace) {
         _scheduleRecommendationRetry();
         _audioLog.warning(
-          'Recommendation page failed; retry scheduled: $error\n$stackTrace',
+          'Recommendation page failed; retry scheduled: $error
+$stackTrace',
         );
         return;
       }
@@ -2669,7 +2692,8 @@ class GlobalAudioService with WidgetsBindingObserver {
                   final millis = ms % 1000;
                   return '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${millis.toString().padLeft(3, '0')}]${line.text}';
                 })
-                .join('\n')
+                .join('
+')
           : _currentLyricsData?.text,
     );
   }
@@ -3315,7 +3339,8 @@ class GlobalAudioService with WidgetsBindingObserver {
                     final millis = ms % 1000;
                     return '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${millis.toString().padLeft(3, '0')}] ${line.text}';
                   })
-                  .join('\n')
+                  .join('
+')
             : data.text;
         if (lyricsText.trim().isNotEmpty) {
           unawaited(_realtime.publishLyrics(song.id, lyricsText));
@@ -3359,10 +3384,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       if (_lastWidgetLyricIndex == null) {
         _lastWidgetLyricIndex = 0;
         final preview = data.text
-            .split('\n')
+            .split('
+')
             .where((l) => l.trim().isNotEmpty)
             .take(4)
-            .join('\n');
+            .join('
+');
         unawaited(
           HomeWidgetService.updateLyrics(
             song: '${song.title} · ${song.artist}',
@@ -3391,7 +3418,8 @@ class GlobalAudioService with WidgetsBindingObserver {
           ? data.lines[active + 1].text.trim()
           : '';
       final textToShow = nextLine.isNotEmpty
-          ? '$currentLine\n$nextLine'
+          ? '$currentLine
+$nextLine'
           : currentLine;
       unawaited(
         HomeWidgetService.updateLyrics(

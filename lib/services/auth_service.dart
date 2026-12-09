@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'usage_monitoring_service.dart';
 import 'app_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
@@ -44,7 +45,12 @@ class AuthService {
     // Public authentication endpoints must never depend on Android secure
     // storage. A failing keystore read used to prevent login and registration
     // from reaching the API at all.
-    final headers=<String,String>{'Content-Type':'application/json'};
+    final headers=<String,String>{
+      'Content-Type':'application/json',
+      'X-Loopin-Platform': UsageMonitoringService.instance.platform,
+      if (UsageMonitoringService.instance.appVersion != null)
+        'X-Loopin-App-Version': UsageMonitoringService.instance.appVersion!,
+    };
     var hadToken = false;
     if (authenticated) {
       final token = await accessToken();
@@ -56,7 +62,9 @@ class AuthService {
     final uri=Uri.parse('$baseUrl$path');
     final diagnostics = LoopinDebugLogService.instance;
     final startedAt = DateTime.now();
+    final requestBytes = body == null ? 0 : utf8.encode(jsonEncode(body)).length;
     diagnostics.apiRequest(method: method, uri: uri, headers: headers, body: body, source: 'AuthService');
+    final inFlightDuplicate = UsageMonitoringService.instance.beginApiCall(method, uri);
     http.Response r;
     try {
       if(method=='GET') {
@@ -69,10 +77,25 @@ class AuthService {
         r=await _client.post(uri,headers:headers,body:jsonEncode(body??{})).timeout(const Duration(seconds:20));
       }
     } on Exception catch (error) {
-      diagnostics.apiFailure(method: method, uri: uri, error: error, durationMs: DateTime.now().difference(startedAt).inMilliseconds, source: 'AuthService');
+      final duration = DateTime.now().difference(startedAt).inMilliseconds;
+      diagnostics.apiFailure(method: method, uri: uri, error: error, durationMs: duration, source: 'AuthService');
+      UsageMonitoringService.instance.recordApiCall(
+        method: method, uri: uri, statusCode: 0, durationMs: duration,
+        requestBytes: requestBytes, responseBytes: 0, responseHeaders: const {},
+        failed: true, retryCount: retry ? 0 : 1,
+        wasInFlightDuplicate: inFlightDuplicate,
+      );
       throw AuthException('Unable to reach Loopin right now. Please check your connection and try again.');
     }
-    diagnostics.apiResponse(method: method, uri: uri, statusCode: r.statusCode, headers: r.headers, body: r.body, durationMs: DateTime.now().difference(startedAt).inMilliseconds, source: 'AuthService');
+    final duration = DateTime.now().difference(startedAt).inMilliseconds;
+    diagnostics.apiResponse(method: method, uri: uri, statusCode: r.statusCode, headers: r.headers, body: r.body, durationMs: duration, source: 'AuthService');
+    UsageMonitoringService.instance.recordApiCall(
+      method: method, uri: uri, statusCode: r.statusCode, durationMs: duration,
+      requestBytes: requestBytes, responseBytes: utf8.encode(r.body).length,
+      responseHeaders: r.headers, failed: r.statusCode >= 400,
+      retryCount: retry ? 0 : 1,
+      wasInFlightDuplicate: inFlightDuplicate,
+    );
     if (r.statusCode == 401 && authenticated) {
       if (retry) {
         final refreshed = await refreshAccessToken();
@@ -152,7 +175,60 @@ class AuthService {
   }
   Future<String?> accessToken()=>_storage.read(key:_access);
   Future<String?> _refreshToken()=>_storage.read(key:_refresh);
-  Future<bool> refreshAccessToken() async {final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await _client.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await _expireSession();return false;}return false;}catch(_){return false;}}
+  Future<bool> refreshAccessToken() async {
+    final refresh = await _refreshToken();
+    if (refresh == null) return false;
+    final uri = Uri.parse('$baseUrl/auth/token/refresh/');
+    final startedAt = DateTime.now();
+    final body = jsonEncode({'refresh': refresh});
+    try {
+      final response = await _client.post(
+        uri,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Loopin-Platform': UsageMonitoringService.instance.platform,
+          if (UsageMonitoringService.instance.appVersion != null)
+            'X-Loopin-App-Version': UsageMonitoringService.instance.appVersion!,
+        },
+        body: body,
+      ).timeout(const Duration(seconds: 15));
+      final duration = DateTime.now().difference(startedAt).inMilliseconds;
+      UsageMonitoringService.instance.recordApiCall(
+        method: 'POST',
+        uri: uri,
+        statusCode: response.statusCode,
+        durationMs: duration,
+        requestBytes: utf8.encode(body).length,
+        responseBytes: utf8.encode(response.body).length,
+        responseHeaders: response.headers,
+        failed: response.statusCode >= 400,
+      );
+      if (response.statusCode == 200) {
+        final data = _decode(response);
+        await _storage.write(key: _access, value: data['access']?.toString());
+        if (data['refresh'] != null) {
+          await _storage.write(key: _refresh, value: data['refresh']?.toString());
+        }
+        return true;
+      }
+      if (response.statusCode == 400 || response.statusCode == 401) {
+        await _expireSession();
+      }
+      return false;
+    } catch (_) {
+      UsageMonitoringService.instance.recordApiCall(
+        method: 'POST',
+        uri: uri,
+        statusCode: 0,
+        durationMs: DateTime.now().difference(startedAt).inMilliseconds,
+        requestBytes: utf8.encode(body).length,
+        responseBytes: 0,
+        responseHeaders: const {},
+        failed: true,
+      );
+      return false;
+    }
+  }
   Future<AuthUser?> restore() async {
     final token = await accessToken();
     final refresh = await _refreshToken();
@@ -188,7 +264,10 @@ class AuthService {
     final token = authenticated ? await accessToken() : null;
     final key = '${authenticated ? 'auth' : 'public'}|${token ?? ''}|$baseUrl$path';
     final existing = _inFlightGets[key];
-    if (existing != null) return existing;
+    if (existing != null) {
+      UsageMonitoringService.instance.recordDeduplicatedRequest('GET', Uri.parse('$baseUrl$path'));
+      return existing;
+    }
     final request = _request('GET',path,authenticated:authenticated);
     _inFlightGets[key] = request;
     try {

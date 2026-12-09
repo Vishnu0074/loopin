@@ -17,8 +17,8 @@ if 'loopin-api-xuaf.onrender.com' not in ALLOWED_HOSTS:
 CSRF_TRUSTED_ORIGINS=[x.strip() for x in os.getenv('CSRF_TRUSTED_ORIGINS','').split(',') if x.strip()]
 if 'https://loopin-api-xuaf.onrender.com' not in CSRF_TRUSTED_ORIGINS:
     CSRF_TRUSTED_ORIGINS.append('https://loopin-api-xuaf.onrender.com')
-INSTALLED_APPS=['django.contrib.admin','django.contrib.auth','django.contrib.contenttypes','django.contrib.sessions','django.contrib.messages','django.contrib.staticfiles','corsheaders','rest_framework','rest_framework_simplejwt','channels','accounts','catalog','listening','recommendations','playlists','realtime']
-MIDDLEWARE=['corsheaders.middleware.CorsMiddleware','django.middleware.security.SecurityMiddleware','config.middleware.JSONGZipMiddleware','whitenoise.middleware.WhiteNoiseMiddleware','django.contrib.sessions.middleware.SessionMiddleware','django.middleware.common.CommonMiddleware','django.middleware.csrf.CsrfViewMiddleware','django.contrib.auth.middleware.AuthenticationMiddleware','django.contrib.messages.middleware.MessageMiddleware','django.middleware.clickjacking.XFrameOptionsMiddleware']
+INSTALLED_APPS=['django.contrib.admin','django.contrib.auth','django.contrib.contenttypes','django.contrib.sessions','django.contrib.messages','django.contrib.staticfiles','django.contrib.humanize','corsheaders','rest_framework','rest_framework_simplejwt','channels','accounts','catalog','listening','recommendations','playlists','realtime','monitoring']
+MIDDLEWARE=['corsheaders.middleware.CorsMiddleware','django.middleware.security.SecurityMiddleware','monitoring.middleware.UsageMonitoringMiddleware','config.middleware.JSONGZipMiddleware','whitenoise.middleware.WhiteNoiseMiddleware','django.contrib.sessions.middleware.SessionMiddleware','django.middleware.common.CommonMiddleware','django.middleware.csrf.CsrfViewMiddleware','django.contrib.auth.middleware.AuthenticationMiddleware','django.contrib.messages.middleware.MessageMiddleware','django.middleware.clickjacking.XFrameOptionsMiddleware']
 ROOT_URLCONF='config.urls'; WSGI_APPLICATION='config.wsgi.application'; ASGI_APPLICATION='config.asgi.application'
 TEMPLATES=[{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS':[BASE_DIR/'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
 # Django persistent connections are unsafe for ASGI workloads: each concurrent request can
@@ -48,3 +48,13 @@ else:
     # Single Render instance fallback. Set REDIS_URL before scaling to multiple instances.
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 EMAIL_BACKEND=os.getenv('EMAIL_BACKEND','django.core.mail.backends.smtp.EmailBackend'); EMAIL_HOST=os.getenv('EMAIL_HOST',''); EMAIL_PORT=int(os.getenv('EMAIL_PORT','587')); EMAIL_USE_TLS=os.getenv('EMAIL_USE_TLS','True').lower()=='true'; EMAIL_HOST_USER=os.getenv('EMAIL_HOST_USER',''); EMAIL_HOST_PASSWORD=os.getenv('EMAIL_HOST_PASSWORD',''); DEFAULT_FROM_EMAIL=os.getenv('DEFAULT_FROM_EMAIL',EMAIL_HOST_USER or 'noreply@loopin.app')
+
+LOGGING = {"version": 1, "disable_existing_loggers": False, "handlers": {"console": {"class": "logging.StreamHandler"}}, "loggers": {"loopin.usage": {"handlers": ["console"], "level": "INFO", "propagate": False}, "loopin.external": {"handlers": ["console"], "level": "INFO", "propagate": False}}}
+
+REST_FRAMEWORK.setdefault("DEFAULT_THROTTLE_RATES", {})
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["user"] = "120/hour"
+
+MONITORING_SLOW_REQUEST_MS = int(os.getenv('MONITORING_SLOW_REQUEST_MS', '500'))
+MONITORING_CRITICAL_REQUEST_MS = int(os.getenv('MONITORING_CRITICAL_REQUEST_MS', '1500'))
+MONITORING_SLOW_QUERY_MS = int(os.getenv('MONITORING_SLOW_QUERY_MS', '100'))
+MONITORING_TELEMETRY_RETENTION_DAYS = int(os.getenv('MONITORING_TELEMETRY_RETENTION_DAYS', '90'))

@@ -12,6 +12,7 @@ import 'services/app_activity_service.dart';
 import 'services/app_storage.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
+import 'services/usage_monitoring_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 import 'bloc/auth_bloc.dart';
@@ -179,6 +180,11 @@ void main() {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
     await diagnostics.initialize();
+    UsageMonitoringService.instance.configure(
+      accessTokenProvider: AuthService().accessToken,
+      apiBaseUrl: AuthService.baseUrl,
+    );
+    await UsageMonitoringService.instance.initialize();
     await themeController.load();
     await MusicPlayerPage.preloadMode();
     AppActivityService().initialize();

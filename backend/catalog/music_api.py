@@ -3,6 +3,7 @@ import html
 import re
 
 import requests
+from monitoring.instrumentation import monitored_get
 from django.http import HttpResponseRedirect, StreamingHttpResponse
 from Crypto.Cipher import DES
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -118,7 +119,7 @@ class MusicSearchView(APIView):
         except ValueError: return Response({'detail':'Invalid pagination.'},status=400)
         params={'__call':'search.getResults','q':query,'n':limit,'p':page,'_format':'json','_marker':'0','cc':'in','ctx':'web6dot0','api_version':'4'}
         try:
-            response=requests.get(BASE_URL,params=params,headers=HEADERS,timeout=12)
+            response=monitored_get('jiosaavn', 'catalog', BASE_URL,params=params,headers=HEADERS,timeout=12)
             response.raise_for_status()
             data=response.json()
         except (requests.RequestException, ValueError) as exc:

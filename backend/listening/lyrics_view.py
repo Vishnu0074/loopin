@@ -2,6 +2,7 @@ import html
 import re
 
 import requests
+from monitoring.instrumentation import monitored_get
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -55,7 +56,7 @@ def _fetch_better_lyrics(title, artist, album='', duration=''):
     }
 
     try:
-        response = requests.get(
+        response = monitored_get('betterlyrics', 'ttml_lyrics',
             'https://api.betterlyrics.org/getLyrics',
             params=params,
             headers=headers,
@@ -70,7 +71,7 @@ def _fetch_better_lyrics(title, artist, album='', duration=''):
         pass
 
     try:
-        response = requests.get(
+        response = monitored_get('betterlyrics', 'kugou_lyrics',
             'https://api.betterlyrics.org/kugou/getLyrics',
             params=params,
             headers=headers,
@@ -123,7 +124,7 @@ class LyricsView(APIView):
         }
 
         try:
-            response = requests.get(
+            response = monitored_get('lrclib', 'get_lyrics',
                 'https://lrclib.net/api/get',
                 params=params,
                 headers=headers,
@@ -147,7 +148,7 @@ class LyricsView(APIView):
                     'artistName': data.get('artistName') or artist,
                 })
 
-            search = requests.get(
+            search = monitored_get('lrclib', 'search_lyrics',
                 'https://lrclib.net/api/search',
                 params={'q': f'{title} {artist}'},
                 headers=headers,

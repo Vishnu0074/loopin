@@ -15,6 +15,7 @@ import logging
 from difflib import SequenceMatcher
 
 import requests
+from monitoring.instrumentation import monitored_get
 from django.utils import timezone
 
 from accounts.models import UserProfile
@@ -105,7 +106,7 @@ def _fetch_candidates(query, page=1):
     if not query:
         return []
     try:
-        response = requests.get(
+        response = monitored_get('jiosaavn', 'recommendation_search',
             JIOSAAVN_URL,
             params={
                 "__call": "search.getResults",

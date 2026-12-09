@@ -5,6 +5,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../models/song.dart';
 import 'debug_log_service.dart';
+import 'auth_service.dart';
 
 enum YouTubeMusicEntityType { artist, album, playlist }
 
@@ -234,71 +235,46 @@ class YouTubeMusicService {
     return Map<String, dynamic>.from(context);
   }
 
+  /// Requests radio candidates from the shared Loopin API. All platforms
+  /// consume the same YouTube V2 provider and response contract.
   Future<List<Song>> recommendationsFor(
     Song current, {
     int limit = 50,
   }) async {
-    // Map spreads are evaluated before _request() is invoked. Initialize here
-    // first or a cold-start recommendation request dereferences null context.
-    await _initialize();
-    final query = '${current.title} ${current.artist}'.trim();
-    final searchResponse = await _request('search', {
-      ..._contextBody(),
-      'query': query,
-      // Restrict seed lookup to song results instead of mixing artist,
-      // album and playlist cards into the seed candidates.
-      'params': 'EgWKAQIIAWoMEA4QChADEAQQCRAF',
-    });
-    final searchItems = _searchSongs(searchResponse);
-    if (searchItems.isEmpty) {
-      throw StateError('YouTube Music could not find the current song.');
-    }
+    final response = await AuthService().post(
+      '/recommendations/youtube/next/',
+      {
+        'current': {
+          'id': current.id,
+          'title': current.title,
+          'artist': current.artist,
+          'album': current.album ?? '',
+        },
+        'limit': limit.clamp(1, 50).toInt(),
+      },
+      authenticated: false,
+    );
+    return _songsFromRecommendationResponse(response);
+  }
 
-    final seed = _bestSeed(searchItems, current);
-    final seedId = seed['videoId']!;
-    final nextResponse = await _request('next', {
-      ..._contextBody(),
-      'videoId': seedId,
-      'playlistId': 'RDAMVM$seedId',
-      'enablePersistentPlaylistPanel': true,
-      'isAudioOnly': true,
-      'tunerSettingValue': 'AUTOMIX_SETTING_NORMAL',
-      'params': 'wAEB',
-    });
-
-    final seen = <String>{seedId};
-    final songs = <Song>[];
-    for (final wrapper in _mapsWithKey(nextResponse, 'playlistPanelVideoRenderer')) {
-      final rawRenderer = wrapper['playlistPanelVideoRenderer'];
-      if (rawRenderer is! Map) continue;
-      final renderer = Map<String, dynamic>.from(rawRenderer);
-      final videoId = _string(renderer['videoId']);
-      if (videoId.isEmpty || !seen.add(videoId)) continue;
-      final title = _rendererText(renderer['title']);
-      if (title.isEmpty) continue;
-      final artist = _runsText(renderer['longBylineText']).isNotEmpty
-          ? _runsText(renderer['longBylineText'])
-          : _runsText(renderer['shortBylineText']);
-      final image = _thumbnailUrl(renderer['thumbnail']);
-      final duration = _parseDuration(_rendererText(renderer['lengthText']));
-      songs.add(Song(
-        id: 'ytm:$videoId',
-        title: title,
-        artist: artist.isEmpty ? 'Unknown Artist' : artist,
-        album: null,
-        imageUrl: image,
-        mediaUrl: '',
-        durationSeconds: duration,
-        language: null,
-        genre: 'YouTube Music',
-      ));
-      if (songs.length >= limit) break;
-    }
-
-    if (songs.isEmpty) {
-      throw StateError('YouTube Music returned an empty radio queue.');
-    }
-    return songs;
+  List<Song> _songsFromRecommendationResponse(Map<String, dynamic> response) {
+    final raw = response['queue'] as List? ?? const [];
+    return raw.whereType<Map>().map((item) {
+      final data = Map<String, dynamic>.from(item);
+      return Song(
+        id: _string(data['id']),
+        title: _string(data['title']),
+        artist: _string(data['artist']).isEmpty
+            ? 'Unknown Artist'
+            : _string(data['artist']),
+        album: data['album']?.toString(),
+        imageUrl: _string(data['imageUrl'] ?? data['image_url']),
+        mediaUrl: _string(data['media_url']),
+        durationSeconds: _int(data['duration']),
+        language: data['language']?.toString(),
+        genre: data['genre']?.toString(),
+      );
+    }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();
   }
 
   Future<String?> resolveStream(String videoId) async {

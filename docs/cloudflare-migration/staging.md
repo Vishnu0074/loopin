@@ -71,8 +71,8 @@ From `backend/`, set these Worker secrets. Use the Neon **staging branch**
 pooled connection string, not the production connection string.
 
 ```bash
-npx wrangler secret put DATABASE_URL --config wrangler.cloudflare.jsonc
-npx wrangler secret put DJANGO_SECRET_KEY --config wrangler.cloudflare.jsonc
+npx wrangler secret put DATABASE_URL --config wrangler.cloudflare.staging.jsonc
+npx wrangler secret put DJANGO_SECRET_KEY --config wrangler.cloudflare.staging.jsonc
 ```
 
 Optional values can be configured as Worker variables in the Cloudflare
@@ -104,7 +104,7 @@ From `backend/`:
 
 ```bash
 npm run deploy:staging
-npx wrangler containers list --config wrangler.cloudflare.jsonc
+npx wrangler containers list --config wrangler.cloudflare.staging.jsonc
 ```
 
 The first Container deployment can take several minutes to provision. The

@@ -77,17 +77,25 @@ class RecommendationService {
 
   /// Build a personal mix from the user's liked tracks using YouTube V2 radio.
   Future<List<Song>> loadPersonalMix({int limit = 25}) async {
-    final liked = await loadLikedSongs();
-    if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
-    return buildRecommendations(liked.first, limit: limit);
+    try {
+      final liked = await loadLikedSongs();
+      if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
+      return buildRecommendations(liked.first, limit: limit);
+    } catch (_) {
+      return loadDiscoverFeed(limit: limit);
+    }
   }
 
   /// Build a repeat-style radio from a saved liked-track seed.
   /// The source track remains user data; candidate generation is YouTube V2.
   Future<List<Song>> loadRepeatPlaylist({int limit = 25}) async {
-    final liked = await loadLikedSongs();
-    if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
-    return buildRecommendations(liked.last, limit: limit);
+    try {
+      final liked = await loadLikedSongs();
+      if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
+      return buildRecommendations(liked.last, limit: limit);
+    } catch (_) {
+      return loadDiscoverFeed(limit: limit);
+    }
   }
 
   /// Public recommendation entry point used by the app. Always delegates to

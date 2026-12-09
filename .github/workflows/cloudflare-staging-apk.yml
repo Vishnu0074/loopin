@@ -56,7 +56,7 @@ jobs:
 
       - name: Build Cloudflare staging APK
         run: |
-          flutter build apk --release \
+          flutter build apk --release --flavor cloudflareStaging \
             --dart-define=LOOPIN_API_URL="${{ inputs.api_url }}" \
             --dart-define=LOOPIN_WS_URL="${{ inputs.websocket_url }}"
 

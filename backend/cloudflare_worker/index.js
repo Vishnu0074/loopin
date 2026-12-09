@@ -17,9 +17,19 @@ export default {
         JSON.stringify({
           status: "healthy",
           service: "loopin-django-staging-edge",
-          container: "configured"
+          container: "not_checked"
         }),
         { headers: JSON_HEADERS }
+      );
+    }
+
+    // Fail closed: never allow Django to silently fall back to its local
+    // SQLite database or the development SECRET_KEY when staging secrets
+    // have not been configured.
+    if (!env.DATABASE_URL || !env.DJANGO_SECRET_KEY) {
+      return new Response(
+        JSON.stringify({ error: "Staging backend configuration is incomplete" }),
+        { status: 503, headers: JSON_HEADERS }
       );
     }
 

@@ -417,7 +417,7 @@ The APK workflow reads these values and passes them using Dart defines.
 Example:
 
 ```bash
-flutter build apk --release \
+flutter build apk --release --flavor production \
   --dart-define=YOUTUBE_MUSIC_API_KEY=YOUR_KEY \
   --dart-define=YOUTUBE_MUSIC_CLIENT_VERSION=YOUR_CLIENT_VERSION
 ```

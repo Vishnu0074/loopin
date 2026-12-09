@@ -1,0 +1,35 @@
+name: Validate Cloudflare Django Container
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/cloudflare-staging-container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Worker dependencies
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+
+      - name: Validate Worker bundle and Wrangler configuration
+        working-directory: backend
+        run: npx wrangler deploy --dry-run --config wrangler.cloudflare.jsonc
+
+      - name: Build Django Container image
+        run: docker build --tag loopin-django-staging:ci ./backend

@@ -1,0 +1,78 @@
+name: Loopin Cloudflare Staging APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: Cloudflare staging API base URL (include /api)
+        required: true
+        type: string
+        default: https://loopin-django-staging.vishnusajan71.workers.dev/api
+      websocket_url:
+        description: Cloudflare staging player WebSocket URL
+        required: true
+        type: string
+        default: wss://loopin-django-staging.vishnusajan71.workers.dev/ws/player/
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loopin-cloudflare-staging-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Cloudflare staging APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Apply Android audio compatibility patches
+        run: |
+          python3 tool/patch_just_audio_output.py
+          python3 tool/patch_just_audio_background_controls.py
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Build Cloudflare staging APK
+        run: |
+          flutter build apk --release --flavor cloudflareStaging \
+            --dart-define=LOOPIN_API_URL="${{ inputs.api_url }}" \
+            --dart-define=LOOPIN_WS_URL="${{ inputs.websocket_url }}"
+
+      - name: Upload staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: loopin-cloudflare-staging-apk
+          path: build/app/outputs/flutter-apk/app-cloudflareStaging-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Write build summary
+        run: |
+          {
+            echo "## Cloudflare staging APK"
+            echo "- API: `${{ inputs.api_url }}`"
+            echo "- WebSocket: `${{ inputs.websocket_url }}`"
+            echo "- Artifact: `loopin-cloudflare-staging-apk`"
+          } >> "$GITHUB_STEP_SUMMARY"

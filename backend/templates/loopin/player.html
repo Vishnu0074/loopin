@@ -435,7 +435,7 @@ async function loadWebRecommendations(track){
       id:String(s.id||''),title:s.title||'',artist:s.artist||'',album:s.album||'',
       language:s.language||'',genre:s.genre||s.category||'',tempo:Number(s.tempo||0)||0
     }));
-    const r=await Loopin.api('/recommendations/next/',{
+    const r=await Loopin.api('/recommendations/youtube/next/',{
       method:'POST',
       body:JSON.stringify({current:track,queue,limit:30})
     });
@@ -476,9 +476,9 @@ async function loadPublicRecommendations(){
   const status=document.getElementById('webRecommendationStatus');
   showWebRecommendationLoading('Finding your next favorites…');
   try{
-    const r=await Loopin.api('/recommendations/next/',{
+    const r=await Loopin.api('/recommendations/youtube/discover/',{
       method:'POST',
-      body:JSON.stringify({current:{},queue:[],limit:30})
+      body:JSON.stringify({query:'popular songs India',limit:30})
     });
     if(request!==webRecommendationRequest)return;
     if(!r.ok)throw new Error('Recommendation request failed');

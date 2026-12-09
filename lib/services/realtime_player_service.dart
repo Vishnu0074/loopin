@@ -22,7 +22,7 @@ class RealtimePlayerService {
 
   static const _socketBase = String.fromEnvironment(
     'LOOPIN_WS_URL',
-    defaultValue: 'wss://loopin-api-xuaf.onrender.com/ws/player/',
+    defaultValue: 'wss://loopin-api.vishnusajan71.workers.dev/ws/player/',
   );
 
   WebSocketChannel? _channel;

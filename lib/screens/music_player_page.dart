@@ -16,7 +16,6 @@ import 'playlists_page.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 import '../widgets/loopin_snackbar.dart';
-import '../widgets/custom_bottom_sheet.dart';
 import '../services/app_storage.dart';
 
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve, cinematic }

@@ -48,12 +48,17 @@ class YouTubeMusicService {
   static const _userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0';
 
-  YouTubeMusicService._() : _client = http.Client();
+  YouTubeMusicService._()
+      : _client = http.Client(),
+        _api = AuthService();
 
-  /// Injectable transport for deterministic cold-start regression tests.
-  YouTubeMusicService.forTesting(http.Client client) : _client = client;
+  /// Injectable transport for deterministic API contract tests.
+  YouTubeMusicService.forTesting(http.Client client)
+      : _client = client,
+        _api = AuthService(client: client);
 
   final http.Client _client;
+  final AuthService _api;
   final YoutubeExplode _streamResolver = YoutubeExplode();
   final _log = LoopinDebugLogService.instance;
   Map<String, String>? _headers;
@@ -241,7 +246,7 @@ class YouTubeMusicService {
     Song current, {
     int limit = 50,
   }) async {
-    final response = await AuthService().post(
+    final response = await _api.post(
       '/recommendations/youtube/next/',
       {
         'current': {

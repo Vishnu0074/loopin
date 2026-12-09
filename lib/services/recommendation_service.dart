@@ -72,7 +72,7 @@ class RecommendationService {
   /// No legacy Django recommendation endpoint is called.
   Future<List<Song>> loadDiscoverFeed({int limit = 36}) async {
     final page = await YouTubeMusicService().search('popular songs India');
-    return page.tracks.take(limit.clamp(1, 50)).toList();
+    return page.tracks.take(limit.clamp(1, 50).toInt()).toList();
   }
 
   /// Build a personal mix from the user's liked tracks using YouTube V2 radio.
@@ -105,14 +105,14 @@ class RecommendationService {
     }
     final generated = await YouTubeMusicService().recommendationsFor(
       current,
-      limit: limit.clamp(1, 50),
+      limit: limit.clamp(1, 50).toInt(),
     );
     final excluded = currentQueue.map((song) => song.id).toSet()
       ..add(current.id);
     final seen = <String>{};
     return generated.where((song) =>
       song.id.isNotEmpty && !excluded.contains(song.id) && seen.add(song.id)
-    ).take(limit.clamp(1, 50)).toList();
+    ).take(limit.clamp(1, 50).toInt()).toList();
   }
 
   /// Preserved legacy implementation. It is intentionally not called by any

@@ -3,6 +3,12 @@ import json
 from workers import WorkerEntrypoint, Response
 import asyncpg
 
+from youtube_recommendations import (
+    YouTubeMusicError,
+    recommendations_for,
+    search_tracks,
+)
+
 from auth import (
     authenticate_request,
     make_token,
@@ -32,6 +38,14 @@ class Default(WorkerEntrypoint):
             return await self._me(request)
         if path == "/api/auth/token/refresh" and method == "POST":
             return await self._refresh(request)
+        if path == "/api/recommendations/youtube/search" and method == "POST":
+            return await self._youtube_search(request)
+        if path == "/api/recommendations/youtube/discover" and method == "POST":
+            return await self._youtube_discover(request)
+        if path == "/api/recommendations/youtube/next" and method == "POST":
+            return await self._youtube_next(request)
+        if path in ("/api/recommendations/youtube/mix", "/api/recommendations/youtube/repeat") and method == "POST":
+            return await self._youtube_personal_radio(request, repeat=path.endswith("/repeat"))
         return self._json({"detail": "Not found."}, status=404)
 
     async def _connect(self):
@@ -54,6 +68,127 @@ class Default(WorkerEntrypoint):
                 {"status": "degraded", "service": "loopin-api", "database": "unavailable"},
                 status=503,
             )
+
+    async def _read_json(self, request):
+        try:
+            body = await request.json()
+        except Exception:
+            return None
+        return body if isinstance(body, dict) else None
+
+    @staticmethod
+    def _limit(body, default=30):
+        try:
+            return max(1, min(int(body.get("limit", default)), 50))
+        except (TypeError, ValueError):
+            return default
+
+    async def _youtube_search(self, request):
+        body = await self._read_json(request)
+        if body is None:
+            return self._json({"detail": "Invalid JSON body."}, status=400)
+        query = str(body.get("query", "")).strip()[:120]
+        if not query:
+            return self._json({"detail": "A search query is required."}, status=400)
+        try:
+            tracks = await search_tracks(query, self._limit(body, 36))
+            return self._json({"tracks": tracks, "count": len(tracks), "source": "youtube_v2"})
+        except ValueError as error:
+            return self._json({"detail": str(error)}, status=400)
+        except YouTubeMusicError:
+            return self._json({"detail": "YouTube Music is temporarily unavailable."}, status=502)
+        except Exception:
+            return self._json({"detail": "Recommendation provider request failed."}, status=502)
+
+    async def _youtube_discover(self, request):
+        body = await self._read_json(request)
+        if body is None:
+            return self._json({"detail": "Invalid JSON body."}, status=400)
+        query = str(body.get("query") or "popular songs India").strip()[:120]
+        try:
+            tracks = await search_tracks(query, self._limit(body, 36))
+            return self._json({
+                "queue": tracks, "count": len(tracks), "requested": self._limit(body, 36),
+                "has_more": len(tracks) >= self._limit(body, 36), "source": "youtube_v2_discover",
+            })
+        except YouTubeMusicError:
+            return self._json({"detail": "YouTube Music is temporarily unavailable."}, status=502)
+        except Exception:
+            return self._json({"detail": "Recommendation provider request failed."}, status=502)
+
+    async def _youtube_next(self, request):
+        body = await self._read_json(request)
+        if body is None:
+            return self._json({"detail": "Invalid JSON body."}, status=400)
+        current = body.get("current")
+        if not isinstance(current, dict) or not str(current.get("title", "")).strip():
+            return self._json({"detail": "current.title is required."}, status=400)
+        try:
+            queue = await recommendations_for(current, self._limit(body, 50))
+            excluded = {str(current.get("id", ""))}
+            raw_existing = body.get("queue", [])
+            if isinstance(raw_existing, list):
+                excluded.update(
+                    str(item.get("id", "")) for item in raw_existing
+                    if isinstance(item, dict) and item.get("id")
+                )
+            seen = set()
+            filtered_queue = []
+            for song in queue:
+                song_id = str(song.get("id", ""))
+                if not song_id or song_id in excluded or song_id in seen:
+                    continue
+                seen.add(song_id)
+                filtered_queue.append(song)
+            queue = filtered_queue
+            return self._json({
+                "queue": queue, "count": len(queue), "requested": self._limit(body, 50),
+                "has_more": len(queue) >= self._limit(body, 50), "source": "youtube_v2_radio",
+            })
+        except ValueError as error:
+            return self._json({"detail": str(error)}, status=400)
+        except YouTubeMusicError:
+            return self._json({"detail": "YouTube Music is temporarily unavailable."}, status=502)
+        except Exception:
+            return self._json({"detail": "Recommendation provider request failed."}, status=502)
+
+    async def _youtube_personal_radio(self, request, repeat=False):
+        body = await self._read_json(request)
+        if body is None:
+            return self._json({"detail": "Invalid JSON body."}, status=400)
+        limit = self._limit(body, 25)
+        connection = await self._connect()
+        try:
+            user_id = await authenticate_request(request, self.env, connection)
+            if user_id is None:
+                return self._json({"detail": "Authentication credentials were not provided or are invalid."}, status=401)
+            liked = await connection.fetchrow(
+                """
+                SELECT song_id, title, artist, album, image_url
+                FROM listening_likedsong
+                WHERE user_id = $1
+                ORDER BY liked_at DESC
+                LIMIT 1 OFFSET $2
+                """,
+                user_id,
+                1 if repeat else 0,
+            )
+            if not liked:
+                tracks = await search_tracks("popular songs India", limit)
+                source = "youtube_v2_discover_fallback"
+            else:
+                tracks = await recommendations_for({
+                    "id": liked["song_id"], "title": liked["title"],
+                    "artist": liked["artist"], "album": liked["album"],
+                }, limit)
+                source = "youtube_v2_mix" if not repeat else "youtube_v2_repeat"
+            return self._json({"queue": tracks, "count": len(tracks), "source": source})
+        except YouTubeMusicError:
+            return self._json({"detail": "YouTube Music is temporarily unavailable."}, status=502)
+        except Exception:
+            return self._json({"detail": "Personalized recommendations are temporarily unavailable."}, status=502)
+        finally:
+            await connection.close()
 
     async def _login(self, request):
         try:

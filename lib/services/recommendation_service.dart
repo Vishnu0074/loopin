@@ -68,35 +68,54 @@ class RecommendationService {
     _recommendationLog.info('Generated queue locally; no listening events submitted (${batch.length})');
   }
 
-  /// Discover feed powered directly by YouTube Music search.
-  /// No legacy Django recommendation endpoint is called.
-  Future<List<Song>> loadDiscoverFeed({int limit = 36}) async {
-    final page = await YouTubeMusicService().search('popular songs India');
-    return page.tracks.take(limit.clamp(1, 50).toInt()).toList();
+  Future<List<Song>> _loadSharedRecommendations(
+    String endpoint,
+    Map<String, dynamic> payload, {
+    bool authenticated = true,
+  }) async {
+    final response = await _backend.post(
+      endpoint,
+      payload,
+      authenticated: authenticated,
+    );
+    final raw = response['queue'] as List? ?? const [];
+    return raw.whereType<Map>().map((item) {
+      final data = Map<String, dynamic>.from(item);
+      return Song(
+        id: data['id']?.toString() ?? '',
+        title: TrackNormalizer.unescapeHtml(data['title']?.toString() ?? ''),
+        artist: TrackNormalizer.unescapeHtml(data['artist']?.toString() ?? 'Unknown Artist'),
+        album: data['album']?.toString(),
+        imageUrl: data['imageUrl']?.toString() ?? data['image_url']?.toString() ?? '',
+        mediaUrl: data['media_url']?.toString() ?? '',
+        durationSeconds: int.tryParse(data['duration']?.toString() ?? ''),
+        language: data['language']?.toString(),
+        genre: data['genre']?.toString(),
+      );
+    }).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();
   }
 
-  /// Build a personal mix from the user's liked tracks using YouTube V2 radio.
-  Future<List<Song>> loadPersonalMix({int limit = 25}) async {
-    try {
-      final liked = await loadLikedSongs();
-      if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
-      return buildRecommendations(liked.first, limit: limit);
-    } catch (_) {
-      return loadDiscoverFeed(limit: limit);
-    }
-  }
+  /// Discover is served by the shared Cloudflare recommendation API.
+  Future<List<Song>> loadDiscoverFeed({int limit = 36}) =>
+      _loadSharedRecommendations(
+        '/recommendations/youtube/discover/',
+        {'query': 'popular songs India', 'limit': limit.clamp(1, 50).toInt()},
+        authenticated: false,
+      );
 
-  /// Build a repeat-style radio from a saved liked-track seed.
-  /// The source track remains user data; candidate generation is YouTube V2.
-  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) async {
-    try {
-      final liked = await loadLikedSongs();
-      if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
-      return buildRecommendations(liked.last, limit: limit);
-    } catch (_) {
-      return loadDiscoverFeed(limit: limit);
-    }
-  }
+  /// Mix is generated server-side from the authenticated user's liked songs.
+  Future<List<Song>> loadPersonalMix({int limit = 25}) =>
+      _loadSharedRecommendations(
+        '/recommendations/youtube/mix/',
+        {'limit': limit.clamp(1, 50).toInt()},
+      );
+
+  /// Repeat uses the user's next most recent liked track as its radio seed.
+  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) =>
+      _loadSharedRecommendations(
+        '/recommendations/youtube/repeat/',
+        {'limit': limit.clamp(1, 50).toInt()},
+      );
 
   /// Public recommendation entry point used by the app. Always delegates to
   /// YouTube Music V2; the legacy backend implementation is retained below

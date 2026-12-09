@@ -71,6 +71,96 @@ are implemented and contract-tested:
 - [ ] Request/response contract tests against a disposable Neon branch.
 - [ ] Worker runtime tests, CPU/request-budget checks and APK smoke tests.
 
+## Shared YouTube V2 recommendation API
+
+The Worker exposes a single recommendation contract for every Loopin client.
+Flutter now uses these routes for radio queue generation, Discover, Mix and
+Repeat. Web clients and the IDE extension can use the same routes without
+reimplementing the YouTube Music response parser.
+
+| Method | Route | Authentication | Purpose |
+|---|---|---|---|
+| POST | `/api/recommendations/youtube/search/` | Public | YouTube Music song search |
+| POST | `/api/recommendations/youtube/discover/` | Public | Discover feed |
+| POST | `/api/recommendations/youtube/next/` | Public | Radio queue from a current track |
+| POST | `/api/recommendations/youtube/mix/` | Bearer JWT | Radio seeded from the latest liked song |
+| POST | `/api/recommendations/youtube/repeat/` | Bearer JWT | Radio seeded from the next-most-recent liked song |
+
+### Request examples
+
+```json
+{
+  "current": {
+    "id": "ytm:VIDEO_ID",
+    "title": "Song title",
+    "artist": "Artist name",
+    "album": ""
+  },
+  "limit": 50
+}
+```
+
+```json
+{
+  "query": "popular Malayalam songs",
+  "limit": 36
+}
+```
+
+### Response contract
+
+Recommendation routes return a stable envelope:
+
+```json
+{
+  "queue": [
+    {
+      "id": "ytm:VIDEO_ID",
+      "title": "Song title",
+      "artist": "Artist name",
+      "album": null,
+      "imageUrl": "https://...",
+      "media_url": "",
+      "duration": 210,
+      "genre": "YouTube Music"
+    }
+  ],
+  "count": 1,
+  "source": "youtube_v2_radio"
+}
+```
+
+The API returns metadata and candidate IDs only. It does not proxy audio
+streams. Clients continue using their existing playback/stream resolver and
+must preserve the applicable provider playback requirements.
+
+### Client integration
+
+- Flutter calls `/youtube/next/` for radio queue refill through
+  `YouTubeMusicService.recommendationsFor`.
+- Flutter calls `/youtube/discover/`, `/youtube/mix/` and
+  `/youtube/repeat/` through `RecommendationService`.
+- The Web player now calls the shared `/youtube/next/` and `/youtube/discover/`
+  routes. The IDE extension currently remains a realtime player controller and
+  does not expose recommendation UI; it can consume the same JSON contract if
+  a recommendation surface is added later. Its WebSocket protocol is separate
+  and unchanged.
+- Profile, playlist, liked-song and WebSocket APIs are not modified by this
+  recommendation API change.
+
+### Operational notes
+
+- Provider requests are bounded to 50 tracks per response.
+- The Worker makes provider requests server-side; clients no longer need to
+  parse WEB_REMIX radio responses for recommendation queue generation.
+- The implementation uses YouTube Music's undocumented WEB_REMIX endpoints.
+  This is not an official YouTube Data API recommendation interface and may
+  change without notice. Review YouTube terms and playback requirements before
+  production rollout.
+- No media stream URLs are stored in Neon or proxied through the Worker.
+- Run parser tests from `backend/cloudflare_worker` with
+  `python -m unittest discover -s tests`.
+
 ## Free-plan constraints and data safety
 
 - Keep handlers async and avoid CPU-heavy synchronous work.

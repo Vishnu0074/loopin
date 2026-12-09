@@ -1430,6 +1430,7 @@ class GlobalAudioService with WidgetsBindingObserver {
           recommendations = await YouTubeMusicService().recommendationsFor(
             seed,
             limit: 50,
+            currentQueue: _queue,
           );
           if (queueGeneration != _queueGeneration ||
               !identical(_playlist, playlist)) {

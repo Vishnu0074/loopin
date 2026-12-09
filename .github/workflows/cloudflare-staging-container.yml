@@ -1,9 +1,10 @@
-name: Validate Cloudflare Django Container
+name: Validate Cloudflare Free Worker
 
 on:
   pull_request:
     paths:
-      - "backend/**"
+      - "backend/cloudflare_worker/**"
+      - "backend/wrangler.cloudflare.free.jsonc"
       - ".github/workflows/cloudflare-staging-container.yml"
   workflow_dispatch:
 
@@ -13,7 +14,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,13 +24,23 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Worker dependencies
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Wrangler dependencies
         working-directory: backend
         run: npm install --no-audit --no-fund
 
-      - name: Validate Worker bundle and Wrangler configuration
-        working-directory: backend
-        run: npx wrangler deploy --dry-run --config wrangler.cloudflare.jsonc
+      - name: Compile Cloudflare Worker Python
+        working-directory: backend/cloudflare_worker
+        run: python -m compileall -q .
 
-      - name: Build Django Container image
-        run: docker build --tag loopin-django-staging:ci ./backend
+      - name: Run recommendation provider tests
+        working-directory: backend/cloudflare_worker
+        run: python -m unittest discover -s tests -v
+
+      - name: Validate free Worker Wrangler configuration
+        working-directory: backend
+        run: npx wrangler types --config wrangler.cloudflare.free.jsonc

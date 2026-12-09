@@ -16,7 +16,7 @@ export default {
       return new Response(
         JSON.stringify({
           status: "healthy",
-          service: "loopin-django-staging-edge",
+          service: "loopin-django-production-edge",
           container: "not_checked"
         }),
         { headers: JSON_HEADERS }
@@ -28,7 +28,7 @@ export default {
     // have not been configured.
     if (!env.DATABASE_URL || !env.DJANGO_SECRET_KEY) {
       return new Response(
-        JSON.stringify({ error: "Staging backend configuration is incomplete" }),
+        JSON.stringify({ error: "Backend configuration is incomplete" }),
         { status: 503, headers: JSON_HEADERS }
       );
     }
@@ -36,17 +36,17 @@ export default {
     // A stable Durable Object name gives staging one Django process and
     // preserves WebSocket affinity during initial compatibility testing.
     try {
-      const django = env.LOOPIN_DJANGO.getByName("loopin-django-staging");
+      const django = env.LOOPIN_DJANGO.getByName("loopin-django-production");
       return await django.fetch(request);
     } catch (error) {
-      console.error("Loopin staging container request failed", {
+      console.error("Loopin production container request failed", {
         name: error?.name ?? "Error"
       });
 
       return new Response(
         JSON.stringify({
           error: "Staging backend temporarily unavailable",
-          service: "loopin-django-staging"
+          service: "loopin-django-production"
         }),
         { status: 502, headers: JSON_HEADERS }
       );

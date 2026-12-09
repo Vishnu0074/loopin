@@ -20,21 +20,18 @@ class Default(WorkerEntrypoint):
         path = request.url.split("?", 1)[0].rstrip("/")
         method = request.method.upper()
 
+        if method == "OPTIONS":
+            return self._json({}, status=204)
         if path in ("", "/healthz") and method == "GET":
             return self._json({"status": "ok", "service": "loopin-api-worker"})
-
         if path == "/api/catalog/health" and method == "GET":
             return await self._database_health()
-
         if path in ("/api/auth/login", "/api/auth/token") and method == "POST":
             return await self._login(request)
-
         if path == "/api/auth/me" and method == "GET":
             return await self._me(request)
-
         if path == "/api/auth/token/refresh" and method == "POST":
             return await self._refresh(request)
-
         return self._json({"detail": "Not found."}, status=404)
 
     async def _connect(self):
@@ -51,9 +48,7 @@ class Default(WorkerEntrypoint):
                 await connection.fetchval("SELECT 1")
             finally:
                 await connection.close()
-            return self._json(
-                {"status": "ok", "service": "loopin-api", "database": "ok"}
-            )
+            return self._json({"status": "ok", "service": "loopin-api", "database": "ok"})
         except Exception:
             return self._json(
                 {"status": "degraded", "service": "loopin-api", "database": "unavailable"},
@@ -82,17 +77,12 @@ class Default(WorkerEntrypoint):
                 """,
                 identifier,
             )
-            if (
-                not user
-                or not user["is_active"]
-                or not verify_django_password(password, user["password"])
-            ):
+            if not user or not user["is_active"] or not verify_django_password(password, user["password"]):
                 return self._json({"detail": "Invalid email or password."}, status=401)
 
             secret = getattr(self.env, "SECRET_KEY", None)
             if not secret:
                 return self._json({"detail": "Authentication is not configured."}, status=503)
-
             access = make_token(user["id"], secret, "access", ACCESS_LIFETIME)
             refresh = make_token(user["id"], secret, "refresh", REFRESH_LIFETIME)
             profile = await user_payload(connection, user["id"])
@@ -131,13 +121,10 @@ class Default(WorkerEntrypoint):
 
         connection = await self._connect()
         try:
-            user = await connection.fetchrow(
-                "SELECT id, is_active FROM auth_user WHERE id = $1", user_id
-            )
+            user = await connection.fetchrow("SELECT id, is_active FROM auth_user WHERE id = $1", user_id)
             if not user or not user["is_active"]:
                 return self._json({"detail": "User is inactive or does not exist."}, status=401)
-            access = make_token(user_id, secret, "access", ACCESS_LIFETIME)
-            return self._json({"access": access})
+            return self._json({"access": make_token(user_id, secret, "access", ACCESS_LIFETIME)})
         finally:
             await connection.close()
 

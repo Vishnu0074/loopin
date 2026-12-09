@@ -1,6 +1,6 @@
 # Loopin Cloudflare Django staging
 
-This deployment is deliberately separate from the existing Render service.
+This deployment is deliberately separate from the Cloudflare production service.
 It is a staging target for a dedicated Flutter APK and must not replace the
 Render API until parity, data safety, and load tests pass.
 
@@ -11,7 +11,7 @@ Render API until parity, data safety, and load tests pass.
   existing Channels ASGI application.
 - Database: a **Neon staging branch**, reached directly by the container using
   its pooled PostgreSQL connection string.
-- Existing Render Django + production Neon remain unchanged.
+- Existing Cloudflare production Django + Neon remain separate.
 
 The existing lightweight Worker at `cloudflare/loopin-edge-api` is separate.
 Hyperdrive bindings are available to Workers, not automatically to the Linux
@@ -36,7 +36,7 @@ existing `HYPERDRIVE` binding is available inside Django.
    redesigned Durable Objects realtime service.
 5. No migrations are run by the image build or Worker startup. Inspect and
    apply migrations explicitly to the staging branch only.
-6. Do not change Render environment variables, the production Neon branch,
+6. Do not change the production Neon branch,
    production DNS, or the default Flutter API URL as part of this staging
    setup.
 
@@ -71,8 +71,8 @@ From `backend/`, set these Worker secrets. Use the Neon **staging branch**
 pooled connection string, not the production connection string.
 
 ```bash
-npx wrangler secret put DATABASE_URL --config wrangler.cloudflare.jsonc
-npx wrangler secret put DJANGO_SECRET_KEY --config wrangler.cloudflare.jsonc
+npx wrangler secret put DATABASE_URL --config wrangler.cloudflare.staging.jsonc
+npx wrangler secret put DJANGO_SECRET_KEY --config wrangler.cloudflare.staging.jsonc
 ```
 
 Optional values can be configured as Worker variables in the Cloudflare
@@ -104,7 +104,7 @@ From `backend/`:
 
 ```bash
 npm run deploy:staging
-npx wrangler containers list --config wrangler.cloudflare.jsonc
+npx wrangler containers list --config wrangler.cloudflare.staging.jsonc
 ```
 
 The first Container deployment can take several minutes to provision. The

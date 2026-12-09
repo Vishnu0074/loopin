@@ -13,7 +13,7 @@ export class AuthManager {
 
   private getBaseApiUrl(): string {
     const config = vscode.workspace.getConfiguration('loopin');
-    const baseUrl = config.get<string>('serverUrl', 'https://loopin-api-xuaf.onrender.com');
+    const baseUrl = config.get<string>('serverUrl', 'https://loopin-api.vishnusajan71.workers.dev');
     return baseUrl.replace(/\/+$/, '');
   }
 

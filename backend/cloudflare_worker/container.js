@@ -2,7 +2,7 @@ import { Container } from "@cloudflare/containers";
 import { env } from "cloudflare:workers";
 
 /**
- * One named instance is used for initial staging and WebSocket affinity.
+ * One named instance is used for production bootstrap and WebSocket affinity.
  * Secrets are Worker secrets, explicitly forwarded as container env vars.
  */
 export class LoopinDjangoContainer extends Container {
@@ -16,10 +16,10 @@ export class LoopinDjangoContainer extends Container {
     DEBUG: "False",
     ALLOWED_HOSTS:
       env.ALLOWED_HOSTS ??
-      "localhost,127.0.0.1,.workers.dev,loopin-api-xuaf.onrender.com",
+      "localhost,127.0.0.1,.workers.dev,loopin-api.vishnusajan71.workers.dev",
     CSRF_TRUSTED_ORIGINS:
       env.CSRF_TRUSTED_ORIGINS ??
-      "https://*.workers.dev,https://loopin-api-xuaf.onrender.com",
+      "https://*.workers.dev,https://loopin-api.vishnusajan71.workers.dev",
     REDIS_URL: env.REDIS_URL ?? "",
     MEDIA_ROOT: "/tmp/loopin-media",
     PORT: "8000",

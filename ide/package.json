@@ -130,12 +130,12 @@
       "properties": {
         "loopin.serverUrl": {
           "type": "string",
-          "default": "https://loopin-api-xuaf.onrender.com",
+          "default": "https://loopin-api.vishnusajan71.workers.dev",
           "description": "Base HTTP/REST API URL for Loopin backend"
         },
         "loopin.wsUrl": {
           "type": "string",
-          "default": "wss://loopin-api-xuaf.onrender.com/ws/player/",
+          "default": "wss://loopin-api.vishnusajan71.workers.dev/ws/player/",
           "description": "WebSocket URL for Loopin player channel"
         },
         "loopin.statusBar.showControls": {

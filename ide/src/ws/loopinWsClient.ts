@@ -21,7 +21,7 @@ export class LoopinWsClient implements vscode.Disposable {
 
   private getWsBaseUrl(): string {
     const config = vscode.workspace.getConfiguration('loopin');
-    const wsUrl = config.get<string>('wsUrl', 'wss://loopin-api-xuaf.onrender.com/ws/player/');
+    const wsUrl = config.get<string>('wsUrl', 'wss://loopin-api.vishnusajan71.workers.dev/ws/player/');
     return wsUrl.replace(/\/+$/, '') + '/';
   }
 

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy:staging": "wrangler deploy --config wrangler.cloudflare.jsonc",
+    "deploy:production": "wrangler deploy --config wrangler.cloudflare.jsonc",
+    "deploy:staging": "wrangler deploy --config wrangler.cloudflare.staging.jsonc",
     "containers:list": "wrangler containers list --config wrangler.cloudflare.jsonc",
     "containers:images": "wrangler containers images list --config wrangler.cloudflare.jsonc"
   },

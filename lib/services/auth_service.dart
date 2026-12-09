@@ -7,7 +7,7 @@ import 'debug_log_service.dart';
 class AuthException implements Exception { final String message; final int? statusCode; const AuthException(this.message, {this.statusCode}); @override String toString()=>message; }
 
 class AuthService {
-  static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api-xuaf.onrender.com/api');
+  static const baseUrl=String.fromEnvironment('LOOPIN_API_URL',defaultValue:'https://loopin-api.vishnusajan71.workers.dev/api');
   static final _storage=AppStorage();
   static final http.Client _defaultClient = http.Client();
   final http.Client _client;

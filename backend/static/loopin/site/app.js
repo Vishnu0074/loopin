@@ -1,5 +1,5 @@
 (function(){
-const API='https://loopin-api-xuaf.onrender.com/api',WS=(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws/player/';
+const API='https://loopin-api.vishnusajan71.workers.dev/api',WS=(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws/player/';
 let token=localStorage.getItem('loopin_access_token'),refresh=localStorage.getItem('loopin_refresh_token'),ws,state=null;
 const $=s=>document.querySelector(s);
 function save(d){token=d.access;refresh=d.refresh||refresh;localStorage.setItem('loopin_access_token',token);localStorage.setItem('loopin_refresh_token',refresh||'')}

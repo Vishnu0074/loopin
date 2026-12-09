@@ -9,21 +9,21 @@ From the repository root:
 ```sh
 flutter pub get
 flutter build web --release \
-  --dart-define=LOOPIN_API_URL=https://loopin-api-xuaf.onrender.com/api \
-  --dart-define=LOOPIN_WS_URL=wss://loopin-api-xuaf.onrender.com/ws/player/
+  --dart-define=LOOPIN_API_URL=https://loopin-api.vishnusajan71.workers.dev/api \
+  --dart-define=LOOPIN_WS_URL=wss://loopin-api.vishnusajan71.workers.dev/ws/player/
 ```
 
 Upload the contents of `build/web/` to an HTTPS static host and attach the dedicated app subdomain. Keep the site at the root of that subdomain (the Flutter build uses the default base href).
 
 ## Connect the landing page
 
-In the Render service that serves the Django landing page/API, set:
+In the Cloudflare production Worker, set:
 
 - `LOOPIN_WEB_PLAYER_URL=https://<your-app-subdomain>`
 
-The setting makes Django's `/player/` route redirect to Flutter Web and automatically adds that origin to `CORS_ALLOWED_ORIGINS`. Redeploy the Django service after setting the environment variable.
+The setting makes Django's `/player/` route redirect to Flutter Web and automatically adds that origin to `CORS_ALLOWED_ORIGINS`. Redeploy the Cloudflare Worker after setting the environment variable.
 
-The current Render `loopin-api` service is configured to deploy from the `Vishnu0074/loopin` repository with root directory `backend`. The standalone `Vishnu0074/Backend_Loopin` repository is not the source configured for that Render service.
+Deploy the Django Container from `Vishnu0074/loopin` using the `backend` directory and `wrangler.cloudflare.jsonc`.
 
 ## Web-specific behavior
 

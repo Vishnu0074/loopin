@@ -148,7 +148,7 @@ Dart defines. Build locally from the repository root:
 
 ```bash
 flutter pub get
-flutter build apk --release \
+flutter build apk --release --flavor cloudflareStaging \
   --dart-define=LOOPIN_API_URL=https://loopin-django-staging.<account-subdomain>.workers.dev/api \
   --dart-define=LOOPIN_WS_URL=wss://loopin-django-staging.<account-subdomain>.workers.dev/ws/player/
 ```

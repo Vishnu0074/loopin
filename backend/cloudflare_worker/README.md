@@ -140,9 +140,11 @@ must preserve the applicable provider playback requirements.
   `YouTubeMusicService.recommendationsFor`.
 - Flutter calls `/youtube/discover/`, `/youtube/mix/` and
   `/youtube/repeat/` through `RecommendationService`.
-- The Web player and IDE extension can call the same JSON contract with the
-  same access token for Mix/Repeat. Their existing WebSocket player protocol
-  remains separate and unchanged.
+- The Web player now calls the shared `/youtube/next/` and `/youtube/discover/`
+  routes. The IDE extension currently remains a realtime player controller and
+  does not expose recommendation UI; it can consume the same JSON contract if
+  a recommendation surface is added later. Its WebSocket protocol is separate
+  and unchanged.
 - Profile, playlist, liked-song and WebSocket APIs are not modified by this
   recommendation API change.
 

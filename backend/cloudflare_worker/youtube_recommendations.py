@@ -128,7 +128,7 @@ def parse_search_tracks(response):
         if not title:
             continue
         subtitle = _column_text(columns[1]) if isinstance(columns, list) and len(columns) > 1 else ""
-        artist = re.sub(r"\\s+", " ", subtitle.split("•", 1)[0]).strip()
+        artist = re.sub(r"\s+", " ", subtitle.split("•", 1)[0]).strip()
         fixed = data.get("fixedColumns")
         duration_text = _column_text(fixed[0]) if isinstance(fixed, list) and fixed else ""
         seen.add(video_id)

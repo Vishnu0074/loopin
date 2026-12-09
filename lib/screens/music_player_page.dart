@@ -3170,7 +3170,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Future<void> _skipNext() async {
-    final previousIndex = _audio.currentIndex;
     await _audio.next();
     if (!mounted) return;
     _preloadLyrics();

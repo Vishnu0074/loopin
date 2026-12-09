@@ -64,7 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: loopin-cloudflare-staging-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-cloudflareStaging-release.apk
           if-no-files-found: error
           retention-days: 14
 

@@ -91,6 +91,15 @@ Create/connect a **separate Cloudflare Worker** named
 `loopin-django-staging`. Do not point the existing `loopin` Worker build at
 this config.
 
+For Cloudflare Workers Builds, configure this separate Worker with:
+
+- Repository: `Vishnu0074/loopin`
+- Root directory: `backend`
+- Build command: `npm install`
+- Deploy command: `npm run deploy:staging`
+- Production branch: use the staging implementation branch until the PR is
+  reviewed and merged; do not connect the existing `loopin` Worker to it.
+
 From `backend/`:
 
 ```bash
@@ -145,7 +154,10 @@ flutter build apk --release \
 ```
 
 The manual workflow `.github/workflows/cloudflare-staging-apk.yml` builds
-and uploads this APK without changing the normal production APK workflow.
+the `cloudflareStaging` Android flavor and uploads the APK. Its package ID
+has the `.staging` suffix and its launcher label is `Loopin Staging`, so it
+can be installed alongside the production Loopin app. The existing Android
+release workflow explicitly builds the `production` flavor.
 
 ## Validation checklist
 

@@ -137,6 +137,10 @@ class Default(WorkerEntrypoint):
             return self._json({"detail": "Recommendation provider request failed."}, status=502)
 
     async def _youtube_personal_radio(self, request, repeat=False):
+        body = await self._read_json(request)
+        if body is None:
+            return self._json({"detail": "Invalid JSON body."}, status=400)
+        limit = self._limit(body, 25)
         connection = await self._connect()
         try:
             user_id = await authenticate_request(request, self.env, connection)
@@ -154,13 +158,13 @@ class Default(WorkerEntrypoint):
                 1 if repeat else 0,
             )
             if not liked:
-                tracks = await search_tracks("popular songs India", self._limit(await self._read_json(request) or {}, 25))
+                tracks = await search_tracks("popular songs India", limit)
                 source = "youtube_v2_discover_fallback"
             else:
                 tracks = await recommendations_for({
                     "id": liked["song_id"], "title": liked["title"],
                     "artist": liked["artist"], "album": liked["album"],
-                }, self._limit(await self._read_json(request) or {}, 25))
+                }, limit)
                 source = "youtube_v2_mix" if not repeat else "youtube_v2_repeat"
             return self._json({"queue": tracks, "count": len(tracks), "source": source})
         except YouTubeMusicError:

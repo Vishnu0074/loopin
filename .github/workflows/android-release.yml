@@ -56,13 +56,13 @@ jobs:
         run: flutter test
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --flavor production
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: loopin-android-release
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-production-release.apk
           if-no-files-found: error
           retention-days: 14
 

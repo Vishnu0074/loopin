@@ -14,7 +14,6 @@ import 'monochrome_api.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
-import 'recommendation_engine_service.dart';
 import 'youtube_music_service.dart';
 import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
@@ -1422,26 +1421,16 @@ class GlobalAudioService with WidgetsBindingObserver {
               .skip(takeCount)
               .toList();
         } else {
-          final engine = RecommendationEngineService();
-          await engine.initialize();
-          if (engine.isV2Enabled) {
-            // Re-seed from the last queued YouTube track on later refills so
-            // each radio request can move forward instead of repeating the
-            // original seed's first batch.
-            final seed = _queue.isNotEmpty && _queue.last.id.startsWith('ytm:')
-                ? _queue.last
-                : current;
-            recommendations = await YouTubeMusicService().recommendationsFor(
-              seed,
-              limit: 50,
-            );
-          } else {
-            recommendations = await _recommendations.buildRecommendations(
-              current,
-              limit: 50,
-              currentQueue: _queue,
-            );
-          }
+          // Loopin V2 is the only active recommendation engine. Re-seed
+          // subsequent refills from the last queued YouTube track so radio
+          // generation advances instead of repeating the original batch.
+          final seed = _queue.isNotEmpty && _queue.last.id.startsWith('ytm:')
+              ? _queue.last
+              : current;
+          recommendations = await YouTubeMusicService().recommendationsFor(
+            seed,
+            limit: 50,
+          );
           if (queueGeneration != _queueGeneration ||
               !identical(_playlist, playlist)) {
             return;

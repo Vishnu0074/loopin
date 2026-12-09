@@ -5,6 +5,7 @@ import 'auth_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
+import 'youtube_music_service.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
@@ -67,25 +68,65 @@ class RecommendationService {
     _recommendationLog.info('Generated queue locally; no listening events submitted (${batch.length})');
   }
 
-  Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(
-    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
-    limit: limit,
-    endpoint: '/recommendations/discover/',
-  );
+  /// Discover feed powered directly by YouTube Music search.
+  /// No legacy Django recommendation endpoint is called.
+  Future<List<Song>> loadDiscoverFeed({int limit = 36}) async {
+    final page = await YouTubeMusicService().search('popular songs India');
+    return page.tracks.take(limit.clamp(1, 50).toInt()).toList();
+  }
 
-  Future<List<Song>> loadPersonalMix({int limit = 25}) => buildRecommendations(
-    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
-    limit: limit,
-    endpoint: '/recommendations/mix/',
-  );
+  /// Build a personal mix from the user's liked tracks using YouTube V2 radio.
+  Future<List<Song>> loadPersonalMix({int limit = 25}) async {
+    try {
+      final liked = await loadLikedSongs();
+      if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
+      return buildRecommendations(liked.first, limit: limit);
+    } catch (_) {
+      return loadDiscoverFeed(limit: limit);
+    }
+  }
 
-  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) => buildRecommendations(
-    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
-    limit: limit,
-    endpoint: '/recommendations/repeat/',
-  );
+  /// Build a repeat-style radio from a saved liked-track seed.
+  /// The source track remains user data; candidate generation is YouTube V2.
+  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) async {
+    try {
+      final liked = await loadLikedSongs();
+      if (liked.isEmpty) return loadDiscoverFeed(limit: limit);
+      return buildRecommendations(liked.last, limit: limit);
+    } catch (_) {
+      return loadDiscoverFeed(limit: limit);
+    }
+  }
 
+  /// Public recommendation entry point used by the app. Always delegates to
+  /// YouTube Music V2; the legacy backend implementation is retained below
+  /// under [buildLegacyRecommendations] for future integration work only.
   Future<List<Song>> buildRecommendations(
+    Song current, {
+    int limit = 30,
+    Iterable<Song> currentQueue = const [],
+    Iterable<Song> candidates = const [],
+    String endpoint = '/recommendations/next/',
+  }) async {
+    if (current.id.isEmpty || current.title.trim().isEmpty) {
+      return loadDiscoverFeed(limit: limit);
+    }
+    final generated = await YouTubeMusicService().recommendationsFor(
+      current,
+      limit: limit.clamp(1, 50).toInt(),
+    );
+    final excluded = currentQueue.map((song) => song.id).toSet()
+      ..add(current.id);
+    final seen = <String>{};
+    return generated.where((song) =>
+      song.id.isNotEmpty && !excluded.contains(song.id) && seen.add(song.id)
+    ).take(limit.clamp(1, 50).toInt()).toList();
+  }
+
+  /// Preserved legacy implementation. It is intentionally not called by any
+  /// active recommendation flow and can be re-integrated independently later.
+  @Deprecated('Use buildRecommendations (YouTube V2) for active app flows.')
+  Future<List<Song>> buildLegacyRecommendations(
     Song current, {
     int limit = 30,
     Iterable<Song> currentQueue = const [],
@@ -106,9 +147,6 @@ class RecommendationService {
       queue.add(song);
     }
 
-    // Keep the request bounded during long listening sessions. Django also
-    // blocks recently generated songs from listening history, so the complete
-    // lifetime queue does not need to be sent on every refill request.
     if (queue.length > 120) {
       queue.removeRange(0, queue.length - 120);
     }
@@ -119,7 +157,7 @@ class RecommendationService {
       'candidates': candidates.map(_songPayload).toList(),
       'limit': limit.clamp(1, 50).toInt(),
     };
-    _recommendationLog.record('recommendation.request', {
+    _recommendationLog.record('recommendation.legacy_request', {
       'endpoint': endpoint,
       'current_track': _songPayload(current),
       'current_queue_count': queue.length,
@@ -131,31 +169,18 @@ class RecommendationService {
     try {
       response = await _backend.post(endpoint, payload);
     } on AuthException catch (error) {
-      // A stale/expired access token must not leave guest playback with an
-      // empty queue. Retry this public endpoint without credentials; valid
-      // tokens still use the personalized authenticated response above.
       if (error.statusCode != 401) rethrow;
-      _recommendationLog.warning(
-        'Recommendation auth expired; retrying public discovery without credentials.',
-      );
-      response = await _backend.post(
-        endpoint,
-        payload,
-        authenticated: false,
-      );
+      response = await _backend.post(endpoint, payload, authenticated: false);
     }
 
     final raw = (response['queue'] ?? response['recommendations']) as List? ?? const [];
     final result = <Song>[];
-
     for (final item in raw.whereType<Map>()) {
       final rawAlbum = item['album']?.toString();
       final song = Song(
         id: item['id']?.toString() ?? '',
         title: TrackNormalizer.unescapeHtml(item['title']?.toString() ?? ''),
-        artist: TrackNormalizer.unescapeHtml(
-          item['artist']?.toString() ?? 'Unknown Artist',
-        ),
+        artist: TrackNormalizer.unescapeHtml(item['artist']?.toString() ?? 'Unknown Artist'),
         album: rawAlbum != null ? TrackNormalizer.unescapeHtml(rawAlbum) : null,
         imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
         mediaUrl: item['media_url']?.toString() ?? '',
@@ -165,25 +190,8 @@ class RecommendationService {
         genre: item['genre']?.toString() ?? item['category']?.toString(),
       );
       if (song.id.isNotEmpty && song.title.isNotEmpty &&
-          !_isBlockedRecommendationAlbum(song.album)) {
-        result.add(song);
-      }
+          !_isBlockedRecommendationAlbum(song.album)) result.add(song);
     }
-
-    _recommendationLog.record('recommendation.response', {
-      'endpoint': endpoint,
-      'response_count': result.length,
-      'requested_limit': limit.clamp(1, 50).toInt(),
-      'response_tracks': result.take(50).map((song) => {
-        'id': song.id,
-        'title': song.title,
-        'artist': song.artist,
-        'album': song.album,
-        'language': song.language,
-        'genre': song.genre,
-      }).toList(),
-    });
-    _recommendationLog.success('Backend filtered queue: ${result.length} songs');
     return result;
   }
 

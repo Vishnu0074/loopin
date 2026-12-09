@@ -23,9 +23,7 @@ def verify_django_password(password: str, encoded: str) -> bool:
         algorithm, iterations, salt, expected = encoded.split("$", 3)
         if algorithm != "pbkdf2_sha256":
             return False
-        actual = hashlib.pbkdf2_hmac(
-            "sha256", password.encode(), salt.encode(), int(iterations)
-        )
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iterations))
         return hmac.compare_digest(base64.b64encode(actual).decode(), expected)
     except (ValueError, TypeError):
         return False
@@ -33,22 +31,15 @@ def verify_django_password(password: str, encoded: str) -> bool:
 
 def make_django_password(password: str, iterations: int = 870000) -> str:
     salt = _b64(hashlib.sha256(uuid.uuid4().bytes).digest())[:22]
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode(), salt.encode(), iterations
-    )
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), iterations)
     return "pbkdf2_sha256$" + str(iterations) + "$" + salt + "$" + base64.b64encode(digest).decode()
 
 
 def make_token(user_id: int, secret: str, token_type: str, lifetime: int) -> str:
     now = int(time.time())
     header = {"alg": "HS256", "typ": "JWT"}
-    payload = {
-        "token_type": token_type,
-        "exp": now + lifetime,
-        "iat": now,
-        "jti": uuid.uuid4().hex,
-        "user_id": user_id,
-    }
+    payload = {"token_type": token_type, "exp": now + lifetime, "iat": now,
+               "jti": uuid.uuid4().hex, "user_id": user_id}
     signing_input = (
         _b64(json.dumps(header, separators=(",", ":")).encode())
         + "."
@@ -76,6 +67,17 @@ def verify_token(token: str, secret: str, expected_type: str = "access"):
         return None
 
 
+def _json_value(value, fallback):
+    if value is None:
+        return fallback
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return fallback
+    return value
+
+
 async def user_payload(conn, user_id: int):
     row = await conn.fetchrow(
         """
@@ -91,15 +93,11 @@ async def user_payload(conn, user_id: int):
     if not row:
         return None
     return {
-        "id": row["id"],
-        "username": row["username"],
-        "email": row["email"],
-        "first_name": row["first_name"],
-        "last_name": row["last_name"],
-        "phone_number": row["phone_number"] or "",
-        "is_staff": row["is_staff"],
-        "preferred_languages": row["preferred_languages"] or [],
-        "preferred_artists": row["preferred_artists"] or [],
+        "id": row["id"], "username": row["username"], "email": row["email"],
+        "first_name": row["first_name"], "last_name": row["last_name"],
+        "phone_number": row["phone_number"] or "", "is_staff": row["is_staff"],
+        "preferred_languages": _json_value(row["preferred_languages"], []),
+        "preferred_artists": _json_value(row["preferred_artists"], []),
         "onboarding_completed": bool(row["onboarding_completed"]),
     }
 
@@ -118,9 +116,7 @@ async def authenticate_request(request, env, conn):
         user_id = int(claims["user_id"])
     except (KeyError, TypeError, ValueError):
         return None
-    row = await conn.fetchrow(
-        "SELECT id, is_active FROM auth_user WHERE id = $1", user_id
-    )
+    row = await conn.fetchrow("SELECT id, is_active FROM auth_user WHERE id = $1", user_id)
     if not row or not row["is_active"]:
         return None
     return user_id

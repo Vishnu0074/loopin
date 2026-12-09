@@ -125,6 +125,19 @@ class Default(WorkerEntrypoint):
             return self._json({"detail": "current.title is required."}, status=400)
         try:
             queue = await recommendations_for(current, self._limit(body, 50))
+            excluded = {str(current.get("id", ""))}
+            raw_existing = body.get("queue", [])
+            if isinstance(raw_existing, list):
+                excluded.update(
+                    str(item.get("id", "")) for item in raw_existing
+                    if isinstance(item, dict) and item.get("id")
+                )
+            seen = set()
+            queue = [
+                song for song in queue
+                if song.get("id") and song.get("id") not in excluded
+                and song.get("id") not in seen and not seen.add(song.get("id"))
+            ]
             return self._json({
                 "queue": queue, "count": len(queue), "requested": self._limit(body, 50),
                 "has_more": len(queue) >= self._limit(body, 50), "source": "youtube_v2_radio",

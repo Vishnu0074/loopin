@@ -7,60 +7,38 @@ import 'package:loopin/models/song.dart';
 import 'package:loopin/services/youtube_music_service.dart';
 
 void main() {
-  test('recommendations initialize the client before building request context', () async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('recommendations use the shared Loopin V2 API contract', () async {
     final requestedPaths = <String>[];
     final client = MockClient((request) async {
       requestedPaths.add(request.url.path);
-      if (request.method == 'GET') {
-        return http.Response('<html></html>', 200);
-      }
-      if (request.url.path.endsWith('/search')) {
+      if (request.method == 'POST' &&
+          request.url.path.endsWith('/api/recommendations/youtube/next/')) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['current']['title'], 'Seed Song');
+        expect(body['current']['artist'], 'Seed Artist');
+        expect(body['limit'], 5);
         return http.Response(
           jsonEncode({
-            'contents': [
+            'queue': [
               {
-                'musicResponsiveListItemRenderer': {
-                  'playlistItemData': {'videoId': 'seed-video'},
-                  'flexColumns': [
-                    {
-                      'musicResponsiveListItemFlexColumnRenderer': {
-                        'text': {'runs': [{'text': 'Seed Song'}]},
-                      },
-                    },
-                    {
-                      'musicResponsiveListItemFlexColumnRenderer': {
-                        'text': {'runs': [{'text': 'Seed Artist'}]},
-                      },
-                    },
-                  ],
-                },
+                'id': 'ytm:recommended-video',
+                'title': 'Recommended Song',
+                'artist': 'Another Artist',
+                'imageUrl': 'https://example.com/cover.jpg',
+                'duration': 192,
+                'genre': 'YouTube Music',
               },
             ],
+            'count': 1,
+            'source': 'youtube_v2_radio',
           }),
           200,
+          headers: {'content-type': 'application/json'},
         );
       }
-      if (request.url.path.endsWith('/next')) {
-        return http.Response(
-          jsonEncode({
-            'contents': [
-              {
-                'playlistPanelVideoRenderer': {
-                  'videoId': 'recommended-video',
-                  'title': {'runs': [{'text': 'Recommended Song'}]},
-                  'longBylineText': {'runs': [{'text': 'Another Artist'}]},
-                  'thumbnail': {
-                    'thumbnails': [{'url': 'https://example.com/cover.jpg'}],
-                  },
-                  'lengthText': {'simpleText': '3:12'},
-                },
-              },
-            ],
-          }),
-          200,
-        );
-      }
-      return http.Response('{}', 404);
+      return http.Response('{}', 404, headers: {'content-type': 'application/json'});
     });
 
     final service = YouTubeMusicService.forTesting(client);
@@ -75,10 +53,9 @@ void main() {
       limit: 5,
     );
 
-    expect(requestedPaths, contains('/'));
-    expect(requestedPaths, contains('/youtubei/v1/search'));
-    expect(requestedPaths, contains('/youtubei/v1/next'));
+    expect(requestedPaths, ['/api/recommendations/youtube/next/']);
     expect(recommendations, hasLength(1));
     expect(recommendations.single.id, 'ytm:recommended-video');
+    expect(recommendations.single.durationSeconds, 192);
   });
 }

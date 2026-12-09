@@ -4,12 +4,12 @@
 
 Loopin V2 (YouTube Music) is the only recommendation engine used by the app.
 
-The app routes all active recommendation surfaces through `YouTubeMusicService`:
+The app routes all active recommendation surfaces through the shared Cloudflare Worker API. `YouTubeMusicService` is the Flutter API client; the Worker owns the YouTube Music V2 provider and response parsing:
 
-- **Radio / next-song queue:** `GlobalAudioService` requests candidate batches through `recommendationsFor`. Later refills use the last queued YouTube track as the next seed.
-- **Discover:** `RecommendationService.loadDiscoverFeed` searches YouTube Music for popular songs.
-- **Loopin Mix:** `RecommendationService.loadPersonalMix` uses a liked track as a seed for YouTube Music radio.
-- **Repeat:** `RecommendationService.loadRepeatPlaylist` uses a liked track as a seed for YouTube Music radio.
+- **Radio / next-song queue:** `GlobalAudioService` requests `/api/recommendations/youtube/next/`. Later refills use the last queued YouTube track as the next seed.
+- **Discover:** `RecommendationService.loadDiscoverFeed` calls `/api/recommendations/youtube/discover/`.
+- **Loopin Mix:** `RecommendationService.loadPersonalMix` calls `/api/recommendations/youtube/mix/`, which seeds from the authenticated user's liked songs in Neon.
+- **Repeat:** `RecommendationService.loadRepeatPlaylist` calls `/api/recommendations/youtube/repeat/`, which uses the next-most-recent liked song.
 
 The player no longer exposes an engine switch. The V2 indicator is informational only.
 
@@ -60,3 +60,14 @@ requirements before production distribution.
 - [ ] No active UI allows switching to the legacy engine.
 - [ ] No active client recommendation flow calls the legacy Django endpoints.
 - [ ] Legacy implementation remains available for future reference.
+
+## Shared API integration
+
+The Cloudflare Worker owns the active YouTube V2 provider. Flutter and the Web
+player consume its JSON endpoints; the IDE extension remains a realtime player
+controller and does not currently present recommendation UI. Its existing
+WebSocket player contract is independent of recommendation generation.
+
+See `backend/cloudflare_worker/README.md` for endpoint definitions and request/
+response examples. The legacy Django recommendation implementation remains
+preserved but is not part of the active request path.

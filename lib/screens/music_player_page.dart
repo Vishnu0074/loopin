@@ -3174,7 +3174,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     await _audio.next();
     if (!mounted) return;
     _preloadLyrics();
-    if (_audio.currentIndex != previousIndex) _showEngineHint();
+
   }
 
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) =>

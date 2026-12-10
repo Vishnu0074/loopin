@@ -7,5 +7,11 @@
   "workers_dev": true,
   "observability": {
     "enabled": true
-  }
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_LOCALLY_WITH_EXISTING_LOOPIN_HYPERDRIVE_ID"
+    }
+  ]
 }

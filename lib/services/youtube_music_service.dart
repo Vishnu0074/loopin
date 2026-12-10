@@ -498,6 +498,16 @@ class YouTubeMusicService {
     return _string(value['simpleText']);
   }
 
+  String _columnText(dynamic column) {
+    if (column is! Map) return '';
+    final renderer =
+        column['musicResponsiveListItemFlexColumnRenderer'] ??
+        column['musicResponsiveListItemFixedColumnRenderer'] ??
+        column;
+    if (renderer is! Map) return '';
+    return _rendererText(renderer['text']);
+  }
+
   String _rendererText(dynamic value) {
     if (value is! Map) return _string(value);
     return _runsText(value).isNotEmpty ? _runsText(value) : _string(value['simpleText']);

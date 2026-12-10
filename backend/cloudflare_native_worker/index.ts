@@ -59,10 +59,10 @@ function isKnownApiPrefix(pathname: string): boolean {
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > 16_384) return null;
   try {
-    const value: unknown = await request.json();
+    const raw = await request.arrayBuffer();
+    if (raw.byteLength > 16_384) return null;
+    const value: unknown = JSON.parse(new TextDecoder().decode(raw));
     return value && typeof value === "object" && !Array.isArray(value)
       ? value as Record<string, unknown>
       : null;

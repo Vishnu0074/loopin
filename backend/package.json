@@ -5,6 +5,8 @@
   "scripts": {
     "deploy:production": "wrangler deploy --config wrangler.cloudflare.jsonc",
     "deploy:staging": "wrangler deploy --config wrangler.cloudflare.staging.jsonc",
+    "dev:native": "wrangler dev --config wrangler.cloudflare.native.jsonc",
+    "deploy:native:staging": "wrangler deploy --config wrangler.cloudflare.native.jsonc",
     "containers:list": "wrangler containers list --config wrangler.cloudflare.jsonc",
     "containers:images": "wrangler containers images list --config wrangler.cloudflare.jsonc"
   },

@@ -209,7 +209,9 @@ class RecommendationService {
         genre: item['genre']?.toString() ?? item['category']?.toString(),
       );
       if (song.id.isNotEmpty && song.title.isNotEmpty &&
-          !_isBlockedRecommendationAlbum(song.album)) result.add(song);
+          !_isBlockedRecommendationAlbum(song.album)) {
+        result.add(song);
+      }
     }
     return result;
   }

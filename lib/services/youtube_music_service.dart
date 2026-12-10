@@ -346,19 +346,6 @@ class YouTubeMusicService {
     return null;
   }
 
-  List<Map<String, String>> _searchSongs(Map<String, dynamic> response) {
-    final results = <Map<String, String>>[];
-    for (final track in _parseSearchTracks(response)) {
-      results.add({
-        'videoId': track.id.substring('ytm:'.length),
-        'title': track.title,
-        'artist': track.artist,
-        'image': track.imageUrl,
-      });
-    }
-    return results;
-  }
-
   List<Song> _parseSearchTracks(Map<String, dynamic> response) {
     final tracks = <Song>[];
     final seen = <String>{};
@@ -500,36 +487,6 @@ class YouTubeMusicService {
       }
     }
     return null;
-  }
-
-  Map<String, String> _bestSeed(List<Map<String, String>> items, Song current) {
-    final targetTitle = _normalize(current.title);
-    final targetArtist = _normalize(current.artist);
-    var best = items.first;
-    var bestScore = -1;
-    for (final item in items) {
-      final title = _normalize(item['title'] ?? '');
-      final artist = _normalize(item['artist'] ?? '');
-      var score = 0;
-      if (title == targetTitle) score += 5;
-      if (title.contains(targetTitle) || targetTitle.contains(title)) score += 2;
-      if (artist.contains(targetArtist) || targetArtist.contains(artist)) score += 3;
-      if (score > bestScore) {
-        best = item;
-        bestScore = score;
-      }
-    }
-    return best;
-  }
-
-  String _normalize(String value) =>
-      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
-
-  String _columnText(dynamic column) {
-    if (column is! Map) return '';
-    final renderer = column['musicResponsiveListItemFlexColumnRenderer'];
-    if (renderer is! Map) return '';
-    return _runsText(renderer['text']);
   }
 
   String _runsText(dynamic value) {

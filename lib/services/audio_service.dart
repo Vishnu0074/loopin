@@ -966,8 +966,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       rethrow;
     }
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     if (directMediaUrl == null) {
       throw StateError('No playable stream was found for "${song.title}".');
     }
@@ -979,8 +980,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // fails. Native platforms continue to use the direct provider URL.
     final accessToken = await accessTokenFuture;
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     String? redirectMediaUrl;
     String? proxyMediaUrl;
     if (kIsWeb && !streamSong.id.startsWith('ytm:')) {
@@ -1035,8 +1037,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
 
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     try {
       await setQueue(
         [playableSong],
@@ -1048,8 +1051,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     } catch (error) {
       if (!_realtime.isPlaybackOwner ||
-          selectionGeneration != _playSelectionGeneration)
+          selectionGeneration != _playSelectionGeneration) {
         return;
+      }
       _audioLog.warning('Primary audio source failed: $error');
       if (proxyMediaUrl == null) rethrow;
       final proxySong = Song(
@@ -1073,8 +1077,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     }
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     final player = await this.player;
 
     // just_audio's play() future completes when playback stops or finishes,
@@ -1261,8 +1266,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_poolPlaybackActive) return Future<void>.value();
     final activeJob = _recommendationJob;
     if (activeJob != null) {
-      if (_recommendationJobGeneration == _queueGeneration && !force)
+      if (_recommendationJobGeneration == _queueGeneration && !force) {
         return activeJob;
+      }
       return activeJob
           .catchError((Object _) {})
           .then((_) => _ensureRecommendations(force: force));
@@ -1310,8 +1316,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // ran dry, however, it enters completed; adding sources later does not
     // restart it. Force a refill attempt and explicitly resume the next source.
     if (player.loopMode == LoopMode.one ||
-        player.processingState != ProcessingState.completed)
+        player.processingState != ProcessingState.completed) {
       return;
+    }
 
     await _ensureRecommendations(force: true);
     if (player.processingState != ProcessingState.completed) return;
@@ -1360,8 +1367,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!_realtime.isPlaybackOwner) return;
     if (_currentIndex == null ||
         _currentIndex! < 0 ||
-        _currentIndex! >= _queue.length)
+        _currentIndex! >= _queue.length) {
       return;
+    }
     if (!force && _remainingAhead >= _recommendationRefillThreshold) return;
 
     final playlist = _playlist;
@@ -1382,8 +1390,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       final currentIndex = _currentIndex;
       if (currentIndex == null ||
           currentIndex < 0 ||
-          currentIndex >= _queue.length)
+          currentIndex >= _queue.length) {
         return;
+      }
       final current = _queue[currentIndex];
       _audioLog.record('queue.refill.start', {
         'attempt': attempts,
@@ -2194,8 +2203,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       song,
       quality: _audioSettings.quality,
     );
-    if (mediaUrl == null)
+    if (mediaUrl == null) {
       throw StateError('No playable stream found for "${song.title}".');
+    }
     return Song(
       id: song.id,
       title: song.title,
@@ -2630,13 +2640,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_realtime.standaloneMode ||
         _applyingRemoteState ||
         _applyingRemoteCommand ||
-        !_realtime.isPlaybackOwner)
+        !_realtime.isPlaybackOwner) {
       return;
+    }
     if (!force &&
         _lastRemoteSync != null &&
         DateTime.now().difference(_lastRemoteSync!) <
-            const Duration(milliseconds: 350))
+            const Duration(milliseconds: 350)) {
       return;
+    }
     final index = _currentIndex;
     final player = _player;
     final song = index != null && index >= 0 && index < _queue.length
@@ -2676,8 +2688,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         title == null ||
         artist == null ||
         mediaUrl == null ||
-        mediaUrl.isEmpty)
+        mediaUrl.isEmpty) {
       return null;
+    }
     return Song(
       id: id,
       title: title,
@@ -2964,8 +2977,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   void _drainPendingRealtimeUpdates() {
     if (_applyingRemoteState ||
         _applyingRemoteCommand ||
-        _realtime.isPlaybackOwner)
+        _realtime.isPlaybackOwner) {
       return;
+    }
     final pendingState = _pendingRealtimeState;
     if (pendingState != null) {
       _pendingRealtimeState = null;
@@ -2984,8 +2998,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         _currentIndex != null &&
         _currentIndex! >= 0 &&
         _currentIndex! < _queue.length &&
-        _queue[_currentIndex!].id != trackId)
+        _queue[_currentIndex!].id != trackId) {
       return;
+    }
     _lastRemoteSync = DateTime.now();
   }
 
@@ -3137,15 +3152,17 @@ class GlobalAudioService with WidgetsBindingObserver {
           break;
         case 'append_track':
           final raw = payload['track'];
-          if (raw is! Map)
+          if (raw is! Map) {
             throw StateError(
               'The requested track payload is missing or invalid.',
             );
+          }
           final data = Map<String, dynamic>.from(raw);
           final trackId = data['id']?.toString() ?? '';
           final trackTitle = data['title']?.toString() ?? '';
-          if (trackId.isEmpty || trackTitle.isEmpty)
+          if (trackId.isEmpty || trackTitle.isEmpty) {
             throw StateError('The requested track is missing its ID or title.');
+          }
           final track = Song(
             id: trackId,
             title: trackTitle,
@@ -3160,14 +3177,16 @@ class GlobalAudioService with WidgetsBindingObserver {
             tempo: double.tryParse('${data['tempo'] ?? ''}'),
             lyricsId: data['lyrics_id']?.toString(),
           );
-          if (Song.isBlockedAlbum(track.album))
+          if (Song.isBlockedAlbum(track.album)) {
             throw StateError('This album is unavailable on Loopin.');
+          }
           final streamUrl = await _resolvePlaybackUrl(
             track,
             quality: _audioSettings.quality,
           );
-          if (streamUrl == null || streamUrl.isEmpty)
+          if (streamUrl == null || streamUrl.isEmpty) {
             throw StateError('Could not resolve the requested track.');
+          }
           await appendSongToQueue(
             Song(
               id: track.id,
@@ -3198,8 +3217,9 @@ class GlobalAudioService with WidgetsBindingObserver {
           if (id.isEmpty || title.isEmpty) {
             throw StateError('The requested track is missing its ID or title.');
           }
-          if (Song.isBlockedAlbum(track['album']?.toString()))
+          if (Song.isBlockedAlbum(track['album']?.toString())) {
             throw StateError('This album is unavailable on Loopin.');
+          }
           final existingIndex = _queue.indexWhere((song) => song.id == id);
           if (existingIndex >= 0) {
             await playAtIndex(existingIndex);

@@ -39,11 +39,9 @@ function requestId(request: Request): string {
 
 function cors(request: Request, response: Response): Response {
   const headers = new Headers(response.headers);
-  const origin = request.headers.get("origin");
-  // Preserve the current API's permissive origin policy for this isolated
-  // staging entrypoint. Tighten this only after all client origins are known.
-  if (origin) headers.set("access-control-allow-origin", origin);
-  headers.set("vary", "Origin");
+  // Match the existing API's public CORS policy without reflecting arbitrary
+  // Origin values. Credentials are intentionally not enabled.
+  headers.set("access-control-allow-origin", "*");
   headers.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   headers.set("access-control-allow-headers", "Authorization, Content-Type, X-Request-ID");
   headers.set("access-control-max-age", "86400");

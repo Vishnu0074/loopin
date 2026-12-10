@@ -4,15 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: Cloudflare staging API base URL (include /api)
+        description: Native Cloudflare Worker API base URL (include /api)
         required: true
         type: string
         default: https://loopin-api-native-staging.vishnusajan71.workers.dev/api
       websocket_url:
-        description: Cloudflare staging player WebSocket URL
+        description: Existing Django player WebSocket URL (native Worker WebSocket is not implemented yet)
         required: true
         type: string
-        default: wss://loopin-api-native-staging.vishnusajan71.workers.dev/ws/player/
+        default: wss://loopin-api.vishnusajan71.workers.dev/ws/player/
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Cloudflare staging APK
+    name: Build Cloudflare native-worker test APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -71,8 +71,10 @@ jobs:
       - name: Write build summary
         run: |
           {
-            echo "## Cloudflare staging APK"
-            echo "- API: `${{ inputs.api_url }}`"
-            echo "- WebSocket: `${{ inputs.websocket_url }}`"
-            echo "- Artifact: `loopin-cloudflare-staging-apk`"
+            echo "## Cloudflare native-worker test APK"
+            echo "- API: \`${{ inputs.api_url }}\`"
+            echo "- WebSocket: \`${{ inputs.websocket_url }}\`"
+            echo "- Artifact: \`loopin-cloudflare-staging-apk\`"
+            echo "- Scope: authentication/API smoke testing only; native API and WebSocket parity are incomplete."
+            echo "- Warning: the configured Hyperdrive points to the existing Loopin Neon database. Avoid registration and data-changing tests."
           } >> "$GITHUB_STEP_SUMMARY"

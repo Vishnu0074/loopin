@@ -980,8 +980,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // fails. Native platforms continue to use the direct provider URL.
     final accessToken = await accessTokenFuture;
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     String? redirectMediaUrl;
     String? proxyMediaUrl;
     if (kIsWeb && !streamSong.id.startsWith('ytm:')) {
@@ -1036,8 +1037,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
 
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     try {
       await setQueue(
         [playableSong],
@@ -1075,8 +1077,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     }
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     final player = await this.player;
 
     // just_audio's play() future completes when playback stops or finishes,

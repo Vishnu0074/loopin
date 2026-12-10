@@ -1,0 +1,36 @@
+name: Native Cloudflare Worker Auth Tests
+
+on:
+  pull_request:
+    paths:
+      - "backend/cloudflare_native_worker/**"
+      - "backend/package.json"
+      - "backend/wrangler.cloudflare.native.jsonc"
+      - ".github/workflows/native-worker-auth.yml"
+  push:
+    branches:
+      - master
+    paths:
+      - "backend/cloudflare_native_worker/**"
+      - "backend/package.json"
+      - "backend/wrangler.cloudflare.native.jsonc"
+
+permissions:
+  contents: read
+
+jobs:
+  native-worker-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Test Django-compatible auth helpers
+        working-directory: backend
+        run: npm run test:native-auth

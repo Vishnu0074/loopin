@@ -1,183 +1,108 @@
-# Loopin Cloudflare Django staging
+# Loopin native Cloudflare Worker APK testing
 
-This deployment is deliberately separate from the Cloudflare production service.
-It is a staging target for a dedicated Flutter APK and must not replace the
-Render API until parity, data safety, and load tests pass.
+This document describes a dedicated Android test build for the container-free
+native Worker. It is **not a production API cutover** and must not replace the
+production API URL or production APK.
 
-## Architecture
+## Current deployed native Worker
 
-- Cloudflare Worker: `loopin-django-staging`
-- Cloudflare Container: existing Django 5.2 application with Daphne and the
-  existing Channels ASGI application.
-- Database: a **Neon staging branch**, reached directly by the container using
-  its pooled PostgreSQL connection string.
-- Existing Cloudflare production Django + Neon remain separate.
+- Worker: `loopin-api-native-staging`
+- API base URL: `https://loopin-api-native-staging.vishnusajan71.workers.dev/api`
+- Worker liveness: `https://loopin-api-native-staging.vishnusajan71.workers.dev/_native/health`
+- Database health: `https://loopin-api-native-staging.vishnusajan71.workers.dev/api/catalog/health`
+- Database: existing Neon database through the existing Cloudflare Hyperdrive binding.
 
-The existing lightweight Worker at `cloudflare/loopin-edge-api` is separate.
-Hyperdrive bindings are available to Workers, not automatically to the Linux
-Container process. Therefore this Django Container uses a Neon pooled
-`DATABASE_URL` Worker secret forwarded to the container. Do not assume the
-existing `HYPERDRIVE` binding is available inside Django.
+The liveness and database health endpoints have returned HTTP 200. Database
+health reported Neon connected through Cloudflare Hyperdrive.
 
-## Staging limitations
+## Important scope and data-safety limitations
 
-1. Do not configure the production Neon connection string for this staging
-   Worker. Create a Neon staging branch first and use its pooled connection
-   string.
-2. The Container currently uses one named instance. This is intentional for
-   initial API and WebSocket compatibility testing, not a production scaling
-   design.
-3. `MEDIA_ROOT` is `/tmp/loopin-media`, which is ephemeral. Uploaded media
-   will not survive container replacement or restart. Do not use staging for
-   durable media acceptance until R2 storage is implemented and verified.
-4. The current Django settings use an in-memory Channels layer when
-   `REDIS_URL` is absent. This is suitable only for initial single-instance
-   validation; multi-instance realtime requires a shared channel layer or a
-   redesigned Durable Objects realtime service.
-5. No migrations are run by the image build or Worker startup. Inspect and
-   apply migrations explicitly to the staging branch only.
-6. Do not change the production Neon branch,
-   production DNS, or the default Flutter API URL as part of this staging
-   setup.
+The native Worker is an incremental migration. It currently implements:
 
-## Local prerequisites
+- `POST /api/auth/login/` and `POST /api/auth/token/`
+- `GET /api/auth/me/`
+- `POST /api/auth/token/refresh/`
+- `GET /api/catalog/health`
+- `GET /_native/health` and `GET /healthz`
 
-- Docker Desktop or another Docker-compatible engine.
-- Node.js 20+.
-- Python 3.12+ for local Django checks.
-- Wrangler authenticated to the Cloudflare account.
-- A Neon staging branch with a pooled connection string.
+Other known API namespaces deliberately return `501 migration_incomplete`.
+Registration, preferences, catalog search/streaming, listening, likes, history,
+recommendations, playlists, listen-together and other Django APIs are not yet
+ported. The native Worker also does **not** implement the player WebSocket or
+listen-together WebSocket.
+
+**This APK is for controlled authentication/API smoke testing only. It is not
+a usable replacement for the production Loopin APK.** Do not distribute it to
+regular users or use it for normal listening.
+
+The existing Hyperdrive ID is reused and points to the existing Loopin Neon
+database; this is not an isolated Neon staging branch. Do not use registration,
+test accounts, or endpoints that could write production data. The currently
+implemented login/profile/refresh flow is intended to be read-focused, but
+verify all requests before broader testing.
+
+## Android flavor and URL configuration
+
+The Android `cloudflareStaging` flavor has a separate application ID suffix
+and launcher label, so the test APK can be installed alongside production.
+The production flavor and its default API URL remain unchanged.
+
+Flutter reads:
+
+- `LOOPIN_API_URL` for the REST API base URL (include `/api`).
+- `LOOPIN_WS_URL` for the player WebSocket URL.
+
+The native Worker WebSocket implementation is pending. The staging APK
+workflow therefore defaults the WebSocket URL to the existing Django-backed
+production player socket. This is a temporary mixed-target test configuration;
+native-issued JWT compatibility with that socket must be verified before
+relying on synchronized playback. You can override both workflow inputs when
+running the workflow.
+
+## Build locally
 
 From the repository root:
 
 ```bash
-cd backend
-npm install
-docker info
-```
-
-Build the Django image locally:
-
-```bash
-docker build -t loopin-django-staging .
-```
-
-The Docker build runs `collectstatic` only. It does not connect to Neon or run
-`migrate`.
-
-## Configure Cloudflare secrets
-
-From `backend/`, set these Worker secrets. Use the Neon **staging branch**
-pooled connection string, not the production connection string.
-
-```bash
-npx wrangler secret put DATABASE_URL --config wrangler.cloudflare.staging.jsonc
-npx wrangler secret put DJANGO_SECRET_KEY --config wrangler.cloudflare.staging.jsonc
-```
-
-Optional values can be configured as Worker variables in the Cloudflare
-dashboard (not credentials):
-
-- `ALLOWED_HOSTS`: include `.workers.dev` and any staging custom hostname.
-- `CSRF_TRUSTED_ORIGINS`: comma-separated HTTPS origins.
-- `REDIS_URL`: optional staging Redis URL. Without it, Django uses the
-  repository's in-memory Channels fallback.
-
-Never commit secret values to Git.
-
-## Deploy
-
-Create/connect a **separate Cloudflare Worker** named
-`loopin-django-staging`. Do not point the existing `loopin` Worker build at
-this config.
-
-For Cloudflare Workers Builds, configure this separate Worker with:
-
-- Repository: `Vishnu0074/loopin`
-- Root directory: `backend`
-- Build command: `npm install`
-- Deploy command: `npm run deploy:staging`
-- Production branch: use the staging implementation branch until the PR is
-  reviewed and merged; do not connect the existing `loopin` Worker to it.
-
-From `backend/`:
-
-```bash
-npm run deploy:staging
-npx wrangler containers list --config wrangler.cloudflare.staging.jsonc
-```
-
-The first Container deployment can take several minutes to provision. The
-Worker URL is:
-
-```text
-https://loopin-django-staging.<account-subdomain>.workers.dev
-```
-
-Worker liveness:
-
-```text
-https://loopin-django-staging.<account-subdomain>.workers.dev/_cloudflare/health
-```
-
-Django health (must reach the Container):
-
-```text
-https://loopin-django-staging.<account-subdomain>.workers.dev/api/catalog/health/
-```
-
-## Staging database preparation
-
-Before deploying, inspect migration state against the Neon staging branch:
-
-```bash
-DATABASE_URL='YOUR_NEON_STAGING_POOLED_URL' python manage.py showmigrations
-DATABASE_URL='YOUR_NEON_STAGING_POOLED_URL' python manage.py migrate --plan
-```
-
-Review the plan before applying it. If the Neon branch was created from the
-current production branch, it should already contain schema and data as of
-the branch point. Only apply genuinely pending migrations to staging.
-
-Do not run these commands against production Neon during staging.
-
-## Build a dedicated Cloudflare APK
-
-The Flutter project already supports `LOOPIN_API_URL` and `LOOPIN_WS_URL`
-Dart defines. Build locally from the repository root:
-
-```bash
 flutter pub get
 flutter build apk --release --flavor cloudflareStaging \
-  --dart-define=LOOPIN_API_URL=https://loopin-django-staging.<account-subdomain>.workers.dev/api \
-  --dart-define=LOOPIN_WS_URL=wss://loopin-django-staging.<account-subdomain>.workers.dev/ws/player/
+  --dart-define=LOOPIN_API_URL=https://loopin-api-native-staging.vishnusajan71.workers.dev/api \
+  --dart-define=LOOPIN_WS_URL=wss://loopin-api.vishnusajan71.workers.dev/ws/player/
 ```
 
-The manual workflow `.github/workflows/cloudflare-staging-apk.yml` builds
-the `cloudflareStaging` Android flavor and uploads the APK. Its package ID
-has the `.staging` suffix and its launcher label is `Loopin Staging`, so it
-can be installed alongside the production Loopin app. The existing Android
-release workflow explicitly builds the `production` flavor.
+Output:
 
-## Validation checklist
+```text
+build/app/outputs/flutter-apk/app-cloudflareStaging-release.apk
+```
 
-- [ ] Worker liveness returns 200.
-- [ ] Django catalog health returns 200 from the Container.
-- [ ] Register and login work against staging data.
-- [ ] JWT refresh and authenticated profile work.
-- [ ] Preferences, likes, history and listening events work.
-- [ ] Catalog search, music stream proxy and lyrics work.
-- [ ] Recommendations and playlists work.
-- [ ] WebSocket player state works across reconnects.
-- [ ] Listen-together behavior is tested with multiple clients.
-- [ ] Media upload/download behavior is tested (not durable until R2).
-- [ ] No requests from the staging APK reach Render.
-- [ ] No staging requests or test writes reach production Neon.
+## Build through GitHub Actions
 
-## Production cutover is separate
+Run the manual workflow:
 
-Only after API parity, realtime, media persistence, resource sizing, security,
-and load tests are accepted should a separate production Worker and
-production deployment configuration be created. Keep Render available as
-the rollback target. Do not point existing users to Cloudflare in this
-staging change.
+```text
+.github/workflows/cloudflare-staging-apk.yml
+```
+
+It builds only when manually dispatched, runs Flutter analysis, builds the
+`cloudflareStaging` flavor, and uploads the APK as
+`loopin-cloudflare-staging-apk` for 14 days. The workflow defaults to the
+native Worker API and the existing Django player WebSocket.
+
+## Required validation before wider use
+
+- [ ] Native login works against an existing account.
+- [ ] Native access token is accepted by the existing Django API.
+- [ ] Existing Django-issued access/refresh tokens are accepted by native API.
+- [ ] Refresh behavior and expiry claims match SimpleJWT.
+- [ ] Player WebSocket accepts a native-issued token and preserves the current protocol.
+- [ ] Native Worker implements the required API contracts for Flutter.
+- [ ] Native player and listen-together WebSockets are implemented and tested.
+- [ ] API and WebSocket tests pass before production traffic is moved.
+
+## Production policy
+
+Do not change `AuthService.baseUrl`'s production default, the production
+Android flavor, production DNS, or the existing production Worker as part of
+this test-build change. Production cutover is a separate task after API,
+authentication, WebSocket, security, data-safety and load-test parity.

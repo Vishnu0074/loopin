@@ -7,12 +7,12 @@ on:
         description: Cloudflare staging API base URL (include /api)
         required: true
         type: string
-        default: https://loopin-django-staging.vishnusajan71.workers.dev/api
+        default: https://loopin-api-native-staging.vishnusajan71.workers.dev/api
       websocket_url:
         description: Cloudflare staging player WebSocket URL
         required: true
         type: string
-        default: wss://loopin-django-staging.vishnusajan71.workers.dev/ws/player/
+        default: wss://loopin-api-native-staging.vishnusajan71.workers.dev/ws/player/
 
 permissions:
   contents: read

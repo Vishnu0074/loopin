@@ -8,10 +8,12 @@
     "dev:native": "wrangler dev --config wrangler.cloudflare.native.jsonc",
     "deploy:native:staging": "wrangler deploy --config wrangler.cloudflare.native.jsonc",
     "containers:list": "wrangler containers list --config wrangler.cloudflare.jsonc",
-    "containers:images": "wrangler containers images list --config wrangler.cloudflare.jsonc"
+    "containers:images": "wrangler containers images list --config wrangler.cloudflare.jsonc",
+    "test:native-auth": "node --test cloudflare_native_worker/auth.test.js"
   },
   "dependencies": {
-    "@cloudflare/containers": "0.3.7"
+    "@cloudflare/containers": "0.3.7",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

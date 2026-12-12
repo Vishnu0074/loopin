@@ -253,12 +253,13 @@ class RealtimePlayerService {
       );
       _onConnected?.call();
       channel.sink.add(jsonEncode({'action': 'subscribe'}));
-      _heartbeatTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
+      _heartbeatTimer ??= Timer.periodic(const Duration(seconds: 45), (_) {
         final active = _channel;
         if (_disposed || active == null) return;
         try {
-          // subscribe is also our lightweight application-level heartbeat and
-          // asks Django for the authoritative player state after idle periods.
+          // Keep the socket alive without repeatedly requesting full player state.
+          // State snapshots are sent on meaningful playback changes and by the
+          // lower-frequency reconciliation timer in GlobalAudioService.
           active.sink.add(jsonEncode({'action': 'subscribe'}));
         } catch (_) {
           _reset();

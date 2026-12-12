@@ -145,11 +145,11 @@ class GlobalAudioService with WidgetsBindingObserver {
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
     WidgetsBinding.instance.addObserver(this);
-    _backgroundSyncTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      // The timer keeps the realtime state reconciled while Android leaves the
-      // audio foreground service alive. If the Flutter isolate is suspended,
-      // resume() below performs the authoritative catch-up when it returns.
-      if (_player?.playing == true) unawaited(_syncRealtime(force: true));
+    _backgroundSyncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      // Reconcile occasionally while playback remains active. Track changes,
+      // commands and app resume still publish immediately; a full queue snapshot
+      // every 20 seconds was unnecessary serialization and socket work.
+      if (_player?.playing == true) unawaited(_syncRealtime());
     });
     ready = _initialize();
     unawaited(
@@ -364,7 +364,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       final now = DateTime.now();
       if (_lastPlaybackSnapshotAt == null ||
           now.difference(_lastPlaybackSnapshotAt!) >=
-              const Duration(seconds: 5)) {
+              const Duration(seconds: 15)) {
         _lastPlaybackSnapshotAt = now;
         unawaited(_persistPlaybackSnapshot());
       }

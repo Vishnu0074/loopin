@@ -36,7 +36,6 @@ class LibraryState {
 class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   final PlaylistService repository;
   int _activeMutations = 0;
-  int _temporaryPlaylistId = -1;
 
   LibraryBloc(this.repository):super(const LibraryState()) {
     on<LibraryRequested>((event,emit)=>_load(emit));

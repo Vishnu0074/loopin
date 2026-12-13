@@ -494,8 +494,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                               ),
                               subtitle: Text(
                                 _isPublic
-                                    ? 'Anyone can find and play it.'
-                                    : 'Make this playlist visible to everyone.',
+                                    ? 'Public visibility is saved locally; cloud publishing is not enabled.'
+                                    : 'Keep this playlist private on this device.',
                               ),
                               value: _isPublic,
                               onChanged: _updatingVisibility

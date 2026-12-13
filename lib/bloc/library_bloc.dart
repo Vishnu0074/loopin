@@ -111,6 +111,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
     final wasLiked=previous.any((item)=>item.id==song.id);
     final optimistic=wasLiked?previous.where((item)=>item.id!=song.id).toList():[song,...previous];
     emit(state.copyWith(likedSongs:optimistic,pendingLikeIds:{...state.pendingLikeIds,song.id},clearError:true));
+    _beginMutation(emit);
     try {
       final actual=await repository.toggleLike(song);
       if(actual==wasLiked) throw StateError('The local library did not confirm the requested like change.');
@@ -123,7 +124,10 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
         emit(state.copyWith(likedSongs:rolledBack,error:error.toString()));
       }
     } finally {
-      if (!isClosed) emit(state.copyWith(pendingLikeIds:{...state.pendingLikeIds}..remove(song.id)));
+      if (!isClosed) {
+        emit(state.copyWith(pendingLikeIds:{...state.pendingLikeIds}..remove(song.id)));
+        _endMutation(emit);
+      }
     }
   }
 
@@ -149,7 +153,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   Future<void> _addSong(PlaylistSongAdded event,Emitter<LibraryState> emit) async {
     final before=state.playlists;
     final optimistic=before.map((p)=>p.id==event.playlistId
-      ? Playlist(id:p.id,name:p.name,imageUrl:p.imageUrl,owner:p.owner,songCount:p.songCount+1,isPublic:p.isPublic)
+      ? Playlist(id:p.id,name:p.name,imageUrl:p.imageUrl,owner:p.owner,songCount:p.songCount+1,isPublic:p.isPublic,canEdit:p.canEdit)
       : p).toList();
     emit(state.copyWith(playlists:optimistic));
     _beginMutation(emit);
@@ -168,7 +172,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   Future<void> _removeSong(PlaylistSongRemoved event,Emitter<LibraryState> emit) async {
     final before=state.playlists;
     final optimistic=before.map((p)=>p.id==event.playlistId
-      ? Playlist(id:p.id,name:p.name,imageUrl:p.imageUrl,owner:p.owner,songCount:(p.songCount-1).clamp(0,1<<30).toInt(),isPublic:p.isPublic)
+      ? Playlist(id:p.id,name:p.name,imageUrl:p.imageUrl,owner:p.owner,songCount:(p.songCount-1).clamp(0,1<<30).toInt(),isPublic:p.isPublic,canEdit:p.canEdit)
       : p).toList();
     emit(state.copyWith(playlists:optimistic));
     _beginMutation(emit);

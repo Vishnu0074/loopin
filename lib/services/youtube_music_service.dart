@@ -554,6 +554,7 @@ class YouTubeMusicService {
 
     if (manifestTimedOut) {
       _recordStreamTimeout(videoId);
+      if (isStreamProviderCoolingDown) return null;
     } else {
       _consecutiveStreamTimeouts = 0;
       _rememberStreamFailure(videoId, const Duration(seconds: 20));

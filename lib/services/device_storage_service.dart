@@ -42,7 +42,7 @@ class DeviceStorageService {
     return true;
   }
 
-  Future<void> downloadAuthorizedAudio({
+  Future<String?> downloadAuthorizedAudio({
     required String url,
     required String fileName,
   }) async {
@@ -64,7 +64,7 @@ class DeviceStorageService {
     if (blockedHosts.any((blocked) => host == blocked || host.endsWith('.$blocked'))) {
       throw const FormatException('YouTube streams cannot be saved as offline files.');
     }
-    await _channel.invokeMethod<void>('downloadAuthorizedAudio', {
+    return await _channel.invokeMethod<String>('downloadAuthorizedAudio', {
       'url': url,
       'fileName': fileName,
     });

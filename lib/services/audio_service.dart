@@ -979,8 +979,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
 
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     try {
       await setQueue(
         [playableSong],
@@ -999,8 +1000,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       rethrow;
     }
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     final player = await this.player;
 
     // just_audio's play() future completes when playback stops or finishes,

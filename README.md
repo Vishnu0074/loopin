@@ -1,30 +1,149 @@
 # Loopin
 
-Loopin is a dark-themed Flutter music player for mobile and desktop.
+**Because one play is never enough.**
 
-## Windows desktop build
+Loopin is a local-first music player built with Flutter. It brings music discovery, a flexible playback experience, personal playlists, listening history and recommendations into one focused app — while keeping the user's library and listening statistics on their device by default.
 
-Install Flutter stable and Visual Studio 2022 with the **Desktop development with C++** workload, then run in PowerShell from the repository root:
+> Loopin currently uses an unofficial YouTube Music integration for music discovery and stream resolution. It is not an official YouTube or YouTube Music client, and this integration may change or stop working without notice.
 
-```powershell
-flutter create --platforms=windows .
+## What Loopin does
+
+### Music discovery
+- Search for songs and explore artists, albums, playlists and music categories.
+- Browse homepage sections based on preferred languages and artists.
+- Get related tracks and radio-style recommendations.
+- Reopen recently viewed discovery sections from the on-device cache.
+
+### Playback
+- Play music with a queue you can manage and reorder.
+- Use background playback and system media controls on supported platforms.
+- Access track information and lyrics where the provider makes them available.
+- Keep playback state and queue handling inside Loopin rather than relying on a remote library service.
+
+### Your library, on your device
+- Like and unlike songs.
+- Create, rename, reorder and delete playlists.
+- Add and remove tracks, with duplicate protection.
+- View recent listening activity, play counts and listening statistics.
+- Keep your library available when signed out or offline.
+
+Likes, playlists, listening history and listening aggregates are stored locally first. They do not require an account or a continuous connection to Loopin's backend.
+
+### Local files and offline listening
+- Play audio files already available on your device.
+- Save eligible direct audio files that you own or are licensed to download.
+- Check the next three queue entries for an existing local download and use that file when available.
+- Export and restore a portable library backup using Android's system document picker.
+
+Loopin does **not** download or cache YouTube-hosted audio for offline playback. YouTube Music tracks need an internet connection and a fresh stream resolution. Cached song details and artwork links are metadata, not offline audio.
+
+### Personal recommendations
+- Use your liked songs, recent listening and cached discovery results as local recommendation signals.
+- Personalize discovery with preferred languages and artists.
+- Keep local recommendation fallbacks available when the network is unavailable.
+
+### Listen Together
+- An optional realtime mode can share playback state between connected Loopin clients.
+- Standalone mode is enabled by default. When it is enabled, the realtime player connection and its heartbeat are disabled.
+- Listen Together requires a network connection and sends the playback information needed for synchronization. See [Privacy & Security](#privacy--security).
+
+## Privacy & Security
+
+**Your personal library is local-first. Loopin is designed not to require centralized collection of your listening history or library to work.** The following describes what the current implementation does; it is not a claim that no data ever leaves your device.
+
+### What stays on your device
+
+The local store holds:
+- Liked-song metadata and playlist details/song lists.
+- Recent listening history and locally calculated listening statistics.
+- Cached homepage and discovery metadata.
+- Downloaded-file references and playback preferences.
+
+On Android, this data is stored in the app's local database/app storage. On Web, the app uses browser local storage. Android removes app-private data when the app is uninstalled. Use the in-app backup export before uninstalling if you want to keep your library.
+
+Listening history and statistics are calculated locally. The current client does not periodically upload listening events or send a listening-statistics heartbeat to Loopin's backend.
+
+### What may be sent to services
+
+Some features need network requests:
+- **Music discovery and playback:** Search terms, provider IDs and playback-resolution requests are sent to YouTube Music-related services. Those services may receive normal request metadata such as your IP address and browser/client information under their own policies.
+- **Optional account features:** If you register or sign in, your email address and phone number are sent to Loopin's backend for account functionality. Session tokens are stored by the app and sent with authenticated requests.
+- **Legacy library migration:** An authenticated one-time import can retrieve an older server-backed library into local storage. Normal likes, playlist edits and listening statistics are local-first after migration.
+- **Listen Together:** If you turn off Standalone mode and connect realtime features, Loopin sends playback state and synchronization data — such as the current track, queue, playback position and, when used, lyrics — to the realtime service so your connected clients can stay in sync.
+
+Network providers and hosting infrastructure may process request metadata or operational logs. Their handling is governed by their own policies and settings.
+
+### What Loopin does not do by design
+
+- No in-app advertising.
+- No third-party analytics or advertising-tracking SDK is configured in the Flutter client.
+- No periodic listening-history or listening-statistics upload is required for local playback and library features.
+- No location or contacts permission is requested by the Android app.
+- No automatic YouTube audio downloading or offline stream caching.
+- No credentials are included in the portable library backup.
+
+### Android permissions
+
+The Android app declares permissions for internet access, playback/background operation, notifications, startup restoration and related media-player behavior. It does not request broad file-management access, location access or contacts access. Backup uses Android's system document picker, and eligible audio-file writes use Android MediaStore.
+
+### Security notes
+
+- Keep your device and operating system updated and use a device screen lock.
+- Treat exported backup files as personal data: anyone with access to the file can read its contents. Store it somewhere you trust.
+- Signing out removes the app's active session from the client; it does not delete an account or records held by a backend provider.
+- Local-first storage does not mean every feature is offline: online discovery, stream resolution, account services and Listen Together need a network.
+- This README is a description of the current codebase, not a guarantee that third-party services retain no request data. Review the policies of the services you choose to use.
+
+## Platforms
+
+- **Android** — primary mobile experience.
+- **Web** — browser-based experience using browser local storage.
+- **Desktop builds** — platform support depends on the current Flutter runner and plugin availability; Android and Web are the primary supported targets.
+
+## Technology
+
+- Flutter and Dart.
+- just_audio for audio playback and platform audio integrations.
+- Local SQLite-backed storage on native platforms, with browser local storage on Web.
+- YouTube Music WEB_REMIX / InnerTube-based discovery and stream-resolution integration (unofficial and unsupported).
+- Optional Django-backed account and realtime services.
+
+## Run locally
+
+1. Install the Flutter stable SDK.
+2. Clone the repository.
+3. Fetch dependencies and run the target you want to test.
+
+```bash
+git clone https://github.com/Vishnu0074/loopin.git
+cd loopin
 flutter pub get
-flutter build windows --release
+
+# Android
+flutter run
+
+# Web
+flutter run -d chrome
 ```
 
-The project originally started as a mobile-first Flutter app, so Flutter's standard Windows runner is generated before building. The Windows CI workflow runs these commands and uploads the release output as a GitHub Actions artifact.
+Build commands:
 
-Windows playback uses `just_audio_windows`. Android notification and Android audio-session setup remain platform-gated, so they do not block desktop initialization.
+```bash
+flutter build apk --release
+flutter build web --release
+```
 
-## Web and macOS Now Playing integration
+Some account and realtime functionality depends on the configured backend. Music discovery and playback depend on third-party service availability.
 
-On supported browsers, Loopin publishes the active track title, artist, album, and
-cover artwork through the browser Media Session API. This allows macOS to show
-track details and artwork in its system Now Playing panel when playback is
-running in the browser. The same integration exposes play/pause, previous/next,
-and seek actions where the browser supports them. Native platforms continue to
-use their existing audio background integrations.
+## Project documentation
 
-## High-resolution artwork
+- [Local-first music architecture](docs/LOCAL_FIRST_MUSIC_ARCHITECTURE.md)
+- [YouTube Music integration and migration notes](docs/YOUTUBE_MUSIC_MIGRATION.md)
 
-YouTube Music search results provide artwork thumbnails. Loopin stores the normalized artwork URL and provider video ID as metadata; playable stream URLs are resolved on demand and are not durable identifiers.
+## Important integration notice
+
+Loopin's current YouTube Music discovery and stream-resolution path uses unofficial, reverse-engineered interfaces. These are not stable public APIs and are not an official YouTube playback SDK. Their behavior and availability can change, and use may be subject to third-party terms and policies. Do not assume that this integration is approved, supported or policy-cleared by YouTube.
+
+---
+
+Made for people who always have one more song to play.

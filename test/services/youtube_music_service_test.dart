@@ -119,6 +119,46 @@ void main() {
     expect(calls, 1);
   });
 
+
+  test('opens a provider circuit after consecutive stream timeouts', () async {
+    var calls = 0;
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolutionTimeout: const Duration(milliseconds: 5),
+      providerTimeoutThreshold: 2,
+      providerCooldownDuration: const Duration(minutes: 1),
+      streamResolver: (_) {
+        calls++;
+        return Completer<String?>().future;
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(service.isStreamProviderCoolingDown, isFalse);
+    expect(await service.resolveStream('lmnopqrstuv'), isNull);
+    expect(service.isStreamProviderCoolingDown, isTrue);
+    expect(await service.resolveStream('zyxwvutsrq1'), isNull);
+    expect(calls, 2);
+  });
+
+  test('successful resolution resets consecutive timeout failures', () async {
+    var calls = 0;
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolutionTimeout: const Duration(milliseconds: 5),
+      providerTimeoutThreshold: 2,
+      streamResolver: (_) {
+        calls++;
+        if (calls == 2) return Future<String?>.value('https://cdn.example/audio');
+        return Completer<String?>().future;
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(await service.resolveStream('lmnopqrstuv'), 'https://cdn.example/audio');
+    expect(service.isStreamProviderCoolingDown, isFalse);
+  });
+
   test('treats YouTube lyrics 404 as a cached miss', () async {
     var lyricsRequests = 0;
     final client = MockClient((request) async {
@@ -144,6 +184,7 @@ void main() {
     );
 
     expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(service.isStreamProviderCoolingDown, isTrue);
     expect(await service.resolveStream('lmnopqrstuv'), isNull);
     expect(calls, 1);
   });

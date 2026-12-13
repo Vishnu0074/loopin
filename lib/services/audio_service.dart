@@ -971,6 +971,12 @@ class GlobalAudioService with WidgetsBindingObserver {
         if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
           playable = localCopy;
         } else {
+          if (YouTubeMusicCatalog().isStreamProviderCoolingDown) {
+            _audioLog.warning(
+              'AUDIO recovery stopped because the YouTube stream provider is cooling down.',
+            );
+            break;
+          }
           final mediaUrl = _isLocalMediaUrl(candidate.mediaUrl)
               ? candidate.mediaUrl
               : await _resolvePlaybackUrl(

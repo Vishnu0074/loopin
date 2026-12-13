@@ -109,7 +109,7 @@ class LocalMusicStore {
         final current = await likedSongs();
         final next = current.where((item) => item.id != song.id).toList();
         if (liked) next.insert(0, song);
-        await saveLikedSongs(next);
+        await _writeLikedSongs(next);
       });
 
   Future<List<Playlist>> playlists() async {

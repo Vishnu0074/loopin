@@ -33,10 +33,11 @@ class PlaylistService {
       _local.createPlaylist(name, isPublic: isPublic);
 
   Future<Map<String, dynamic>> detail(int id) async {
-    final playlist = (await _local.playlists())
+    final matches = (await _local.playlists())
         .where((item) => item.id == id)
-        .firstOrNull;
-    if (playlist == null) throw StateError('Playlist not found locally.');
+        .toList();
+    if (matches.isEmpty) throw StateError('Playlist not found locally.');
+    final playlist = matches.first;
     final songs = await _local.playlistSongs(id);
     return {
       'id': playlist.id,
@@ -61,10 +62,11 @@ class PlaylistService {
   }
 
   Future<void> setVisibility(int id, {required bool isPublic}) async {
-    final current = (await _local.playlists())
+    final matches = (await _local.playlists())
         .where((item) => item.id == id)
-        .firstOrNull;
-    if (current == null) return;
+        .toList();
+    if (matches.isEmpty) return;
+    final current = matches.first;
     await _local.upsertPlaylist(Playlist(
       id: current.id,
       name: current.name,

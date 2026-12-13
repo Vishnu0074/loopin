@@ -22,6 +22,7 @@ import '../widgets/loopin_snackbar.dart';
 import '../widgets/custom_bottom_sheet.dart';
 import '../services/app_storage.dart';
 import '../services/device_storage_service.dart';
+import '../services/local_music_store.dart';
 
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve, cinematic }
 
@@ -4046,10 +4047,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
     if (confirmed != true || !mounted) return;
     try {
-      await DeviceStorageService().downloadAuthorizedAudio(
+      final localUri = await DeviceStorageService().downloadAuthorizedAudio(
         url: source,
         fileName: '${song.title} - ${song.artist}.mp3',
       );
+      if (localUri == null || localUri.isEmpty) {
+        throw StateError('The downloaded file location was not returned.');
+      }
+      await LocalMusicStore().saveDownloadedSong(song, localUri);
       if (mounted) {
         LoopinSnackBar.show(
           context,

@@ -65,6 +65,7 @@ class YouTubeMusicService {
   final Map<String, Future<String?>> _streamResolutionJobs = {};
   final Map<String, DateTime> _streamFailureUntil = {};
   final Map<String, DateTime> _lyricsMissUntil = {};
+  DateTime? _botVerificationCooldownUntil;
   final _log = LoopinDebugLogService.instance;
   Map<String, String>? _headers;
   Map<String, dynamic>? _context;
@@ -619,6 +620,16 @@ class YouTubeMusicService {
       return Future<String?>.value(null);
     }
 
+    // Bot verification is provider/session-wide, not specific to one song.
+    // Stop retrying every queue item while the provider is blocking this client.
+    final providerCooldown = _botVerificationCooldownUntil;
+    if (providerCooldown != null) {
+      if (DateTime.now().isBefore(providerCooldown)) {
+        return Future<String?>.value(null);
+      }
+      _botVerificationCooldownUntil = null;
+    }
+
     final failureUntil = _streamFailureUntil[cleanId];
     if (failureUntil != null) {
       if (DateTime.now().isBefore(failureUntil)) {
@@ -679,6 +690,10 @@ class YouTubeMusicService {
       final unplayable = message.contains('videounplayableexception') ||
           message.contains('unplayable');
       if (botVerification || unplayable || error is TimeoutException) {
+        if (botVerification) {
+          _botVerificationCooldownUntil =
+              DateTime.now().add(const Duration(minutes: 2));
+        }
         final cooldown = botVerification
             ? const Duration(minutes: 2)
             : unplayable

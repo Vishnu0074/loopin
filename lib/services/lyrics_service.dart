@@ -539,14 +539,6 @@ class LyricsService {
         .toList();
   }
 
-  String _firstText(Map<String, dynamic> map, Iterable<String> keys) {
-    for (final key in keys) {
-      final value = map[key];
-      if (value is String && value.trim().isNotEmpty) return value;
-    }
-    return '';
-  }
-
   String _clean(String value) {
     var cleaned = TrackNormalizer.unescapeHtml(value);
     cleaned = cleaned

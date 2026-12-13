@@ -95,6 +95,7 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
       final completed = restore
           ? await _deviceStorage.importBackup()
           : await _deviceStorage.exportBackup();
+      if (!mounted) return;
       if (!completed) {
         _showMessage('Backup operation cancelled.');
         return;

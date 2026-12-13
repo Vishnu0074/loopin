@@ -17,11 +17,9 @@ class LocalMusicStore {
   LocalMusicStore._();
 
   final LocalMusicDatabase _database = LocalMusicDatabase();
+  Future<void> _likeMutationJob = Future<void>.value();
   Future<void> _writeTail = Future<void>.value();
 
-  /// Serialize read-modify-write operations. SQLite writes are individually
-  /// atomic, but a like toggle or playlist edit spans multiple reads/writes.
-  /// Without this queue two fast taps can overwrite one another.
   Future<T> _serialize<T>(Future<T> Function() operation) {
     final result = Completer<T>();
     _writeTail = _writeTail.then((_) async {
@@ -81,7 +79,7 @@ class LocalMusicStore {
   Future<List<Song>> likedSongs() async =>
       _decodeSongs(await _database.read(_likedKey));
 
-  Future<void> saveLikedSongs(List<Song> songs) async {
+  Future<void> _writeLikedSongs(List<Song> songs) async {
     final unique = <String, Song>{};
     for (final song in songs) {
       if (song.id.isNotEmpty) unique.putIfAbsent(song.id, () => song);
@@ -92,22 +90,53 @@ class LocalMusicStore {
     );
   }
 
-  Future<bool> toggleLike(Song song) => _serialize(() async {
-    final current = await likedSongs();
-    final liked = current.any((item) => item.id == song.id);
-    final next = liked
-        ? current.where((item) => item.id != song.id).toList()
-        : [song, ...current];
-    await saveLikedSongs(next);
-    return !liked;
-  });
+  Future<void> saveLikedSongs(List<Song> songs) =>
+      _serializeLikeMutation(() => _writeLikedSongs(songs));
 
-  Future<void> setLiked(Song song, bool liked) => _serialize(() async {
-    final current = await likedSongs();
-    final next = current.where((item) => item.id != song.id).toList();
-    if (liked) next.insert(0, song);
-    await saveLikedSongs(next);
-  });
+  Future<void> mergeLikedSongs(List<Song> imported) =>
+      _serializeLikeMutation(() async {
+        final current = await likedSongs();
+        final merged = <String, Song>{};
+        for (final song in imported) {
+          if (song.id.isNotEmpty) merged.putIfAbsent(song.id, () => song);
+        }
+        for (final song in current) {
+          if (song.id.isNotEmpty) merged.putIfAbsent(song.id, () => song);
+        }
+        await _writeLikedSongs(merged.values.toList());
+      });
+
+  Future<T> _serializeLikeMutation<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    final next = _likeMutationJob.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    _likeMutationJob = next.catchError((Object _) {});
+    return completer.future;
+  }
+
+  Future<bool> toggleLike(Song song) =>
+      _serializeLikeMutation(() async {
+        final current = await likedSongs();
+        final liked = current.any((item) => item.id == song.id);
+        final next = liked
+            ? current.where((item) => item.id != song.id).toList()
+            : [song, ...current];
+        await _writeLikedSongs(next);
+        return !liked;
+      });
+
+  Future<void> setLiked(Song song, bool liked) =>
+      _serializeLikeMutation(() async {
+        final current = await likedSongs();
+        final next = current.where((item) => item.id != song.id).toList();
+        if (liked) next.insert(0, song);
+        await _writeLikedSongs(next);
+      });
 
   Future<List<Playlist>> playlists() async {
     final raw = await _database.read(_playlistsKey);
@@ -125,7 +154,10 @@ class LocalMusicStore {
     )).toList(growable: false);
   }
 
-  Future<void> savePlaylists(List<Playlist> playlists) async {
+  Future<void> savePlaylists(List<Playlist> playlists) =>
+      _serialize(() => _writePlaylists(playlists));
+
+  Future<void> _writePlaylists(List<Playlist> playlists) async {
     final unique = <int, Playlist>{};
     for (final playlist in playlists) {
       unique[playlist.id] = playlist;
@@ -155,41 +187,50 @@ class LocalMusicStore {
           songCount: 0,
           isPublic: isPublic,
         );
-        await savePlaylists([playlist, ...current]);
-        await _database.write(_playlistSongsKey(id), '[]');
+        await _writePlaylists([playlist, ...current]);
+        await _writePlaylistSongs(id, const []);
         return playlist;
       });
 
-  Future<void> upsertPlaylist(Playlist playlist) => _serialize(() async {
-    final current = await playlists();
-    await savePlaylists([
-      playlist,
-      ...current.where((item) => item.id != playlist.id),
-    ]);
-  });
+  Future<void> upsertPlaylist(Playlist playlist) =>
+      _serialize(() async {
+        final current = await playlists();
+        await _writePlaylists([
+          playlist,
+          ...current.where((item) => item.id != playlist.id),
+        ]);
+      });
 
-  Future<void> renamePlaylist(int id, String name) => _serialize(() async {
-    final normalizedName = name.trim();
-    if (normalizedName.isEmpty) {
-      throw ArgumentError.value(name, 'name', 'Playlist name cannot be empty.');
-    }
-    final current = await playlists();
-    final index = current.indexWhere((item) => item.id == id);
-    if (index < 0) throw StateError('Playlist not found.');
-    final old = current[index];
-    current[index] = Playlist(
-      id: old.id, name: normalizedName, imageUrl: old.imageUrl,
-      owner: old.owner, songCount: old.songCount,
-      isPublic: old.isPublic, canEdit: old.canEdit,
-    );
-    await savePlaylists(current);
-  });
+  Future<void> renamePlaylist(int playlistId, String name) =>
+      _serialize(() async {
+        final normalizedName = name.trim();
+        if (normalizedName.isEmpty) {
+          throw ArgumentError.value(name, 'name', 'Playlist name cannot be empty.');
+        }
+        final current = await playlists();
+        final index = current.indexWhere((playlist) => playlist.id == playlistId);
+        if (index < 0) throw StateError('Playlist not found.');
+        final old = current[index];
+        current[index] = Playlist(
+          id: old.id,
+          name: normalizedName,
+          imageUrl: old.imageUrl,
+          owner: old.owner,
+          songCount: old.songCount,
+          isPublic: old.isPublic,
+          canEdit: old.canEdit,
+        );
+        await _writePlaylists(current);
+      });
 
-  Future<void> deletePlaylist(int id) => _serialize(() async {
-    final current = await playlists();
-    await savePlaylists(current.where((item) => item.id != id).toList());
-    await _database.delete(_playlistSongsKey(id));
-  });
+  Future<void> deletePlaylist(int playlistId) =>
+      _serialize(() async {
+        final current = await playlists();
+        await _writePlaylists(
+          current.where((playlist) => playlist.id != playlistId).toList(),
+        );
+        await _database.delete(_playlistSongsKey(playlistId));
+      });
 
   String _playlistSongsKey(int playlistId) => 'playlist_songs_$playlistId';
 
@@ -221,11 +262,15 @@ class LocalMusicStore {
     final index = current.indexWhere((item) => item.id == playlistId);
     if (index >= 0) {
       final existing = current[index];
-      await savePlaylists(current.map((item) => item.id == playlistId
+      await _writePlaylists(current.map((item) => item.id == playlistId
         ? Playlist(
-            id: existing.id, name: existing.name, imageUrl: existing.imageUrl,
-            owner: existing.owner, songCount: normalized.length,
-            isPublic: existing.isPublic, canEdit: existing.canEdit,
+            id: existing.id,
+            name: existing.name,
+            imageUrl: existing.imageUrl,
+            owner: existing.owner,
+            songCount: normalized.length,
+            isPublic: existing.isPublic,
+            canEdit: existing.canEdit,
           )
         : item).toList());
     }
@@ -296,7 +341,8 @@ class LocalMusicStore {
     return decoded.whereType<Map>().map((row) {
       final song = _songFromLocalJson(row);
       return Song(
-        id: song.id,
+        id: row['source_song_id']?.toString() ??
+            song.id.replaceFirst(RegExp(r'^local:'), ''),
         title: song.title,
         artist: song.artist,
         subtitle: song.subtitle,
@@ -311,9 +357,17 @@ class LocalMusicStore {
         song.mediaUrl.startsWith('file://')).toList(growable: false);
   }
 
+  Future<Song?> downloadedSongFor(String sourceSongId) async {
+    final songs = await downloadedSongs();
+    for (final song in songs) {
+      if (song.id == sourceSongId) return song;
+    }
+    return null;
+  }
+
   Future<bool> hasDownloadedSong(String sourceSongId) async {
     final songs = await downloadedSongs();
-    return songs.any((song) => song.id == 'local:$sourceSongId');
+    return songs.any((song) => song.id == sourceSongId);
   }
 
   Future<void> saveDownloadedSong(Song source, String localUri) async {
@@ -332,6 +386,7 @@ class LocalMusicStore {
     rows.insert(0, {
       ..._songToLocalJson(source),
       'id': localId,
+      'source_song_id': source.id,
       'local_uri': localUri,
       'downloaded_at': DateTime.now().toUtc().toIso8601String(),
     });

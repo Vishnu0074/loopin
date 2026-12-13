@@ -54,7 +54,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   AudioPlayer? _player;
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
+  StreamSubscription<LibraryState>? _librarySub;
   Set<String> _likedIds = {};
+  final Set<String> _pendingLikeIds = <String>{};
+  Set<int> _currentSongPlaylistIds = <int>{};
   bool _v2EngineEnabled = false;
   bool _engineLoading = true;
   bool _engineUpdating = false;
@@ -77,6 +80,32 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   late final AnimationController _shapeController;
   late final AnimationController _engineGlowController;
   late final Animation<double> _engineGlowPulse;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_librarySub != null) return;
+    try {
+      _librarySub = context.read<LibraryBloc>().stream.listen((state) {
+        if (!mounted) return;
+        final likedIds = state.likedSongs.map((song) => song.id).toSet();
+        for (final pendingId in _pendingLikeIds) {
+          if (_likedIds.contains(pendingId)) {
+            likedIds.add(pendingId);
+          } else {
+            likedIds.remove(pendingId);
+          }
+        }
+        if (_likedIds.length != likedIds.length ||
+            !_likedIds.containsAll(likedIds)) {
+          setState(() => _likedIds = likedIds);
+        }
+        unawaited(_refreshCurrentSongPlaylistState(_current));
+      });
+    } catch (_) {
+      // Player can still operate with its local store if no library provider exists.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -154,6 +183,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();
         if (mounted) setState(() => _likedIds = ids);
+        unawaited(_refreshCurrentSongPlaylistState(song));
       }
     });
     _queueSub = _audio.queueStream.listen((_) {
@@ -186,6 +216,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         setState(() => _likedIds = ids);
       }),
     );
+    unawaited(_refreshCurrentSongPlaylistState(_current));
   }
 
   Future<void> _loadEnginePromptState() async {
@@ -355,6 +386,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     _engineGlowController.dispose();
     _indexSub?.cancel();
     _queueSub?.cancel();
+    _librarySub?.cancel();
     super.dispose();
   }
 
@@ -1142,12 +1174,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Add to playlist',
+                                  tooltip: _currentSongPlaylistIds.isEmpty
+                                      ? 'Add to playlist'
+                                      : 'Already in ${_currentSongPlaylistIds.length} playlist(s)',
                                   onPressed: _showPlaylistPicker,
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(
-                                    Icons.playlist_add_rounded,
-                                    color: Colors.white70,
+                                  icon: Icon(
+                                    _currentSongPlaylistIds.isEmpty
+                                        ? Icons.playlist_add_rounded
+                                        : Icons.playlist_add_check_rounded,
+                                    color: _currentSongPlaylistIds.isEmpty
+                                        ? Colors.white70
+                                        : AppColors.accent,
                                     size: 21,
                                   ),
                                 ),
@@ -2877,27 +2915,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       color: liked ? accent : Colors.white38,
                       size: 20,
                     ),
-                    onPressed: () async {
-                      final nextLiked = !liked;
-                      _recommendations.setLikeLocally(track.id, nextLiked);
-                      if (mounted) {
-                        setState(() {
-                          if (nextLiked) {
-                            _likedIds.add(track.id);
-                          } else {
-                            _likedIds.remove(track.id);
-                          }
-                        });
-                      }
-                      try {
-                        await _recommendations.syncLike(track, nextLiked);
-                        if (mounted) {
-                          try {
-                            context.read<LibraryBloc>().add(const LibraryRefreshed());
-                          } catch (_) {}
-                        }
-                      } catch (_) {}
-                    },
+                    onPressed: _pendingLikeIds.contains(track.id)
+                        ? null
+                        : () => _toggleSongLike(track),
                   ),
                   handle,
                 ],
@@ -3415,12 +3435,24 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         icon: Icon(icon, color: active ? AppColors.accent : Colors.white70),
       );
 
-  Future<void> _toggleCurrentSongLike() async {
-    final song = _current;
-    if (song == null) return;
+  Future<void> _refreshCurrentSongPlaylistState(Song? song) async {
+    if (song == null) {
+      if (mounted) setState(() => _currentSongPlaylistIds = <int>{});
+      return;
+    }
+    try {
+      final ids = await PlaylistService().playlistIdsContainingSong(song.id);
+      if (!mounted || _current?.id != song.id) return;
+      setState(() => _currentSongPlaylistIds = ids);
+    } catch (_) {
+      // Keep the last known state if local storage is temporarily unavailable.
+    }
+  }
+
+  Future<void> _toggleSongLike(Song song) async {
+    if (!_pendingLikeIds.add(song.id)) return;
     final liked = !_likedIds.contains(song.id);
 
-    // Optimistic UI: update the player immediately and persist the like locally.
     _recommendations.setLikeLocally(song.id, liked);
     if (mounted) {
       setState(() {
@@ -3430,36 +3462,39 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           _likedIds.remove(song.id);
         }
       });
-      LoopinSnackBar.show(
-        context,
-        liked ? 'Saved to liked songs.' : 'Removed from liked songs.',
-        type: LoopinSnackBarType.success,
-      );
     }
 
     try {
       await _recommendations.syncLike(song, liked);
-      if (mounted) {
-        try {
-          context.read<LibraryBloc>().add(const LibraryRefreshed());
-        } catch (_) {}
-      }
+      if (!mounted) return;
+      try {
+        context.read<LibraryBloc>().add(const LibraryRefreshed());
+      } catch (_) {}
     } catch (error) {
       _recommendations.setLikeLocally(song.id, !liked);
-      if (!mounted) return;
-      setState(() {
-        if (liked) {
-          _likedIds.remove(song.id);
-        } else {
-          _likedIds.add(song.id);
-        }
-      });
-      LoopinSnackBar.show(
-        context,
-        'Could not save like locally: $error',
-        type: LoopinSnackBarType.error,
-      );
+      if (mounted) {
+        setState(() {
+          if (liked) {
+            _likedIds.remove(song.id);
+          } else {
+            _likedIds.add(song.id);
+          }
+        });
+        LoopinSnackBar.show(
+          context,
+          'Could not update your local library: $error',
+          type: LoopinSnackBarType.error,
+        );
+      }
+    } finally {
+      _pendingLikeIds.remove(song.id);
     }
+  }
+
+  Future<void> _toggleCurrentSongLike() async {
+    final song = _current;
+    if (song == null) return;
+    await _toggleSongLike(song);
   }
 
   void _openCurrentLyrics() {
@@ -3483,7 +3518,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       const SizedBox(width: 10),
       _recommendationEngineTile(),
       const SizedBox(width: 10),
-      _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
+      _actionTile(
+        _currentSongPlaylistIds.isEmpty
+            ? Icons.playlist_add_rounded
+            : Icons.playlist_add_check_rounded,
+        _currentSongPlaylistIds.isEmpty ? 'Playlist' : 'In playlist',
+        _showPlaylistPicker,
+      ),
       const SizedBox(width: 10),
       Expanded(
         child: ValueListenableBuilder<bool>(
@@ -3924,9 +3965,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     final song = _current;
     if (song == null) return;
     final api = PlaylistService();
+    final libraryBloc = context.read<LibraryBloc>();
     try {
       final playlists = await api.list();
+      final containingIds = await api.playlistIdsContainingSong(song.id);
       if (!mounted) return;
+      if (_current?.id == song.id) {
+        setState(() => _currentSongPlaylistIds = containingIds);
+      }
       await showModalBottomSheet<void>(
         context: context,
         backgroundColor: AppColors.surface,
@@ -3959,20 +4005,51 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     leading: const Icon(Icons.queue_music_rounded),
                     title: Text(playlist.name),
                     subtitle: Text('${playlist.songCount} songs'),
-                    onTap: () async {
-                      try {
-                        await api.addSong(playlist.id, song);
-                        if (sheetContext.mounted) Navigator.pop(sheetContext);
-                        if (mounted) {
-                          LoopinSnackBar.show(
-                            context,
-                            'Added to ${playlist.name}',
-                          );
-                        }
-                      } catch (e) {
-                        if (mounted) LoopinSnackBar.show(context, e.toString());
-                      }
-                    },
+                    trailing: containingIds.contains(playlist.id)
+                        ? const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.accent,
+                          )
+                        : playlist.canEdit
+                            ? const Icon(Icons.add_rounded)
+                            : const Icon(Icons.lock_outline_rounded),
+                    onTap: containingIds.contains(playlist.id) ||
+                            !playlist.canEdit
+                        ? null
+                        : () async {
+                            try {
+                              final added = await api.addSongIfAbsent(
+                                playlist.id,
+                                song,
+                              );
+                              if (sheetContext.mounted) {
+                                Navigator.pop(sheetContext);
+                              }
+                              if (mounted) {
+                                if (added) {
+                                  setState(() {
+                                    _currentSongPlaylistIds = {
+                                      ..._currentSongPlaylistIds,
+                                      playlist.id,
+                                    };
+                                  });
+                                  try {
+                                    libraryBloc.add(const LibraryRefreshed());
+                                  } catch (_) {}
+                                }
+                                LoopinSnackBar.show(
+                                  context,
+                                  added
+                                      ? 'Added to ${playlist.name}'
+                                      : 'Already in ${playlist.name}',
+                                );
+                              }
+                            } catch (error) {
+                              if (mounted) {
+                                LoopinSnackBar.show(context, error.toString());
+                              }
+                            }
+                          },
                   ),
                 ),
                 ListTile(

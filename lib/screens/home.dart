@@ -616,6 +616,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return result;
   }
 
+  List<(String, String)> get _displayedLanguages {
+    final result = <(String, String)>[];
+    final seen = <String>{};
+    for (final language in _preferredLanguages) {
+      final name = language.trim();
+      if (name.isNotEmpty && seen.add(name.toLowerCase())) {
+        result.add((name, '$name music'));
+      }
+    }
+    for (final language in _languages) {
+      if (seen.add(language.$1.toLowerCase())) result.add(language);
+    }
+    return result;
+  }
+
   static const _languages = [
     ('Malayalam', 'Malayalam music'),
     ('Hindi', 'Hindi music'),
@@ -2607,9 +2622,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           height: 120,
           child: Row(
             children: [
-              for (var i = 0; i < _languages.length; i++) ...[
+              for (var i = 0; i < _displayedLanguages.length; i++) ...[
                 if (i > 0) const SizedBox(width: 12),
-                Expanded(child: card(_languages[i].$1, _languages[i].$2)),
+                Expanded(child: card(_displayedLanguages[i].$1, _displayedLanguages[i].$2)),
               ],
             ],
           ),
@@ -2622,10 +2637,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: ListView.separated(
         padding: EdgeInsets.symmetric(horizontal: hPad),
         scrollDirection: Axis.horizontal,
-        itemCount: _languages.length,
+        itemCount: _displayedLanguages.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (_, index) =>
-            card(_languages[index].$1, _languages[index].$2, fixedWidth: 104),
+            card(_displayedLanguages[index].$1, _displayedLanguages[index].$2, fixedWidth: 104),
       ),
     );
   }
@@ -2654,7 +2669,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _loadHomepageSections() async {
     final queries = <String>{
       ..._featuredCards.map((card) => card.$3),
-      ..._languages.map((language) => language.$2),
+      ..._displayedLanguages.map((language) => language.$2),
       ..._displayedArtists.map((artist) => artist.$2),
     }.where((query) => query.trim().isNotEmpty).toList();
 

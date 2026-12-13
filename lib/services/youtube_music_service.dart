@@ -471,6 +471,7 @@ class YouTubeMusicService {
       if (manifest.audioOnly.isNotEmpty) {
         final stream = manifest.audioOnly.withHighestBitrate();
         _streamFailureUntil.remove(videoId);
+        _recordStreamSuccess();
         return stream.url.toString();
       }
     } catch (error) {
@@ -516,7 +517,7 @@ class YouTubeMusicService {
           'contentCheckOk': true,
           'racyCheckOk': true,
         },
-        timeout: const Duration(seconds: 8),
+        timeout: _streamResolutionTimeout,
       );
       final playability = response['playabilityStatus'];
       if (playability is Map &&

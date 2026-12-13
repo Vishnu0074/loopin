@@ -12,7 +12,7 @@ import '../services/app_storage.dart';
 import '../services/debug_log_service.dart';
 import '../services/lyrics_search_service.dart';
 import '../services/youtube_music_catalog.dart';
-import '../services/service_config_service.dart';
+import '../services/local_music_store.dart';
 import '../services/recommendation_service.dart';
 import '../services/smart_search_service.dart';
 import '../theme/app_theme.dart';
@@ -37,7 +37,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final _searchTapRegionGroup = Object();
   final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
-  final _services = ServiceConfigService();
   final _recommendations = RecommendationService();
   final MusicSearchProvider _smartSearch = SmartSearchService();
   final _lyricsSearch = LyricsSearchService();
@@ -361,6 +360,16 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _hasMore = false;
       _usingFallback = false;
     });
+    try {
+      final cached = (await LocalMusicStore().homepageSections())[clean] ??
+          const <Song>[];
+      if (cached.isNotEmpty && mounted && generation == _searchGeneration) {
+        setState(() {
+          _songs = cached;
+          _loading = false;
+        });
+      }
+    } catch (_) {}
     _searchDebounce?.cancel();
     ++_suggestionGeneration;
     _searchFocusNode.unfocus();
@@ -370,19 +379,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _showSuggestionsPanel = false;
       _loadingSearchSuggestions = false;
     });
-
-    if (!await _services.enabled('search')) {
-      if (!mounted || generation != _searchGeneration) return;
-      final message = await _services.message('search');
-      if (mounted && generation == _searchGeneration) {
-        setState(() {
-          _songs = const [];
-          _loading = false;
-          _error = message;
-        });
-      }
-      return;
-    }
 
     unawaited(_saveSearchHistory(clean));
     FocusManager.instance.primaryFocus?.unfocus();
@@ -400,6 +396,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
         }
         if (!mounted || generation != _searchGeneration) return;
         final songs = _mergeSongs(page.songs, lyricMatches);
+        if (songs.isNotEmpty) {
+          await LocalMusicStore().saveHomepageSection(clean, songs);
+        }
         setState(() {
           _songs = songs;
           _searchEntities = page.entities;
@@ -424,9 +423,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
       if (!mounted || generation != _searchGeneration) return;
       _log.warning('Music search failed: $error');
       setState(() {
-        _songs = const [];
         _loading = false;
-        _error = 'We couldn’t load music right now.';
+        _error = _songs.isEmpty ? 'We couldn’t load music right now.' : null;
       });
     }
   }

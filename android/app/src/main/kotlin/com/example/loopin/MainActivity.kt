@@ -474,7 +474,7 @@ class MainActivity : AudioServiceActivity() {
             "Only secure HTTPS audio URLs are supported."
         }
         val host = parsed.host!!.lowercase()
-        val blocked = listOf("youtube.com", "youtube-nocookie.com", "googlevideo.com", "ytimg.com")
+        val blocked = listOf("youtube.com", "youtube-nocookie.com", "youtubei.googleapis.com", "googlevideo.com", "ytimg.com")
         require(blocked.none { host == it || host.endsWith(".$it") }) {
             "YouTube streams cannot be saved as offline files."
         }
@@ -486,21 +486,48 @@ class MainActivity : AudioServiceActivity() {
             .ifBlank { "Loopin_Audio" }
             .let { if (it.contains('.')) it else "$it.mp3" }
 
-        val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+        var connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 60000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             requestMethod = "GET"
         }
         var destination: android.net.Uri? = null
         try {
             connection.connect()
-            val finalHost = URL(connection.url.toString()).host.lowercase()
-            require(blocked.none { finalHost == it || finalHost.endsWith(".$it") }) {
-                "Redirected YouTube media URLs are not supported."
+            var responseCode = connection.responseCode
+            var redirectCount = 0
+            var currentUrl = URL(rawUrl)
+            while (responseCode in 300..399 && redirectCount < 5) {
+                val location = connection.getHeaderField("Location")
+                    ?: throw IllegalStateException("The audio server returned an invalid redirect.")
+                connection.disconnect()
+                currentUrl = URL(currentUrl, location)
+                val redirectHost = currentUrl.host.lowercase()
+                require(currentUrl.protocol == "https" &&
+                    blocked.none { redirectHost == it || redirectHost.endsWith(".$it") }) {
+                    "Redirected YouTube or non-HTTPS media URLs are not supported."
+                }
+                val redirected = (currentUrl.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                }
+                // Continue with the explicitly validated redirect target.
+                redirectCount++
+                if (redirectCount == 5 && redirected.responseCode in 300..399) {
+                    redirected.disconnect()
+                    throw IllegalStateException("The audio server redirected too many times.")
+                }
+                redirected.connect()
+                val nextCode = redirected.responseCode
+                // Reassign the active connection only after its destination is validated.
+                connection = redirected
+                responseCode = nextCode
             }
-            require(connection.responseCode in 200..299) {
-                "The audio server returned HTTP ${connection.responseCode}."
+            require(responseCode in 200..299) {
+                "The audio server returned HTTP $responseCode."
             }
             val mime = connection.contentType?.substringBefore(';')?.lowercase() ?: "audio/mpeg"
             require(mime.startsWith("audio/") || mime == "application/octet-stream") {

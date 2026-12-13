@@ -191,27 +191,13 @@ class GlobalAudioService with WidgetsBindingObserver {
     _listeningEventsTimer = null;
   }
 
-  Future<void> _sendListeningHeartbeat() async {
-    if (_realtime.standaloneMode ||
-        _player?.playing != true ||
-        !_realtime.isPlaybackOwner) return;
-    try {
-      await StatsService().sendHeartbeat();
-      _audioLog.info('STATS background listening heartbeat sent');
-    } catch (error) {
-      // Listening events remain in the persisted outbox for the next
-      // three-minute batch; heartbeat failures must never interrupt audio.
-      _audioLog.warning('STATS background heartbeat failed: $error');
-    }
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      // Android playback is hosted by the media foreground service. Keep the
-      // Persist the final local listening segment while background playback continues.
+      // Android playback is hosted by the media foreground service. Persist
+      // the final local listening segment while background playback continues.
       unawaited(StatsService().flushPendingProgress());
       unawaited(_persistPlaybackSnapshot());
     }

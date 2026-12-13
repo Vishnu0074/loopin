@@ -99,7 +99,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Future<void> _loadInitial() async {
-    final localSections = await LocalMusicStore().homepageSections();
+    Map<String, List<Song>> localSections = {};
+    try {
+      localSections = await LocalMusicStore().homepageSections();
+    } catch (_) {}
+    if (!mounted) return;
     final cachedSongs = _deduplicate([
       ...widget.initialSongs,
       ...(localSections[widget.query] ?? const <Song>[]),

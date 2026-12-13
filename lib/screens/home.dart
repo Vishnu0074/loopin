@@ -15,7 +15,7 @@ import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/external_link_service.dart';
 import '../services/home_widget_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
@@ -457,7 +457,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
     _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
       try {
-        final songs = await MonochromeApi().searchPage(query, limit: 6);
+        final songs = await YouTubeMusicCatalog().searchPage(query, limit: 6);
         if (!mounted || requestId != _searchRequestId) return;
         final seen = <String>{for (final h in historyMatches) h.toLowerCase()};
         final derived = <String>[...historyMatches];
@@ -3013,7 +3013,7 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
       return;
     }
     _CategoryThumbnail._pending.add(query);
-    MonochromeApi()
+    YouTubeMusicCatalog()
         .searchPage(query, limit: 1)
         .then((songs) {
           _CategoryThumbnail._pending.remove(query);

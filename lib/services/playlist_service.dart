@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/song.dart';
 import '../models/playlist.dart';
 import 'auth_service.dart';
@@ -10,6 +12,22 @@ class PlaylistService {
   final AuthService _api = AuthService();
   final LocalMusicStore _local = LocalMusicStore();
   Future<void>? _remoteImportJob;
+  Future<void> _playlistMutationJob = Future<void>.value();
+
+  Future<T> _serializePlaylistMutation<T>(
+    Future<T> Function() action,
+  ) {
+    final completer = Completer<T>();
+    final next = _playlistMutationJob.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    _playlistMutationJob = next.catchError((Object _) {});
+    return completer.future;
+  }
 
   Future<List<Playlist>> list() => _local.playlists();
 
@@ -45,11 +63,13 @@ class PlaylistService {
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
-    final existing = await _local.playlists();
     final imported = [...ownRows, ...publicRows]
         .map(Playlist.fromJson)
         .toList();
-    await _local.savePlaylists([...existing, ...imported]);
+    await _serializePlaylistMutation(() async {
+      final existing = await _local.playlists();
+      await _local.savePlaylists([...existing, ...imported]);
+    });
 
     for (final row in ownRows) {
       final id = (row['id'] as num?)?.toInt();
@@ -80,7 +100,12 @@ class PlaylistService {
             })
             .where((song) => song.id.isNotEmpty)
             .toList();
-        await _local.savePlaylistSongs(id, songs);
+        await _serializePlaylistMutation(() async {
+          final existingSongs = await _local.playlistSongs(id);
+          if (existingSongs.isEmpty) {
+            await _local.savePlaylistSongs(id, songs);
+          }
+        });
       } catch (_) {
         // Keep the playlist metadata; details can be fetched when opened.
       }
@@ -99,10 +124,7 @@ class PlaylistService {
         ))
         .where((song) => song.id.isNotEmpty)
         .toList();
-    await _local.saveLikedSongs([
-      ...importedLikes,
-      ...await _local.likedSongs(),
-    ]);
+    await _local.mergeLikedSongs(importedLikes);
 
     try {
       final remoteStats = await _api.get('/listening/stats/');
@@ -134,7 +156,10 @@ class PlaylistService {
           .whereType<Map>()
           .map((row) => Playlist.fromJson(Map<String, dynamic>.from(row)))
           .toList();
-      await _local.savePlaylists([...cached, ...remote]);
+      await _serializePlaylistMutation(() async {
+        final current = await _local.playlists();
+        await _local.savePlaylists([...current, ...remote]);
+      });
       return remote;
     } catch (_) {
       return cached;
@@ -142,7 +167,9 @@ class PlaylistService {
   }
 
   Future<Playlist> create(String name, {bool isPublic = false}) =>
-      _local.createPlaylist(name, isPublic: isPublic);
+      _serializePlaylistMutation(
+        () => _local.createPlaylist(name, isPublic: isPublic),
+      );
 
   Future<Map<String, dynamic>> detail(int id) async {
     final matches = (await _local.playlists())
@@ -150,10 +177,7 @@ class PlaylistService {
         .toList();
     if (matches.isEmpty) throw StateError('Playlist not found locally.');
     final playlist = matches.first;
-    var songs = await _local.playlistSongs(id);
-    // Playlist contents are always read from the local store. The one-time
-    // account migration is responsible for importing legacy remote playlists;
-    // opening a playlist must never wait for a network timeout while offline.
+    final songs = await _local.playlistSongs(id);
     return {
       'id': playlist.id,
       'name': playlist.name,
@@ -176,52 +200,160 @@ class PlaylistService {
     };
   }
 
-  Future<void> setVisibility(int id, {required bool isPublic}) async {
-    final matches = (await _local.playlists())
-        .where((item) => item.id == id)
-        .toList();
-    if (matches.isEmpty) return;
-    final current = matches.first;
-    await _local.upsertPlaylist(Playlist(
-      id: current.id,
-      name: current.name,
-      imageUrl: current.imageUrl,
-      owner: current.owner,
-      songCount: current.songCount,
-      isPublic: isPublic,
-      canEdit: current.canEdit,
-    ));
-  }
-
-  Future<void> addSong(int id, Song song) =>
-      _local.updatePlaylistSongs(id, (songs) {
-        if (songs.any((item) => item.id == song.id)) return songs;
-        return [...songs, song];
+  Future<void> setVisibility(int id, {required bool isPublic}) =>
+      _serializePlaylistMutation(() async {
+        final matches = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (matches.isEmpty) return;
+        final current = matches.first;
+        if (!current.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        await _local.upsertPlaylist(Playlist(
+          id: current.id,
+          name: current.name,
+          imageUrl: current.imageUrl,
+          owner: current.owner,
+          songCount: current.songCount,
+          isPublic: isPublic,
+          canEdit: current.canEdit,
+        ));
       });
 
+  Future<void> renamePlaylist(int id, String name) =>
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        final normalized = name.trim();
+        if (normalized.isEmpty) {
+          throw ArgumentError('Playlist name cannot be empty.');
+        }
+        await _local.renamePlaylist(id, normalized);
+      });
+
+  Future<void> deletePlaylist(int id) =>
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be deleted on this device.');
+        }
+        await _local.deletePlaylist(id);
+      });
+
+  Future<void> rename(int id, String name) =>
+      renamePlaylist(id, name);
+
+  Future<void> delete(int id) => deletePlaylist(id);
+
+  Future<Set<int>> playlistIdsContainingSong(String songId) async {
+    if (songId.isEmpty) return <int>{};
+    final playlists = await _local.playlists();
+    final matches = <int>{};
+    for (final playlist in playlists) {
+      final songs = await _local.playlistSongs(playlist.id);
+      if (songs.any((song) => song.id == songId)) {
+        matches.add(playlist.id);
+      }
+    }
+    return matches;
+  }
+
+  Future<bool> addSongIfAbsent(int id, Song song) =>
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty) throw StateError('Playlist not found.');
+        if (!playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        final songs = await _local.playlistSongs(id);
+        if (songs.any((item) => item.id == song.id)) return false;
+        await _local.savePlaylistSongs(id, [...songs, song]);
+        return true;
+      });
+
+  Future<void> addSong(int id, Song song) async {
+    await addSongIfAbsent(id, song);
+  }
+
   Future<void> removeSong(int id, String songId) =>
-      _local.updatePlaylistSongs(id, (songs) =>
-          songs.where((song) => song.id != songId).toList());
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        final songs = await _local.playlistSongs(id);
+        await _local.savePlaylistSongs(
+          id,
+          songs.where((song) => song.id != songId).toList(),
+        );
+      });
 
   Future<void> reorder(int id, List<String> ids) =>
-      _local.updatePlaylistSongs(id, (songs) {
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        final songs = await _local.playlistSongs(id);
         final byId = {for (final song in songs) song.id: song};
-        return <Song>[
+        final ordered = <Song>[
           for (final songId in ids)
             if (byId.containsKey(songId)) byId.remove(songId)!,
           ...byId.values,
         ];
+        await _local.savePlaylistSongs(id, ordered);
       });
 
-  Future<void> rename(int id, String name) =>
-      _local.renamePlaylist(id, name);
-
-  Future<void> delete(int id) => _local.deletePlaylist(id);
-
-  Future<Map<String, dynamic>> sources() async => {
-    'sources': const [],
-    'offline': true,
-  };
+  Future<Map<String, dynamic>> sources() async {
+    final liked = await _local.likedSongs();
+    final history = await _local.listeningHistory();
+    Song historySong(Map row) => Song(
+      id: row['song_id']?.toString() ?? row['id']?.toString() ?? '',
+      title: row['title']?.toString() ?? 'Unknown Title',
+      artist: row['artist']?.toString() ?? 'Unknown Artist',
+      album: row['album']?.toString(),
+      subtitle: row['subtitle']?.toString(),
+      imageUrl: row['cover_image']?.toString() ??
+          row['image_url']?.toString() ?? '',
+      mediaUrl: '',
+      durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
+      language: row['language']?.toString(),
+    );
+    return {
+      'liked': liked.map((song) => {
+        'song_id': song.id,
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+        'image_url': song.imageUrl,
+      }).toList(),
+      'recent': history
+          .map(historySong)
+          .where((song) => song.id.isNotEmpty)
+          .map((song) => {
+            'song_id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'album': song.album,
+            'image_url': song.imageUrl,
+          })
+          .toList(),
+      'offline': true,
+    };
+  }
 
   Future<List<Song>> likedSongs() => _local.likedSongs();
 

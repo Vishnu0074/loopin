@@ -1291,9 +1291,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               final id =
                   item['song_id']?.toString() ?? item['id']?.toString() ?? '';
               final imageUrl =
-                  item['image_url']?.toString() ??
-                  item['imageUrl']?.toString() ??
-                  '';
+                  Song.highQualityArtworkUrl(
+                item['image_url']?.toString() ?? item['imageUrl']?.toString(),
+              );
               final plays = (item['plays'] as num?)?.toInt() ?? 0;
               final rawMedia = item['media_url']?.toString() ?? '';
               final song = Song(
@@ -1636,7 +1636,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final plays = item['plays']?.toString() ?? '0';
       final id = item['song_id']?.toString() ?? item['id']?.toString() ?? '';
       final imageUrl =
-          item['image_url']?.toString() ?? item['imageUrl']?.toString() ?? '';
+          Song.highQualityArtworkUrl(
+        item['image_url']?.toString() ?? item['imageUrl']?.toString(),
+      );
       final rawMedia = item['media_url']?.toString() ?? '';
       final song = Song(
         id: id.isNotEmpty ? id : 'top_${title.hashCode}',

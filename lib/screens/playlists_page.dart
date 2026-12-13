@@ -700,7 +700,7 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     if (song.id.isEmpty || _addedIds.contains(song.id)) return;
     setState(() => _addedIds.add(song.id));
     try {
-      final added = await widget.api.addSong(widget.playlistId, song);
+      final added = await widget.api.addSongIfAbsent(widget.playlistId, song);
       if (!mounted) return;
       _changed = _changed || added;
       if (added) {

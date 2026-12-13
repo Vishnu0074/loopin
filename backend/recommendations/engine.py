@@ -123,10 +123,32 @@ def _find_video_id(item):
 def _thumbnail_url(value):
     for thumbnail in _walk(value, "thumbnails"):
         if isinstance(thumbnail, list):
-            urls = [_text(row.get("url")) for row in thumbnail if isinstance(row, dict)]
-            urls = [url for url in urls if url]
-            if urls:
-                return urls[-1]
+            rows = [
+                row for row in thumbnail
+                if isinstance(row, dict) and _text(row.get("url"))
+            ]
+            if not rows:
+                continue
+
+            def resolution(row):
+                try:
+                    width = int(row.get("width") or 0)
+                    height = int(row.get("height") or 0)
+                except (TypeError, ValueError):
+                    width = height = 0
+                if width > 0 and height > 0:
+                    return width * height
+                match = re.search(r"w(\d+)-h(\d+)", _text(row.get("url")))
+                if match:
+                    return int(match.group(1)) * int(match.group(2))
+                return 0
+
+            # YouTube normally orders thumbnails from small to large, but
+            # renderer responses are not consistent. Prefer actual dimensions
+            # and retain list order only when dimensions are unavailable.
+            indexed = list(enumerate(rows))
+            best = max(indexed, key=lambda item: (resolution(item[1]), item[0]))
+            return _text(best[1].get("url"))
     return ""
 
 

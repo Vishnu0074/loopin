@@ -54,6 +54,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   AudioPlayer? _player;
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
+  StreamSubscription<LibraryState>? _librarySub;
   Set<String> _likedIds = {};
   final Set<String> _pendingLikeIds = <String>{};
   Set<int> _currentSongPlaylistIds = <int>{};
@@ -79,6 +80,24 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   late final AnimationController _shapeController;
   late final AnimationController _engineGlowController;
   late final Animation<double> _engineGlowPulse;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_librarySub != null) return;
+    try {
+      _librarySub = context.read<LibraryBloc>().stream.listen((state) {
+        if (!mounted) return;
+        final likedIds = state.likedSongs.map((song) => song.id).toSet();
+        if (!setEquals(_likedIds, likedIds)) {
+          setState(() => _likedIds = likedIds);
+        }
+        unawaited(_refreshCurrentSongPlaylistState(_current));
+      });
+    } catch (_) {
+      // Player can still operate with its local store if no library provider exists.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -359,6 +378,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     _engineGlowController.dispose();
     _indexSub?.cancel();
     _queueSub?.cancel();
+    _librarySub?.cancel();
     super.dispose();
   }
 

@@ -814,17 +814,13 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     if (song.id.isEmpty || _addedIds.contains(song.id)) return;
     setState(() => _addedIds.add(song.id));
     try {
-      final added = await widget.api.addSongIfAbsent(widget.playlistId, song);
+      await widget.api.addSong(widget.playlistId, song);
       if (!mounted) return;
-      _changed = _changed || added;
-      if (added) {
-        try {
-          context.read<LibraryBloc>().add(const LibraryRefreshed());
-        } catch (_) {}
-        LoopinSnackBar.show(context, 'Added to playlist.');
-      } else {
-        LoopinSnackBar.show(context, 'This song is already in the playlist.');
-      }
+      _changed = true;
+      try {
+        context.read<LibraryBloc>().add(const LibraryRefreshed());
+      } catch (_) {}
+      LoopinSnackBar.show(context, 'Added to playlist.');
     } catch (error) {
       if (mounted) {
         setState(() => _addedIds.remove(song.id));

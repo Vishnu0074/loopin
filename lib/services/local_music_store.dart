@@ -178,6 +178,32 @@ class LocalMusicStore {
     ]);
   }
 
+  Future<void> renamePlaylist(int playlistId, String name) async {
+    final current = (await playlists())
+        .where((playlist) => playlist.id == playlistId)
+        .toList();
+    if (current.isEmpty) throw StateError('Playlist not found.');
+    final playlist = current.first;
+    await upsertPlaylist(Playlist(
+      id: playlist.id,
+      name: name.trim(),
+      imageUrl: playlist.imageUrl,
+      owner: playlist.owner,
+      songCount: playlist.songCount,
+      isPublic: playlist.isPublic,
+      canEdit: playlist.canEdit,
+    ));
+  }
+
+  Future<void> deletePlaylist(int playlistId) async {
+    final current = await playlists();
+    if (!current.any((playlist) => playlist.id == playlistId)) return;
+    await savePlaylists(
+      current.where((playlist) => playlist.id != playlistId).toList(),
+    );
+    await _database.delete(_playlistSongsKey(playlistId));
+  }
+
   String _playlistSongsKey(int playlistId) => 'playlist_songs_$playlistId';
 
   Future<List<Song>> playlistSongs(int playlistId) async =>

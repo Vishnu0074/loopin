@@ -273,8 +273,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                     const SizedBox(height: 4),
                     Text(
                       showOwner
-                          ? ' songs · '
-                          : ' songs · ',
+                          ? '${p.songCount} songs · ${p.owner ?? 'Loopin'}'
+                          : '${p.songCount} songs',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: AppColors.muted, fontSize: 13),
@@ -298,7 +298,11 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         child: p.imageUrl == null || p.imageUrl!.isEmpty ? Icon(p.isPublic ? Icons.public : Icons.lock_outline) : null,
       ),
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(showOwner ? ' songs · ' : ' songs · '),
+      subtitle: Text(
+        showOwner
+            ? '${p.songCount} songs · ${p.owner ?? 'Loopin'}'
+            : '${p.songCount} songs',
+      ),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => _openPlaylist(p),
     ),
@@ -364,15 +368,29 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
-    if (!_canEdit) return;
-    if (newIndex > oldIndex) newIndex--;
-    final x = _songs.removeAt(oldIndex);
-    _songs.insert(newIndex, x);
-    setState(() {});
+    if (!_canEdit ||
+        oldIndex < 0 ||
+        oldIndex >= _songs.length ||
+        newIndex < 0 ||
+        newIndex >= _songs.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final previous = List<PlaylistSong>.of(_songs);
+    final reordered = List<PlaylistSong>.of(_songs);
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    setState(() => _songs = reordered);
     try {
-      context.read<LibraryBloc>().add(PlaylistReordered(widget.playlist.id, _songs.map((x) => x.songId).toList()));
-    } catch (_) {
-      _load();
+      await _api.reorder(
+        widget.playlist.id,
+        reordered.map((song) => song.songId).toList(),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _songs = previous);
+        LoopinSnackBar.show(context, 'Could not save playlist order: $error');
+      }
     }
   }
 
@@ -521,8 +539,31 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                         ? IconButton(
                                             icon: const Icon(Icons.remove_circle_outline),
                                             onPressed: () async {
-                                              context.read<LibraryBloc>().add(PlaylistSongRemoved(widget.playlist.id, s.songId));
-                                              setState(() => _songs.removeWhere((item) => item.songId == s.songId));
+                                              final previous = List<PlaylistSong>.of(_songs);
+                                              setState(() {
+                                                _songs = _songs
+                                                    .where((item) => item.songId != s.songId)
+                                                    .toList();
+                                              });
+                                              try {
+                                                await _api.removeSong(
+                                                  widget.playlist.id,
+                                                  s.songId,
+                                                );
+                                                if (mounted) {
+                                                  context.read<LibraryBloc>().add(
+                                                    const LibraryRefreshed(),
+                                                  );
+                                                }
+                                              } catch (error) {
+                                                if (mounted) {
+                                                  setState(() => _songs = previous);
+                                                  LoopinSnackBar.show(
+                                                    context,
+                                                    'Could not remove song: $error',
+                                                  );
+                                                }
+                                              }
                                             },
                                           )
                                         : null,
@@ -565,6 +606,24 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
   void initState() {
     super.initState();
     _loadSources();
+    _loadExistingIds();
+  }
+
+  Future<void> _loadExistingIds() async {
+    try {
+      final detail = await widget.api.detail(widget.playlistId);
+      final rows = (detail['songs'] as List? ?? const [])
+          .whereType<Map>();
+      if (!mounted) return;
+      setState(() {
+        _addedIds.addAll(
+          rows.map((row) => row['song_id']?.toString() ?? '')
+              .where((id) => id.isNotEmpty),
+        );
+      });
+    } catch (_) {
+      // The add action still performs a duplicate-safe local write.
+    }
   }
 
   Future<void> _loadSources() async {
@@ -641,13 +700,21 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     if (song.id.isEmpty || _addedIds.contains(song.id)) return;
     setState(() => _addedIds.add(song.id));
     try {
-      context.read<LibraryBloc>().add(PlaylistSongAdded(widget.playlistId, song));
-      _changed = true;
-      if (mounted) LoopinSnackBar.show(context, 'Adding to playlist…');
-    } catch (e) {
+      final added = await widget.api.addSong(widget.playlistId, song);
+      if (!mounted) return;
+      _changed = _changed || added;
+      if (added) {
+        try {
+          context.read<LibraryBloc>().add(const LibraryRefreshed());
+        } catch (_) {}
+        LoopinSnackBar.show(context, 'Added to playlist.');
+      } else {
+        LoopinSnackBar.show(context, 'This song is already in the playlist.');
+      }
+    } catch (error) {
       if (mounted) {
         setState(() => _addedIds.remove(song.id));
-        LoopinSnackBar.show(context, e.toString());
+        LoopinSnackBar.show(context, 'Could not add song: $error');
       }
     }
   }

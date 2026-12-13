@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../models/song.dart';
 
-/// How many upcoming tracks to keep on disk while one song is playing.
+/// How many upcoming tracks to inspect for an existing local audio download.
 const int playbackCacheLookahead = 3;
 
 /// Leave the next track on its current source when playback is about to
@@ -11,7 +11,8 @@ const Duration playbackCacheSwapGap = Duration(seconds: 3);
 
 enum PlaybackCacheRun { completed, incomplete, aborted }
 
-/// The tracks that should be fully downloaded for the current playhead.
+/// The next-track look-ahead window. Only already-downloaded, user-owned files
+/// can be promoted to local playback; provider streams are not downloaded.
 List<Song> upcomingSongsToCache(List<Song> queue, int? currentIndex) {
   if (queue.isEmpty || currentIndex == null) return const [];
   if (currentIndex < 0 || currentIndex >= queue.length) return const [];

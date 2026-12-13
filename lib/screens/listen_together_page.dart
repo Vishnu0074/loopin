@@ -612,13 +612,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Future<String?> _resolveListenerStreamUrl(Song song) async {
     final direct =
         _resolvedStreams.remove(song.id) ?? await _resolveDirectStream(song);
-    if (direct == null || direct.isEmpty) return null;
-    if (!kIsWeb) return direct;
-    final token = await _auth.accessToken();
-    if (token == null || token.isEmpty) return direct;
-    return Uri.parse(
-      '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
-    ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
+    // Keep the provider URL direct. The Loopin API must never relay audio bytes.
+    return direct;
   }
 
   Future<void> _applyState(

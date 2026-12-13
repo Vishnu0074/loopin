@@ -320,11 +320,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   bool _canEdit = true;
   bool _isPublic = false;
   bool _updatingVisibility = false;
+  late String _playlistName;
 
   @override
   void initState() {
     super.initState();
     _isPublic = widget.playlist.isPublic;
+    _playlistName = widget.playlist.name;
     _load();
   }
 
@@ -423,13 +425,70 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
+  Future<void> _renamePlaylist() async {
+    final controller = TextEditingController(text: _playlistName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename playlist'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Playlist name'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty || name == _playlistName || !mounted) return;
+    context.read<LibraryBloc>().add(PlaylistRenamed(widget.playlist.id, name));
+    setState(() => _playlistName = name);
+  }
+
+  Future<void> _deletePlaylist() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete playlist?'),
+        content: Text('“$_playlistName” will be removed from this device. This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    context.read<LibraryBloc>().add(PlaylistDeleted(widget.playlist.id));
+    Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.playlist.name),
+        title: Text(_playlistName),
         actions: [
           if (_canEdit) IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
+          if (_canEdit)
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'rename') _renamePlaylist();
+                if (value == 'delete') _deletePlaylist();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'rename', child: Text('Rename playlist')),
+                PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
+              ],
+            ),
         ],
       ),
       body: _loading

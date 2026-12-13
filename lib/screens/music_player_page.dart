@@ -56,6 +56,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
   final Set<String> _pendingLikeIds = <String>{};
+  Set<int> _currentSongPlaylistIds = <int>{};
   bool _v2EngineEnabled = false;
   bool _engineLoading = true;
   bool _engineUpdating = false;
@@ -155,6 +156,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       if (song != null) {
         final ids = await _recommendations.loadLikedIds();
         if (mounted) setState(() => _likedIds = ids);
+        unawaited(_refreshCurrentSongPlaylistState(song));
       }
     });
     _queueSub = _audio.queueStream.listen((_) {
@@ -187,6 +189,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         setState(() => _likedIds = ids);
       }),
     );
+    unawaited(_refreshCurrentSongPlaylistState(_current));
   }
 
   Future<void> _loadEnginePromptState() async {
@@ -1143,12 +1146,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Add to playlist',
+                                  tooltip: _currentSongPlaylistIds.isEmpty
+                                      ? 'Add to playlist'
+                                      : 'Already in ${_currentSongPlaylistIds.length} playlist(s)',
                                   onPressed: _showPlaylistPicker,
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(
-                                    Icons.playlist_add_rounded,
-                                    color: Colors.white70,
+                                  icon: Icon(
+                                    _currentSongPlaylistIds.isEmpty
+                                        ? Icons.playlist_add_rounded
+                                        : Icons.playlist_add_check_rounded,
+                                    color: _currentSongPlaylistIds.isEmpty
+                                        ? Colors.white70
+                                        : AppColors.accent,
                                     size: 21,
                                   ),
                                 ),
@@ -3398,6 +3407,20 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         icon: Icon(icon, color: active ? AppColors.accent : Colors.white70),
       );
 
+  Future<void> _refreshCurrentSongPlaylistState(Song? song) async {
+    if (song == null) {
+      if (mounted) setState(() => _currentSongPlaylistIds = <int>{});
+      return;
+    }
+    try {
+      final ids = await PlaylistService().playlistIdsContainingSong(song.id);
+      if (!mounted || _current?.id != song.id) return;
+      setState(() => _currentSongPlaylistIds = ids);
+    } catch (_) {
+      // Keep the last known state if local storage is temporarily unavailable.
+    }
+  }
+
   Future<void> _toggleSongLike(Song song) async {
     if (!_pendingLikeIds.add(song.id)) return;
     final liked = !_likedIds.contains(song.id);
@@ -3467,7 +3490,13 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       const SizedBox(width: 10),
       _recommendationEngineTile(),
       const SizedBox(width: 10),
-      _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
+      _actionTile(
+        _currentSongPlaylistIds.isEmpty
+            ? Icons.playlist_add_rounded
+            : Icons.playlist_add_check_rounded,
+        _currentSongPlaylistIds.isEmpty ? 'Playlist' : 'In playlist',
+        _showPlaylistPicker,
+      ),
       const SizedBox(width: 10),
       Expanded(
         child: ValueListenableBuilder<bool>(
@@ -3910,7 +3939,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     final api = PlaylistService();
     try {
       final playlists = await api.list();
+      final containingIds = await api.playlistIdsContainingSong(song.id);
       if (!mounted) return;
+      if (_current?.id == song.id) {
+        setState(() => _currentSongPlaylistIds = containingIds);
+      }
       await showModalBottomSheet<void>(
         context: context,
         backgroundColor: AppColors.surface,
@@ -3943,27 +3976,50 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     leading: const Icon(Icons.queue_music_rounded),
                     title: Text(playlist.name),
                     subtitle: Text('${playlist.songCount} songs'),
-                    onTap: () async {
-                      try {
-                        final added = await api.addSongIfAbsent(playlist.id, song);
-                        if (sheetContext.mounted) Navigator.pop(sheetContext);
-                        if (mounted) {
-                          try {
-                            context.read<LibraryBloc>().add(
-                              const LibraryRefreshed(),
-                            );
-                          } catch (_) {}
-                          LoopinSnackBar.show(
-                            context,
-                            added
-                                ? 'Added to ${playlist.name}'
-                                : 'Already in ${playlist.name}',
-                          );
-                        }
-                      } catch (e) {
-                        if (mounted) LoopinSnackBar.show(context, e.toString());
-                      }
-                    },
+                    trailing: containingIds.contains(playlist.id)
+                        ? const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.accent,
+                          )
+                        : const Icon(Icons.add_rounded),
+                    onTap: containingIds.contains(playlist.id)
+                        ? null
+                        : () async {
+                            try {
+                              final added = await api.addSongIfAbsent(
+                                playlist.id,
+                                song,
+                              );
+                              if (sheetContext.mounted) {
+                                Navigator.pop(sheetContext);
+                              }
+                              if (mounted) {
+                                if (added) {
+                                  setState(() {
+                                    _currentSongPlaylistIds = {
+                                      ..._currentSongPlaylistIds,
+                                      playlist.id,
+                                    };
+                                  });
+                                  try {
+                                    context.read<LibraryBloc>().add(
+                                      const LibraryRefreshed(),
+                                    );
+                                  } catch (_) {}
+                                }
+                                LoopinSnackBar.show(
+                                  context,
+                                  added
+                                      ? 'Added to ${playlist.name}'
+                                      : 'Already in ${playlist.name}',
+                                );
+                              }
+                            } catch (error) {
+                              if (mounted) {
+                                LoopinSnackBar.show(context, error.toString());
+                              }
+                            }
+                          },
                   ),
                 ),
                 ListTile(

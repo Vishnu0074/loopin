@@ -113,7 +113,6 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _realtimeSyncForcePending = false;
   bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
-  Timer? _listeningHeartbeatTimer;
   Timer? _listeningEventsTimer;
 
   // Maintain a substantial rolling queue without resolving every stream URL
@@ -176,28 +175,13 @@ class GlobalAudioService with WidgetsBindingObserver {
     );
   }
 
-  void _startListeningHeartbeat() {
-    if (_realtime.standaloneMode || _listeningHeartbeatTimer != null) return;
-    // Poll listening stats every ten minutes during active playback.
-    // Avoid an additional request immediately when playback starts.
-    _listeningHeartbeatTimer = Timer.periodic(
-      const Duration(minutes: 30),
-      (_) => unawaited(_sendListeningHeartbeat()),
-    );
-  }
-
-  void _stopListeningHeartbeat() {
-    _listeningHeartbeatTimer?.cancel();
-    _listeningHeartbeatTimer = null;
-  }
-
   void _startListeningEventsTimer() {
     if (_listeningEventsTimer != null) return;
-    // Upload accumulated track events once per three-minute listening window.
+    // Flush local listening progress periodically; no API upload occurs.
     _listeningEventsTimer = Timer.periodic(
       const Duration(minutes: 15),
       (_) => unawaited(
-        StatsService().flushPendingProgress(sync: !_realtime.standaloneMode),
+        StatsService().flushPendingProgress(),
       ),
     );
   }
@@ -227,21 +211,16 @@ class GlobalAudioService with WidgetsBindingObserver {
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       // Android playback is hosted by the media foreground service. Keep the
-      // three-minute event timer alive while that playback remains active;
-      // lifecycle visibility must not cancel listening uploads.
+      // Persist the final local listening segment while background playback continues.
       unawaited(StatsService().flushPendingProgress());
       unawaited(_persistPlaybackSnapshot());
     }
     if (state == AppLifecycleState.resumed) {
-      if (!_realtime.standaloneMode &&
-          defaultTargetPlatform == TargetPlatform.android &&
+      if (defaultTargetPlatform == TargetPlatform.android &&
           _player?.playing == true &&
           _realtime.isPlaybackOwner) {
-        _startListeningHeartbeat();
         _startListeningEventsTimer();
-        // Catch up immediately after suspension/reconnection instead of
-        // waiting for the next periodic tick. Failed uploads remain in outbox.
-        unawaited(StatsService().flushPendingProgress(sync: true));
+        unawaited(StatsService().flushPendingProgress());
       }
       // Reconnect and reconcile remote playback state when the UI returns.
       if (!_realtime.standaloneMode) {
@@ -331,7 +310,6 @@ class GlobalAudioService with WidgetsBindingObserver {
         _startListeningHeartbeat();
         _startListeningEventsTimer();
       } else if (!state.playing) {
-        _stopListeningHeartbeat();
         _stopListeningEventsTimer();
         unawaited(_persistPlaybackSnapshot());
         if (_realtime.isPlaybackOwner) {
@@ -3416,7 +3394,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     unawaited(_persistPlaybackSnapshot());
     _playbackCache.dispose();
     _backgroundSyncTimer?.cancel();
-    _stopListeningHeartbeat();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_realtime.dispose());
     _indexSubscription?.cancel();

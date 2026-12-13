@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'app_storage.dart';
 
@@ -16,6 +17,7 @@ class LocalMusicStore {
   LocalMusicStore._();
 
   final LocalMusicDatabase _database = LocalMusicDatabase();
+  Future<void> _likeMutationJob = Future<void>.value();
 
   static const _likedKey = 'liked_songs_v1';
   static const _playlistsKey = 'playlists_v1';
@@ -75,22 +77,37 @@ class LocalMusicStore {
     );
   }
 
-  Future<bool> toggleLike(Song song) async {
-    final current = await likedSongs();
-    final liked = current.any((item) => item.id == song.id);
-    final next = liked
-        ? current.where((item) => item.id != song.id).toList()
-        : [song, ...current];
-    await saveLikedSongs(next);
-    return !liked;
+  Future<T> _serializeLikeMutation<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    final next = _likeMutationJob.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    _likeMutationJob = next.catchError((Object _) {});
+    return completer.future;
   }
 
-  Future<void> setLiked(Song song, bool liked) async {
-    final current = await likedSongs();
-    final next = current.where((item) => item.id != song.id).toList();
-    if (liked) next.insert(0, song);
-    await saveLikedSongs(next);
-  }
+  Future<bool> toggleLike(Song song) =>
+      _serializeLikeMutation(() async {
+        final current = await likedSongs();
+        final liked = current.any((item) => item.id == song.id);
+        final next = liked
+            ? current.where((item) => item.id != song.id).toList()
+            : [song, ...current];
+        await saveLikedSongs(next);
+        return !liked;
+      });
+
+  Future<void> setLiked(Song song, bool liked) =>
+      _serializeLikeMutation(() async {
+        final current = await likedSongs();
+        final next = current.where((item) => item.id != song.id).toList();
+        if (liked) next.insert(0, song);
+        await saveLikedSongs(next);
+      });
 
   Future<List<Playlist>> playlists() async {
     final raw = await _database.read(_playlistsKey);
@@ -236,7 +253,8 @@ class LocalMusicStore {
     return decoded.whereType<Map>().map((row) {
       final song = _songFromLocalJson(row);
       return Song(
-        id: song.id,
+        id: row['source_song_id']?.toString() ??
+            song.id.replaceFirst(RegExp(r'^local:'), ''),
         title: song.title,
         artist: song.artist,
         subtitle: song.subtitle,
@@ -249,6 +267,14 @@ class LocalMusicStore {
       );
     }).where((song) => song.mediaUrl.startsWith('content://') ||
         song.mediaUrl.startsWith('file://')).toList(growable: false);
+  }
+
+  Future<Song?> downloadedSongFor(String sourceSongId) async {
+    final songs = await downloadedSongs();
+    for (final song in songs) {
+      if (song.id == sourceSongId) return song;
+    }
+    return null;
   }
 
   Future<bool> hasDownloadedSong(String sourceSongId) async {
@@ -272,6 +298,7 @@ class LocalMusicStore {
     rows.insert(0, {
       ..._songToLocalJson(source),
       'id': localId,
+      'source_song_id': source.id,
       'local_uri': localUri,
       'downloaded_at': DateTime.now().toUtc().toIso8601String(),
     });

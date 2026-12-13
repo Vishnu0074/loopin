@@ -18,6 +18,19 @@ class LocalMusicStore {
 
   final LocalMusicDatabase _database = LocalMusicDatabase();
   Future<void> _likeMutationJob = Future<void>.value();
+  Future<void> _writeTail = Future<void>.value();
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final result = Completer<T>();
+    _writeTail = _writeTail.then((_) async {
+      try {
+        result.complete(await operation());
+      } catch (error, stackTrace) {
+        result.completeError(error, stackTrace);
+      }
+    });
+    return result.future;
+  }
 
   static const _likedKey = 'liked_songs_v1';
   static const _playlistsKey = 'playlists_v1';
@@ -141,7 +154,10 @@ class LocalMusicStore {
     )).toList(growable: false);
   }
 
-  Future<void> savePlaylists(List<Playlist> playlists) async {
+  Future<void> savePlaylists(List<Playlist> playlists) =>
+      _serialize(() => _writePlaylists(playlists));
+
+  Future<void> _writePlaylists(List<Playlist> playlists) async {
     final unique = <int, Playlist>{};
     for (final playlist in playlists) {
       unique[playlist.id] = playlist;
@@ -157,76 +173,106 @@ class LocalMusicStore {
     }).toList()));
   }
 
-  Future<Playlist> createPlaylist(String name, {bool isPublic = false}) async {
-    final current = await playlists();
-    final playlist = Playlist(
-      id: -DateTime.now().microsecondsSinceEpoch,
-      name: name.trim(),
-      songCount: 0,
-      isPublic: isPublic,
-    );
-    await savePlaylists([playlist, ...current]);
-    await savePlaylistSongs(playlist.id, const []);
-    return playlist;
-  }
+  Future<Playlist> createPlaylist(String name, {bool isPublic = false}) =>
+      _serialize(() async {
+        final normalizedName = name.trim();
+        if (normalizedName.isEmpty) {
+          throw ArgumentError.value(name, 'name', 'Playlist name cannot be empty.');
+        }
+        final current = await playlists();
+        final id = -DateTime.now().microsecondsSinceEpoch;
+        final playlist = Playlist(
+          id: id,
+          name: normalizedName,
+          songCount: 0,
+          isPublic: isPublic,
+        );
+        await _writePlaylists([playlist, ...current]);
+        await _writePlaylistSongs(id, const []);
+        return playlist;
+      });
 
-  Future<void> upsertPlaylist(Playlist playlist) async {
-    final current = await playlists();
-    await savePlaylists([
-      playlist,
-      ...current.where((item) => item.id != playlist.id),
-    ]);
-  }
+  Future<void> upsertPlaylist(Playlist playlist) =>
+      _serialize(() async {
+        final current = await playlists();
+        await _writePlaylists([
+          playlist,
+          ...current.where((item) => item.id != playlist.id),
+        ]);
+      });
 
-  Future<void> renamePlaylist(int playlistId, String name) async {
-    final current = (await playlists())
-        .where((playlist) => playlist.id == playlistId)
-        .toList();
-    if (current.isEmpty) throw StateError('Playlist not found.');
-    final playlist = current.first;
-    await upsertPlaylist(Playlist(
-      id: playlist.id,
-      name: name.trim(),
-      imageUrl: playlist.imageUrl,
-      owner: playlist.owner,
-      songCount: playlist.songCount,
-      isPublic: playlist.isPublic,
-      canEdit: playlist.canEdit,
-    ));
-  }
+  Future<void> renamePlaylist(int playlistId, String name) =>
+      _serialize(() async {
+        final normalizedName = name.trim();
+        if (normalizedName.isEmpty) {
+          throw ArgumentError.value(name, 'name', 'Playlist name cannot be empty.');
+        }
+        final current = await playlists();
+        final index = current.indexWhere((playlist) => playlist.id == playlistId);
+        if (index < 0) throw StateError('Playlist not found.');
+        final old = current[index];
+        current[index] = Playlist(
+          id: old.id,
+          name: normalizedName,
+          imageUrl: old.imageUrl,
+          owner: old.owner,
+          songCount: old.songCount,
+          isPublic: old.isPublic,
+          canEdit: old.canEdit,
+        );
+        await _writePlaylists(current);
+      });
 
-  Future<void> deletePlaylist(int playlistId) async {
-    final current = await playlists();
-    if (!current.any((playlist) => playlist.id == playlistId)) return;
-    await savePlaylists(
-      current.where((playlist) => playlist.id != playlistId).toList(),
-    );
-    await _database.delete(_playlistSongsKey(playlistId));
-  }
+  Future<void> deletePlaylist(int playlistId) =>
+      _serialize(() async {
+        final current = await playlists();
+        await _writePlaylists(
+          current.where((playlist) => playlist.id != playlistId).toList(),
+        );
+        await _database.delete(_playlistSongsKey(playlistId));
+      });
 
   String _playlistSongsKey(int playlistId) => 'playlist_songs_$playlistId';
 
   Future<List<Song>> playlistSongs(int playlistId) async =>
       _decodeSongs(await _database.read(_playlistSongsKey(playlistId)));
 
-  Future<void> savePlaylistSongs(int playlistId, List<Song> songs) async {
+  Future<void> savePlaylistSongs(int playlistId, List<Song> songs) =>
+      _serialize(() => _writePlaylistSongs(playlistId, songs));
+
+  Future<void> updatePlaylistSongs(
+    int playlistId,
+    List<Song> Function(List<Song> current) update,
+  ) => _serialize(() async {
+    final current = await playlistSongs(playlistId);
+    await _writePlaylistSongs(playlistId, update(current));
+  });
+
+  Future<void> _writePlaylistSongs(int playlistId, List<Song> songs) async {
+    final unique = <String, Song>{};
+    for (final song in songs) {
+      if (song.id.isNotEmpty) unique.putIfAbsent(song.id, () => song);
+    }
+    final normalized = unique.values.toList(growable: false);
     await _database.write(
       _playlistSongsKey(playlistId),
-      jsonEncode(songs.map(_songToLocalJson).toList()),
+      jsonEncode(normalized.map(_songToLocalJson).toList()),
     );
     final current = await playlists();
     final index = current.indexWhere((item) => item.id == playlistId);
     if (index >= 0) {
       final existing = current[index];
-      await upsertPlaylist(Playlist(
-        id: existing.id,
-        name: existing.name,
-        imageUrl: existing.imageUrl,
-        owner: existing.owner,
-        songCount: songs.length,
-        isPublic: existing.isPublic,
-        canEdit: existing.canEdit,
-      ));
+      await _writePlaylists(current.map((item) => item.id == playlistId
+        ? Playlist(
+            id: existing.id,
+            name: existing.name,
+            imageUrl: existing.imageUrl,
+            owner: existing.owner,
+            songCount: normalized.length,
+            isPublic: existing.isPublic,
+            canEdit: existing.canEdit,
+          )
+        : item).toList());
     }
   }
 

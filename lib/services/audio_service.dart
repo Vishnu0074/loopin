@@ -24,6 +24,7 @@ import 'stats_service.dart';
 import 'auth_service.dart';
 import 'playback_cache_plan.dart';
 import 'playback_cache_service.dart';
+import 'local_music_store.dart';
 import 'realtime_player_service.dart';
 import 'media_session_service_stub.dart'
     if (dart.library.js_interop) 'media_session_service_web.dart';
@@ -891,7 +892,13 @@ class GlobalAudioService with WidgetsBindingObserver {
     Song streamSong = song;
     String? directMediaUrl;
     try {
-      if (_isLocalMediaUrl(song.mediaUrl)) {
+      final localCopy = await LocalMusicStore()
+          .downloadedSongFor(song.id)
+          .catchError((Object _) => null);
+      if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+        streamSong = localCopy;
+        directMediaUrl = localCopy.mediaUrl;
+      } else if (_isLocalMediaUrl(song.mediaUrl)) {
         directMediaUrl = song.mediaUrl;
       } else if (song.id.startsWith('ytm:')) {
         directMediaUrl = await YouTubeMusicCatalog().resolveStream(
@@ -2108,6 +2115,12 @@ class GlobalAudioService with WidgetsBindingObserver {
   };
 
   Future<Song> _prepareQueueSong(Song song) async {
+    final localCopy = await LocalMusicStore()
+        .downloadedSongFor(song.id)
+        .catchError((Object _) => null);
+    if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+      return localCopy;
+    }
     final mediaUrl = await _resolvePlaybackUrl(
       song,
       quality: _audioSettings.quality,
@@ -2222,7 +2235,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       final queue = snapshot.queue.skip(snapshot.currentIndex).toList();
       if (queue.isEmpty) return;
       var currentSong = queue.first;
-      if (_playbackCache.readyPath(currentSong.id) == null) {
+      final localCopy = await LocalMusicStore()
+          .downloadedSongFor(currentSong.id)
+          .catchError((Object _) => null);
+      if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+        currentSong = localCopy;
+      } else if (_playbackCache.readyPath(currentSong.id) == null) {
         try {
           final freshUrl = await _resolvePlaybackUrl(
             currentSong,
@@ -2296,9 +2314,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     lyricsId: song.lyricsId,
   );
 
-  /// Keep the next three tracks on disk so playback can continue on a weak
-  /// connection. Queue bursts are collapsed so a refill does not restart the
-  /// download that is already in progress.
+  /// Inspect the next three tracks and switch any existing user downloads to
+  /// local content-URI sources. Provider streams are not downloaded or cached.
   void _scheduleUpcomingCache() {
     if (kIsWeb) return;
     _cacheDebounce?.cancel();
@@ -2323,42 +2340,77 @@ class GlobalAudioService with WidgetsBindingObserver {
     _cacheRetryTimer = null;
     if (upcoming.isNotEmpty) {
       _audioLog.info(
-        'AUDIO caching the next ${upcoming.length} tracks for offline playback',
+        'AUDIO checking the next ${upcoming.length} tracks for local downloads',
       );
     }
     unawaited(_runUpcomingCache(key, upcoming));
   }
 
   Future<void> _runUpcomingCache(String key, List<Song> upcoming) async {
+    if (upcoming.isEmpty || _cacheWindowKey != key) return;
+    await _promoteDownloadedUpcomingTracks(key, upcoming);
+  }
+
+  /// Promote tracks the user has already downloaded into local content-URI
+  /// sources. YouTube-hosted streams are never copied into an offline cache.
+  Future<void> _promoteDownloadedUpcomingTracks(
+    String key,
+    List<Song> upcoming,
+  ) async {
+    final previousMutation = _queueMutationJob;
+    final mutationDone = Completer<void>();
+    _queueMutationJob = mutationDone.future;
     try {
-      final result = await _playbackCache.prefetch(
-        songs: upcoming,
-        pinnedIds: _pinnedPlaybackCacheIds(upcoming),
-        refreshUrl: (song) =>
-            _resolvePlaybackUrl(song, quality: _audioSettings.quality),
-        onReady: (song, path) {
-          unawaited(_promoteCachedTrack(song.id));
-        },
-      );
-      if (_cacheWindowKey != key) return;
-      if (result == PlaybackCacheRun.incomplete) {
-        _cacheWindowKey = null;
-        _cacheRetryTimer?.cancel();
-        _cacheRetryTimer = Timer(
-          const Duration(seconds: 15),
-          _scheduleUpcomingCache,
+      await previousMutation;
+      final playlist = _playlist;
+      final player = _player;
+      if (playlist == null || player == null || _replacingQueue) return;
+
+      for (final candidate in upcoming) {
+        if (_cacheWindowKey != key) return;
+        final current = player.currentIndex ?? _currentIndex ?? -1;
+        final index = _queue.indexWhere(
+          (song) => song.id == candidate.id,
         );
+        if (index <= current || index < 0 ||
+            index >= playlist.children.length) {
+          continue;
+        }
+
+        final localCopy = await LocalMusicStore()
+            .downloadedSongFor(candidate.id)
+            .catchError((Object _) => null);
+        if (localCopy == null || !_isLocalMediaUrl(localCopy.mediaUrl)) {
+          continue;
+        }
+
+        final existing = playlist.children[index];
+        if (existing is UriAudioSource &&
+            (existing.uri.scheme == 'file' ||
+                existing.uri.scheme == 'content')) {
+          continue;
+        }
+
+        await playlist.removeAt(index);
+        try {
+          await playlist.insert(index, _audioSourceFor(localCopy));
+          final updated = List<Song>.of(_queue);
+          updated[index] = localCopy;
+          _queue = updated;
+          _queueController.add(List.unmodifiable(_queue));
+          _schedulePlaybackSnapshotPersistence();
+          _audioLog.info(
+            'AUDIO upcoming track uses its downloaded local file: ${candidate.id}',
+          );
+        } catch (error) {
+          await playlist.insert(index, existing);
+          _audioLog.warning(
+            'AUDIO could not promote downloaded track ${candidate.id}: $error',
+          );
+        }
       }
-    } catch (error) {
-      _audioLog.warning('AUDIO playback cache failed: $error');
-      if (_cacheWindowKey == key) {
-        _cacheWindowKey = null;
-        _cacheRetryTimer?.cancel();
-        _cacheRetryTimer = Timer(
-          const Duration(seconds: 15),
-          _scheduleUpcomingCache,
-        );
-      }
+    } finally {
+      mutationDone.complete();
     }
   }
 

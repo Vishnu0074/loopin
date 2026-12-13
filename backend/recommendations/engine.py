@@ -37,7 +37,7 @@ def _text(value):
 
 
 def _normalize(value):
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", _text(value).lower())).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _text(value).lower(), flags=re.UNICODE)).strip()
 
 
 def _split_artists(value):
@@ -67,7 +67,7 @@ def _artist_tokens(value):
     # comma-separated credit string to be identical.
     value = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value).lower())
     return {
-        token for token in re.findall(r"[^\\W_]+", value, flags=re.UNICODE)
+        token for token in re.findall(r"[^\W_]+", value, flags=re.UNICODE)
         if len(token) > 1 and token not in {"the", "and"}
     }
 

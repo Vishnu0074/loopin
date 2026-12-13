@@ -133,7 +133,6 @@ void main() {
     expect(lyricsRequests, 1);
   });
 
-
   test('bot verification cools down all YouTube stream requests', () async {
     var calls = 0;
     final service = YouTubeMusicService.forTesting(
@@ -148,5 +147,4 @@ void main() {
     expect(await service.resolveStream('lmnopqrstuv'), isNull);
     expect(calls, 1);
   });
-
 }

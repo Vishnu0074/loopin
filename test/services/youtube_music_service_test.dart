@@ -106,7 +106,8 @@ void main() {
 
   test('reuses a resolved stream URL while its signed expiry is valid', () async {
     var calls = 0;
-    final expiry = DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch ~/ 1000;
+    final expiry =
+        DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch ~/ 1000;
     final url = 'https://cdn.example/audio?expire=$expiry';
     final service = YouTubeMusicService.forTesting(
       MockClient((_) async => http.Response('{}', 200)),
@@ -123,7 +124,8 @@ void main() {
 
   test('does not cache a stream URL that is close to or past expiry', () async {
     var calls = 0;
-    final expiry = DateTime.now().subtract(const Duration(minutes: 1)).millisecondsSinceEpoch ~/ 1000;
+    final expiry =
+        DateTime.now().subtract(const Duration(minutes: 1)).millisecondsSinceEpoch ~/ 1000;
     final service = YouTubeMusicService.forTesting(
       MockClient((_) async => http.Response('{}', 200)),
       streamResolver: (_) async {

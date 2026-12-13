@@ -238,7 +238,11 @@ class YouTubeMusicService {
       if (error.toString().contains('HTTP 404')) {
         _lyricsMissUntil[cleanId] =
             DateTime.now().add(const Duration(minutes: 30));
-        _log.info('YouTube Music lyrics unavailable for ' + cleanId + '; using fallback providers.');
+        _log.info(
+          'YouTube Music lyrics unavailable for ' +
+              cleanId +
+              '; using fallback providers.',
+        );
         return null;
       }
       rethrow;
@@ -260,6 +264,7 @@ class YouTubeMusicService {
         DateTime.now().add(const Duration(minutes: 30));
     return null;
   }
+
   Map<String, dynamic> _contextBody() {
     final context = _context;
     if (context == null) {
@@ -446,7 +451,12 @@ class YouTubeMusicService {
         );
         return null;
       }
-      _log.warning('YouTube stream manifest resolution failed for ' + videoId + ': ' + error.toString());
+      _log.warning(
+        'YouTube stream manifest resolution failed for ' +
+            videoId +
+            ': ' +
+            error.toString(),
+      );
     }
 
     try {
@@ -500,12 +510,16 @@ class YouTubeMusicService {
       }
       _rememberStreamFailure(videoId, const Duration(seconds: 20));
       _log.warning(
-        'YouTube Music stream for ' + videoId + ' has no directly playable audio URL.',
+        'YouTube Music stream for ' +
+            videoId +
+            ' has no directly playable audio URL.',
       );
       return null;
     } catch (error) {
       _rememberStreamFailure(videoId, const Duration(seconds: 20));
-      _log.warning('YouTube player fallback failed for ' + videoId + ': ' + error.toString());
+      _log.warning(
+        'YouTube player fallback failed for ' + videoId + ': ' + error.toString(),
+      );
       return null;
     }
   }
@@ -513,6 +527,7 @@ class YouTubeMusicService {
   void _rememberStreamFailure(String videoId, Duration cooldown) {
     _streamFailureUntil[videoId] = DateTime.now().add(cooldown);
   }
+
   List<Map<String, String>> _searchSongs(Map<String, dynamic> response) {
     final results = <Map<String, String>>[];
     for (final track in _parseSearchTracks(response)) {

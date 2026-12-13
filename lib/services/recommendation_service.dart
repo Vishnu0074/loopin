@@ -111,6 +111,7 @@ class RecommendationService {
     Iterable<Song> candidates = const [],
     String endpoint = '/recommendations/next/',
   }) async {
+    final requestedLimit = limit.clamp(1, 50).toInt();
     final seenIds = currentQueue.map((song) => song.id).toSet();
     final seenKeys = currentQueue.map(_trackKey).toSet();
     if (current.id.isNotEmpty) {
@@ -118,47 +119,52 @@ class RecommendationService {
       seenKeys.add(_trackKey(current));
     }
 
-    final discovered = <Song>[...candidates];
+    final result = <Song>[];
+    void appendUnique(Iterable<Song> songs) {
+      for (final song in songs) {
+        if (song.id.isEmpty ||
+            song.title.isEmpty ||
+            _isBlockedRecommendationAlbum(song.album) ||
+            !seenIds.add(song.id) ||
+            !seenKeys.add(_trackKey(song))) {
+          continue;
+        }
+        result.add(song);
+        if (result.length >= requestedLimit) return;
+      }
+    }
+
     // Consume the local metadata pool first so queue refills remain immediate
     // and useful when the device has no network connection.
-    discovered.addAll(await _cachedDiscoveryPool());
-    if (current.id.isNotEmpty && discovered.length < limit) {
+    appendUnique(candidates);
+    appendUnique(await _cachedDiscoveryPool());
+
+    if (result.length < requestedLimit && current.id.isNotEmpty) {
       try {
-        discovered.addAll(await _youtube.recommendationsFor(
+        final radio = await _youtube.recommendationsFor(
           current,
-          limit: limit,
-        ));
+          limit: requestedLimit,
+        );
+        appendUnique(radio);
       } catch (error) {
         _recommendationLog.warning(
           'YouTube Music radio unavailable; retaining cached local candidates: $error',
         );
       }
     }
-    if (discovered.isEmpty && current.id.isNotEmpty) {
-      try {
-        discovered.addAll(await _youtube.searchPage(
-          '${current.artist} ${current.title}'.trim(),
-          limit: limit,
-        ));
-      } catch (_) {}
-    }
 
-    final result = <Song>[];
-    for (final song in discovered) {
-      if (song.id.isEmpty ||
-          song.title.isEmpty ||
-          _isBlockedRecommendationAlbum(song.album) ||
-          !seenIds.add(song.id) ||
-          !seenKeys.add(_trackKey(song))) {
-        continue;
-      }
-      result.add(song);
-      if (result.length >= limit.clamp(1, 50)) break;
+    if (result.length < requestedLimit) {
+      try {
+        final query = current.id.isEmpty
+            ? 'trending music India'
+            : '${current.artist} ${current.title}'.trim();
+        appendUnique(await _youtube.searchPage(query, limit: requestedLimit));
+      } catch (_) {}
     }
 
     _recommendationLog.record('recommendation.local_response', {
       'seed': current.id,
-      'requested': limit,
+      'requested': requestedLimit,
       'returned': result.length,
       'source': 'youtube_music_and_local_cache',
     });

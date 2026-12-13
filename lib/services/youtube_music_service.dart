@@ -570,7 +570,28 @@ class YouTubeMusicService {
     if (data is! Map || data['thumbnails'] is! List) return '';
     final thumbnails = (data['thumbnails'] as List).whereType<Map>().toList();
     if (thumbnails.isEmpty) return '';
-    return _string(thumbnails.last['url']);
+
+    int resolution(Map value) {
+      final width = (value['width'] as num?)?.toInt() ?? 0;
+      final height = (value['height'] as num?)?.toInt() ?? 0;
+      if (width > 0 && height > 0) return width * height;
+      final url = _string(value['url']);
+      final match = RegExp(r'w(\d+)-h(\d+)').firstMatch(url);
+      if (match == null) return 0;
+      return (int.tryParse(match.group(1) ?? '') ?? 0) *
+          (int.tryParse(match.group(2) ?? '') ?? 0);
+    }
+
+    final indexed = thumbnails.asMap().entries.toList()
+      ..sort((a, b) {
+        final aResolution = resolution(a.value);
+        final bResolution = resolution(b.value);
+        if (aResolution == 0 && bResolution == 0) {
+          return a.key.compareTo(b.key);
+        }
+        return aResolution.compareTo(bResolution);
+      });
+    return Song.highQualityArtworkUrl(_string(indexed.last.value['url']));
   }
 
   String? _directFormatUrl(Map<String, dynamic> format) {

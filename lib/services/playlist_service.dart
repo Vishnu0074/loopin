@@ -234,11 +234,12 @@ class PlaylistService {
     ));
   }
 
-  Future<void> addSong(int id, Song song) =>
+  Future<bool> addSong(int id, Song song) =>
       _serializePlaylistMutation(() async {
         final songs = await _local.playlistSongs(id);
-        if (songs.any((item) => item.id == song.id)) return;
+        if (songs.any((item) => item.id == song.id)) return false;
         await _local.savePlaylistSongs(id, [...songs, song]);
+        return true;
       });
 
   Future<void> removeSong(int id, String songId) =>
@@ -343,7 +344,7 @@ class PlaylistService {
 
   Future<Map<String, dynamic>> poolDetail(int id) => detail(id);
 
-  Future<void> addPoolSong(int id, Song song) => addSong(id, song);
+  Future<bool> addPoolSong(int id, Song song) => addSong(id, song);
 
   Future<void> removePoolSong(int id, String songId) => removeSong(id, songId);
 

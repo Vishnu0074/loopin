@@ -100,10 +100,15 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
 
   Future<void> _importRemoteLibraryInBackground() async {
     try {
-      await repository.importRemoteLibraryOnce();
-      if (!isClosed) add(const LibraryRefreshed());
+      final imported = await repository.importRemoteLibraryOnce();
+      if (imported && !isClosed) {
+        add(const LibraryRefreshed());
+      } else {
+        _remoteImportStarted = false;
+      }
     } catch (_) {
-      // Retry on the next app launch; local library remains authoritative.
+      _remoteImportStarted = false;
+      // A later library refresh can retry; local data remains authoritative.
     }
   }
 

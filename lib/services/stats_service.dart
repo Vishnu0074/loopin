@@ -4,9 +4,7 @@ import 'dart:convert';
 import 'app_storage.dart';
 
 import '../models/song.dart';
-import 'auth_service.dart';
 import 'local_music_store.dart';
-import 'realtime_player_service.dart';
 
 class StatsService {
   static final StatsService _instance = StatsService._internal();
@@ -14,7 +12,6 @@ class StatsService {
   StatsService._internal();
 
   final _storage = AppStorage();
-  final _api = AuthService();
   static const _statsKey = 'loopin_cached_listening_stats';
   static const _localTrackingKey = 'loopin_local_listening_tracking';
 
@@ -26,7 +23,6 @@ class StatsService {
   Song? _activeSong;
   String? _activeSessionId;
   Future<void> _localWriteJob = Future<void>.value();
-  Future<void>? _pendingSyncJob;
 
   /// Counts only forward-moving playback time, not wall-clock time while paused.
   Future<void> recordActiveProgress(Duration position, Song? song) async {
@@ -217,31 +213,7 @@ class StatsService {
         dailyPlays[todayStr] = currentCount + 1;
       }
 
-      final pendingEvents = List<Map<String, dynamic>>.from(
-        (map['pending_events'] as List? ?? const []).whereType<Map>().map(
-          (item) => Map<String, dynamic>.from(item),
-        ),
-      );
-      if (seconds > 0 || eventType == 'complete' || eventType == 'skip') {
-        final eventId = '${now.microsecondsSinceEpoch}-${song.id.hashCode}';
-        pendingEvents.add({
-          'event_id': eventId,
-          'song_id': song.id,
-          'title': song.title,
-          'artist': song.artist,
-          'album': song.album ?? '',
-          'event_type': eventType,
-          'position_seconds': eventPositionSeconds ?? seconds.toDouble(),
-          'duration_seconds': eventDurationSeconds ?? seconds.toDouble(),
-          'metadata': {
-            'client_event_id': eventId,
-            if (sessionId != null) 'session_id': sessionId,
-            'image_url': song.imageUrl,
-            'genre': song.genre ?? '',
-            'language': song.language ?? '',
-          },
-        });
-      }
+
 
       final updated = {
         'total_seconds': totalSeconds + seconds,
@@ -252,7 +224,6 @@ class StatsService {
         'streak_hours': hourStreak,
         'song_plays': songPlays,
         'daily_plays': dailyPlays,
-        'pending_events': pendingEvents,
       };
       await _storage.write(
         key: _localTrackingKey,
@@ -293,86 +264,11 @@ class StatsService {
 
   /// Upload persisted listening events with stable IDs. The server
   /// deduplicates retries, making offline recovery safe.
-  Future<void> syncPendingProgress() {
-    final existing = _pendingSyncJob;
-    if (existing != null) return existing;
-    final job = _syncPendingProgress();
-    _pendingSyncJob = job;
-    return job.whenComplete(() {
-      _pendingSyncJob = null;
-    });
-  }
+  /// Listening history and statistics are device-owned in local-first mode.
+  /// No periodic API upload or heartbeat is required to keep them accurate.
+  Future<void> syncPendingProgress() async {}
 
-  Future<void> _syncPendingProgress() async {
-    await _localWriteJob;
-    await RealtimePlayerService().initializeMode();
-    if (RealtimePlayerService().standaloneMode) return;
-    // Guest listening remains local; never submit an offline queue under a
-    // different account or force an unauthenticated session refresh.
-    final token = await _api.accessToken();
-    if (token == null || token.isEmpty) return;
-    try {
-      // One request per three-minute timer tick. A larger offline backlog
-      // is drained gradually by subsequent ticks instead of burst-uploading.
-      final raw = await _storage.read(key: _localTrackingKey);
-      if (raw == null) return;
-      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      final pending = (map['pending_events'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-      if (pending.isEmpty) return;
-
-        // Upload in bounded batches rather than one HTTP request per 15s
-        // segment. This makes recovery after days offline practical.
-      final batch = pending.take(50).toList();
-      final response = await _api.post('/listening/events/', {
-          'events': batch.map((event) => {
-            'song_id': event['song_id'],
-            'title': event['title'] ?? '',
-            'artist': event['artist'] ?? '',
-            'album': event['album'] ?? '',
-            'event_type': event['event_type']?.toString() ?? 'progress',
-            'position_seconds': event['position_seconds'] ?? 0,
-            'duration_seconds': event['duration_seconds'] ?? 0,
-            'metadata': Map<String, dynamic>.from(
-              event['metadata'] as Map? ?? const {},
-            ),
-          }).toList(),
-        });
-      final processedIds = (response['processed_ids'] as List? ?? const [])
-          .map((id) => id.toString())
-          .toSet();
-      if (processedIds.isEmpty) return;
-
-      final latestRaw = await _storage.read(key: _localTrackingKey);
-      if (latestRaw == null) return;
-      final latest = Map<String, dynamic>.from(jsonDecode(latestRaw) as Map);
-      final latestPending = (latest['pending_events'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .where((item) => !processedIds.contains(item['event_id']?.toString()))
-          .toList();
-      latest['pending_events'] = latestPending;
-      await _storage.write(
-        key: _localTrackingKey,
-        value: jsonEncode(latest),
-      );
-    } catch (_) {
-      // Preserve every unacknowledged event for the next resume/homepage sync.
-    }
-  }
-
-  /// Poll the authenticated listening stats endpoint separately from the
-  /// three-minute batched listening-event uploads.
-  /// Guests are intentionally excluded because their listening data is local.
-  Future<void> sendHeartbeat() async {
-    await RealtimePlayerService().initializeMode();
-    if (RealtimePlayerService().standaloneMode) return;
-    final token = await _api.accessToken();
-    if (token == null || token.isEmpty) return;
-    await _api.get('/listening/stats/');
-  }
+  Future<void> sendHeartbeat() async {}
 
   /// Builds the listening dashboard entirely from on-device aggregates.
   /// This is intentionally independent of Django so the home screen works offline.

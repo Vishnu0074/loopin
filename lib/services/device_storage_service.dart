@@ -25,7 +25,7 @@ class DeviceStorageService {
     final backup = await LocalMusicStore().exportBackup();
     return await _channel.invokeMethod<bool>('exportBackup', {
       'json': const JsonEncoder.withIndent('  ').convert(backup),
-    });
+    }) ?? false;
   }
 
   Future<bool> importBackup() async {

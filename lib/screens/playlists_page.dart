@@ -273,8 +273,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                     const SizedBox(height: 4),
                     Text(
                       showOwner
-                          ? ' songs · '
-                          : ' songs · ',
+                          ? '${p.songCount} songs · ${p.owner ?? 'Loopin'}'
+                          : '${p.songCount} songs',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: AppColors.muted, fontSize: 13),
@@ -298,7 +298,11 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         child: p.imageUrl == null || p.imageUrl!.isEmpty ? Icon(p.isPublic ? Icons.public : Icons.lock_outline) : null,
       ),
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(showOwner ? ' songs · ' : ' songs · '),
+      subtitle: Text(
+        showOwner
+            ? '${p.songCount} songs · ${p.owner ?? 'Loopin'}'
+            : '${p.songCount} songs',
+      ),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => _openPlaylist(p),
     ),
@@ -318,14 +322,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   List<PlaylistSong> _songs = [];
   bool _loading = true;
   bool _canEdit = true;
+  late String _playlistName;
   bool _isPublic = false;
   bool _updatingVisibility = false;
-  late String _playlistName;
 
   @override
   void initState() {
     super.initState();
     _isPublic = widget.playlist.isPublic;
+    _canEdit = widget.playlist.canEdit;
     _playlistName = widget.playlist.name;
     _load();
   }
@@ -366,15 +371,29 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
-    if (!_canEdit) return;
-    if (newIndex > oldIndex) newIndex--;
-    final x = _songs.removeAt(oldIndex);
-    _songs.insert(newIndex, x);
-    setState(() {});
+    if (!_canEdit ||
+        oldIndex < 0 ||
+        oldIndex >= _songs.length ||
+        newIndex < 0 ||
+        newIndex >= _songs.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final previous = List<PlaylistSong>.of(_songs);
+    final reordered = List<PlaylistSong>.of(_songs);
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    setState(() => _songs = reordered);
     try {
-      context.read<LibraryBloc>().add(PlaylistReordered(widget.playlist.id, _songs.map((x) => x.songId).toList()));
-    } catch (_) {
-      _load();
+      await _api.reorder(
+        widget.playlist.id,
+        reordered.map((song) => song.songId).toList(),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _songs = previous);
+        LoopinSnackBar.show(context, 'Could not save playlist order: $error');
+      }
     }
   }
 
@@ -400,6 +419,82 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: _playlistName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename playlist'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+          decoration: const InputDecoration(labelText: 'Playlist name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              controller.text.trim(),
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null || result.trim().isEmpty ||
+        result.trim() == _playlistName) {
+      return;
+    }
+    try {
+      await _api.renamePlaylist(widget.playlist.id, result);
+      if (!mounted) return;
+      setState(() => _playlistName = result.trim());
+      context.read<LibraryBloc>().add(const LibraryRefreshed());
+      LoopinSnackBar.show(context, 'Playlist renamed.');
+    } catch (error) {
+      if (mounted) LoopinSnackBar.show(context, 'Could not rename playlist: $error');
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete playlist?'),
+        content: Text(
+          'Delete "$_playlistName" and its saved song list from this device? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _api.deletePlaylist(widget.playlist.id);
+      if (!mounted) return;
+      context.read<LibraryBloc>().add(const LibraryRefreshed());
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) LoopinSnackBar.show(context, 'Could not delete playlist: $error');
+    }
+  }
+
   Future<void> _setPublic(bool isPublic) async {
     if (!_canEdit || _updatingVisibility || _isPublic == isPublic) return;
     final previous = _isPublic;
@@ -412,7 +507,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       if (mounted) {
         LoopinSnackBar.show(
           context,
-          isPublic ? 'Playlist published' : 'Playlist made private',
+          isPublic
+              ? 'Public visibility saved on this device.'
+              : 'Playlist set to private on this device.',
         );
       }
     } catch (error) {
@@ -425,68 +522,44 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
-  Future<void> _renamePlaylist() async {
-    final controller = TextEditingController(text: _playlistName);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Rename playlist'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 120,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Playlist name'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (name == null || name.isEmpty || name == _playlistName || !mounted) return;
-    context.read<LibraryBloc>().add(PlaylistRenamed(widget.playlist.id, name));
-    setState(() => _playlistName = name);
-  }
-
-  Future<void> _deletePlaylist() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete playlist?'),
-        content: Text('“$_playlistName” will be removed from this device. This cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    context.read<LibraryBloc>().add(PlaylistDeleted(widget.playlist.id));
-    Navigator.pop(context);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(_playlistName),
         actions: [
-          if (_canEdit) IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
+          if (_canEdit)
+            IconButton(
+              tooltip: 'Add songs',
+              onPressed: _add,
+              icon: const Icon(Icons.add_rounded),
+            ),
           if (_canEdit)
             PopupMenuButton<String>(
               onSelected: (value) {
-                if (value == 'rename') _renamePlaylist();
-                if (value == 'delete') _deletePlaylist();
+                if (value == 'rename') {
+                  _rename();
+                } else if (value == 'delete') {
+                  _delete();
+                }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'rename', child: Text('Rename playlist')),
-                PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
+                PopupMenuItem(
+                  value: 'rename',
+                  child: ListTile(
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Rename'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline_rounded),
+                    title: Text('Delete'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
               ],
             ),
         ],
@@ -535,8 +608,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                               ),
                               subtitle: Text(
                                 _isPublic
-                                    ? 'Anyone can find and play it.'
-                                    : 'Make this playlist visible to everyone.',
+                                    ? 'Public visibility is saved locally; cloud publishing is not enabled.'
+                                    : 'Keep this playlist private on this device.',
                               ),
                               value: _isPublic,
                               onChanged: _updatingVisibility
@@ -580,8 +653,31 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                         ? IconButton(
                                             icon: const Icon(Icons.remove_circle_outline),
                                             onPressed: () async {
-                                              context.read<LibraryBloc>().add(PlaylistSongRemoved(widget.playlist.id, s.songId));
-                                              setState(() => _songs.removeWhere((item) => item.songId == s.songId));
+                                              final previous = List<PlaylistSong>.of(_songs);
+                                              setState(() {
+                                                _songs = _songs
+                                                    .where((item) => item.songId != s.songId)
+                                                    .toList();
+                                              });
+                                              try {
+                                                await _api.removeSong(
+                                                  widget.playlist.id,
+                                                  s.songId,
+                                                );
+                                                if (mounted) {
+                                                  context.read<LibraryBloc>().add(
+                                                    const LibraryRefreshed(),
+                                                  );
+                                                }
+                                              } catch (error) {
+                                                if (mounted) {
+                                                  setState(() => _songs = previous);
+                                                  LoopinSnackBar.show(
+                                                    context,
+                                                    'Could not remove song: $error',
+                                                  );
+                                                }
+                                              }
                                             },
                                           )
                                         : null,
@@ -624,6 +720,24 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
   void initState() {
     super.initState();
     _loadSources();
+    _loadExistingIds();
+  }
+
+  Future<void> _loadExistingIds() async {
+    try {
+      final detail = await widget.api.detail(widget.playlistId);
+      final rows = (detail['songs'] as List? ?? const [])
+          .whereType<Map>();
+      if (!mounted) return;
+      setState(() {
+        _addedIds.addAll(
+          rows.map((row) => row['song_id']?.toString() ?? '')
+              .where((id) => id.isNotEmpty),
+        );
+      });
+    } catch (_) {
+      // The add action still performs a duplicate-safe local write.
+    }
   }
 
   Future<void> _loadSources() async {
@@ -700,13 +814,21 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     if (song.id.isEmpty || _addedIds.contains(song.id)) return;
     setState(() => _addedIds.add(song.id));
     try {
-      context.read<LibraryBloc>().add(PlaylistSongAdded(widget.playlistId, song));
-      _changed = true;
-      if (mounted) LoopinSnackBar.show(context, 'Adding to playlist…');
-    } catch (e) {
+      final added = await widget.api.addSongIfAbsent(widget.playlistId, song);
+      if (!mounted) return;
+      _changed = _changed || added;
+      if (added) {
+        try {
+          context.read<LibraryBloc>().add(const LibraryRefreshed());
+        } catch (_) {}
+        LoopinSnackBar.show(context, 'Added to playlist.');
+      } else {
+        LoopinSnackBar.show(context, 'This song is already in the playlist.');
+      }
+    } catch (error) {
       if (mounted) {
         setState(() => _addedIds.remove(song.id));
-        LoopinSnackBar.show(context, e.toString());
+        LoopinSnackBar.show(context, 'Could not add song: $error');
       }
     }
   }

@@ -507,7 +507,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       if (mounted) {
         LoopinSnackBar.show(
           context,
-          isPublic ? 'Playlist published' : 'Playlist made private',
+          isPublic
+              ? 'Public visibility saved on this device.'
+              : 'Playlist set to private on this device.',
         );
       }
     } catch (error) {

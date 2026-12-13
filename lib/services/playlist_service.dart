@@ -12,6 +12,97 @@ class PlaylistService {
 
   Future<List<Playlist>> list() => _local.playlists();
 
+  /// One-time import for users upgrading from the old server-backed library.
+  /// The UI loads local data first; this migration runs afterward and is never
+  /// required for offline startup.
+  Future<void> importRemoteLibraryOnce() async {
+    if (await _local.hasImportedRemoteLibrary()) return;
+    final token = await _api.accessToken();
+    if (token == null || token.isEmpty) return;
+
+    final data = await _api.get('/playlists/');
+    final ownRows = (data['playlists'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    final publicRows = (data['public_playlists'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    final existing = await _local.playlists();
+    final imported = [...ownRows, ...publicRows]
+        .map(Playlist.fromJson)
+        .toList();
+    await _local.savePlaylists([...existing, ...imported]);
+
+    for (final row in ownRows) {
+      final id = (row['id'] as num?)?.toInt();
+      if (id == null) continue;
+      try {
+        final detail = await _api.get('/playlists/$id/');
+        final songs = (detail['songs'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) {
+              final metadata = item['metadata'] is Map
+                  ? Map<String, dynamic>.from(item['metadata'] as Map)
+                  : <String, dynamic>{};
+              return Song(
+                id: item['song_id']?.toString() ??
+                    item['id']?.toString() ?? '',
+                title: item['title']?.toString() ?? '',
+                artist: item['artist']?.toString() ?? 'Unknown Artist',
+                album: item['album']?.toString(),
+                subtitle: item['subtitle']?.toString(),
+                imageUrl: item['image_url']?.toString() ??
+                    item['cover_image']?.toString() ?? '',
+                mediaUrl: '',
+                durationSeconds:
+                    (metadata['duration_seconds'] as num?)?.toInt(),
+                language: metadata['language']?.toString(),
+                genre: metadata['genre']?.toString(),
+              );
+            })
+            .where((song) => song.id.isNotEmpty)
+            .toList();
+        await _local.savePlaylistSongs(id, songs);
+      } catch (_) {
+        // Keep the playlist metadata; details can be fetched when opened.
+      }
+    }
+
+    final likesResponse = await _api.get('/listening/likes/');
+    final importedLikes = (likesResponse['likes'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Song(
+          id: row['song_id']?.toString() ?? '',
+          title: row['title']?.toString() ?? '',
+          artist: row['artist']?.toString() ?? 'Unknown Artist',
+          album: row['album']?.toString(),
+          imageUrl: row['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        ))
+        .where((song) => song.id.isNotEmpty)
+        .toList();
+    await _local.saveLikedSongs([
+      ...importedLikes,
+      ...await _local.likedSongs(),
+    ]);
+
+    try {
+      final historyResponse =
+          await _api.get('/listening/history/?page=1&page_size=40');
+      final historyRows = (historyResponse['items'] ??
+              historyResponse['results'] ??
+              const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      await _local.importHistoryRows(historyRows);
+    } catch (_) {}
+
+    await _local.markRemoteLibraryImported();
+  }
+
   Future<List<Playlist>> publicList() async {
     final cached = (await _local.playlists())
         .where((playlist) => playlist.isPublic)

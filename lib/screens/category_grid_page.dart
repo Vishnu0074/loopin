@@ -3,7 +3,7 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/youtube_music_catalog.dart';
-import '../services/service_config_service.dart';
+import '../services/local_music_store.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
@@ -40,7 +40,6 @@ class CategoryGridPage extends StatefulWidget {
 class _CategoryGridPageState extends State<CategoryGridPage> {
   final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
-  final _services = ServiceConfigService();
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
 
@@ -100,31 +99,26 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Future<void> _loadInitial() async {
-    final hasCachedSongs = widget.initialSongs.isNotEmpty;
+    final localSections = await LocalMusicStore().homepageSections();
+    final cachedSongs = _deduplicate([
+      ...widget.initialSongs,
+      ...(localSections[widget.query] ?? const <Song>[]),
+    ]);
     setState(() {
-      _songs = _deduplicate(widget.initialSongs);
-      _filteredSongs = _songs;
-      _loading = !hasCachedSongs;
+      _songs = cachedSongs;
+      _filteredSongs = cachedSongs;
+      _loading = cachedSongs.isEmpty;
       _error = null;
       _currentPage = 1;
-      _hasMore = hasCachedSongs;
+      _hasMore = cachedSongs.isNotEmpty;
     });
-
-    if (!await _services.enabled('search')) {
-      if (hasCachedSongs) return;
-      final msg = await _services.message('search');
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = msg;
-        });
-      }
-      return;
-    }
 
     try {
       final results = await _api.searchPage(widget.query, page: 1, limit: 30);
       final deduplicated = _deduplicate(results);
+      if (deduplicated.isNotEmpty) {
+        await LocalMusicStore().saveHomepageSection(widget.query, deduplicated);
+      }
       if (mounted) {
         setState(() {
           _songs = deduplicated;

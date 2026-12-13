@@ -392,3 +392,8 @@ WEB_REMIX and direct stream extraction are unofficial and unstable. A successful
 ### Flutter Web playback caveat
 
 The Flutter Web app still shares the `just_audio` playback path and therefore attempts the direct stream resolver. This is not yet verified in a browser: `youtube_explode_dart` can encounter browser CORS restrictions when resolving YouTube pages/streams, and a server-side media proxy would add bandwidth and compliance concerns. The Django-hosted browser player is the current embedded-player path. A separate Flutter Web IFrame playback adapter is still required before claiming full Flutter Web playback parity.
+
+
+## Local-first user data
+
+The local-first storage, compact song metadata model, homepage section cache, 40-song history, on-device listening statistics and one-time migration from the old server library are documented separately in [LOCAL_FIRST_MUSIC_ARCHITECTURE.md](LOCAL_FIRST_MUSIC_ARCHITECTURE.md). YouTube remains the online discovery/stream provider; it is not the storage layer for Loopin's likes, playlists or listening history.

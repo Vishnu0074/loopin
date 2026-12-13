@@ -151,32 +151,9 @@ class PlaylistService {
     if (matches.isEmpty) throw StateError('Playlist not found locally.');
     final playlist = matches.first;
     var songs = await _local.playlistSongs(id);
-    if (songs.isEmpty && id > 0) {
-      try {
-        final remote = await _api.get('/playlists/$id/');
-        songs = (remote['songs'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) {
-              final metadata = item['metadata'] is Map
-                  ? Map<String, dynamic>.from(item['metadata'] as Map)
-                  : <String, dynamic>{};
-              return Song(
-                id: item['song_id']?.toString() ?? item['id']?.toString() ?? '',
-                title: item['title']?.toString() ?? '',
-                artist: item['artist']?.toString() ?? 'Unknown Artist',
-                album: item['album']?.toString(),
-                imageUrl: item['image_url']?.toString() ?? '',
-                mediaUrl: '',
-                durationSeconds: (metadata['duration_seconds'] as num?)?.toInt(),
-                language: metadata['language']?.toString(),
-                genre: metadata['genre']?.toString(),
-              );
-            })
-            .where((song) => song.id.isNotEmpty)
-            .toList();
-        await _local.savePlaylistSongs(id, songs);
-      } catch (_) {}
-    }
+    // Playlist contents are always read from the local store. The one-time
+    // account migration is responsible for importing legacy remote playlists;
+    // opening a playlist must never wait for a network timeout while offline.
     return {
       'id': playlist.id,
       'name': playlist.name,

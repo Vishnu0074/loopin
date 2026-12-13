@@ -116,7 +116,7 @@ function ensureYouTubePlayer(){
 function youtubeVideoId(song){
   const id=String(song?.id||'').trim();
   if(id.startsWith('ytm:'))return id.slice(4);
-  return /^[A-Za-z0-9_-]{11}$/.test(id)?id:'';
+  return '';
 }
 let musicSearchBusy=false,musicSearchRequest=0,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
 let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;

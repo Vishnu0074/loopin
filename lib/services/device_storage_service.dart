@@ -18,27 +18,28 @@ class DeviceStorageService {
     return result ?? {'bytes': 0, 'count': 0};
   }
 
-  Future<void> exportBackup() async {
+  Future<bool> exportBackup() async {
     if (kIsWeb) {
       throw UnsupportedError('Device backup export is available in the Android app.');
     }
     final backup = await LocalMusicStore().exportBackup();
-    await _channel.invokeMethod<void>('exportBackup', {
+    return await _channel.invokeMethod<bool>('exportBackup', {
       'json': const JsonEncoder.withIndent('  ').convert(backup),
     });
   }
 
-  Future<void> importBackup() async {
+  Future<bool> importBackup() async {
     if (kIsWeb) {
       throw UnsupportedError('Device backup import is available in the Android app.');
     }
     final raw = await _channel.invokeMethod<String>('importBackup');
-    if (raw == null || raw.isEmpty) return;
+    if (raw == null || raw.isEmpty) return false;
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Invalid Loopin backup file.');
     }
     await LocalMusicStore().importBackup(decoded);
+    return true;
   }
 
   Future<void> downloadAuthorizedAudio({

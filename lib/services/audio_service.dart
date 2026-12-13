@@ -399,13 +399,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     _audioLog.info(
       'AUDIO repeat-one completed: ${song.id}; recording another play',
     );
-    if (!song.id.startsWith('ytm:')) {
-      _recommendations.recordPlay(song);
-      _recommendations.recordCompletion(
-        song,
-        sessionId: StatsService().activeSessionId,
-      );
-    }
+    _recommendations.recordPlay(song);
+    _recommendations.recordCompletion(
+      song,
+      sessionId: StatsService().activeSessionId,
+    );
     unawaited(StatsService().recordSongPlayed(song));
 
     // Listen Together uses this event to restart listener playback at the same

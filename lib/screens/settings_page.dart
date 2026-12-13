@@ -173,8 +173,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: _modeLoading
                         ? 'Checking connection mode…'
                         : _standaloneMode
-                        ? 'WebSockets disabled · Playback stays on this device'
-                        : 'Connected for remote playback and Sync rooms',
+                        ? 'Realtime sync off · Background refresh every 30 minutes'
+                        : 'Realtime player, Sync rooms and frequent updates enabled',
                     value: _standaloneMode,
                     onChanged: _modeLoading || _modeUpdating
                         ? null

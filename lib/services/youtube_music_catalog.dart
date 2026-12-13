@@ -11,6 +11,10 @@ class YouTubeMusicCatalog {
 
   final YouTubeMusicService _service;
   final Map<String, String?> _continuations = {};
+  static final Map<String, String> _canonicalIds = {};
+
+  static String canonicalIdFor(Song song) =>
+      _canonicalIds[song.id] ?? song.id;
 
   Future<List<Song>> searchPage(
     String query, {
@@ -69,8 +73,10 @@ class YouTubeMusicCatalog {
       final match = _bestMatch(song, candidates);
       if (match == null) return null;
       videoId = _videoId(match.id);
+      if (videoId != null) _canonicalIds[song.id] = match.id;
     }
     if (videoId == null) return null;
+    _canonicalIds.putIfAbsent(song.id, () => 'ytm:$videoId');
     return _service.resolveStream(videoId);
   }
 

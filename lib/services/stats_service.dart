@@ -5,6 +5,7 @@ import 'app_storage.dart';
 
 import '../models/song.dart';
 import 'auth_service.dart';
+import 'realtime_player_service.dart';
 
 class StatsService {
   static final StatsService _instance = StatsService._internal();
@@ -295,6 +296,7 @@ class StatsService {
 
   Future<void> _syncPendingProgress() async {
     await _localWriteJob;
+    if (RealtimePlayerService().standaloneMode) return;
     // Guest listening remains local; never submit an offline queue under a
     // different account or force an unauthenticated session refresh.
     final token = await _api.accessToken();
@@ -355,6 +357,7 @@ class StatsService {
   /// three-minute batched listening-event uploads.
   /// Guests are intentionally excluded because their listening data is local.
   Future<void> sendHeartbeat() async {
+    if (RealtimePlayerService().standaloneMode) return;
     final token = await _api.accessToken();
     if (token == null || token.isEmpty) return;
     await _api.get('/listening/stats/');
@@ -364,7 +367,14 @@ class StatsService {
     await _localWriteJob;
     var remote = <String, dynamic>{};
     try {
-      remote = await _api.get('/listening/stats/');
+      if (!RealtimePlayerService().standaloneMode) {
+        remote = await _api.get('/listening/stats/');
+      } else {
+        final cached = await _storage.read(key: _statsKey);
+        if (cached != null) {
+          remote = Map<String, dynamic>.from(jsonDecode(cached) as Map);
+        }
+      }
       if (remote.isNotEmpty) {
         await _storage.write(key: _statsKey, value: jsonEncode(remote));
       }

@@ -86,3 +86,8 @@ The local library and statistics do not require WebSockets. Listen Together can 
 - Regression: Listen Together when enabled, background playback, queue refill and account logout/login behavior.
 
 This branch has been edited remotely; Flutter analysis, Android/Web builds and device-level tests have not yet been run.
+
+
+## YouTube policy warning
+
+The current WEB_REMIX discovery and direct stream resolver are unofficial reverse-engineered integrations. Local caching does not make them an approved YouTube integration. YouTube's published Developer Policies prohibit scraping YouTube applications, accessing API Data through non-API technology, and background playback through YouTube API clients; they also restrict storing audiovisual copies and offline playback without prior written approval. The current SimpMusic-style provider path therefore carries material policy and service-availability risk and must not be described as an officially supported or policy-cleared production integration. See the [YouTube API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies).

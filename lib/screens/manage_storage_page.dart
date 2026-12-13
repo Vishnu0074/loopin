@@ -210,6 +210,16 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
                         _storageTile(palette, Icons.download_for_offline_outlined,
                             'Audio downloads', _downloadBytes,
                             subtitle: '$_downloadCount files in Music/Loopin'),
+                        _divider(palette),
+                        ListTile(
+                          leading: Icon(Icons.settings_applications_outlined, color: palette.text),
+                          title: Text('Other app data', style: TextStyle(color: palette.text)),
+                          subtitle: Text(
+                            'Theme and playback preferences are stored separately',
+                            style: TextStyle(color: palette.muted, fontSize: 12),
+                          ),
+                          trailing: Text('Not measured', style: TextStyle(color: palette.muted, fontSize: 12)),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 24),

@@ -204,7 +204,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!force) {
       final raw = await _storage.read(key: _homeRemoteRefreshKey);
       final lastRefresh = raw == null ? null : DateTime.tryParse(raw);
-      if (lastRefresh != null &&
+      final cachedSections = await LocalMusicStore().homepageSections();
+      if (cachedSections.isNotEmpty &&
+          lastRefresh != null &&
           now.difference(lastRefresh) < _homeRemoteRefreshInterval) {
         return;
       }
@@ -3020,25 +3022,17 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
       return;
     }
     _CategoryThumbnail._pending.add(query);
-    () async {
-      try {
-        var songs = (await LocalMusicStore().homepageSections())[query] ?? const <Song>[];
-        if (songs.isEmpty) {
-          songs = await YouTubeMusicCatalog().searchPage(query, limit: 8);
-          if (songs.isNotEmpty) {
-            await LocalMusicStore().saveHomepageSection(query, songs);
-          }
-        }
-        _CategoryThumbnail._pending.remove(query);
-        if (mounted && songs.isNotEmpty && songs.first.imageUrl.isNotEmpty) {
-          setState(() {
-            _CategoryThumbnail._cache[query] = songs.first.imageUrl;
-          });
-        }
-      } catch (_) {
-        _CategoryThumbnail._pending.remove(query);
+    LocalMusicStore().homepageSections().then((sections) {
+      _CategoryThumbnail._pending.remove(query);
+      final songs = sections[query] ?? const <Song>[];
+      if (mounted && songs.isNotEmpty && songs.first.imageUrl.isNotEmpty) {
+        setState(() {
+          _CategoryThumbnail._cache[query] = songs.first.imageUrl;
+        });
       }
-    }();
+    }).catchError((_) {
+      _CategoryThumbnail._pending.remove(query);
+    });
   }
 
   @override

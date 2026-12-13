@@ -893,6 +893,147 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
+  Future<bool> _recoverFromUnplayableSelection(
+    Song failedSong, {
+    List<Song>? context,
+    required int selectionGeneration,
+  }) async {
+    if (!_realtime.isPlaybackOwner ||
+        selectionGeneration != _playSelectionGeneration) {
+      return false;
+    }
+
+    final candidates = <Song>[];
+    final seen = <String>{failedSong.id};
+    void addCandidates(Iterable<Song> songs) {
+      for (final candidate in songs) {
+        if (candidate.id == failedSong.id ||
+            Song.isBlockedAlbum(candidate.album) ||
+            !seen.add(candidate.id) ||
+            TrackNormalizer.isDuplicate(candidate, failedSong)) {
+          continue;
+        }
+        candidates.add(candidate);
+      }
+    }
+
+    if (context != null && context.isNotEmpty) {
+      final selectedIndex = context.indexWhere(
+        (item) =>
+            item.id == failedSong.id ||
+            TrackNormalizer.isDuplicate(item, failedSong),
+      );
+      if (selectedIndex >= 0) {
+        addCandidates(context.skip(selectedIndex + 1));
+        addCandidates(context.take(selectedIndex));
+      } else {
+        addCandidates(context);
+      }
+    }
+
+    // A failed initial selection has no current queue to refill from. Ask the
+    // active recommendation engine for alternatives using the failed song as
+    // the seed, then try those candidates until one resolves successfully.
+    if (candidates.length < 8) {
+      try {
+        final discovered = await _recommendations.buildRecommendations(
+          failedSong,
+          limit: 30,
+          currentQueue: _queue,
+        );
+        if (selectionGeneration != _playSelectionGeneration) return false;
+        addCandidates(discovered);
+      } catch (error) {
+        _audioLog.warning(
+          'AUDIO recovery recommendation discovery failed: $error',
+        );
+      }
+    }
+
+    if (candidates.isEmpty) {
+      _audioLog.warning(
+        'AUDIO recovery found no alternatives for ${failedSong.id}.',
+      );
+      return false;
+    }
+
+    for (var index = 0; index < candidates.length && index < 12; index++) {
+      if (!_realtime.isPlaybackOwner ||
+          selectionGeneration != _playSelectionGeneration) {
+        return false;
+      }
+      final candidate = candidates[index];
+      try {
+        Song playable = candidate;
+        final localCopy = await LocalMusicStore()
+            .downloadedSongFor(candidate.id)
+            .catchError((Object _) => null);
+        if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+          playable = localCopy;
+        } else {
+          final mediaUrl = _isLocalMediaUrl(candidate.mediaUrl)
+              ? candidate.mediaUrl
+              : await _resolvePlaybackUrl(
+                  candidate,
+                  quality: _audioSettings.quality,
+                );
+          if (mediaUrl == null || mediaUrl.isEmpty) {
+            _audioLog.warning(
+              'AUDIO recovery skipped unavailable candidate: ${candidate.id}',
+            );
+            continue;
+          }
+          playable = Song(
+            id: candidate.id,
+            title: TrackNormalizer.unescapeHtml(candidate.title),
+            artist: TrackNormalizer.unescapeHtml(candidate.artist),
+            album: candidate.album != null
+                ? TrackNormalizer.unescapeHtml(candidate.album!)
+                : null,
+            imageUrl: candidate.imageUrl,
+            mediaUrl: mediaUrl,
+            isrc: candidate.isrc,
+            language: candidate.language,
+            durationSeconds: candidate.durationSeconds,
+            tempo: candidate.tempo,
+            genre: candidate.genre,
+            lyricsId: candidate.lyricsId,
+          );
+        }
+
+        if (selectionGeneration != _playSelectionGeneration) return false;
+        await setQueue(
+          [playable],
+          selectionGeneration: selectionGeneration,
+          generateRecommendations: false,
+        );
+        if (selectionGeneration != _playSelectionGeneration) return false;
+
+        final activePlayer = await player;
+        unawaited(
+          activePlayer.play().catchError((Object error, StackTrace stack) {
+            _audioLog.error('AUDIO recovered playback failed: $error');
+          }),
+        );
+        _pendingRecommendationCandidates = candidates.skip(index + 1).toList();
+        _audioLog.success(
+          'AUDIO recovered with alternative track: ${playable.id}',
+        );
+        unawaited(_ensureRecommendations(force: true));
+        return true;
+      } catch (error) {
+        _audioLog.warning(
+          'AUDIO recovery candidate failed (${candidate.id}): $error',
+        );
+      }
+    }
+
+    _audioLog.warning(
+      'AUDIO recovery exhausted ${candidates.length} alternatives.',
+    );
+    return false;
+  }
+
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (Song.isBlockedAlbum(song.album)) {
       throw StateError('This album is unavailable on Loopin.');
@@ -953,6 +1094,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioLog.error(
         'AUDIO stream resolution failed after ${startupTimer.elapsedMilliseconds}ms: $error',
       );
+      final recovered = await _recoverFromUnplayableSelection(
+        song,
+        context: context,
+        selectionGeneration: selectionGeneration,
+      );
+      if (recovered) return;
       await _clearLoadingStateAfterStreamFailure(selectionGeneration);
       rethrow;
     }
@@ -961,6 +1108,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
     if (directMediaUrl == null) {
+      final recovered = await _recoverFromUnplayableSelection(
+        song,
+        context: context,
+        selectionGeneration: selectionGeneration,
+      );
+      if (recovered) return;
       await _clearLoadingStateAfterStreamFailure(selectionGeneration);
       throw StateError('No playable stream was found for "${song.title}".');
     }

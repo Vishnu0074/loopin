@@ -190,7 +190,7 @@ class RecommendationService {
       title: row['title']?.toString() ?? '',
       artist: row['artist']?.toString() ?? 'Unknown Artist',
       album: row['album']?.toString(),
-      imageUrl: row['cover_image']?.toString() ?? '',
+      imageUrl: Song.highQualityArtworkUrl(row['cover_image']?.toString()),
       mediaUrl: '',
       durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
       language: row['language']?.toString(),

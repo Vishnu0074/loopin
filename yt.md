@@ -15,7 +15,8 @@ YouTube Music is now the primary catalogue and discovery provider for Loopin.
 ## Platform playback
 
 - Android: unofficial WEB_REMIX / stream-manifest resolution feeds the existing native audio player. Background playback continues through the existing Android audio service.
-- Web: YouTube IFrame Player API is used for embedded video playback. Browser background behavior and some video restrictions are controlled by YouTube/browser policy.
+- Django-hosted browser player: YouTube IFrame Player API is used for embedded video playback.
+- Flutter Web app: still uses the direct resolver path and is not yet verified because browser CORS can block YouTube extraction requests. A dedicated Flutter IFrame adapter remains a follow-up.
 - Local files: user-owned files remain a separate local playback source.
 
 ## Data retention

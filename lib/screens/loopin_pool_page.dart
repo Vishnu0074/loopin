@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/song.dart';
 import '../services/app_storage.dart';
 import '../services/audio_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 
@@ -158,7 +158,7 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted || request != _request) return;
       try {
-        final results = await MonochromeApi().search(clean, pages: 2, limit: 20);
+        final results = await YouTubeMusicCatalog().search(clean, pages: 2, limit: 20);
         if (!mounted || request != _request) return;
         setState(() {
           _searchResults = results

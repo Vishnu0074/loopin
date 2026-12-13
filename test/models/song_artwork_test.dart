@@ -6,9 +6,9 @@ void main() {
   group('Song.highQualityArtworkUrl', () {
     test('upgrades YouTube Music Google image resize parameters', () {
       const source =
-          'https://lh3.googleusercontent.com/artwork= w120-h120-l90-rj';
+          'https://lh3.googleusercontent.com/artwork=w120-h120-l90-rj';
       expect(
-        Song.highQualityArtworkUrl(source.replaceAll('= ', '=')),
+        Song.highQualityArtworkUrl(source),
         'https://lh3.googleusercontent.com/artwork=w1200-h1200-l90-rj',
       );
     });

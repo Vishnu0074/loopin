@@ -108,7 +108,7 @@ class LyricsService {
             _lyricsLog.success('Lyrics fetched from YouTube Music for: ${song.title}');
             return LyricsData(
               text: synced
-                  ? _clean(lines.map((line) => line.text).join('\\n'))
+                  ? _clean(lines.map((line) => line.text).join('\n'))
                   : cleaned,
               lines: plainLines,
               isSynced: synced,

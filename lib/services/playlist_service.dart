@@ -1,58 +1,149 @@
 import '../models/song.dart';
 import '../models/playlist.dart';
 import 'auth_service.dart';
+import 'local_music_store.dart';
 import 'stats_service.dart';
 
+/// User library operations are local-first and do not require an API session.
+/// Cloud synchronization can be layered on later without blocking local reads.
 class PlaylistService {
-  final AuthService _api=AuthService();
-  Future<List<Playlist>> list() async { final d=await _api.get('/playlists/'); final own=(d['playlists'] as List? ?? const []).whereType<Map>().map((x)=>Playlist.fromJson(Map<String,dynamic>.from(x))); final pub=(d['public_playlists'] as List? ?? const []).whereType<Map>().map((x)=>Playlist.fromJson(Map<String,dynamic>.from(x))); return [...own,...pub]; }
-  Future<List<Playlist>> publicList() async { final d=await _api.get('/playlists/'); return (d['public_playlists'] as List? ?? const []).whereType<Map>().map((x)=>Playlist.fromJson(Map<String,dynamic>.from(x))).toList(); }
-  Future<Playlist> create(String name, {bool isPublic=false}) async { final d=await _api.post('/playlists/',{'name':name,'is_public':isPublic}); return Playlist.fromJson(d); }
-  Future<Map<String,dynamic>> detail(int id) => _api.get('/playlists/$id/');
-  Future<void> setVisibility(int id, {required bool isPublic}) async {
-    await _api.patch('/playlists/$id/', {'is_public': isPublic});
-  }
-  Future<void> addSong(int id,Song s) async { await _api.post('/playlists/$id/songs/',{'song_id':s.id,'title':s.title,'artist':s.artist,'album':s.album??'','image_url':s.imageUrl}); }
-  Future<void> removeSong(int id,String songId) async { await _api.delete('/playlists/$id/songs/?song_id=${Uri.encodeComponent(songId)}'); }
-  Future<void> reorder(int id,List<String> ids) async { await _api.patch('/playlists/$id/reorder/',{'song_ids':ids}); }
-  Future<Map<String,dynamic>> sources() => _api.get('/playlists/sources/');
-  Future<List<Song>> likedSongs() async {
-    final data=await _api.get('/listening/likes/');
-    return (data['likes'] as List? ?? const []).whereType<Map>().map((row)=>Song(
-      id:row['song_id']?.toString()??'',
-      title:row['title']?.toString()??'',
-      artist:row['artist']?.toString()??'Unknown Artist',
-      album:row['album']?.toString(),
-      imageUrl:row['image_url']?.toString()??'',
-      mediaUrl:'',
-    )).where((song)=>song.id.isNotEmpty).toList();
-  }
-  Future<Map<String,dynamic>> historyPage({int page=1,int pageSize=20}) =>
-      _api.get('/listening/history/?page=$page&page_size=$pageSize');
-  Future<bool> toggleLike(Song song) async {
-    final result=await _api.post('/listening/likes/',{
-      'song_id':song.id,'title':song.title,'artist':song.artist,
-      'album':song.album??'','image_url':song.imageUrl,
-    });
-    return result['liked']==true;
-  }
-  Future<Map<String, dynamic>> getOrCreatePool() async {
-    final data = await _api.get('/playlists/');
-    final playlists = (data['playlists'] as List? ?? const [])
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row));
-    final existing = playlists.where(
-      (row) => row['name']?.toString().trim().toLowerCase() == 'loopin pool',
-    );
-    if (existing.isNotEmpty) {
-      return detail((existing.first['id'] as num).toInt());
+  final AuthService _api = AuthService();
+  final LocalMusicStore _local = LocalMusicStore();
+
+  Future<List<Playlist>> list() => _local.playlists();
+
+  Future<List<Playlist>> publicList() async {
+    final cached = (await _local.playlists())
+        .where((playlist) => playlist.isPublic)
+        .toList();
+    try {
+      final data = await _api.get('/playlists/');
+      final remote = (data['public_playlists'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Playlist.fromJson(Map<String, dynamic>.from(row)))
+          .toList();
+      await _local.savePlaylists([...cached, ...remote]);
+      return remote;
+    } catch (_) {
+      return cached;
     }
-    final created = await _api.post('/playlists/', {
-      'name': 'Loopin Pool',
-      'is_public': false,
-    });
-    final id = (created['id'] as num).toInt();
-    return detail(id);
+  }
+
+  Future<Playlist> create(String name, {bool isPublic = false}) =>
+      _local.createPlaylist(name, isPublic: isPublic);
+
+  Future<Map<String, dynamic>> detail(int id) async {
+    final playlist = (await _local.playlists())
+        .where((item) => item.id == id)
+        .firstOrNull;
+    if (playlist == null) throw StateError('Playlist not found locally.');
+    final songs = await _local.playlistSongs(id);
+    return {
+      'id': playlist.id,
+      'name': playlist.name,
+      'song_count': songs.length,
+      'image_url': playlist.imageUrl,
+      'is_public': playlist.isPublic,
+      'can_edit': true,
+      'songs': [
+        for (var index = 0; index < songs.length; index++)
+          {
+            'id': index + 1,
+            'song_id': songs[index].id,
+            'title': songs[index].title,
+            'artist': songs[index].artist,
+            'album': songs[index].album,
+            'image_url': songs[index].imageUrl,
+            'position': index,
+          },
+      ],
+    };
+  }
+
+  Future<void> setVisibility(int id, {required bool isPublic}) async {
+    final current = (await _local.playlists())
+        .where((item) => item.id == id)
+        .firstOrNull;
+    if (current == null) return;
+    await _local.upsertPlaylist(Playlist(
+      id: current.id,
+      name: current.name,
+      imageUrl: current.imageUrl,
+      owner: current.owner,
+      songCount: current.songCount,
+      isPublic: isPublic,
+    ));
+  }
+
+  Future<void> addSong(int id, Song song) async {
+    final songs = await _local.playlistSongs(id);
+    if (songs.any((item) => item.id == song.id)) return;
+    await _local.savePlaylistSongs(id, [...songs, song]);
+  }
+
+  Future<void> removeSong(int id, String songId) async {
+    final songs = await _local.playlistSongs(id);
+    await _local.savePlaylistSongs(
+      id,
+      songs.where((song) => song.id != songId).toList(),
+    );
+  }
+
+  Future<void> reorder(int id, List<String> ids) async {
+    final songs = await _local.playlistSongs(id);
+    final byId = {for (final song in songs) song.id: song};
+    final ordered = <Song>[
+      for (final songId in ids)
+        if (byId.containsKey(songId)) byId.remove(songId)!,
+      ...byId.values,
+    ];
+    await _local.savePlaylistSongs(id, ordered);
+  }
+
+  Future<Map<String, dynamic>> sources() async => {
+    'sources': const [],
+    'offline': true,
+  };
+
+  Future<List<Song>> likedSongs() => _local.likedSongs();
+
+  Future<Map<String, dynamic>> historyPage({
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final all = await _local.listeningHistory();
+    final start = ((page - 1) * pageSize).clamp(0, all.length).toInt();
+    final end = (start + pageSize).clamp(0, all.length).toInt();
+    return {
+      'items': all.sublist(start, end).map((row) => {
+        'song_id': row['song_id'],
+        'title': row['title'],
+        'artist': row['artist'],
+        'album': row['album'],
+        'image_url': row['cover_image'],
+        'metadata': {
+          'duration_seconds': row['duration_seconds'],
+          'language': row['language'],
+        },
+        'play_count': row['play_count'],
+        'last_played_at': row['played_at'],
+      }).toList(),
+      'has_next': end < all.length,
+      'count': all.length,
+    };
+  }
+
+  Future<bool> toggleLike(Song song) => _local.toggleLike(song);
+
+  Future<Map<String, dynamic>> getOrCreatePool() async {
+    final playlists = await _local.playlists();
+    final existing = playlists.where(
+      (item) => item.name.trim().toLowerCase() == 'loopin pool',
+    );
+    final playlist = existing.isNotEmpty
+        ? existing.first
+        : await _local.createPlaylist('Loopin Pool');
+    return detail(playlist.id);
   }
 
   Future<Map<String, dynamic>> poolDetail(int id) => detail(id);
@@ -62,18 +153,20 @@ class PlaylistService {
   Future<void> removePoolSong(int id, String songId) => removeSong(id, songId);
 
   Future<List<Song>> mostReplayed({int limit = 8}) async {
-    final data = await _api.get('/listening/stats/');
-    final rows = (data['top_songs'] as List? ?? const [])
+    final data = await stats();
+    return (data['top_songs'] as List? ?? const [])
         .whereType<Map>()
-        .take(limit);
-    return rows.map((row) => Song(
-      id: row['song_id']?.toString() ?? '',
-      title: row['title']?.toString() ?? 'Unknown Title',
-      artist: row['artist']?.toString() ?? 'Unknown Artist',
-      imageUrl: row['image_url']?.toString() ?? '',
-      mediaUrl: '',
-    )).where((song) => song.id.isNotEmpty).toList();
+        .take(limit)
+        .map((row) => Song(
+          id: row['song_id']?.toString() ?? '',
+          title: row['title']?.toString() ?? 'Unknown Title',
+          artist: row['artist']?.toString() ?? 'Unknown Artist',
+          imageUrl: row['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        ))
+        .where((song) => song.id.isNotEmpty)
+        .toList();
   }
 
-  Future<Map<String,dynamic>> stats() => StatsService().getCombinedStats();
+  Future<Map<String, dynamic>> stats() => StatsService().getCombinedStats();
 }

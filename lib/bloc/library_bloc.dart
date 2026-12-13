@@ -134,7 +134,11 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
       }
     } finally {
       if (!isClosed) {
-        emit(state.copyWith(pendingLikeIds:{...state.pendingLikeIds}..remove(song.id)));
+        emit(
+          state.copyWith(
+            pendingLikeIds: {...state.pendingLikeIds}..remove(song.id),
+          ),
+        );
         _endMutation(emit);
       }
     }

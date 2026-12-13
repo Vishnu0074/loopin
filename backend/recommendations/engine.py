@@ -206,8 +206,8 @@ def _fetch_candidates(query, page=1):
                 "category": "YouTube Music",
                 "tempo": 0,
                 "popularity": 0,
+                "duration_seconds": _duration_seconds(duration),
             }
-            song["_duration_seconds"] = _duration_seconds(duration)
             results.append(song)
             seen.add(video_id)
             if len(results) >= RESULTS_PER_QUERY:

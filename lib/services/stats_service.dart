@@ -303,7 +303,7 @@ class StatsService {
         (key, value) => MapEntry(key.toString(), (value as num).toInt()),
       ),
     );
-    final totalPlays = topSongs.fold<int>(
+    final totalPlays = songPlays.values.whereType<Map>().fold<int>(
       0,
       (sum, row) => sum + ((row['plays'] as num?)?.toInt() ?? 0),
     );

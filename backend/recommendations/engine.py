@@ -102,7 +102,10 @@ def _renderer_text(value):
 def _column_text(column):
     if not isinstance(column, dict):
         return ""
-    renderer = column.get("musicResponsiveListItemFlexColumnRenderer")
+    renderer = (
+        column.get("musicResponsiveListItemFlexColumnRenderer")
+        or column.get("musicResponsiveListItemFixedColumnRenderer")
+    )
     return _renderer_text(renderer.get("text")) if isinstance(renderer, dict) else ""
 
 

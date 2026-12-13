@@ -25,7 +25,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
   bool _isLoggedIn = false;
-  bool _standaloneMode = false;
+  bool _standaloneMode = true;
   bool _modeLoading = true;
   bool _modeUpdating = false;
 

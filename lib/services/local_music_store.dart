@@ -102,6 +102,7 @@ class LocalMusicStore {
       owner: row['owner']?.toString(),
       songCount: (row['song_count'] as num?)?.toInt() ?? 0,
       isPublic: row['is_public'] == true,
+      canEdit: row['can_edit'] == true || row['is_public'] != true,
     )).toList(growable: false);
   }
 
@@ -117,6 +118,7 @@ class LocalMusicStore {
       'owner': p.owner,
       'song_count': p.songCount,
       'is_public': p.isPublic,
+      'can_edit': p.canEdit,
     }).toList()));
   }
 
@@ -162,6 +164,7 @@ class LocalMusicStore {
         owner: existing.owner,
         songCount: songs.length,
         isPublic: existing.isPublic,
+        canEdit: existing.canEdit,
       ));
     }
   }

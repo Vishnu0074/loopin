@@ -27,15 +27,6 @@
     <div class="web-player-actions">
       <button id="liveLike" class="live-like" type="button" onclick="toggleLike()">♡ Like</button>
     </div>
-    <section class="web-equalizer" aria-label="Audio equalizer">
-      <div class="web-equalizer-heading"><div><span class="overline">SOUND STUDIO</span><strong>Equalizer</strong></div><label class="web-eq-switch"><input id="webEqEnabled" type="checkbox"><span></span> Enable</label></div>
-      <select id="webEqPreset" aria-label="Equalizer preset">
-        <option value="Custom">Custom</option><option value="Flat">Flat</option><option value="Bass Mood">Bass Mood</option><option value="Lo-fi Glow">Lo-fi Glow</option><option value="Night Drive">Night Drive</option><option value="Dream Haze">Dream Haze</option><option value="Vocal Air">Vocal Air</option><option value="Deep Focus">Deep Focus</option><option value="Cinematic Pulse">Cinematic Pulse</option><option value="Acoustic Glow">Acoustic Glow</option>
-      </select>
-      <details class="web-eq-adjustments"><summary>Adjust frequency bands <span>＋</span></summary><div class="web-eq-bands"><label><span>60 Hz <output data-eq-value="60">0 dB</output></span><input data-eq-band="60" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>230 Hz <output data-eq-value="230">0 dB</output></span><input data-eq-band="230" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>910 Hz <output data-eq-value="910">0 dB</output></span><input data-eq-band="910" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>3.6 kHz <output data-eq-value="3600">0 dB</output></span><input data-eq-band="3600" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>14 kHz <output data-eq-value="14000">0 dB</output></span><input data-eq-band="14000" type="range" min="-12" max="12" step=".5" value="0"></label></div></details>
-      <p id="webEqDescription">Studio flat response with no colorization</p>
-      <small class="web-eq-note">Applies to audio played in this browser. Your app's native equalizer remains separate.</small>
-    </section>
   </div>
 </section>
 
@@ -65,7 +56,7 @@
     <p id="musicSearchStatus" class="music-search-status">Search for a song to start listening.</p>
     <div id="musicResults" class="music-results music-grid"></div>
   </div>
-  <audio id="webAudio" preload="auto" crossorigin="anonymous"></audio>
+  <div id="youtubeEmbedPlayer" class="youtube-embed-player" style="width:100%;aspect-ratio:16/9;min-height:180px" aria-label="YouTube video player"></div>
 </section>
 
 <section class="web-live-lyrics">
@@ -79,144 +70,56 @@
 {% block scripts %}
 <script>
 let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,lyricsTrackId=null,liked=false,likeTrackId=null;
-let musicSearchBusy=false,musicSearchRequest=0,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
-let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;
-function readAppSyncPreference(){
-  try{
-    const saved=localStorage.getItem('loopin_web_app_sync');
-    return saved === null ? true : saved === '1';
-  }catch{return true}
-}
-function writeAppSyncPreference(enabled){
-  try{localStorage.setItem('loopin_web_app_sync',enabled?'1':'0')}catch{}
-}
-const f=m=>{m=Math.max(0,Math.floor((m||0)/1000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function parseLyrics(text){return String(text||'').split(/\r?\n/).filter(Boolean).map(row=>{const m=row.match(/^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);if(!m)return{t:null,x:row};const q=m[3]||'';const ms=q.length===1?+q*100:q.length===2?+q*10:+q;return{t:(+m[1]*60+ +m[2])*1000+ms,x:m[4]}})}
-function drawLyrics(){
-  if(!lyricLines.length){liveLyrics.innerHTML='<p class="lyrics-empty">Lyrics will appear here when available.</p>';return}
-  let n=-1;lyricLines.forEach((x,i)=>{if(x.t!=null&&x.t<=lyricPosition)n=i});
-  if(n===lyricIndex&&liveLyrics.children.length===lyricLines.length)return;
-  lyricIndex=n;
-  liveLyrics.innerHTML=lyricLines.map((x,i)=>'<p class="'+(i===n?'active ':'')+(n>=0&&i<n?'past ':'')+'">'+esc(x.x)+'</p>').join('');
-  const active=liveLyrics.querySelector('.active');
-  if(active){
-    const target=active.offsetTop-(liveLyrics.clientHeight-active.offsetHeight)/2;
-    liveLyrics.scrollTo({top:Math.max(0,target),behavior:'smooth'});
-  }
-}
-function updateLyrics(text){lyricLines=parseLyrics(text);lyricIndex=-1;drawLyrics()}
-async function loadLyrics(s){const t=s?.track||{};if(!t.id||!t.title||!t.artist)return;if(String(t.id)!==String(lyricsTrackId)){lyricsTrackId=t.id;lyricLines=[];lyricIndex=-1;lyricPosition=Number(s.position_ms)||0}if(s.lyrics){updateLyrics(typeof s.lyrics==='string'?s.lyrics:s.lyrics?.lyrics);return}if(lyricLines.length)return;const request=++lyricsRequest;liveLyrics.innerHTML='<p class="lyrics-empty">Loading lyrics…</p>';try{const q=new URLSearchParams({title:t.title,artist:t.artist,album:t.album||'',duration:String(Math.round((Number(s.duration_ms)||0)/1000))});const r=await Loopin.api('/listening/lyrics/?'+q.toString());if(request!==lyricsRequest)return;if(!r.ok)throw new Error('lyrics request failed');const d=await r.json();if(d.syncedLyrics||d.plainLyrics)updateLyrics(d.syncedLyrics||d.plainLyrics);else liveLyrics.innerHTML='<p class="lyrics-empty">Lyrics not available for this track.</p>'}catch{if(request===lyricsRequest)liveLyrics.innerHTML='<p class="lyrics-empty">Unable to load lyrics right now.</p>'}}
-async function loadLike(){const id=current?.track?.id;if(!id||String(id)===String(likeTrackId))return;likeTrackId=id;try{const r=await Loopin.api('/listening/likes/');if(!r.ok)return;const d=await r.json();liked=(d.likes||[]).some(x=>String(x.song_id)===String(id));renderLike()}catch{}}
-function renderLike(){const b=document.getElementById('liveLike');if(b){b.textContent=liked?'♥ Liked':'♡ Like';b.classList.toggle('is-liked',liked)}}
-async function toggleLike(){const t=current?.track;if(!t)return;if(!localStorage.getItem('loopin_access_token')){window.location.href='/login/';return}try{const r=await Loopin.api('/listening/likes/',{method:'POST',body:JSON.stringify({song_id:t.id,title:t.title,artist:t.artist,album:t.album||'',image_url:t.image_url||''})});if(!r.ok)throw new Error('Unable to update like');const d=await r.json();liked=d.liked===true;renderLike()}catch{}}
-const WEB_EQ_PRESETS={
-  'Flat':{description:'Studio flat response with no colorization',bands:{'60':0,'230':0,'910':0,'3600':0,'14000':0}},
-  'Bass Mood':{description:'Deeper low end and enhanced sub-bass presence',bands:{'60':7,'230':4.5,'910':0,'3600':-1,'14000':1.5}},
-  'Lo-fi Glow':{description:'Soft, warm, slightly dark with rolled-off highs',bands:{'60':2.5,'230':4.5,'910':0.5,'3600':-2.5,'14000':-5}},
-  'Night Drive':{description:'Punchy bass + brighter highs for immersive drive sessions',bands:{'60':5.5,'230':3,'910':-1.5,'3600':2.5,'14000':4.5}},
-  'Dream Haze':{description:'Atmospheric, soft mids and airy shimmer',bands:{'60':2,'230':2.5,'910':-2.5,'3600':2,'14000':5.5}},
-  'Vocal Air':{description:'Clearer vocals and extended high-end clarity',bands:{'60':-3,'230':-1.5,'910':3.5,'3600':5.5,'14000':4}},
-  'Deep Focus':{description:'Balanced, non-fatiguing sound for long listening',bands:{'60':2.5,'230':1.5,'910':1,'3600':-1,'14000':-3}},
-  'Cinematic Pulse':{description:'Powerful low end + spacious air and dynamic scale',bands:{'60':6.5,'230':2,'910':-2.5,'3600':2.5,'14000':4.5}},
-  'Acoustic Glow':{description:'Presence, string detail, and natural vocal warmth',bands:{'60':-1,'230':1,'910':3,'3600':4.5,'14000':3.5}}
-};
-let webEqContext=null,webEqFilters=[],webEqSource=null,webEqEnabled=false;
-function initWebEqualizer(){
-  const enabled=document.getElementById('webEqEnabled'),preset=document.getElementById('webEqPreset');
-  if(!enabled||!preset)return;
-  try{
-    const saved=JSON.parse(localStorage.getItem('loopin_web_eq')||'{}');
-    webEqEnabled=saved.enabled===true;enabled.checked=webEqEnabled;
-    const values=saved.bands||WEB_EQ_PRESETS.Flat.bands;
-    document.querySelectorAll('[data-eq-band]').forEach(el=>el.value=String(values[el.dataset.eqBand]??0));
-    preset.value=saved.preset&&WEB_EQ_PRESETS[saved.preset]?saved.preset:'Custom';
-  }catch{preset.value='Flat'}
-  enabled.addEventListener('change',async()=>{
-    webEqEnabled=enabled.checked;
-    if(webEqEnabled)await activateWebEqualizer();
-    applyWebEq();saveWebEq();
-  });
-  preset.addEventListener('change',()=>{
-    const data=WEB_EQ_PRESETS[preset.value];
-    if(data){
-      document.querySelectorAll('[data-eq-band]').forEach(el=>{
-        el.value=String(data.bands[el.dataset.eqBand]??0);
+let ytPlayer=null,ytPlayerPromise=null,ytPlayerReady=false,ytPlayerTrackId=null;
+function ensureYouTubePlayer(){
+  if(ytPlayerReady&&ytPlayer)return Promise.resolve(ytPlayer);
+  if(ytPlayerPromise)return ytPlayerPromise;
+  ytPlayerPromise=new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(new Error('YouTube player did not initialize')),15000);
+    window.onYouTubeIframeAPIReady=()=>{
+      ytPlayer=new YT.Player('youtubeEmbedPlayer',{
+        width:'100%',height:'100%',
+        playerVars:{playsinline:1,rel:0,enablejsapi:1,origin:window.location.origin},
+        events:{
+          onReady:()=>{clearTimeout(timeout);ytPlayerReady=true;resolve(ytPlayer)},
+          onStateChange:event=>{
+            if(event.data===YT.PlayerState.PLAYING){
+              if(current)current.playing=true;setPlayButton(true);updateWebProgress();
+            }else if(event.data===YT.PlayerState.PAUSED){
+              if(current)current.playing=false;setPlayButton(false);updateWebProgress();
+            }else if(event.data===YT.PlayerState.ENDED){
+              if(current)current.playing=false;setPlayButton(false);webNext();
+            }
+          },
+          onError:event=>{
+            console.error('YouTube embedded player error',event.data);
+            musicSearchStatus.textContent='This YouTube video cannot be played here.';
+            setPlayButton(false);
+          }
+        }
       });
+    };
+    if(window.YT?.Player){
+      window.onYouTubeIframeAPIReady();
+      return;
     }
-    if(webEqEnabled)connectWebEqualizer();
-    applyWebEq();saveWebEq();
-  });
-  document.querySelectorAll('[data-eq-band]').forEach(el=>el.addEventListener('input',()=>{
-    const output=document.querySelector('[data-eq-value="'+el.dataset.eqBand+'"]');
-    if(output)output.textContent=(Number(el.value)>0?'+':'')+el.value+' dB';
-    preset.value='Custom';applyWebEq();saveWebEq();
-  }));
-  document.querySelectorAll('[data-eq-band]').forEach(el=>{
-    const output=document.querySelector('[data-eq-value="'+el.dataset.eqBand+'"]');
-    if(output)output.textContent=(Number(el.value)>0?'+':'')+el.value+' dB';
-  });
-  applyWebEq();
+    if(!document.querySelector('script[data-youtube-iframe-api]')){
+      const script=document.createElement('script');
+      script.src='https://www.youtube.com/iframe_api';
+      script.async=true;script.dataset.youtubeIframeApi='1';
+      script.onerror=()=>{clearTimeout(timeout);reject(new Error('Unable to load YouTube player API'))};
+      document.head.appendChild(script);
+    }
+  }).catch(error=>{ytPlayerPromise=null;throw error});
+  return ytPlayerPromise;
 }
-function connectWebEqualizer(){
-  if(!webEqEnabled||!webAudio||webEqSource)return;
-  try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error('Web Audio API is not supported in this browser');
-    webEqContext=new Ctx();
-    webEqSource=webEqContext.createMediaElementSource(webAudio);
-    const bands=[{frequency:60,type:'lowshelf'},{frequency:230,type:'peaking'},{frequency:910,type:'peaking'},{frequency:3600,type:'peaking'},{frequency:14000,type:'highshelf'}];
-    let previous=webEqSource;
-    bands.forEach(({frequency,type})=>{
-      const filter=webEqContext.createBiquadFilter();
-      filter.type=type;filter.frequency.value=frequency;
-      if(type==='peaking')filter.Q.value=1;
-      previous.connect(filter);previous=filter;webEqFilters.push(filter);
-    });
-    previous.connect(webEqContext.destination);
-    applyWebEq();
-  }catch(e){
-    console.error('Loopin web equalizer unavailable. Check browser support and stream CORS headers.',e);
-    const description=document.getElementById('webEqDescription');
-    if(description)description.textContent='Equalizer unavailable for this stream/browser. Check stream CORS support.';
-  }
+function youtubeVideoId(song){
+  const id=String(song?.id||'').trim();
+  if(id.startsWith('ytm:'))return id.slice(4);
+  return '';
 }
-async function activateWebEqualizer(){
-  connectWebEqualizer();
-  if(webEqContext&&webEqContext.state==='suspended'){
-    try{await webEqContext.resume()}catch(e){console.warn('Could not resume equalizer audio context',e)}
-  }
-  applyWebEq();
-}
-function applyWebEq(){
-  const values={};
-  document.querySelectorAll('[data-eq-band]').forEach(el=>{
-    values[el.dataset.eqBand]=Number(el.value)||0;
-    const output=document.querySelector('[data-eq-value="'+el.dataset.eqBand+'"]');
-    if(output)output.textContent=(Number(el.value)>0?'+':'')+el.value+' dB';
-  });
-  webEqFilters.forEach((filter,i)=>{filter.gain.value=webEqEnabled?values[['60','230','910','3600','14000'][i]]:0});
-  const name=document.getElementById('webEqPreset')?.value||'Custom';
-  const desc=document.getElementById('webEqDescription');
-  if(desc)desc.textContent=(WEB_EQ_PRESETS[name]?.description)||(name==='Custom'?'Custom five-band sound profile':'Studio flat response with no colorization');
-}
-function saveWebEq(){try{const bands={};document.querySelectorAll('[data-eq-band]').forEach(el=>bands[el.dataset.eqBand]=Number(el.value)||0);localStorage.setItem('loopin_web_eq',JSON.stringify({enabled:webEqEnabled,preset:document.getElementById('webEqPreset')?.value||'Custom',bands}))}catch{}}
-function renderSyncToggle(){
-  const b=document.getElementById('appSyncToggle'),s=document.getElementById('syncStatus');
-  if(!b)return;
-  b.classList.toggle('is-on',appSyncEnabled);b.classList.toggle('is-off',!appSyncEnabled);
-  b.setAttribute('aria-checked',String(appSyncEnabled));
-  const label=b.querySelector('span');if(label)label.textContent=appSyncEnabled?'ON':'OFF';
-  if(s)s.textContent=appSyncEnabled?'Controls are synced with the app':'Web player is independent from the app';
-}
-function readAppSyncPreference(){
-  try{
-    const saved=localStorage.getItem('loopin_web_app_sync');
-    return saved === null ? true : saved === '1';
-  }catch{return true}
-}
-function writeAppSyncPreference(enabled){
-  try{localStorage.setItem('loopin_web_app_sync',enabled?'1':'0')}catch{}
-}
+let musicSearchBusy=false,musicSearchRequest=0,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
+let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;
 async function toggleAppSync(){
   appSyncEnabled=!appSyncEnabled;
   writeAppSyncPreference(appSyncEnabled);
@@ -229,8 +132,8 @@ async function toggleAppSync(){
 }
 function webPrevious(){
   if(appSyncEnabled){Loopin.send('previous');return}
-  if(webAudio.currentTime>3){webAudio.currentTime=0;return}
-  webAudio.dispatchEvent(new Event('ended',{bubbles:false}))
+  if(ytPlayer&&ytPlayer.getCurrentTime()>3){ytPlayer.seekTo(0,true);return}
+  webNext()
 }
 function webNext(){
   if(appSyncEnabled){Loopin.send('next');return}
@@ -247,30 +150,30 @@ function updateMediaSession(){
       album:t.album||'Loopin',
       artwork
     });
-    navigator.mediaSession.playbackState=webAudio.paused?'paused':'playing';
-    const d=Number(webAudio.duration);
-    const p=Number(webAudio.currentTime)||0;
+    navigator.mediaSession.playbackState=current?.playing?'playing':'paused';
+    const d=Number(ytPlayer?.getDuration?.()||current?.duration_ms/1000||0);
+    const p=Number(ytPlayer?.getCurrentTime?.()||0);
     if(Number.isFinite(d)&&d>0&&p>=0&&p<=d&&navigator.mediaSession.setPositionState){
-      navigator.mediaSession.setPositionState({duration:d,playbackRate:webAudio.playbackRate||1,position:p});
+      navigator.mediaSession.setPositionState({duration:d,playbackRate:1,position:p});
     }
   }catch(e){console.warn('Loopin media session update failed',e)}
 }
 function setupMediaSession(){
   if(!('mediaSession' in navigator))return;
   const actions={
-    play:()=>{if(appSyncEnabled)Loopin.send('play');else webAudio.play().catch(()=>{})},
-    pause:()=>{if(appSyncEnabled)Loopin.send('pause');else webAudio.pause()},
+    play:()=>{if(appSyncEnabled)Loopin.send('play');else ytPlayer?.playVideo?.()},
+    pause:()=>{if(appSyncEnabled)Loopin.send('pause');else ytPlayer?.pauseVideo?.()},
     previoustrack:()=>webPrevious(),
     nexttrack:()=>webNext(),
-    seekbackward:(d)=>{const step=d.seekOffset||10;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.max(0,(webAudio.currentTime-step)*1000)});else webAudio.currentTime=Math.max(0,webAudio.currentTime-step)},
-    seekforward:(d)=>{const step=d.seekOffset||10;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.min(webAudio.duration||Infinity,(webAudio.currentTime+step))*1000});else webAudio.currentTime=Math.min(webAudio.duration||Infinity,webAudio.currentTime+step)},
-    seekto:(d)=>{if(!Number.isFinite(d.seekTime))return;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(d.seekTime*1000)});else webAudio.currentTime=Math.max(0,Math.min(webAudio.duration||d.seekTime,d.seekTime))}
+    seekbackward:(d)=>{const step=d.seekOffset||10;const p=Math.max(0,(ytPlayer?.getCurrentTime?.()||0)-step);if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(p*1000)});else ytPlayer?.seekTo?.(p,true)},
+    seekforward:(d)=>{const step=d.seekOffset||10;const p=(ytPlayer?.getCurrentTime?.()||0)+step;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(p*1000)});else ytPlayer?.seekTo?.(p,true)},
+    seekto:(d)=>{if(!Number.isFinite(d.seekTime))return;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(d.seekTime*1000)});else ytPlayer?.seekTo?.(Math.max(0,d.seekTime),true)}
   };
   Object.entries(actions).forEach(([name,handler])=>{try{navigator.mediaSession.setActionHandler(name,handler)}catch{}});
 }
 function updateWebProgress(){
-  const duration=Number(webAudio.duration);
-  const position=Math.max(0,Number(webAudio.currentTime)||0);
+  const duration=Number(ytPlayer?.getDuration?.()||0);
+  const position=Math.max(0,Number(ytPlayer?.getCurrentTime?.()||0));
   const total=Number.isFinite(duration)&&duration>0?duration:Number(current?.duration_ms||0)/1000;
   if(Number.isFinite(total)&&total>0){
     webSeek.max=String(total);
@@ -293,7 +196,7 @@ async function seekWebAudio(value){
   if(!Number.isFinite(target))return;
   webSeekBusy=true;
   try{
-    webAudio.currentTime=target;
+    ytPlayer?.seekTo?.(target,true);
     if(current)current.position_ms=Math.floor(target*1000);
     if(appSyncEnabled)await Loopin.send('seek',{position_ms:Math.floor(target*1000)});
     const s=window.__webLocalState;
@@ -318,9 +221,9 @@ function toggle(){
     setPlayButton(shouldPlay);
     // The browser mirrors the authoritative app stream. Update it locally too
     // so the listener hears the response without waiting for the round trip.
-    if(webAudioTrackId){
-      if(shouldPlay)webAudio.play().catch(()=>{});
-      else webAudio.pause();
+    if(ytPlayerTrackId){
+      if(shouldPlay)ytPlayer?.playVideo?.();
+      else ytPlayer?.pauseVideo?.();
     }
     void Loopin.send(shouldPlay?'play':'pause').then(ok=>{
       if(ok===false){
@@ -330,8 +233,8 @@ function toggle(){
     }).catch(()=>{});
     return;
   }
-  if(webAudioTrackId){if(webAudio.paused)webAudio.play().then(()=>{current&&(current.playing=true);setPlayButton(true)}).catch(()=>{});else{webAudio.pause();current&&(current.playing=false);setPlayButton(false)};return}
-  if(current?.track?.media_url){playWebSong(current.track)}
+  if(ytPlayerTrackId){if(current?.playing)ytPlayer?.pauseVideo?.();else ytPlayer?.playVideo?.();return}
+  if(current?.track?.id){playWebSong(current.track)}
 }
 
 function musicAuthGate(){
@@ -356,22 +259,11 @@ async function searchMusic(query){
   musicSearchStatus.textContent='Searching…';
   musicResults.innerHTML='';
   try{
-    // Match the Flutter Discover search: fetch the first two 20-result pages
-    // from the same catalog endpoint and deduplicate by provider track ID.
-    const pages=await Promise.all([1,2].map(async page=>{
-      const r=await Loopin.api('/catalog/music/search/?q='+encodeURIComponent(clean)+'&page='+page+'&limit=20');
-      if(!r.ok)throw new Error('Search unavailable');
-      const d=await r.json();
-      return Array.isArray(d.results)?d.results:[];
-    }));
+    const response=await Loopin.api('/catalog/music/search/?q='+encodeURIComponent(clean)+'&limit=40');
+    if(!response.ok)throw new Error('Search unavailable');
+    const data=await response.json();
     if(request!==musicSearchRequest)return;
-    const seen=new Set();
-    const results=pages.flat().filter(song=>{
-      const id=String(song?.id||'');
-      if(!id||seen.has(id))return false;
-      seen.add(id);
-      return true;
-    });
+    const results=Array.isArray(data.results)?data.results:[];
     renderMusicResults(results);
     musicSearchStatus.textContent=results.length?results.length+' results':'No songs found.';
   }catch(e){
@@ -500,23 +392,9 @@ async function loadPublicRecommendations(){
 }
 async function playWebRecommendation(song){
   if(!song?.id||String(song.id)===String(current?.track?.id))return;
-  try{
-    let playable={...song,media_url:song.media_url||'',duration:song.duration||0};
-    if(!playable.media_url){
-      const r=await Loopin.api('/catalog/music/stream/'+encodeURIComponent(song.id)+'/');
-      if(!r.ok)throw new Error('Stream lookup failed');
-      const d=await r.json();
-      if(!d.media_url)throw new Error('No playable stream');
-      playable={...playable,media_url:d.media_url,duration:d.duration||playable.duration||0};
-    }
-    webRecommendationQueue=webRecommendationQueue.filter(s=>String(s.id)!==String(song.id));
-    renderWebRecommendations();
-    await playWebSong(playable,{preserveQueue:true});
-  }catch(e){
-    console.error('Loopin recommendation playback failed',e);
-    const status=document.getElementById('webRecommendationStatus');
-    if(status)status.textContent='Unable to play that recommendation';
-  }
+  webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(song.id));
+  renderWebRecommendations();
+  await playWebSong(song,{preserveQueue:true});
 }
 async function playNextWebRecommendation(){
   let next=webRecommendationQueue.find(s=>s?.id&&String(s.id)!==String(current?.track?.id));
@@ -531,68 +409,45 @@ async function playNextWebRecommendation(){
 }
 async function playWebSong(song,{preserveQueue=false}={}){
   if(!song?.id)return;
-  // A direct search starts a fresh queue. Selecting an item already in the
-  // recommendation queue preserves the rest of that queue for playback.
+  const videoId=youtubeVideoId(song);
   if(!preserveQueue){
-    webRecommendationRequest++;
-    webRecommendationBusy=false;
-    webRecommendationQueue=[];
-    renderWebRecommendations();
+    webRecommendationRequest++;webRecommendationBusy=false;
+    webRecommendationQueue=[];renderWebRecommendations();
     showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
   }
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
-    const media=song.media_url;
-    if(!media)throw new Error('No playable stream');
+    if(!videoId)throw new Error('This track does not contain a YouTube video ID.');
+    const player=await ensureYouTubePlayer();
     const track={
       id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',
-      image_url:song.image_url||'',media_url:media,
-      language:song.language||song.more_info?.language||'',
-      genre:song.genre||song.category||song.more_info?.genre||'',
-      category:song.category||song.genre||'',
-      tempo:Number(song.tempo||song.bpm||0)||0
+      image_url:song.image_url||song.imageUrl||'',media_url:'',
+      language:song.language||'',genre:song.genre||song.category||'',
+      category:song.category||song.genre||'',tempo:Number(song.tempo||0)||0
     };
-    current={track,playing:false,position_ms:0,duration_ms:Number(song.duration||0)*1000};
-    title.textContent=track.title||'Nothing playing';
-    artist.textContent=track.artist||'—';
+    current={track,playing:true,position_ms:0,duration_ms:Number(song.duration_seconds||song.duration||0)*1000};
+    title.textContent=track.title||'Nothing playing';artist.textContent=track.artist||'—';
     if(track.image_url)art.src=track.image_url;
-    pos.textContent='0:00';dur.textContent=f(current.duration_ms);bar.style.width='0%';setPlayButton(false);
-    loadLyrics(current);loadLike();
-    // Replace the source once; the old removeAttribute()+load() sequence
-    // forced an unnecessary extra media reset before the new URL was attached.
-    webAudio.pause();
-    webAudioTrackId=String(song.id);
-    webAudio.src=media;
-    webAudio.load();
-
-    // Connect/resume the optional EQ in parallel. Do not make the audio start
-    // wait for AudioContext.resume(), metadata, websocket sync, or recommendations.
-    if(webEqEnabled)void activateWebEqualizer();
-    const startPromise=webAudio.play();
-    current.playing=true;
+    pos.textContent='0:00';dur.textContent=f(current.duration_ms);
+    bar.style.width='0%';setPlayButton(true);
+    ytPlayerTrackId=String(track.id);
     window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue]};
-    setPlayButton(true);
+    player.loadVideoById(videoId);
+    loadLyrics(current);loadLike();
     if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing';
-    updateMediaSession();
-    updateWebProgress();
+    updateMediaSession();updateWebProgress();
     void broadcastWebState(track,true);
     if(!preserveQueue&&!webRecommendationQueue.length)void loadWebRecommendations(track);
-    musicSearchStatus.textContent='Starting '+song.title+'…';
-    await startPromise;
-    if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
-    updateMediaSession();
-    updateWebProgress();
-    musicSearchStatus.textContent='Playing '+song.title;
-  }catch(e){
-    console.error('Loopin web playback failed',e);
-    current={...(current||{}),playing:false};
-    setPlayButton(false);
-    musicSearchStatus.textContent='Unable to play this song.';
+    musicSearchStatus.textContent='Playing '+song.title+' on YouTube';
+  }catch(error){
+    console.error('Loopin YouTube playback failed',error);
+    current={...(current||{}),playing:false};setPlayButton(false);
+    musicSearchStatus.textContent='Unable to play this YouTube video.';
   }
 }
 async function broadcastWebState(track,playing){
   if(!appSyncEnabled)return;
-  const position=Math.floor((webAudio.currentTime||0)*1000),duration=Math.floor((webAudio.duration||0)*1000);
+  const position=Math.floor((ytPlayer?.getCurrentTime?.()||0)*1000),duration=Math.floor((ytPlayer?.getDuration?.()||0)*1000);
   window.__webLocalState={track,playing,position,duration,queue:[track,...webRecommendationQueue]};
   await pushWebState();
 }
@@ -602,55 +457,37 @@ async function pushWebState(){
 }
 musicSearchForm.addEventListener('submit',e=>{e.preventDefault();searchMusic(musicSearchInput.value)});
 
-webAudio.addEventListener('play',()=>{setPlayButton(true);if(current)current.playing=true;if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=true;pushWebState()}}});
-webAudio.addEventListener('pause',()=>{setPlayButton(false);if(current)current.playing=false;if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=false;s.position=Math.floor(webAudio.currentTime*1000);pushWebState()}}});
-webAudio.addEventListener('loadedmetadata',()=>{if(Number.isFinite(webAudio.duration)){const ms=Math.floor(webAudio.duration*1000);if(current)current.duration_ms=ms;webSeek.max=String(webAudio.duration);webSeek.value=String(webAudio.currentTime||0);}updateMediaSession();updateWebProgress();});
-webAudio.addEventListener('durationchange',()=>{updateMediaSession();updateWebProgress()});
-webAudio.addEventListener('progress',updateWebProgress);
-webAudio.addEventListener('error',()=>{console.error('Loopin audio error',webAudio.error?.code,webAudio.error?.message,webAudio.currentSrc);musicSearchStatus.textContent='Audio stream could not be loaded.';setPlayButton(false);if(current)current.playing=false;});
-webAudio.addEventListener('timeupdate',()=>{
-  updateWebProgress();
-  if(current?.track&&webAudioTrackId===String(current.track.id)){
-    lyricPosition=Math.floor((Number(webAudio.currentTime)||0)*1000);
-    drawLyrics();
-  }
-  const s=window.__webLocalState;
-  if(s&&webAudioTrackId===String(s.track.id)&&Date.now()-webAudioBroadcast>1000){
-    webAudioBroadcast=Date.now();
-    s.position=Math.floor(webAudio.currentTime*1000);
-    s.duration=Math.floor((webAudio.duration||0)*1000);
-    pushWebState();
-  }
-});
-webAudio.addEventListener('ended',()=>{
-  if(appSyncEnabled){Loopin.send('next');return}
-  playNextWebRecommendation();
-});
 
 function applyRemoteState(s){
   if(!s)return;
   current=s;lyricPosition=s.position_ms||0;
-  const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;bar.style.width=remoteProgress+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
-  if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){
-    // Keep the generated recommendation tail while the app advances through it.
-    // Rebuild recommendations only after the existing queue has been consumed.
-    const hadQueuedRecommendations=webRecommendationQueue.length>0;
-    if(hadQueuedRecommendations){
-      webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(t.id));
-      renderWebRecommendations();
+  const t=s.track||{};
+  title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';
+  if(t.image_url)art.src=t.image_url;
+  pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);
+  const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;
+  bar.style.width=remoteProgress+'%';
+  webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');
+  webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));
+  webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));
+  setPlayButton(!!s.playing);loadLyrics(s);loadLike();
+  const videoId=youtubeVideoId(t);
+  if(!videoId)return;
+  void ensureYouTubePlayer().then(player=>{
+    if(ytPlayerTrackId!==String(t.id)){
+      ytPlayerTrackId=String(t.id);
+      if(s.playing)player.loadVideoById(videoId);
+      else player.cueVideoById(videoId);
+      if(!webRecommendationQueue.length)void loadWebRecommendations(t);
     }else{
-      showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
+      const currentPosition=Number(player.getCurrentTime?.()||0);
+      const targetPosition=Math.max(0,Number(s.position_ms||0)/1000);
+      if(Math.abs(currentPosition-targetPosition)>1.8)player.seekTo(targetPosition,true);
+      if(s.playing)player.playVideo();else player.pauseVideo();
     }
-    webAudioTrackId=String(t.id);
-    webAudio.src=t.media_url;
-    webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
-    if(webEqEnabled)void activateWebEqualizer();
-    if(s.playing)webAudio.play().catch(()=>{});
-    if(!hadQueuedRecommendations)void loadWebRecommendations(t);
-  }
-
-  else if(t.id&&webAudioTrackId===String(t.id)){if(webEqEnabled)void activateWebEqualizer();if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
+  }).catch(error=>console.warn('YouTube player sync unavailable',error));
 }
+
 window.addEventListener('loopin:state',e=>{
   const s=e.detail;
   if(!appSyncEnabled)return;
@@ -658,7 +495,7 @@ window.addEventListener('loopin:state',e=>{
   if(s.type!=='player_state')return;
   applyRemoteState(s);
 });
-setInterval(()=>{if(current?.playing){lyricPosition+=1000;drawLyrics()}},1000);
+setInterval(()=>{if(ytPlayerTrackId&&ytPlayer){lyricPosition=Math.floor((ytPlayer.getCurrentTime?.()||0)*1000);if(current){current.position_ms=lyricPosition;current.duration_ms=Math.floor((ytPlayer.getDuration?.()||0)*1000)}drawLyrics();updateWebProgress();}},1000);
 webSeek.addEventListener('input',()=>{const p=webSeek.max>0?(Number(webSeek.value)/Number(webSeek.max))*100:0;pos.textContent=f(Number(webSeek.value)*1000);bar.style.width=p+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',p+'%');});
 webSeek.addEventListener('change',()=>seekWebAudio(webSeek.value));
 setupMediaSession();

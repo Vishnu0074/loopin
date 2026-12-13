@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../theme/app_theme.dart';
 import '../services/service_config_service.dart';
 import 'music_player_page.dart';
@@ -19,7 +19,7 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   final _search = TextEditingController();
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
   final _services = ServiceConfigService();
 

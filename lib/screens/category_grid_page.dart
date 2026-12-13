@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/service_config_service.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
@@ -36,7 +36,7 @@ class CategoryGridPage extends StatefulWidget {
 }
 
 class _CategoryGridPageState extends State<CategoryGridPage> {
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
   final _services = ServiceConfigService();
   final _scrollController = ScrollController();

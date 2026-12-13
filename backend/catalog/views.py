@@ -209,3 +209,23 @@ class AdminServicesView(APIView):
         if 'message' in request.data: row.message = str(request.data['message'])[:255]
         row.save(update_fields=['enabled', 'message', 'updated_at'])
         return Response({'key': row.key, 'label': row.label, 'enabled': row.enabled, 'message': row.message, 'updated_at': row.updated_at})
+
+
+class YouTubeMusicSearchView(APIView):
+    """Small metadata-only search endpoint for the browser companion player."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        query = str(request.query_params.get("q", "")).strip()
+        if not query:
+            return Response({"results": [], "count": 0})
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", 20)), 40))
+        except (TypeError, ValueError):
+            limit = 20
+        from recommendations.engine import _fetch_candidates
+
+        results = _fetch_candidates(query)[:limit]
+        return Response({"results": results, "count": len(results), "provider": "youtube_music"})

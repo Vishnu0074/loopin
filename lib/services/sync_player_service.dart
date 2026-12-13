@@ -10,7 +10,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import '../models/song.dart';
 import '../models/sync_models.dart';
 import 'audio_service.dart';
-import 'monochrome_api.dart';
+import 'youtube_music_catalog.dart';
 import 'app_storage.dart';
 
 class SyncPlayerService {
@@ -1201,7 +1201,7 @@ class SyncPlayerService {
   }
 
   Future<String?> _resolvePlayableStream(Song song) async {
-    final api = MonochromeApi();
+    final api = YouTubeMusicCatalog();
     final direct = await api.resolveStream(song);
     if (direct != null && direct.trim().isNotEmpty) return direct.trim();
 

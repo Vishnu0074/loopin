@@ -11,7 +11,7 @@ import '../services/audio_service.dart';
 import '../services/app_storage.dart';
 import '../services/debug_log_service.dart';
 import '../services/lyrics_search_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/service_config_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/smart_search_service.dart';
@@ -35,7 +35,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final _controller = TextEditingController();
   final _searchFocusNode = FocusNode();
   final _searchTapRegionGroup = Object();
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
   final _services = ServiceConfigService();
   final _recommendations = RecommendationService();

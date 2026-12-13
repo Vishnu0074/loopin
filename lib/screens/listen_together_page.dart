@@ -12,7 +12,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/track_normalizer.dart';
 import '../services/youtube_music_service.dart';
 import '../theme/app_theme.dart';
@@ -27,7 +27,7 @@ class ListenTogetherPage extends StatefulWidget {
 
 class _ListenTogetherPageState extends State<ListenTogetherPage> {
   final _auth = AuthService();
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
   final _codeInput = TextEditingController();
   final _searchInput = TextEditingController();
@@ -612,13 +612,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   Future<String?> _resolveListenerStreamUrl(Song song) async {
     final direct =
         _resolvedStreams.remove(song.id) ?? await _resolveDirectStream(song);
-    if (direct == null || direct.isEmpty) return null;
-    if (!kIsWeb) return direct;
-    final token = await _auth.accessToken();
-    if (token == null || token.isEmpty) return direct;
-    return Uri.parse(
-      '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(song.id)}/',
-    ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
+    // Keep the provider URL direct. The Loopin API must never relay audio bytes.
+    return direct;
   }
 
   Future<void> _applyState(

@@ -7,7 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/app_storage.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
@@ -269,7 +269,7 @@ class _HistorySongCard extends StatefulWidget {
 }
 
 class _HistorySongCardState extends State<_HistorySongCard> {
-  final _resolver = MonochromeApi();
+  final _resolver = YouTubeMusicCatalog();
   AudioPlayer? _preview;
   bool _previewing = false;
   bool _busy = false;
@@ -518,7 +518,7 @@ class _RecentPlayedCard extends StatefulWidget {
 
 class _RecentPlayedCardState extends State<_RecentPlayedCard> {
   final _audio = GlobalAudioService();
-  final _resolver = MonochromeApi();
+  final _resolver = YouTubeMusicCatalog();
   AudioPlayer? _preview;
   bool _previewing = false;
   bool _busy = false;

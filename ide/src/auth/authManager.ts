@@ -119,14 +119,83 @@ export class AuthManager {
   public async searchSongs(query: string): Promise<any[]> {
     const clean = query.trim();
     if (!clean) return [];
-    const baseUrl = this.getBaseApiUrl();
-    const url = `${baseUrl}/api/catalog/music/search/?q=${encodeURIComponent(clean)}&page=1&limit=20`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+
+    const apiKey = 'AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30';
+    const date = new Date();
+    const version = `1.${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}.01.00`;
+    const response = await fetch(
+      `https://music.youtube.com/youtubei/v1/search?alt=json&key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Origin': 'https://music.youtube.com',
+          'Accept': '*/*'
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB_REMIX',
+              clientVersion: version,
+              hl: 'en',
+              gl: 'IN'
+            },
+            user: {}
+          },
+          query: clean,
+          params: 'EgWKAQIIAWoMEA4QChADEAQQCRAF'
+        }),
+        signal: AbortSignal.timeout(12_000)
+      }
+    );
     if (!response.ok) {
-      throw new Error(`Search failed: HTTP ${response.status}`);
+      throw new Error(`YouTube Music search failed: HTTP ${response.status}`);
     }
+
     const data: any = await response.json();
-    return Array.isArray(data.results) ? data.results : [];
+    const rows: any[] = [];
+    const seen = new Set<string>();
+    const text = (value: any): string => {
+      if (!value || typeof value !== 'object') return String(value || '');
+      if (Array.isArray(value.runs)) return value.runs.map((run: any) => run?.text || '').join('');
+      return String(value.simpleText || '');
+    };
+    const visit = (value: any): void => {
+      if (!value || typeof value !== 'object') return;
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      const item = value.musicResponsiveListItemRenderer;
+      if (item && typeof item === 'object') {
+        const videoId = item.playlistItemData?.videoId ||
+          item.flexColumns?.flatMap((column: any) => {
+            const renderer = column?.musicResponsiveListItemFlexColumnRenderer;
+            return renderer?.text?.runs || [];
+          }).map((run: any) => run?.navigationEndpoint?.watchEndpoint?.videoId)
+            .find((id: any) => typeof id === 'string' && id.length === 11) || '';
+        const columns = item.flexColumns || [];
+        const title = text(columns[0]?.musicResponsiveListItemFlexColumnRenderer?.text);
+        const subtitle = text(columns[1]?.musicResponsiveListItemFlexColumnRenderer?.text);
+        if (videoId && title && !seen.has(videoId)) {
+          const parts = subtitle.split('•').map((part: string) => part.trim()).filter(Boolean);
+          const thumbnails = item.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ||
+            item.thumbnail?.thumbnails || [];
+          rows.push({
+            id: `ytm:${videoId}`,
+            title,
+            artist: parts[0] || 'Unknown Artist',
+            album: parts[1] || '',
+            image_url: thumbnails.length ? thumbnails[thumbnails.length - 1].url : '',
+            media_url: ''
+          });
+          seen.add(videoId);
+        }
+      }
+      Object.values(value).forEach(visit);
+    };
+    visit(data);
+    return rows.slice(0, 20);
   }
 
   private async fetchWithAuth(path: string, init: RequestInit = {}): Promise<Response> {

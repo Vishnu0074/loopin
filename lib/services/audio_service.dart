@@ -10,7 +10,7 @@ import '../models/song.dart';
 import 'app_storage.dart';
 import 'home_widget_service.dart';
 import 'lyrics_service.dart';
-import 'monochrome_api.dart';
+import 'youtube_music_catalog.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
@@ -796,7 +796,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     for (var i = 0; i < ordered.length; i++) {
       final candidate = ordered[i];
       try {
-        final mediaUrl = candidate.mediaUrl.isNotEmpty
+        final mediaUrl = _isLocalMediaUrl(candidate.mediaUrl)
             ? candidate.mediaUrl
             : await _resolvePlaybackUrl(
                 candidate,
@@ -804,7 +804,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               );
         if (mediaUrl != null && mediaUrl.isNotEmpty) {
           firstPlayable = Song(
-            id: candidate.id,
+            id: YouTubeMusicCatalog.canonicalIdFor(candidate),
             title: candidate.title,
             artist: candidate.artist,
             album: candidate.album,
@@ -942,29 +942,27 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
     final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
-    // Start fetching the web auth token alongside stream resolution. Both
-    // operations are needed for the authenticated browser proxy, but neither
-    // should unnecessarily wait for the other to begin.
-    final accessTokenFuture = kIsWeb
-        ? AuthService().accessToken().catchError((Object _) => null)
-        : Future<String?>.value(null);
+    // Resolve a fresh YouTube stream for this selection. Provider URLs are
+    // ephemeral and must not be persisted as durable catalogue identifiers.
     Song streamSong = song;
     String? directMediaUrl;
     try {
-      if (song.id.startsWith('ytm:')) {
+      if (_isLocalMediaUrl(song.mediaUrl)) {
+        directMediaUrl = song.mediaUrl;
+      } else if (song.id.startsWith('ytm:')) {
+        directMediaUrl = await YouTubeMusicCatalog().resolveStream(
+          song,
+          quality: quality,
+        );
+      } else {
         final matched = await _matchCatalogSongFromMetadata(song);
         if (matched != null) {
           streamSong = matched;
-          directMediaUrl = await MonochromeApi().resolveStream(
+          directMediaUrl = await YouTubeMusicCatalog().resolveStream(
             matched,
             quality: quality,
           );
         }
-      } else {
-        directMediaUrl = await MonochromeApi().resolveStream(
-          song,
-          quality: quality,
-        );
       }
       _audioLog.info(
         'AUDIO stream resolution completed in ${startupTimer.elapsedMilliseconds}ms: ${song.id}',
@@ -982,42 +980,26 @@ class GlobalAudioService with WidgetsBindingObserver {
       throw StateError('No playable stream was found for "${song.title}".');
     }
 
-    // Web playback uses a lightweight Django redirect to the provider's
-    // media URL. The browser then downloads audio from the provider directly,
-    // rather than relaying every audio byte through Render. Keep the authenticated
-    // byte proxy available as a fallback for signed-in sessions if source setup
-    // fails. Native platforms continue to use the direct provider URL.
-    final accessToken = await accessTokenFuture;
+    // YouTube stream URLs are short-lived provider URLs. Use them directly;
+    // never route media bytes through the Loopin API.
     if (!_realtime.isPlaybackOwner ||
         selectionGeneration != _playSelectionGeneration)
       return;
-    String? redirectMediaUrl;
-    String? proxyMediaUrl;
-    if (kIsWeb && !streamSong.id.startsWith('ytm:')) {
-      redirectMediaUrl = Uri.parse(
-        '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(streamSong.id)}/',
-      ).replace(queryParameters: {'redirect': '1'}).toString();
-      if (accessToken != null && accessToken.isNotEmpty) {
-        proxyMediaUrl = Uri.parse(
-          '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(streamSong.id)}/',
-        ).replace(queryParameters: {'proxy': '1', 'token': accessToken}).toString();
-      }
-    }
     final playableSong = Song(
-      id: song.id,
-      title: TrackNormalizer.unescapeHtml(song.title),
-      artist: TrackNormalizer.unescapeHtml(song.artist),
-      album: song.album != null
-          ? TrackNormalizer.unescapeHtml(song.album!)
+      id: streamSong.id,
+      title: TrackNormalizer.unescapeHtml(streamSong.title),
+      artist: TrackNormalizer.unescapeHtml(streamSong.artist),
+      album: streamSong.album != null
+          ? TrackNormalizer.unescapeHtml(streamSong.album!)
           : null,
-      imageUrl: song.imageUrl,
-      mediaUrl: kIsWeb ? (redirectMediaUrl ?? directMediaUrl) : directMediaUrl,
-      isrc: song.isrc,
-      language: song.language,
-      durationSeconds: song.durationSeconds,
-      tempo: song.tempo,
-      genre: song.genre,
-      lyricsId: song.lyricsId,
+      imageUrl: streamSong.imageUrl,
+      mediaUrl: directMediaUrl,
+      isrc: streamSong.isrc,
+      language: streamSong.language,
+      durationSeconds: streamSong.durationSeconds,
+      tempo: streamSong.tempo,
+      genre: streamSong.genre,
+      lyricsId: streamSong.lyricsId,
     );
 
     final remainingContext = <Song>[];
@@ -1061,26 +1043,7 @@ class GlobalAudioService with WidgetsBindingObserver {
           selectionGeneration != _playSelectionGeneration)
         return;
       _audioLog.warning('Primary audio source failed: $error');
-      if (proxyMediaUrl == null) rethrow;
-      final proxySong = Song(
-        id: playableSong.id,
-        title: playableSong.title,
-        artist: playableSong.artist,
-        album: playableSong.album,
-        imageUrl: playableSong.imageUrl,
-        mediaUrl: proxyMediaUrl,
-        isrc: playableSong.isrc,
-        language: playableSong.language,
-        durationSeconds: playableSong.durationSeconds,
-        tempo: playableSong.tempo,
-        genre: playableSong.genre,
-        lyricsId: playableSong.lyricsId,
-      );
-      await setQueue(
-        [proxySong],
-        selectionGeneration: selectionGeneration,
-        generateRecommendations: false,
-      );
+      rethrow;
     }
     if (!_realtime.isPlaybackOwner ||
         selectionGeneration != _playSelectionGeneration)
@@ -1140,12 +1103,12 @@ class GlobalAudioService with WidgetsBindingObserver {
     final cleanArtist = TrackNormalizer.primaryArtist(rawArtist);
     final artistTokens = TrackNormalizer.extractArtistTokens(rawArtist).toSet();
 
-    var candidates = await MonochromeApi().searchPage(
+    var candidates = await YouTubeMusicCatalog().searchPage(
       '$titleQuery $cleanArtist'.trim(),
       limit: 5,
     );
     if (candidates.isEmpty && cleanArtist.isNotEmpty) {
-      candidates = await MonochromeApi().searchPage(titleQuery, limit: 5);
+      candidates = await YouTubeMusicCatalog().searchPage(titleQuery, limit: 5);
     }
     if (candidates.isEmpty) return null;
 
@@ -1175,34 +1138,27 @@ class GlobalAudioService with WidgetsBindingObserver {
     return best;
   }
 
+  bool _isLocalMediaUrl(String? value) {
+    final raw = value?.trim() ?? '';
+    if (raw.isEmpty) return false;
+    final uri = Uri.tryParse(raw);
+    return uri != null &&
+        (uri.scheme.isEmpty || uri.scheme == 'file' || uri.scheme == 'content');
+  }
+
   Future<String?> _resolvePlaybackUrl(
     Song song, {
     required String quality,
   }) async {
-    // V2 queue entries carry YouTube Music metadata with a ytm: ID; resolve a
-    // matching track in Loopin's catalog using its title and artist metadata.
-    var target = song;
-    if (song.id.startsWith('ytm:')) {
-      final matched = await _matchCatalogSongFromMetadata(song);
-      if (matched == null) return null;
-      target = matched;
-    }
-    final direct = await MonochromeApi().resolveStream(
-      target,
+    if (_isLocalMediaUrl(song.mediaUrl)) return song.mediaUrl;
+    final direct = await YouTubeMusicCatalog().resolveStream(
+      song,
       quality: quality,
     );
-    if (direct == null) return null;
-
-    final token = await AuthService().accessToken();
-    // The Django proxy is required for browser CORS, but native Windows and
-    // mobile players should use the provider URL directly. Proxying every
-    // queued track on native platforms can turn a valid stream into a response
-    // that the platform audio decoder cannot consume reliably.
-    if (!kIsWeb || token == null || token.isEmpty) return direct;
-
-    return Uri.parse(
-      '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(target.id)}/',
-    ).replace(queryParameters: {'proxy': '1', 'token': token}).toString();
+    // The browser may reject a direct CDN stream because of CORS. Do not proxy
+    // the audio through Django; the Web player integration must handle that
+    // platform limitation explicitly.
+    return direct;
   }
 
   Future<List<Song>> _resolveRemoteQueue(List<Song> songs) async {
@@ -1220,7 +1176,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
             if (mediaUrl == null) return song;
             return Song(
-              id: song.id,
+              id: YouTubeMusicCatalog.canonicalIdFor(song),
               title: song.title,
               artist: song.artist,
               album: song.album,
@@ -2216,7 +2172,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (mediaUrl == null)
       throw StateError('No playable stream found for "${song.title}".');
     return Song(
-      id: song.id,
+      id: YouTubeMusicCatalog.canonicalIdFor(song),
       title: song.title,
       artist: song.artist,
       album: song.album,
@@ -2239,10 +2195,18 @@ class GlobalAudioService with WidgetsBindingObserver {
     artUri: Uri.tryParse(song.imageUrl),
   );
 
-  AudioSource _networkSourceFor(Song song) => AudioSource.uri(
-    Uri.parse(song.mediaUrl),
-    tag: _mediaItemFor(song),
-  );
+  AudioSource _networkSourceFor(Song song) {
+    final uri = Uri.tryParse(song.mediaUrl);
+    if (_isLocalMediaUrl(song.mediaUrl) &&
+        uri?.scheme != 'file' &&
+        uri?.scheme != 'content') {
+      return AudioSource.file(song.mediaUrl, tag: _mediaItemFor(song));
+    }
+    return AudioSource.uri(
+      uri ?? Uri.file(song.mediaUrl),
+      tag: _mediaItemFor(song),
+    );
+  }
 
   AudioSource _audioSourceFor(Song song) {
     final cached = _playbackCache.readyPath(song.id);

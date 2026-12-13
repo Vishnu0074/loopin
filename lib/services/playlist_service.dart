@@ -106,7 +106,7 @@ class PlaylistService {
           }
         });
       } catch (_) {
-        // Keep the playlist metadata; details can be fetched when opened.
+        // Keep playlist metadata; local reads remain available offline.
       }
     }
 

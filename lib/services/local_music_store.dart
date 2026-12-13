@@ -80,6 +80,19 @@ class LocalMusicStore {
   Future<void> saveLikedSongs(List<Song> songs) =>
       _serializeLikeMutation(() => _writeLikedSongs(songs));
 
+  Future<void> mergeLikedSongs(List<Song> imported) =>
+      _serializeLikeMutation(() async {
+        final current = await likedSongs();
+        final merged = <String, Song>{};
+        for (final song in imported) {
+          if (song.id.isNotEmpty) merged.putIfAbsent(song.id, () => song);
+        }
+        for (final song in current) {
+          if (song.id.isNotEmpty) merged.putIfAbsent(song.id, () => song);
+        }
+        await _writeLikedSongs(merged.values.toList());
+      });
+
   Future<T> _serializeLikeMutation<T>(Future<T> Function() action) {
     final completer = Completer<T>();
     final next = _likeMutationJob.then((_) async {

@@ -1178,8 +1178,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_poolPlaybackActive) return Future<void>.value();
     final activeJob = _recommendationJob;
     if (activeJob != null) {
-      if (_recommendationJobGeneration == _queueGeneration && !force)
+      if (_recommendationJobGeneration == _queueGeneration && !force) {
         return activeJob;
+      }
       return activeJob
           .catchError((Object _) {})
           .then((_) => _ensureRecommendations(force: force));
@@ -2132,8 +2133,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       song,
       quality: _audioSettings.quality,
     );
-    if (mediaUrl == null)
+    if (mediaUrl == null) {
       throw StateError('No playable stream found for "${song.title}".');
+    }
     return Song(
       id: YouTubeMusicCatalog.canonicalIdFor(song),
       title: song.title,
@@ -3122,15 +3124,17 @@ class GlobalAudioService with WidgetsBindingObserver {
           break;
         case 'append_track':
           final raw = payload['track'];
-          if (raw is! Map)
+          if (raw is! Map) {
             throw StateError(
               'The requested track payload is missing or invalid.',
             );
+          }
           final data = Map<String, dynamic>.from(raw);
           final trackId = data['id']?.toString() ?? '';
           final trackTitle = data['title']?.toString() ?? '';
-          if (trackId.isEmpty || trackTitle.isEmpty)
+          if (trackId.isEmpty || trackTitle.isEmpty) {
             throw StateError('The requested track is missing its ID or title.');
+          }
           final track = Song(
             id: trackId,
             title: trackTitle,
@@ -3145,14 +3149,16 @@ class GlobalAudioService with WidgetsBindingObserver {
             tempo: double.tryParse('${data['tempo'] ?? ''}'),
             lyricsId: data['lyrics_id']?.toString(),
           );
-          if (Song.isBlockedAlbum(track.album))
+          if (Song.isBlockedAlbum(track.album)) {
             throw StateError('This album is unavailable on Loopin.');
+          }
           final streamUrl = await _resolvePlaybackUrl(
             track,
             quality: _audioSettings.quality,
           );
-          if (streamUrl == null || streamUrl.isEmpty)
+          if (streamUrl == null || streamUrl.isEmpty) {
             throw StateError('Could not resolve the requested track.');
+          }
           await appendSongToQueue(
             Song(
               id: track.id,
@@ -3183,8 +3189,9 @@ class GlobalAudioService with WidgetsBindingObserver {
           if (id.isEmpty || title.isEmpty) {
             throw StateError('The requested track is missing its ID or title.');
           }
-          if (Song.isBlockedAlbum(track['album']?.toString()))
+          if (Song.isBlockedAlbum(track['album']?.toString())) {
             throw StateError('This album is unavailable on Loopin.');
+          }
           final existingIndex = _queue.indexWhere((song) => song.id == id);
           if (existingIndex >= 0) {
             await playAtIndex(existingIndex);

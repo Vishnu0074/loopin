@@ -67,7 +67,7 @@ def _artist_tokens(value):
     # comma-separated credit string to be identical.
     value = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value).lower())
     return {
-        token for token in re.findall(r"[a-z0-9]+", value)
+        token for token in re.findall(r"[^\\W_]+", value, flags=re.UNICODE)
         if len(token) > 1 and token not in {"the", "and"}
     }
 
@@ -81,7 +81,7 @@ def _number(value):
 
 def _walk(value, key):
     if isinstance(value, dict):
-        if key in value and isinstance(value[key], dict):
+        if key in value:
             yield value[key]
         for child in value.values():
             yield from _walk(child, key)
@@ -382,24 +382,12 @@ def _discover(user, current, supplied, preference_weight=0.20):
     # (guests or brand-new accounts), fall back to general discovery queries.
     if not queries and not any(_text(current.get(k)) for k in ("id", "title", "artist", "genre", "category")):
         queries = ["top hits", "trending songs"]
-    # JioSaavn's first page is stable and chart-heavy. Rotate pages by queue
-    # generation so repeated refills explore different candidates predictably.
-    # Queue generation is no longer stored as a listening event. Rotate
-    # discovery pages from genuine listening activity instead.
-    generation_index = (
-        ListeningEvent.objects.filter(
-            user=user, event_type__in=("play", "played", "complete", "skip", "progress")
-        ).count()
-        if user and user.is_authenticated else timezone.now().timetuple().tm_yday
-    )
-    page_by_query = {
-        query: ((generation_index + index) % 4) + 1
-        for index, query in enumerate(queries)
-    }
+    # WEB_REMIX search does not expose a stable page-number parameter.
+    # Keep provider calls bounded and vary query seeds using listening taste.
     # A fixed worker cap bounds latency and avoids serial provider round-trips.
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {
-            pool.submit(_fetch_candidates, query, page_by_query[query]): query
+            pool.submit(_fetch_candidates, query): query
             for query in queries
         }
         for future in as_completed(futures):
@@ -410,8 +398,8 @@ def _discover(user, current, supplied, preference_weight=0.20):
                 logger.exception("Recommendation discovery query failed: %s", query)
                 continue
             logger.info(
-                "Recommendation discovery query returned %d tracks: %s (page %d)",
-                len(rows), query, page_by_query[query]
+                "YouTube Music discovery query returned %d tracks: %s",
+                len(rows), query
             )
             for song in rows:
                 song_id = _text(song.get("id"))
@@ -575,7 +563,7 @@ def _rank(user, candidates, current, limit, preference_weight=0.20):
         seen_ids.add(song_id)
 
         # Deduplicate compilation re-uploads / alternate editions of the same
-        # recording (different JioSaavn song_id and album, same song & artist).
+        # recording (different YouTube video IDs, same song and artist).
         core_title = _core_title(song.get("title"))
         candidate_artist_tokens = _artist_tokens(song.get("artist"))
         if core_title:

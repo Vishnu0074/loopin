@@ -13,6 +13,8 @@ class PlaylistCreated extends LibraryEvent { final String name; final bool isPub
 class PlaylistSongAdded extends LibraryEvent { final int playlistId; final Song song; const PlaylistSongAdded(this.playlistId,this.song); }
 class PlaylistSongRemoved extends LibraryEvent { final int playlistId; final String songId; const PlaylistSongRemoved(this.playlistId,this.songId); }
 class PlaylistReordered extends LibraryEvent { final int playlistId; final List<String> songIds; const PlaylistReordered(this.playlistId,this.songIds); }
+class PlaylistRenamed extends LibraryEvent { final int playlistId; final String name; const PlaylistRenamed(this.playlistId,this.name); }
+class PlaylistDeleted extends LibraryEvent { final int playlistId; const PlaylistDeleted(this.playlistId); }
 
 class LibraryState {
   final List<Playlist> playlists;
@@ -47,6 +49,8 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
     on<PlaylistSongAdded>(_addSong);
     on<PlaylistSongRemoved>(_removeSong);
     on<PlaylistReordered>(_reorder);
+    on<PlaylistRenamed>(_renamePlaylist);
+    on<PlaylistDeleted>(_deletePlaylist);
   }
 
   void _beginMutation(Emitter<LibraryState> emit) {
@@ -186,6 +190,42 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
       if (!isClosed) _endMutation(emit);
     }
     if (succeeded && !isClosed) add(const LibraryRefreshed());
+  }
+
+  Future<void> _renamePlaylist(
+    PlaylistRenamed event,
+    Emitter<LibraryState> emit,
+  ) async {
+    _beginMutation(emit);
+    try {
+      await repository.renamePlaylist(event.playlistId, event.name);
+      final playlists = await repository.list();
+      if (!isClosed) {
+        emit(state.copyWith(playlists: playlists, clearError: true));
+      }
+    } catch (error) {
+      if (!isClosed) emit(state.copyWith(error: error.toString()));
+    } finally {
+      if (!isClosed) _endMutation(emit);
+    }
+  }
+
+  Future<void> _deletePlaylist(
+    PlaylistDeleted event,
+    Emitter<LibraryState> emit,
+  ) async {
+    _beginMutation(emit);
+    try {
+      await repository.deletePlaylist(event.playlistId);
+      final playlists = await repository.list();
+      if (!isClosed) {
+        emit(state.copyWith(playlists: playlists, clearError: true));
+      }
+    } catch (error) {
+      if (!isClosed) emit(state.copyWith(error: error.toString()));
+    } finally {
+      if (!isClosed) _endMutation(emit);
+    }
   }
 
   Future<void> _reorder(PlaylistReordered event,Emitter<LibraryState> emit) async {

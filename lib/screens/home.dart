@@ -1290,8 +1290,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               final artist = item['artist']?.toString() ?? 'Unknown artist';
               final id =
                   item['song_id']?.toString() ?? item['id']?.toString() ?? '';
-              final imageUrl =
-                  Song.highQualityArtworkUrl(
+              final imageUrl = Song.highQualityArtworkUrl(
                 item['image_url']?.toString() ?? item['imageUrl']?.toString(),
               );
               final plays = (item['plays'] as num?)?.toInt() ?? 0;
@@ -1635,8 +1634,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final artist = item['artist']?.toString() ?? '';
       final plays = item['plays']?.toString() ?? '0';
       final id = item['song_id']?.toString() ?? item['id']?.toString() ?? '';
-      final imageUrl =
-          Song.highQualityArtworkUrl(
+      final imageUrl = Song.highQualityArtworkUrl(
         item['image_url']?.toString() ?? item['imageUrl']?.toString(),
       );
       final rawMedia = item['media_url']?.toString() ?? '';

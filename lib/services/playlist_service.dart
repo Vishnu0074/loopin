@@ -11,7 +11,7 @@ import 'stats_service.dart';
 class PlaylistService {
   final AuthService _api = AuthService();
   final LocalMusicStore _local = LocalMusicStore();
-  Future<void>? _remoteImportJob;
+  Future<bool>? _remoteImportJob;
   Future<void> _playlistMutationJob = Future<void>.value();
 
   Future<T> _serializePlaylistMutation<T>(
@@ -34,25 +34,24 @@ class PlaylistService {
   /// One-time import for users upgrading from the old server-backed library.
   /// The UI loads local data first; this migration runs afterward and is never
   /// required for offline startup.
-  Future<void> importRemoteLibraryOnce() async {
+  Future<bool> importRemoteLibraryOnce() async {
     final active = _remoteImportJob;
     if (active != null) {
-      await active;
-      return;
+      return await active;
     }
     final job = _importRemoteLibraryOnce();
     _remoteImportJob = job;
     try {
-      await job;
+      return await job;
     } finally {
       _remoteImportJob = null;
     }
   }
 
-  Future<void> _importRemoteLibraryOnce() async {
-    if (await _local.hasImportedRemoteLibrary()) return;
+  Future<bool> _importRemoteLibraryOnce() async {
+    if (await _local.hasImportedRemoteLibrary()) return true;
     final token = await _api.accessToken();
-    if (token == null || token.isEmpty) return;
+    if (token == null || token.isEmpty) return false;
 
     final data = await _api.get('/playlists/');
     final ownRows = (data['playlists'] as List? ?? const [])
@@ -144,6 +143,7 @@ class PlaylistService {
     } catch (_) {}
 
     await _local.markRemoteLibraryImported();
+    return true;
   }
 
   Future<List<Playlist>> publicList() async {

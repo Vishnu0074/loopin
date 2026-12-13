@@ -22,6 +22,7 @@ class CategoryGridPage extends StatefulWidget {
   final String query;
   final String? subtitle;
   final String? bannerImageUrl;
+  final List<Song> initialSongs;
 
   const CategoryGridPage({
     super.key,
@@ -29,6 +30,7 @@ class CategoryGridPage extends StatefulWidget {
     required this.query,
     this.subtitle,
     this.bannerImageUrl,
+    this.initialSongs = const [],
   });
 
   @override
@@ -98,13 +100,18 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Future<void> _loadInitial() async {
+    final hasCachedSongs = widget.initialSongs.isNotEmpty;
     setState(() {
-      _loading = true;
+      _songs = _deduplicate(widget.initialSongs);
+      _filteredSongs = _songs;
+      _loading = !hasCachedSongs;
       _error = null;
       _currentPage = 1;
+      _hasMore = hasCachedSongs;
     });
 
     if (!await _services.enabled('search')) {
+      if (hasCachedSongs) return;
       final msg = await _services.message('search');
       if (mounted) {
         setState(() {
@@ -131,7 +138,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Failed to load category tracks. Please try again.';
+          _error = _songs.isEmpty
+              ? 'Failed to load category tracks. Please try again.'
+              : null;
         });
       }
     }

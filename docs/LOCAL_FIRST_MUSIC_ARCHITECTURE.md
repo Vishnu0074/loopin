@@ -107,7 +107,7 @@ The Settings page includes a Manage storage screen. It reports logical UTF-8 pay
 
 ### Audio file downloads
 
-The player overflow menu has a Download action for direct HTTPS audio files that the user owns or is licensed to save. Android writes these files through MediaStore into the shared `Music/Loopin` folder. It uses scoped storage and does not request broad file-management permissions. The folder's audio files remain in shared storage after the app is uninstalled.
+The player overflow menu has a Download action for direct HTTPS audio files that the user owns or is licensed to save. Android writes these files through MediaStore into the shared `Music/Loopin` folder. It uses scoped storage and does not request broad file-management permissions. Download metadata and content URIs are stored locally, and the Downloads page can play saved files through the Android content URI. The folder's audio files remain in shared storage after the app is uninstalled. The JSON backup includes the downloaded-track metadata so it can be restored with the library.
 
 YouTube Music IDs (`ytm:<videoId>`) are deliberately rejected by the download action. The app does not extract or save YouTube-hosted streams as offline audio. This is separate from the app's metadata backup and avoids treating a temporary stream URL as a downloadable asset.
 

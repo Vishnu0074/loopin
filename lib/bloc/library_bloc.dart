@@ -35,6 +35,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
   final PlaylistService repository;
   int _activeMutations = 0;
   int _temporaryPlaylistId = -1;
+  bool _remoteImportStarted = false;
 
   LibraryBloc(this.repository):super(const LibraryState()) {
     on<LibraryRequested>((event,emit)=>_load(emit));
@@ -81,26 +82,23 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
         return;
       }
 
-      try {
-        await repository.importRemoteLibraryOnce();
-        if (isClosed || _activeMutations > 0) return;
-        final refreshed = await Future.wait([
-          repository.list(),
-          repository.likedSongs(),
-        ]);
-        if (!isClosed && _activeMutations == 0) {
-          emit(state.copyWith(
-            playlists: refreshed[0] as List<Playlist>,
-            likedSongs: refreshed[1] as List<Song>,
-            loading: false,
-            clearError: true,
-          ));
-        }
-      } catch (_) {
-        // Local data remains authoritative and usable when migration is offline.
+      // Do not keep the library event handler waiting on a network migration.
+      // The local state is already rendered and remains interactive offline.
+      if (!_remoteImportStarted) {
+        _remoteImportStarted = true;
+        unawaited(_importRemoteLibraryInBackground());
       }
     } catch(error) {
       if (!isClosed) emit(state.copyWith(loading:false,error:error.toString()));
+    }
+  }
+
+  Future<void> _importRemoteLibraryInBackground() async {
+    try {
+      await repository.importRemoteLibraryOnce();
+      if (!isClosed) add(const LibraryRefreshed());
+    } catch (_) {
+      // Retry on the next app launch; local library remains authoritative.
     }
   }
 
@@ -114,7 +112,7 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
     emit(state.copyWith(likedSongs:optimistic,pendingLikeIds:{...state.pendingLikeIds,song.id},clearError:true));
     try {
       final actual=await repository.toggleLike(song);
-      if(actual==wasLiked) throw StateError('The server returned an unexpected like state.');
+      if(actual==wasLiked) throw StateError('The local library did not confirm the requested like change.');
     } catch(error) {
       if (!isClosed) {
         final current=state.likedSongs;

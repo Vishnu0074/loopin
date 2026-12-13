@@ -121,6 +121,7 @@ class RecommendationService {
 
     final result = <Song>[];
     void appendUnique(Iterable<Song> songs) {
+      if (result.length >= requestedLimit) return;
       for (final song in songs) {
         if (song.id.isEmpty ||
             song.title.isEmpty ||

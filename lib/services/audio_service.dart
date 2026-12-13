@@ -20,7 +20,6 @@ import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
 import 'native_audio_engine_service.dart';
-import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
 import 'auth_service.dart';
@@ -118,7 +117,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   Timer? _listeningEventsTimer;
 
   // Maintain a substantial rolling queue without resolving every stream URL
-  // up front. Django returns a ranked candidate batch; Flutter keeps the
+  // up front. YouTube Music discovery and local metadata supply candidate batches.
   // unprocessed candidates locally and resolves only the next small group.
   static const int _recommendationRefillThreshold = 12;
   static const int _recommendationTargetAhead = 50;
@@ -263,7 +262,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     }
     // Construct the native player before any remote settings request. The
-    // previous ordering made AudioPlayer readiness depend on a Django round-trip
+    // previous ordering made AudioPlayer readiness depend on a remote round-trip
     // (and its 20s HTTP timeout), even when a song already had a direct URL.
     _player = AudioPlayer();
     unawaited(_playbackCache.ensureReady());
@@ -715,11 +714,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       final selectedSong = _queue[safeIndex];
       _syncWebMediaSession(song: selectedSong);
       if (_realtime.isPlaybackOwner && recordSelection) {
-        // Keep YouTube-only IDs out of the Django/Monochrome recommendation
-        // history; general playback statistics can still record the track.
-        if (!selectedSong.id.startsWith('ytm:')) {
-          _recommendations.recordPlay(selectedSong);
-        }
+        _recommendations.recordPlay(selectedSong);
         unawaited(StatsService().recordSongPlayed(selectedSong));
       }
       unawaited(_fetchLyricsForWidget(selectedSong));
@@ -928,20 +923,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final selectionGeneration = ++_playSelectionGeneration;
     final startupTimer = Stopwatch()..start();
     _audioLog.info('AUDIO start requested: ${song.id}');
-    final services = ServiceConfigService();
-    // Never put a network round-trip on the tap-to-play path. Use the last
-    // known service configuration (fail open before the first response) and
-    // refresh it in the background for the next selection.
-    final streamingEnabled = services.enabledCached('streaming');
-    final highQualityEnabled = services.enabledCached('high_quality_audio');
-    unawaited(services.refresh());
-    if (!streamingEnabled) {
-      throw StateError('Music streaming is temporarily unavailable.');
-    }
-    if (!highQualityEnabled && _audioSettings.quality == '320') {
-      _audioSettings = _audioSettings.copyWith(quality: 'auto');
-    }
-    final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
+    // Playback is independent of the retired Django service-config endpoint.
+    // The YouTube resolver selects an available audio-only format at runtime.
+    const quality = 'auto';
     // Resolve a fresh YouTube stream for this selection. Provider URLs are
     // ephemeral and must not be persisted as durable catalogue identifiers.
     Song streamSong = song;
@@ -1335,7 +1319,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     final queueGeneration = _queueGeneration;
 
     // This is a rolling queue, not a one-shot playlist. Whenever the listener
-    // gets close to the end, ask Django for another page and keep doing that
+    // gets close to the end, ask YouTube Music for another batch and keep doing that
     // until there is a healthy amount of music ahead. If stream resolution
     // rejects some candidates, later candidates are still attempted.
     var attempts = 0;

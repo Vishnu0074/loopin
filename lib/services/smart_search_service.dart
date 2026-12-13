@@ -38,7 +38,7 @@ abstract interface class MusicSearchProvider {
 /// YouTube Music is the single catalogue and discovery source.
 ///
 /// Search results are returned directly as normalized Loopin songs. There is
-/// no secondary catalogue matching, provider fallback, or JioSaavn lookup.
+/// no secondary catalogue matching or provider fallback.
 class SmartSearchService implements MusicSearchProvider {
   SmartSearchService({YouTubeMusicService? youtubeMusic})
       : _youtubeMusic = youtubeMusic ?? YouTubeMusicService();

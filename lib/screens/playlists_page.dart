@@ -322,6 +322,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   List<PlaylistSong> _songs = [];
   bool _loading = true;
   bool _canEdit = true;
+  late String _playlistName;
   bool _isPublic = false;
   bool _updatingVisibility = false;
 
@@ -329,6 +330,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   void initState() {
     super.initState();
     _isPublic = widget.playlist.isPublic;
+    _canEdit = widget.playlist.canEdit;
+    _playlistName = widget.playlist.name;
     _load();
   }
 
@@ -416,6 +419,82 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: _playlistName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename playlist'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+          decoration: const InputDecoration(labelText: 'Playlist name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              controller.text.trim(),
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null || result.trim().isEmpty ||
+        result.trim() == _playlistName) {
+      return;
+    }
+    try {
+      await _api.renamePlaylist(widget.playlist.id, result);
+      if (!mounted) return;
+      setState(() => _playlistName = result.trim());
+      context.read<LibraryBloc>().add(const LibraryRefreshed());
+      LoopinSnackBar.show(context, 'Playlist renamed.');
+    } catch (error) {
+      if (mounted) LoopinSnackBar.show(context, 'Could not rename playlist: $error');
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete playlist?'),
+        content: Text(
+          'Delete "$_playlistName" and its saved song list from this device? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _api.deletePlaylist(widget.playlist.id);
+      if (!mounted) return;
+      context.read<LibraryBloc>().add(const LibraryRefreshed());
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) LoopinSnackBar.show(context, 'Could not delete playlist: $error');
+    }
+  }
+
   Future<void> _setPublic(bool isPublic) async {
     if (!_canEdit || _updatingVisibility || _isPublic == isPublic) return;
     final previous = _isPublic;
@@ -445,9 +524,42 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.playlist.name),
+        title: Text(_playlistName),
         actions: [
-          if (_canEdit) IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
+          if (_canEdit)
+            IconButton(
+              tooltip: 'Add songs',
+              onPressed: _add,
+              icon: const Icon(Icons.add_rounded),
+            ),
+          if (_canEdit)
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'rename') {
+                  _rename();
+                } else if (value == 'delete') {
+                  _delete();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'rename',
+                  child: ListTile(
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Rename'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline_rounded),
+                    title: Text('Delete'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       body: _loading

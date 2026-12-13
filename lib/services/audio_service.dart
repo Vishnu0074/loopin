@@ -862,6 +862,37 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _clearLoadingStateAfterStreamFailure(
+    int selectionGeneration,
+  ) async {
+    if (selectionGeneration != _playSelectionGeneration) return;
+    final activePlayer = _player;
+    if (activePlayer == null) return;
+
+    final state = activePlayer.playerState;
+    if (state.processingState != ProcessingState.loading &&
+        state.processingState != ProcessingState.buffering) {
+      return;
+    }
+
+    // Stream resolution happens before setQueue(). If it fails, the player can
+    // retain a stale loading/buffering state from the previous source.
+    try {
+      await activePlayer.stop();
+      if (selectionGeneration == _playSelectionGeneration) {
+        _playerStateStreamController.add(activePlayer.playerState);
+      }
+      _audioLog.warning(
+        'AUDIO loading state cleared after stream resolution failure.',
+      );
+    } catch (error) {
+      _audioLog.warning('Could not clear stale AUDIO loading state: $error');
+      _playerStateStreamController.add(
+        PlayerState(false, ProcessingState.idle),
+      );
+    }
+  }
+
   Future<void> playSong(Song song, {List<Song>? context}) async {
     if (Song.isBlockedAlbum(song.album)) {
       throw StateError('This album is unavailable on Loopin.');
@@ -922,6 +953,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioLog.error(
         'AUDIO stream resolution failed after ${startupTimer.elapsedMilliseconds}ms: $error',
       );
+      await _clearLoadingStateAfterStreamFailure(selectionGeneration);
       rethrow;
     }
     if (!_realtime.isPlaybackOwner ||
@@ -929,6 +961,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     }
     if (directMediaUrl == null) {
+      await _clearLoadingStateAfterStreamFailure(selectionGeneration);
       throw StateError('No playable stream was found for "${song.title}".');
     }
 

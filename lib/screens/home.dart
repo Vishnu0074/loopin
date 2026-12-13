@@ -205,7 +205,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final raw = await _storage.read(key: _homeRemoteRefreshKey);
       final lastRefresh = raw == null ? null : DateTime.tryParse(raw);
       final cachedSections = await LocalMusicStore().homepageSections();
-      if (cachedSections.isNotEmpty &&
+      final requiredQueries = <String>{
+        ..._featuredCards.map((card) => card.$3),
+        ..._displayedLanguages.map((language) => language.$2),
+        ..._displayedArtists.map((artist) => artist.$2),
+      };
+      final hasAllSections = requiredQueries.every(
+        cachedSections.containsKey,
+      );
+      if (hasAllSections &&
           lastRefresh != null &&
           now.difference(lastRefresh) < _homeRemoteRefreshInterval) {
         return;

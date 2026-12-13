@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'app_storage.dart';
 
 import '../models/playlist.dart';
 import '../models/song.dart';
@@ -20,6 +21,7 @@ class LocalMusicStore {
   static const _playlistsKey = 'playlists_v1';
   static const _homeSectionsKey = 'homepage_sections_v1';
   static const _historyKey = 'listening_history_v1';
+  static const _downloadsKey = 'downloaded_songs_v1';
   static const _remoteImportKey = 'remote_library_imported_v1';
   static const int historyLimit = 40;
 
@@ -102,6 +104,7 @@ class LocalMusicStore {
       owner: row['owner']?.toString(),
       songCount: (row['song_count'] as num?)?.toInt() ?? 0,
       isPublic: row['is_public'] == true,
+      canEdit: row['can_edit'] == true || row['is_public'] != true,
     )).toList(growable: false);
   }
 
@@ -117,6 +120,7 @@ class LocalMusicStore {
       'owner': p.owner,
       'song_count': p.songCount,
       'is_public': p.isPublic,
+      'can_edit': p.canEdit,
     }).toList()));
   }
 
@@ -162,6 +166,7 @@ class LocalMusicStore {
         owner: existing.owner,
         songCount: songs.length,
         isPublic: existing.isPublic,
+        canEdit: existing.canEdit,
       ));
     }
   }
@@ -221,6 +226,139 @@ class LocalMusicStore {
     if (rows.length > historyLimit) rows.removeRange(historyLimit, rows.length);
     await _database.write(_historyKey, jsonEncode(rows));
   }
+
+
+  Future<List<Song>> downloadedSongs() async {
+    final raw = await _database.read(_downloadsKey);
+    if (raw == null || raw.isEmpty) return const [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return decoded.whereType<Map>().map((row) {
+      final song = _songFromLocalJson(row);
+      return Song(
+        id: song.id,
+        title: song.title,
+        artist: song.artist,
+        subtitle: song.subtitle,
+        imageUrl: song.imageUrl,
+        mediaUrl: row['local_uri']?.toString() ?? '',
+        album: song.album,
+        language: song.language,
+        durationSeconds: song.durationSeconds,
+        genre: song.genre,
+      );
+    }).where((song) => song.mediaUrl.startsWith('content://') ||
+        song.mediaUrl.startsWith('file://')).toList(growable: false);
+  }
+
+  Future<bool> hasDownloadedSong(String sourceSongId) async {
+    final songs = await downloadedSongs();
+    return songs.any((song) => song.id == 'local:$sourceSongId');
+  }
+
+  Future<void> saveDownloadedSong(Song source, String localUri) async {
+    if (!localUri.startsWith('content://') && !localUri.startsWith('file://')) {
+      throw const FormatException('The downloaded file location is invalid.');
+    }
+    final current = await _database.read(_downloadsKey);
+    final rows = current == null || current.isEmpty
+        ? <Map<String, dynamic>>[]
+        : (jsonDecode(current) as List)
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+    final localId = 'local:${source.id}';
+    rows.removeWhere((row) => row['id'] == localId);
+    rows.insert(0, {
+      ..._songToLocalJson(source),
+      'id': localId,
+      'local_uri': localUri,
+      'downloaded_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await _database.write(_downloadsKey, jsonEncode(rows));
+  }
+
+  Future<Map<String, int>> storageBreakdown() async {
+    int bytes(String? value) => value == null ? 0 : utf8.encode(value).length;
+    final likes = await _database.read(_likedKey);
+    final playlistData = await _database.read(_playlistsKey);
+    var playlistBytes = bytes(playlistData);
+    for (final playlist in await playlists()) {
+      playlistBytes += bytes(await _database.read(_playlistSongsKey(playlist.id)));
+    }
+    final homepage = await _database.read(_homeSectionsKey);
+    final history = await _database.read(_historyKey);
+    final stats = await AppStorage().read(key: 'loopin_local_listening_tracking');
+    return {
+      'liked_songs': bytes(likes),
+      'playlists': playlistBytes,
+      'homepage_cache': bytes(homepage),
+      'listening_history': bytes(history),
+      'listening_stats': bytes(stats),
+    };
+  }
+
+  Future<Map<String, dynamic>> exportBackup() async {
+    final playlistRows = await playlists();
+    final playlistDocuments = <String, String>{};
+    for (final playlist in playlistRows) {
+      final key = _playlistSongsKey(playlist.id);
+      final value = await _database.read(key);
+      if (value != null) playlistDocuments[key] = value;
+    }
+    return {
+      'format': 'loopin_local_backup',
+      'version': 1,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'documents': {
+        _likedKey: await _database.read(_likedKey) ?? '[]',
+        _playlistsKey: await _database.read(_playlistsKey) ?? '[]',
+        _homeSectionsKey: await _database.read(_homeSectionsKey) ?? '{}',
+        _historyKey: await _database.read(_historyKey) ?? '[]',
+        _downloadsKey: await _database.read(_downloadsKey) ?? '[]',
+        ...playlistDocuments,
+      },
+      'listening_stats': await AppStorage().read(
+        key: 'loopin_local_listening_tracking',
+      ) ?? '{}',
+    };
+  }
+
+  Future<void> importBackup(Map<String, dynamic> backup) async {
+    if (backup['format'] != 'loopin_local_backup' ||
+        (backup['version'] as num?)?.toInt() != 1) {
+      throw const FormatException('Unsupported Loopin backup file.');
+    }
+    final documents = backup['documents'];
+    if (documents is! Map) {
+      throw const FormatException('Backup does not contain local documents.');
+    }
+    for (final entry in documents.entries) {
+      final key = entry.key.toString();
+      final value = entry.value?.toString();
+      if (value == null ||
+          !(key == _likedKey ||
+            key == _playlistsKey ||
+            key == _homeSectionsKey ||
+            key == _historyKey ||
+            key == _downloadsKey ||
+            key.startsWith('playlist_songs_'))) {
+        continue;
+      }
+      await _database.write(key, value);
+    }
+    final stats = backup['listening_stats']?.toString();
+    if (stats != null) {
+      await AppStorage().write(
+        key: 'loopin_local_listening_tracking',
+        value: stats,
+      );
+    }
+  }
+
+  Future<void> clearHomepageCache() => _database.delete(_homeSectionsKey);
+
+  Future<void> clearListeningHistory() => _database.delete(_historyKey);
 
   Future<bool> hasImportedRemoteLibrary() async =>
       (await _database.read(_remoteImportKey)) == '1';

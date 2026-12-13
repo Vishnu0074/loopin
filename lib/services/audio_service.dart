@@ -292,7 +292,6 @@ class GlobalAudioService with WidgetsBindingObserver {
       }
       _syncWebMediaSession();
       if (state.playing && _realtime.isPlaybackOwner) {
-        _startListeningHeartbeat();
         _startListeningEventsTimer();
       } else if (!state.playing) {
         _stopListeningEventsTimer();

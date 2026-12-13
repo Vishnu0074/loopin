@@ -183,7 +183,7 @@ class PlaylistService {
       'song_count': songs.length,
       'image_url': playlist.imageUrl,
       'is_public': playlist.isPublic,
-      'can_edit': true,
+      'can_edit': playlist.canEdit,
       'songs': [
         for (var index = 0; index < songs.length; index++)
           {
@@ -212,6 +212,7 @@ class PlaylistService {
       owner: current.owner,
       songCount: current.songCount,
       isPublic: isPublic,
+      canEdit: current.canEdit,
     ));
   }
 

@@ -14,6 +14,7 @@ import 'audio_settings_page.dart';
 import 'debug_console_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
+import 'manage_storage_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -179,6 +180,26 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: _modeLoading || _modeUpdating
                         ? null
                         : _setStandaloneMode,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'STORAGE'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.storage_rounded,
+                    accented: true,
+                    title: 'Manage storage',
+                    subtitle: 'Library data, downloads and backup recovery',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ManageStoragePage(),
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -50,23 +50,64 @@ class YouTubeMusicService {
 
   YouTubeMusicService._()
       : _client = http.Client(),
-        _streamResolverOverride = null;
+        _streamResolverOverride = null,
+        _streamResolutionTimeout = const Duration(seconds: 8),
+        _providerTimeoutThreshold = 2,
+        _providerCooldownDuration = const Duration(minutes: 2);
 
   /// Injectable transport and stream resolver for deterministic tests.
   YouTubeMusicService.forTesting(
     http.Client client, {
     Future<String?> Function(String videoId)? streamResolver,
+    Duration streamResolutionTimeout = const Duration(seconds: 8),
+    int providerTimeoutThreshold = 2,
+    Duration providerCooldownDuration = const Duration(minutes: 2),
   }) : _client = client,
-       _streamResolverOverride = streamResolver;
+       _streamResolverOverride = streamResolver,
+       _streamResolutionTimeout = streamResolutionTimeout,
+       _providerTimeoutThreshold = providerTimeoutThreshold,
+       _providerCooldownDuration = providerCooldownDuration;
 
   final http.Client _client;
   final Future<String?> Function(String videoId)? _streamResolverOverride;
+  final Duration _streamResolutionTimeout;
+  final int _providerTimeoutThreshold;
+  final Duration _providerCooldownDuration;
   final YoutubeExplode _streamResolver = YoutubeExplode();
   final Map<String, Future<String?>> _streamResolutionJobs = {};
   final Map<String, DateTime> _streamFailureUntil = {};
   final Map<String, DateTime> _lyricsMissUntil = {};
   DateTime? _botVerificationCooldownUntil;
+  DateTime? _streamProviderCooldownUntil;
+  int _consecutiveStreamTimeouts = 0;
   final _log = LoopinDebugLogService.instance;
+
+  /// True while repeated provider timeouts have opened the stream circuit.
+  bool get isStreamProviderCoolingDown {
+    final until = _streamProviderCooldownUntil;
+    if (until == null) return false;
+    if (DateTime.now().isBefore(until)) return true;
+    _streamProviderCooldownUntil = null;
+    _consecutiveStreamTimeouts = 0;
+    return false;
+  }
+
+  void _recordStreamTimeout(String videoId) {
+    _consecutiveStreamTimeouts++;
+    _rememberStreamFailure(videoId, const Duration(seconds: 20));
+    if (_consecutiveStreamTimeouts < _providerTimeoutThreshold) return;
+    _streamProviderCooldownUntil = DateTime.now().add(_providerCooldownDuration);
+    _log.warning(
+      'YouTube stream provider circuit opened after '
+      '$_consecutiveStreamTimeouts consecutive timeouts; '
+      'pausing new stream requests for ${_providerCooldownDuration.inSeconds}s.',
+    );
+  }
+
+  void _recordStreamSuccess() {
+    _consecutiveStreamTimeouts = 0;
+    _streamProviderCooldownUntil = null;
+  }
   Map<String, String>? _headers;
   Map<String, dynamic>? _context;
   Future<void>? _initialization;
@@ -361,6 +402,10 @@ class YouTubeMusicService {
       _botVerificationCooldownUntil = null;
     }
 
+    if (isStreamProviderCoolingDown) {
+      return Future<String?>.value(null);
+    }
+
     final failureUntil = _streamFailureUntil[cleanId];
     if (failureUntil != null) {
       if (DateTime.now().isBefore(failureUntil)) {
@@ -386,9 +431,12 @@ class YouTubeMusicService {
     if (injectedResolver != null) {
       try {
         final url = await injectedResolver(videoId)
-            .timeout(const Duration(seconds: 8));
+            .timeout(_streamResolutionTimeout);
         if (url == null || url.isEmpty) {
+          _consecutiveStreamTimeouts = 0;
           _rememberStreamFailure(videoId, const Duration(seconds: 20));
+        } else {
+          _recordStreamSuccess();
         }
         return url;
       } catch (error) {
@@ -398,13 +446,13 @@ class YouTubeMusicService {
         if (botVerification) {
           _botVerificationCooldownUntil =
               DateTime.now().add(const Duration(minutes: 2));
+          _consecutiveStreamTimeouts = 0;
+        } else if (error is TimeoutException) {
+          _recordStreamTimeout(videoId);
+        } else {
+          _consecutiveStreamTimeouts = 0;
+          _rememberStreamFailure(videoId, const Duration(seconds: 20));
         }
-        _rememberStreamFailure(
-          videoId,
-          botVerification
-              ? const Duration(minutes: 2)
-              : const Duration(seconds: 20),
-        );
         return null;
       }
     }
@@ -419,7 +467,7 @@ class YouTubeMusicService {
           YoutubeApiClient.ios,
           YoutubeApiClient.androidVr,
         ],
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(_streamResolutionTimeout);
       if (manifest.audioOnly.isNotEmpty) {
         final stream = manifest.audioOnly.withHighestBitrate();
         _streamFailureUntil.remove(videoId);
@@ -435,13 +483,13 @@ class YouTubeMusicService {
         if (botVerification) {
           _botVerificationCooldownUntil =
               DateTime.now().add(const Duration(minutes: 2));
+          _consecutiveStreamTimeouts = 0;
+        } else if (unplayable) {
+          _consecutiveStreamTimeouts = 0;
+          _rememberStreamFailure(videoId, const Duration(minutes: 5));
+        } else {
+          _recordStreamTimeout(videoId);
         }
-        final cooldown = botVerification
-            ? const Duration(minutes: 2)
-            : unplayable
-                ? const Duration(minutes: 5)
-                : const Duration(seconds: 20);
-        _rememberStreamFailure(videoId, cooldown);
         _log.warning(
           botVerification
               ? 'YouTube requires bot verification; pausing stream requests temporarily.'
@@ -474,6 +522,7 @@ class YouTubeMusicService {
       if (playability is Map &&
           playability['status'] != null &&
           playability['status'] != 'OK') {
+        _consecutiveStreamTimeouts = 0;
         _rememberStreamFailure(videoId, const Duration(minutes: 2));
         _log.warning(
           'YouTube Music cannot play ' + videoId + ': ' +
@@ -505,6 +554,7 @@ class YouTubeMusicService {
         final direct = _directFormatUrl(format);
         if (direct != null) {
           _streamFailureUntil.remove(videoId);
+          _recordStreamSuccess();
           return direct;
         }
       }
@@ -516,7 +566,12 @@ class YouTubeMusicService {
       );
       return null;
     } catch (error) {
-      _rememberStreamFailure(videoId, const Duration(seconds: 20));
+      if (error is TimeoutException) {
+        _recordStreamTimeout(videoId);
+      } else {
+        _consecutiveStreamTimeouts = 0;
+        _rememberStreamFailure(videoId, const Duration(seconds: 20));
+      }
       _log.warning(
         'YouTube player fallback failed for ' + videoId + ': ' + error.toString(),
       );

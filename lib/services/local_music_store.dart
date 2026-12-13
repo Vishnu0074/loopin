@@ -21,6 +21,7 @@ class LocalMusicStore {
   static const _playlistsKey = 'playlists_v1';
   static const _homeSectionsKey = 'homepage_sections_v1';
   static const _historyKey = 'listening_history_v1';
+  static const _downloadsKey = 'downloaded_songs_v1';
   static const _remoteImportKey = 'remote_library_imported_v1';
   static const int historyLimit = 40;
 
@@ -227,6 +228,51 @@ class LocalMusicStore {
   }
 
 
+  Future<List<Song>> downloadedSongs() async {
+    final raw = await _database.read(_downloadsKey);
+    if (raw == null || raw.isEmpty) return const [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return decoded.whereType<Map>().map((row) {
+      final song = _songFromLocalJson(row);
+      return Song(
+        id: song.id,
+        title: song.title,
+        artist: song.artist,
+        subtitle: song.subtitle,
+        imageUrl: song.imageUrl,
+        mediaUrl: row['local_uri']?.toString() ?? '',
+        album: song.album,
+        language: song.language,
+        durationSeconds: song.durationSeconds,
+        genre: song.genre,
+      );
+    }).where((song) => song.mediaUrl.startsWith('content://') ||
+        song.mediaUrl.startsWith('file://')).toList(growable: false);
+  }
+
+  Future<void> saveDownloadedSong(Song source, String localUri) async {
+    if (!localUri.startsWith('content://') && !localUri.startsWith('file://')) {
+      throw const FormatException('The downloaded file location is invalid.');
+    }
+    final current = await _database.read(_downloadsKey);
+    final rows = current == null || current.isEmpty
+        ? <Map<String, dynamic>>[]
+        : (jsonDecode(current) as List)
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+    final localId = 'local:${source.id}';
+    rows.removeWhere((row) => row['id'] == localId);
+    rows.insert(0, {
+      ..._songToLocalJson(source),
+      'id': localId,
+      'local_uri': localUri,
+      'downloaded_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await _database.write(_downloadsKey, jsonEncode(rows));
+  }
+
   Future<Map<String, int>> storageBreakdown() async {
     int bytes(String? value) => value == null ? 0 : utf8.encode(value).length;
     final likes = await _database.read(_likedKey);
@@ -264,6 +310,7 @@ class LocalMusicStore {
         _playlistsKey: await _database.read(_playlistsKey) ?? '[]',
         _homeSectionsKey: await _database.read(_homeSectionsKey) ?? '{}',
         _historyKey: await _database.read(_historyKey) ?? '[]',
+        _downloadsKey: await _database.read(_downloadsKey) ?? '[]',
         ...playlistDocuments,
       },
       'listening_stats': await AppStorage().read(
@@ -289,6 +336,7 @@ class LocalMusicStore {
             key == _playlistsKey ||
             key == _homeSectionsKey ||
             key == _historyKey ||
+            key == _downloadsKey ||
             key.startsWith('playlist_songs_'))) {
         continue;
       }

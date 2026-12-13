@@ -1,10 +1,9 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/song.dart';
 import 'debug_log_service.dart';
-import 'auth_service.dart';
 import 'track_normalizer.dart';
+import 'youtube_music_service.dart';
 
 final _lyricsLog = LoopinDebugLogService.instance;
 
@@ -39,7 +38,6 @@ class LyricsData {
 }
 
 class LyricsService {
-  static const _jioSaavnBaseUrl = 'https://www.jiosaavn.com/api.php';
   static final Map<String, LyricsData> _cache = {};
   static final Map<String, Future<LyricsData>> _inFlight = {};
 
@@ -89,207 +87,87 @@ class LyricsService {
   }
 
   Future<LyricsData> _fetchInternal(Song song) async {
-    if (kIsWeb) {
-      final query = Uri(queryParameters: {
-        'title': song.title,
-        'artist': song.artist,
-        if ((song.album ?? '').isNotEmpty) 'album': song.album!,
-        if (song.durationSeconds != null) 'duration': song.durationSeconds.toString(),
-      }).query;
-      final response = await AuthService().get('/listening/lyrics/?$query');
-      final synced = response['syncedLyrics']?.toString() ?? '';
-      final plain = response['plainLyrics']?.toString() ?? '';
-      final text = synced.isNotEmpty ? synced : plain;
-      if (text.trim().isEmpty) {
-        throw StateError('Lyrics are not available for "${song.title}".');
-      }
-      return LyricsData(
-        text: text,
-        lines: synced.isNotEmpty ? parseLrc(synced) : _parseLines(plain),
-        isSynced: synced.isNotEmpty,
-        source: response['source']?.toString() ?? 'LRCLIB',
-        language: null,
-      );
-    }
-
     final cleanTitle = TrackNormalizer.normalizeTitle(song.title);
     final cleanArtist = TrackNormalizer.primaryArtist(song.artist);
 
-    // 1. Try JioSaavn official lyrics (Direct, ID lookup, or search)
-    try {
-      final jioData = await _fetchJioSaavn(song, cleanTitle, cleanArtist);
-      if (jioData != null && jioData.lines.isNotEmpty) {
-        _lyricsLog.success('Lyrics fetched from JioSaavn for: ${song.title} (${jioData.language ?? "native"})');
-        return jioData;
+    // YouTube Music is the primary lyrics lookup. The endpoint is unofficial
+    // and may return no lyrics for some videos; independent lyric databases
+    // remain metadata-based fallbacks, not music catalogue providers.
+    if (song.id.startsWith('ytm:')) {
+      try {
+        final videoId = song.id.substring(4).trim();
+        final raw = await YouTubeMusicService().fetchLyrics(videoId);
+        if (raw != null && raw.trim().isNotEmpty) {
+          final cleaned = _clean(raw);
+          final lines = parseLrc(cleaned);
+          final synced = lines.any((line) => line.hasTime);
+          final plainLines = synced
+              ? lines
+              : _parseLines(cleaned);
+          if (plainLines.isNotEmpty) {
+            _lyricsLog.success('Lyrics fetched from YouTube Music for: ${song.title}');
+            return LyricsData(
+              text: synced
+                  ? _clean(lines.map((line) => line.text).join('\\n'))
+                  : cleaned,
+              lines: plainLines,
+              isSynced: synced,
+              source: 'YouTube Music',
+            );
+          }
+        }
+      } catch (error) {
+        _lyricsLog.info('YouTube Music lyrics lookup failed: $error');
       }
-    } catch (e) {
-      _lyricsLog.info('JioSaavn lyrics lookup failed: $e');
     }
 
-    // 2. Try LRCLIB API with exact track metadata (Open Database with Synced timestamps)
     try {
       final lrclibData = await _fetchLrclib(cleanTitle, cleanArtist, song.durationSeconds);
       if (lrclibData != null && lrclibData.lines.isNotEmpty) {
         _lyricsLog.success('Lyrics fetched from LRCLIB (synced=${lrclibData.isSynced}) for: ${song.title}');
         return lrclibData;
       }
-    } catch (e) {
-      _lyricsLog.info('LRCLIB lyrics lookup failed: $e');
+    } catch (error) {
+      _lyricsLog.info('LRCLIB lyrics lookup failed: $error');
     }
 
-    // 3. Try LRCLIB search queries (full title/artist and cleaned title/artist)
-    for (final q in [
+    for (final query in [
       '${song.title} ${song.artist}',
       '$cleanTitle $cleanArtist',
       cleanTitle,
     ]) {
       try {
-        final searchData = await _searchLrclib(q, song);
-        if (searchData != null && searchData.lines.isNotEmpty) {
-          _lyricsLog.success('Lyrics fetched from LRCLIB Search ("$q") for: ${song.title}');
-          return searchData;
+        final result = await _searchLrclib(query, song);
+        if (result != null && result.lines.isNotEmpty) {
+          _lyricsLog.success('Lyrics fetched from LRCLIB Search for: ${song.title}');
+          return result;
         }
-      } catch (e) {
-        _lyricsLog.info('LRCLIB Search ("$q") lookup failed: $e');
+      } catch (error) {
+        _lyricsLog.info('LRCLIB search lookup failed: $error');
       }
     }
 
-    // 4. Try Saavn Dev API fallback for Indian language regional tracks
-    try {
-      final saavnDevData = await _fetchSaavnDev(song, cleanTitle, cleanArtist);
-      if (saavnDevData != null && saavnDevData.lines.isNotEmpty) {
-        _lyricsLog.success('Lyrics fetched from Saavn Dev for: ${song.title}');
-        return saavnDevData;
-      }
-    } catch (e) {
-      _lyricsLog.info('Saavn Dev lookup failed: $e');
-    }
-
-    // 5. Try Better Lyrics (TTML first, then Kugou LRC).
     try {
       final betterData = await _fetchBetterLyrics(song, cleanTitle, cleanArtist);
       if (betterData != null && betterData.lines.isNotEmpty) {
         _lyricsLog.success('Lyrics fetched from ${betterData.source} for: ${song.title}');
         return betterData;
       }
-    } catch (e) {
-      _lyricsLog.info('Better Lyrics lookup failed: $e');
+    } catch (error) {
+      _lyricsLog.info('Better Lyrics lookup failed: $error');
     }
 
-    // 6. Try lyrics.ovh fallback
     try {
       final ovhData = await _fetchLyricsOvh(cleanArtist, cleanTitle);
       if (ovhData != null && ovhData.lines.isNotEmpty) {
         _lyricsLog.success('Lyrics fetched from Lyrics.ovh for: ${song.title}');
         return ovhData;
       }
-    } catch (e) {
-      _lyricsLog.info('Lyrics.ovh lookup failed: $e');
+    } catch (error) {
+      _lyricsLog.info('Lyrics.ovh lookup failed: $error');
     }
 
     throw StateError('Lyrics are not available for "${song.title}".');
-  }
-
-  Future<LyricsData?> _fetchJioSaavn(Song song, String cleanTitle, String cleanArtist) async {
-    // Only trust an explicit provider lyrics ID. Monochrome IDs are not
-    // guaranteed to be JioSaavn IDs; cross-provider ID lookup caused wrong lyrics.
-    final lyricsId = song.lyricsId;
-
-    final targetId = lyricsId;
-    if (targetId == null || targetId.trim().isEmpty) return null;
-
-    final uri = Uri.parse(_jioSaavnBaseUrl).replace(queryParameters: {
-      '__call': 'lyrics.getLyrics',
-      'lyrics_id': targetId,
-      'ctx': 'web6dot0',
-      'api_version': '4',
-      '_format': 'json',
-      '_marker': '0',
-      'cc': 'in',
-    });
-
-    final response = await http
-        .get(uri, headers: const {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
-        .timeout(const Duration(seconds: 8));
-
-    if (response.statusCode != 200) return null;
-
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map) return null;
-
-    final root = Map<String, dynamic>.from(decoded);
-    final rawLyrics = root['lyrics'];
-    String text = '';
-    String? copyright;
-    String? language;
-
-    if (rawLyrics is String) {
-      text = rawLyrics;
-    } else if (rawLyrics is Map) {
-      final lyricsMap = Map<String, dynamic>.from(rawLyrics);
-      text = _firstText(lyricsMap, [
-        'lyrics', 'text', 'lyrics_text', 'lyrics_html', 'lyrics_body', 'snippet',
-      ]);
-      copyright = lyricsMap['copyright']?.toString();
-      language = lyricsMap['language']?.toString();
-    }
-
-    if (text.trim().isEmpty) {
-      text = _firstText(root, [
-        'lyrics_text', 'lyrics_html', 'lyrics_body', 'text', 'lyrics_snippet',
-      ]);
-      copyright ??= root['copyright']?.toString();
-      language ??= root['language']?.toString();
-    }
-
-    if (text.trim().isEmpty && root['data'] is Map) {
-      final dataMap = Map<String, dynamic>.from(root['data'] as Map);
-      text = _firstText(dataMap, [
-        'lyrics', 'lyrics_text', 'lyrics_html', 'text',
-      ]);
-      copyright ??= dataMap['copyright']?.toString();
-      language ??= dataMap['language']?.toString();
-    }
-
-    text = _clean(text);
-    if (text.isEmpty) return null;
-
-    final lines = _parseLines(text);
-    if (lines.isEmpty) return null;
-
-    return LyricsData(
-      text: text,
-      lines: lines,
-      isSynced: false,
-      copyright: copyright != null && copyright.trim().isNotEmpty ? _clean(copyright) : null,
-      source: 'JioSaavn',
-      language: language,
-    );
-  }
-
-  Future<LyricsData?> _fetchSaavnDev(Song song, String cleanTitle, String cleanArtist) async {
-    try {
-      final uri = Uri.parse('https://saavn.dev/api/songs/${song.id}/lyrics');
-      final res = await http.get(uri).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map && decoded['data'] is Map) {
-          final data = Map<String, dynamic>.from(decoded['data'] as Map);
-          final rawLyrics = data['lyrics']?.toString() ?? '';
-          final text = _clean(rawLyrics);
-          if (text.isNotEmpty) {
-            return LyricsData(
-              text: text,
-              lines: _parseLines(text),
-              isSynced: false,
-              copyright: data['copyright']?.toString(),
-              source: 'JioSaavn',
-            );
-          }
-        }
-      }
-    } catch (_) {}
-    return null;
   }
 
   Future<LyricsData?> _fetchLrclib(String title, String artist, int? durationSeconds) async {

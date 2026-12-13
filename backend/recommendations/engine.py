@@ -18,7 +18,7 @@ import requests
 from django.utils import timezone
 
 from accounts.models import UserProfile
-from catalog.music_api import is_blocked_album
+from catalog.policy import is_blocked_album
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 

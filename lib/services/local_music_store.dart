@@ -66,7 +66,7 @@ class LocalMusicStore {
   Future<List<Song>> likedSongs() async =>
       _decodeSongs(await _database.read(_likedKey));
 
-  Future<void> saveLikedSongs(List<Song> songs) async {
+  Future<void> _writeLikedSongs(List<Song> songs) async {
     final unique = <String, Song>{};
     for (final song in songs) {
       if (song.id.isNotEmpty) unique.putIfAbsent(song.id, () => song);
@@ -76,6 +76,9 @@ class LocalMusicStore {
       jsonEncode(unique.values.map(_songToLocalJson).toList()),
     );
   }
+
+  Future<void> saveLikedSongs(List<Song> songs) =>
+      _serializeLikeMutation(() => _writeLikedSongs(songs));
 
   Future<T> _serializeLikeMutation<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -97,7 +100,7 @@ class LocalMusicStore {
         final next = liked
             ? current.where((item) => item.id != song.id).toList()
             : [song, ...current];
-        await saveLikedSongs(next);
+        await _writeLikedSongs(next);
         return !liked;
       });
 

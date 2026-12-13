@@ -65,7 +65,7 @@
     <p id="musicSearchStatus" class="music-search-status">Search for a song to start listening.</p>
     <div id="musicResults" class="music-results music-grid"></div>
   </div>
-  <audio id="webAudio" preload="auto" crossorigin="anonymous"></audio>
+  <div id="youtubeEmbedPlayer" class="youtube-embed-player" aria-label="YouTube video player"></div>
 </section>
 
 <section class="web-live-lyrics">
@@ -79,6 +79,50 @@
 {% block scripts %}
 <script>
 let current,lyricLines=[],lyricIndex=-1,lyricPosition=0,lyricsRequest=0,lyricsTrackId=null,liked=false,likeTrackId=null;
+let ytPlayer=null,ytPlayerPromise=null,ytPlayerReady=false,ytPlayerTrackId=null;
+function ensureYouTubePlayer(){
+  if(ytPlayerReady&&ytPlayer)return Promise.resolve(ytPlayer);
+  if(ytPlayerPromise)return ytPlayerPromise;
+  ytPlayerPromise=new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(new Error('YouTube player did not initialize')),15000);
+    window.onYouTubeIframeAPIReady=()=>{
+      ytPlayer=new YT.Player('youtubeEmbedPlayer',{
+        width:'100%',height:'100%',
+        playerVars:{playsinline:1,rel:0,enablejsapi:1,origin:window.location.origin},
+        events:{
+          onReady:()=>{clearTimeout(timeout);ytPlayerReady=true;resolve(ytPlayer)},
+          onStateChange:event=>{
+            if(event.data===YT.PlayerState.PLAYING){
+              if(current)current.playing=true;setPlayButton(true);updateWebProgress();
+            }else if(event.data===YT.PlayerState.PAUSED){
+              if(current)current.playing=false;setPlayButton(false);updateWebProgress();
+            }else if(event.data===YT.PlayerState.ENDED){
+              if(current)current.playing=false;setPlayButton(false);webNext();
+            }
+          },
+          onError:event=>{
+            console.error('YouTube embedded player error',event.data);
+            musicSearchStatus.textContent='This YouTube video cannot be played here.';
+            setPlayButton(false);
+          }
+        }
+      });
+    };
+    if(!document.querySelector('script[data-youtube-iframe-api]')){
+      const script=document.createElement('script');
+      script.src='https://www.youtube.com/iframe_api';
+      script.async=true;script.dataset.youtubeIframeApi='1';
+      script.onerror=()=>{clearTimeout(timeout);reject(new Error('Unable to load YouTube player API'))};
+      document.head.appendChild(script);
+    }
+  }).catch(error=>{ytPlayerPromise=null;throw error});
+  return ytPlayerPromise;
+}
+function youtubeVideoId(song){
+  const id=String(song?.id||'').trim();
+  if(id.startsWith('ytm:'))return id.slice(4);
+  return /^[A-Za-z0-9_-]{11}$/.test(id)?id:'';
+}
 let musicSearchBusy=false,musicSearchRequest=0,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
 let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;
 function readAppSyncPreference(){
@@ -229,8 +273,8 @@ async function toggleAppSync(){
 }
 function webPrevious(){
   if(appSyncEnabled){Loopin.send('previous');return}
-  if(webAudio.currentTime>3){webAudio.currentTime=0;return}
-  webAudio.dispatchEvent(new Event('ended',{bubbles:false}))
+  if(ytPlayer&&ytPlayer.getCurrentTime()>3){ytPlayer.seekTo(0,true);return}
+  webNext()
 }
 function webNext(){
   if(appSyncEnabled){Loopin.send('next');return}
@@ -247,9 +291,9 @@ function updateMediaSession(){
       album:t.album||'Loopin',
       artwork
     });
-    navigator.mediaSession.playbackState=webAudio.paused?'paused':'playing';
-    const d=Number(webAudio.duration);
-    const p=Number(webAudio.currentTime)||0;
+    navigator.mediaSession.playbackState=current?.playing?'playing':'paused';
+    const d=Number(ytPlayer?.getDuration?.()||current?.duration_ms/1000||0);
+    const p=Number(ytPlayer?.getCurrentTime?.()||0);
     if(Number.isFinite(d)&&d>0&&p>=0&&p<=d&&navigator.mediaSession.setPositionState){
       navigator.mediaSession.setPositionState({duration:d,playbackRate:webAudio.playbackRate||1,position:p});
     }
@@ -258,19 +302,19 @@ function updateMediaSession(){
 function setupMediaSession(){
   if(!('mediaSession' in navigator))return;
   const actions={
-    play:()=>{if(appSyncEnabled)Loopin.send('play');else webAudio.play().catch(()=>{})},
-    pause:()=>{if(appSyncEnabled)Loopin.send('pause');else webAudio.pause()},
+    play:()=>{if(appSyncEnabled)Loopin.send('play');else ytPlayer?.playVideo?.()},
+    pause:()=>{if(appSyncEnabled)Loopin.send('pause');else ytPlayer?.pauseVideo?.()},
     previoustrack:()=>webPrevious(),
     nexttrack:()=>webNext(),
-    seekbackward:(d)=>{const step=d.seekOffset||10;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.max(0,(webAudio.currentTime-step)*1000)});else webAudio.currentTime=Math.max(0,webAudio.currentTime-step)},
-    seekforward:(d)=>{const step=d.seekOffset||10;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.min(webAudio.duration||Infinity,(webAudio.currentTime+step))*1000});else webAudio.currentTime=Math.min(webAudio.duration||Infinity,webAudio.currentTime+step)},
-    seekto:(d)=>{if(!Number.isFinite(d.seekTime))return;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(d.seekTime*1000)});else webAudio.currentTime=Math.max(0,Math.min(webAudio.duration||d.seekTime,d.seekTime))}
+    seekbackward:(d)=>{const step=d.seekOffset||10;const p=Math.max(0,(ytPlayer?.getCurrentTime?.()||0)-step);if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(p*1000)});else ytPlayer?.seekTo?.(p,true)},
+    seekforward:(d)=>{const step=d.seekOffset||10;const p=(ytPlayer?.getCurrentTime?.()||0)+step;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(p*1000)});else ytPlayer?.seekTo?.(p,true)},
+    seekto:(d)=>{if(!Number.isFinite(d.seekTime))return;if(appSyncEnabled)Loopin.send('seek',{position_ms:Math.floor(d.seekTime*1000)});else ytPlayer?.seekTo?.(Math.max(0,d.seekTime),true)}
   };
   Object.entries(actions).forEach(([name,handler])=>{try{navigator.mediaSession.setActionHandler(name,handler)}catch{}});
 }
 function updateWebProgress(){
-  const duration=Number(webAudio.duration);
-  const position=Math.max(0,Number(webAudio.currentTime)||0);
+  const duration=Number(ytPlayer?.getDuration?.()||0);
+  const position=Math.max(0,Number(ytPlayer?.getCurrentTime?.()||0));
   const total=Number.isFinite(duration)&&duration>0?duration:Number(current?.duration_ms||0)/1000;
   if(Number.isFinite(total)&&total>0){
     webSeek.max=String(total);
@@ -293,7 +337,7 @@ async function seekWebAudio(value){
   if(!Number.isFinite(target))return;
   webSeekBusy=true;
   try{
-    webAudio.currentTime=target;
+    ytPlayer?.seekTo?.(target,true);
     if(current)current.position_ms=Math.floor(target*1000);
     if(appSyncEnabled)await Loopin.send('seek',{position_ms:Math.floor(target*1000)});
     const s=window.__webLocalState;
@@ -319,8 +363,8 @@ function toggle(){
     // The browser mirrors the authoritative app stream. Update it locally too
     // so the listener hears the response without waiting for the round trip.
     if(webAudioTrackId){
-      if(shouldPlay)webAudio.play().catch(()=>{});
-      else webAudio.pause();
+      if(shouldPlay)ytPlayer?.playVideo?.();
+      else ytPlayer?.pauseVideo?.();
     }
     void Loopin.send(shouldPlay?'play':'pause').then(ok=>{
       if(ok===false){
@@ -330,8 +374,8 @@ function toggle(){
     }).catch(()=>{});
     return;
   }
-  if(webAudioTrackId){if(webAudio.paused)webAudio.play().then(()=>{current&&(current.playing=true);setPlayButton(true)}).catch(()=>{});else{webAudio.pause();current&&(current.playing=false);setPlayButton(false)};return}
-  if(current?.track?.media_url){playWebSong(current.track)}
+  if(ytPlayerTrackId){if(current?.playing)ytPlayer?.pauseVideo?.();else ytPlayer?.playVideo?.();return}
+  if(current?.track?.id){playWebSong(current.track)}
 }
 
 function musicAuthGate(){
@@ -500,23 +544,9 @@ async function loadPublicRecommendations(){
 }
 async function playWebRecommendation(song){
   if(!song?.id||String(song.id)===String(current?.track?.id))return;
-  try{
-    let playable={...song,media_url:song.media_url||'',duration:song.duration||0};
-    if(!playable.media_url){
-      const r=await Loopin.api('/catalog/music/stream/'+encodeURIComponent(song.id)+'/');
-      if(!r.ok)throw new Error('Stream lookup failed');
-      const d=await r.json();
-      if(!d.media_url)throw new Error('No playable stream');
-      playable={...playable,media_url:d.media_url,duration:d.duration||playable.duration||0};
-    }
-    webRecommendationQueue=webRecommendationQueue.filter(s=>String(s.id)!==String(song.id));
-    renderWebRecommendations();
-    await playWebSong(playable,{preserveQueue:true});
-  }catch(e){
-    console.error('Loopin recommendation playback failed',e);
-    const status=document.getElementById('webRecommendationStatus');
-    if(status)status.textContent='Unable to play that recommendation';
-  }
+  webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(song.id));
+  renderWebRecommendations();
+  await playWebSong(song,{preserveQueue:true});
 }
 async function playNextWebRecommendation(){
   let next=webRecommendationQueue.find(s=>s?.id&&String(s.id)!==String(current?.track?.id));
@@ -531,68 +561,45 @@ async function playNextWebRecommendation(){
 }
 async function playWebSong(song,{preserveQueue=false}={}){
   if(!song?.id)return;
-  // A direct search starts a fresh queue. Selecting an item already in the
-  // recommendation queue preserves the rest of that queue for playback.
+  const videoId=youtubeVideoId(song);
+  if(!videoId)throw new Error('This track does not contain a YouTube video ID.');
   if(!preserveQueue){
-    webRecommendationRequest++;
-    webRecommendationBusy=false;
-    webRecommendationQueue=[];
-    renderWebRecommendations();
+    webRecommendationRequest++;webRecommendationBusy=false;
+    webRecommendationQueue=[];renderWebRecommendations();
     showWebRecommendationLoading('Building a fresh queue for '+song.title+'…');
   }
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
-    const media=song.media_url;
-    if(!media)throw new Error('No playable stream');
+    const player=await ensureYouTubePlayer();
     const track={
       id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',
-      image_url:song.image_url||'',media_url:media,
-      language:song.language||song.more_info?.language||'',
-      genre:song.genre||song.category||song.more_info?.genre||'',
-      category:song.category||song.genre||'',
-      tempo:Number(song.tempo||song.bpm||0)||0
+      image_url:song.image_url||song.imageUrl||'',media_url:'',
+      language:song.language||'',genre:song.genre||song.category||'',
+      category:song.category||song.genre||'',tempo:Number(song.tempo||0)||0
     };
-    current={track,playing:false,position_ms:0,duration_ms:Number(song.duration||0)*1000};
-    title.textContent=track.title||'Nothing playing';
-    artist.textContent=track.artist||'—';
+    current={track,playing:true,position_ms:0,duration_ms:Number(song.duration_seconds||song.duration||0)*1000};
+    title.textContent=track.title||'Nothing playing';artist.textContent=track.artist||'—';
     if(track.image_url)art.src=track.image_url;
-    pos.textContent='0:00';dur.textContent=f(current.duration_ms);bar.style.width='0%';setPlayButton(false);
-    loadLyrics(current);loadLike();
-    // Replace the source once; the old removeAttribute()+load() sequence
-    // forced an unnecessary extra media reset before the new URL was attached.
-    webAudio.pause();
-    webAudioTrackId=String(song.id);
-    webAudio.src=media;
-    webAudio.load();
-
-    // Connect/resume the optional EQ in parallel. Do not make the audio start
-    // wait for AudioContext.resume(), metadata, websocket sync, or recommendations.
-    if(webEqEnabled)void activateWebEqualizer();
-    const startPromise=webAudio.play();
-    current.playing=true;
+    pos.textContent='0:00';dur.textContent=f(current.duration_ms);
+    bar.style.width='0%';setPlayButton(true);
+    ytPlayerTrackId=String(track.id);
     window.__webLocalState={track,playing:true,position:0,duration:current.duration_ms,queue:[track,...webRecommendationQueue]};
-    setPlayButton(true);
+    player.loadVideoById(videoId);
+    loadLyrics(current);loadLike();
     if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing';
-    updateMediaSession();
-    updateWebProgress();
+    updateMediaSession();updateWebProgress();
     void broadcastWebState(track,true);
     if(!preserveQueue&&!webRecommendationQueue.length)void loadWebRecommendations(track);
-    musicSearchStatus.textContent='Starting '+song.title+'…';
-    await startPromise;
-    if(Number.isFinite(webAudio.duration))current.duration_ms=Math.floor(webAudio.duration*1000);
-    updateMediaSession();
-    updateWebProgress();
-    musicSearchStatus.textContent='Playing '+song.title;
-  }catch(e){
-    console.error('Loopin web playback failed',e);
-    current={...(current||{}),playing:false};
-    setPlayButton(false);
-    musicSearchStatus.textContent='Unable to play this song.';
+    musicSearchStatus.textContent='Playing '+song.title+' on YouTube';
+  }catch(error){
+    console.error('Loopin YouTube playback failed',error);
+    current={...(current||{}),playing:false};setPlayButton(false);
+    musicSearchStatus.textContent='Unable to play this YouTube video.';
   }
 }
 async function broadcastWebState(track,playing){
   if(!appSyncEnabled)return;
-  const position=Math.floor((webAudio.currentTime||0)*1000),duration=Math.floor((webAudio.duration||0)*1000);
+  const position=Math.floor((ytPlayer?.getCurrentTime?.()||0)*1000),duration=Math.floor((ytPlayer?.getDuration?.()||0)*1000);
   window.__webLocalState={track,playing,position,duration,queue:[track,...webRecommendationQueue]};
   await pushWebState();
 }
@@ -602,55 +609,37 @@ async function pushWebState(){
 }
 musicSearchForm.addEventListener('submit',e=>{e.preventDefault();searchMusic(musicSearchInput.value)});
 
-webAudio.addEventListener('play',()=>{setPlayButton(true);if(current)current.playing=true;if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=true;pushWebState()}}});
-webAudio.addEventListener('pause',()=>{setPlayButton(false);if(current)current.playing=false;if(webAudioTrackId){const s=window.__webLocalState;if(s){s.playing=false;s.position=Math.floor(webAudio.currentTime*1000);pushWebState()}}});
-webAudio.addEventListener('loadedmetadata',()=>{if(Number.isFinite(webAudio.duration)){const ms=Math.floor(webAudio.duration*1000);if(current)current.duration_ms=ms;webSeek.max=String(webAudio.duration);webSeek.value=String(webAudio.currentTime||0);}updateMediaSession();updateWebProgress();});
-webAudio.addEventListener('durationchange',()=>{updateMediaSession();updateWebProgress()});
-webAudio.addEventListener('progress',updateWebProgress);
-webAudio.addEventListener('error',()=>{console.error('Loopin audio error',webAudio.error?.code,webAudio.error?.message,webAudio.currentSrc);musicSearchStatus.textContent='Audio stream could not be loaded.';setPlayButton(false);if(current)current.playing=false;});
-webAudio.addEventListener('timeupdate',()=>{
-  updateWebProgress();
-  if(current?.track&&webAudioTrackId===String(current.track.id)){
-    lyricPosition=Math.floor((Number(webAudio.currentTime)||0)*1000);
-    drawLyrics();
-  }
-  const s=window.__webLocalState;
-  if(s&&webAudioTrackId===String(s.track.id)&&Date.now()-webAudioBroadcast>1000){
-    webAudioBroadcast=Date.now();
-    s.position=Math.floor(webAudio.currentTime*1000);
-    s.duration=Math.floor((webAudio.duration||0)*1000);
-    pushWebState();
-  }
-});
-webAudio.addEventListener('ended',()=>{
-  if(appSyncEnabled){Loopin.send('next');return}
-  playNextWebRecommendation();
-});
 
 function applyRemoteState(s){
   if(!s)return;
   current=s;lyricPosition=s.position_ms||0;
-  const t=s.track||{};title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';if(t.image_url)art.src=t.image_url;pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;bar.style.width=remoteProgress+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));setPlayButton(!!s.playing);loadLyrics(s);loadLike();
-  if(t.id&&webAudioTrackId!==String(t.id)&&t.media_url&&document.visibilityState!=='hidden'){
-    // Keep the generated recommendation tail while the app advances through it.
-    // Rebuild recommendations only after the existing queue has been consumed.
-    const hadQueuedRecommendations=webRecommendationQueue.length>0;
-    if(hadQueuedRecommendations){
-      webRecommendationQueue=webRecommendationQueue.filter(item=>String(item.id)!==String(t.id));
-      renderWebRecommendations();
+  const t=s.track||{};
+  title.textContent=t.title||'Nothing playing';artist.textContent=t.artist||'—';
+  if(t.image_url)art.src=t.image_url;
+  pos.textContent=f(s.position_ms);dur.textContent=f(s.duration_ms);
+  const remoteProgress=s.duration_ms?Math.min(100,s.position_ms/s.duration_ms*100):0;
+  bar.style.width=remoteProgress+'%';
+  webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',remoteProgress+'%');
+  webSeek.max=String(Math.max(0,Number(s.duration_ms||0)/1000));
+  webSeek.value=String(Math.max(0,Number(s.position_ms||0)/1000));
+  setPlayButton(!!s.playing);loadLyrics(s);loadLike();
+  const videoId=youtubeVideoId(t);
+  if(!videoId)return;
+  void ensureYouTubePlayer().then(player=>{
+    if(ytPlayerTrackId!==String(t.id)){
+      ytPlayerTrackId=String(t.id);
+      if(s.playing)player.loadVideoById(videoId);
+      else player.cueVideoById(videoId);
+      if(!webRecommendationQueue.length)void loadWebRecommendations(t);
     }else{
-      showWebRecommendationLoading('Building a fresh queue for '+(t.title||'this track')+'…');
+      const currentPosition=Number(player.getCurrentTime?.()||0);
+      const targetPosition=Math.max(0,Number(s.position_ms||0)/1000);
+      if(Math.abs(currentPosition-targetPosition)>1.8)player.seekTo(targetPosition,true);
+      if(s.playing)player.playVideo();else player.pauseVideo();
     }
-    webAudioTrackId=String(t.id);
-    webAudio.src=t.media_url;
-    webAudio.currentTime=Math.max(0,(Number(s.position_ms)||0)/1000);
-    if(webEqEnabled)void activateWebEqualizer();
-    if(s.playing)webAudio.play().catch(()=>{});
-    if(!hadQueuedRecommendations)void loadWebRecommendations(t);
-  }
-
-  else if(t.id&&webAudioTrackId===String(t.id)){if(webEqEnabled)void activateWebEqualizer();if(Math.abs((webAudio.currentTime*1000)-(s.position_ms||0))>1800)webAudio.currentTime=Math.max(0,(s.position_ms||0)/1000);if(s.playing&&webAudio.paused)webAudio.play().catch(()=>{});if(!s.playing&&!webAudio.paused)webAudio.pause()}
+  }).catch(error=>console.warn('YouTube player sync unavailable',error));
 }
+
 window.addEventListener('loopin:state',e=>{
   const s=e.detail;
   if(!appSyncEnabled)return;
@@ -658,7 +647,7 @@ window.addEventListener('loopin:state',e=>{
   if(s.type!=='player_state')return;
   applyRemoteState(s);
 });
-setInterval(()=>{if(current?.playing){lyricPosition+=1000;drawLyrics()}},1000);
+setInterval(()=>{if(ytPlayerTrackId&&ytPlayer){lyricPosition=Math.floor((ytPlayer.getCurrentTime?.()||0)*1000);if(current){current.position_ms=lyricPosition;current.duration_ms=Math.floor((ytPlayer.getDuration?.()||0)*1000)}drawLyrics();updateWebProgress();}},1000);
 webSeek.addEventListener('input',()=>{const p=webSeek.max>0?(Number(webSeek.value)/Number(webSeek.max))*100:0;pos.textContent=f(Number(webSeek.value)*1000);bar.style.width=p+'%';webSeek.closest('.web-progress')?.style.setProperty('--seek-progress',p+'%');});
 webSeek.addEventListener('change',()=>seekWebAudio(webSeek.value));
 setupMediaSession();

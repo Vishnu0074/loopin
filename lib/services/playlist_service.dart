@@ -254,6 +254,32 @@ class PlaylistService {
         ));
       });
 
+  Future<void> renamePlaylist(int id, String name) =>
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        final normalized = name.trim();
+        if (normalized.isEmpty) {
+          throw ArgumentError('Playlist name cannot be empty.');
+        }
+        await _local.renamePlaylist(id, normalized);
+      });
+
+  Future<void> deletePlaylist(int id) =>
+      _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be deleted on this device.');
+        }
+        await _local.deletePlaylist(id);
+      });
+
   Future<Set<int>> playlistIdsContainingSong(String songId) async {
     if (songId.isEmpty) return <int>{};
     final playlists = await _local.playlists();

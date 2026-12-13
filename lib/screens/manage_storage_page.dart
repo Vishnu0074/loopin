@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../bloc/library_bloc.dart';
 
 import '../services/device_storage_service.dart';
 import '../services/local_music_store.dart';
@@ -95,6 +98,11 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
         _showMessage('Backup operation cancelled.');
         return;
       }
+      if (restore) {
+        try {
+          context.read<LibraryBloc>().add(const LibraryRefreshed());
+        } catch (_) {}
+      }
       _showMessage(
         restore
             ? 'Backup restored. Your local library has been updated.'
@@ -132,6 +140,32 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
     await _store.clearHomepageCache();
     await _load();
     if (mounted) _showMessage('Homepage cache cleared.');
+  }
+
+  Future<void> _clearHistory() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear listening history?'),
+        content: const Text(
+          'This removes the 40-song recent history. Your listening statistics and playlists will remain.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear history'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _store.clearListeningHistory();
+    await _load();
+    if (mounted) _showMessage('Listening history cleared.');
   }
 
   @override
@@ -255,6 +289,14 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
                           subtitle: const Text('Removes cached discovery sections only'),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: _busy ? null : _clearCache,
+                        ),
+                        _divider(palette),
+                        ListTile(
+                          leading: const Icon(Icons.history_toggle_off_rounded),
+                          title: const Text('Clear listening history'),
+                          subtitle: const Text('Removes recent history, not listening statistics'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _busy ? null : _clearHistory,
                         ),
                       ],
                     ),

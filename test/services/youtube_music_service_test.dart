@@ -184,6 +184,7 @@ void main() {
     );
 
     expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(service.isStreamProviderCoolingDown, isTrue);
     expect(await service.resolveStream('lmnopqrstuv'), isNull);
     expect(calls, 1);
   });

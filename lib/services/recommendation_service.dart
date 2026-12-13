@@ -92,7 +92,7 @@ class RecommendationService {
           id: row['song_id']?.toString() ?? '',
           title: row['title']?.toString() ?? '',
           artist: row['artist']?.toString() ?? 'Unknown Artist',
-          imageUrl: row['image_url']?.toString() ?? '',
+          imageUrl: Song.highQualityArtworkUrl(row['image_url']?.toString()),
           mediaUrl: '',
         ))
         .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)

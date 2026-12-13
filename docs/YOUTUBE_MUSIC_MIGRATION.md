@@ -20,7 +20,7 @@ Loopin should own its user experience, queue, player state, recommendations, lis
 
 **Important architecture distinction:** YouTube Data API v3, YouTube embedded playback, and YouTube Music's internal InnerTube interface are different products/interfaces. They do not provide interchangeable capabilities.
 
-## 2. Current Loopin code findings (master inspected 2026-12-13)
+## 2. Baseline code findings before this branch's migration changes (master inspected 2026-12-13)
 
 The repository already has a partial YouTube Music integration:
 
@@ -355,3 +355,35 @@ If standalone mode remains the default, core local playback and library operatio
 - SimpMusic: https://github.com/maxrave-dev/SimpMusic
 - InnerTune: https://github.com/Malopieds/InnerTune
 - BlackHole: https://github.com/BrightDV/BlackHole
+
+
+## 13. Implementation status on `feature/youtube-provider-migration`
+
+The first implementation pass has now been applied on this branch:
+
+- Flutter search, browse, autocomplete and discovery use `YouTubeMusicService` and normalized `ytm:<videoId>` song IDs.
+- Added `YouTubeMusicCatalog` as the common catalogue/playback facade. Legacy saved track IDs are resolved by title and artist search instead of being interpreted as YouTube IDs.
+- Removed the Flutter `MonochromeApi` implementation and its DES/JioSaavn dependency.
+- Removed JioSaavn-specific lyrics lookup and the Saavn Dev lyrics fallback. YouTube Music lyrics are attempted first, followed by LRCLIB, Better Lyrics and Lyrics.ovh.
+- Django recommendation discovery now queries YouTube Music WEB_REMIX and returns YouTube video IDs and metadata for Loopin's existing personalization/ranking layer.
+- Removed the Django JioSaavn search/stream module and its stream-proxy route. The remaining catalogue search route is metadata-only and now returns YouTube Music search results for the browser player.
+- The web player uses the YouTube IFrame Player API for embedded playback rather than the retired direct-stream proxy.
+- The IDE companion search uses YouTube Music WEB_REMIX directly.
+- Disabled automatic offline media downloads/caching for provider streams. Queue snapshots and metadata can still be stored locally; user-owned local files are not affected.
+- Removed unused JioSaavn prototype screens and the DES package dependency.
+
+### Runtime limitations and verification still required
+
+This branch has not yet been validated with Flutter analysis/builds or Django tests. Before merging, verify at minimum:
+
+1. Flutter `pub get`, `flutter analyze`, Android debug/release builds and Web build.
+2. YouTube search, entity browse, autocomplete and radio on Android.
+3. Native stream resolution, expiry/403 recovery, queue auto-advance and background playback.
+4. Legacy liked songs/playlists/history whose IDs were created by the old provider.
+5. Listen Together host/follower playback with YouTube IDs.
+6. Browser search, embedded playback, seek, play/pause, next/previous and WebSocket state synchronization.
+7. Django recommendation tests, YouTube search endpoint tests and existing account/listening/realtime regressions.
+
+WEB_REMIX and direct stream extraction are unofficial and unstable. A successful stream resolution today is not a guarantee that the same client, format or URL will remain available. Direct stream URLs are short-lived; resolve them close to playback and retry on expiry. The web client deliberately uses the embedded player because browser direct-stream playback and cross-origin behavior are not dependable.
+
+**Offline YouTube media storage is intentionally disabled.** Do not re-enable it without prior written permission from YouTube or a separate, clearly licensed media source. Metadata, artwork URLs, playlist structure and queue state are separate from storing copies of audiovisual content.

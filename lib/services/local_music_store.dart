@@ -91,6 +91,13 @@ class LocalMusicStore {
     return !liked;
   }
 
+  Future<void> setLiked(Song song, bool liked) async {
+    final current = await likedSongs();
+    final next = current.where((item) => item.id != song.id).toList();
+    if (liked) next.insert(0, song);
+    await saveLikedSongs(next);
+  }
+
   Future<List<Playlist>> playlists() async {
     final raw = await _database.read(_playlistsKey);
     if (raw == null || raw.isEmpty) return const [];

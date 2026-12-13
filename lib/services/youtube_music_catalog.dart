@@ -16,6 +16,8 @@ class YouTubeMusicCatalog {
   static String canonicalIdFor(Song song) =>
       _canonicalIds[song.id] ?? song.id;
 
+  bool get isStreamProviderCoolingDown => _service.isStreamProviderCoolingDown;
+
   /// Whether another continuation page is available for [query].
   bool hasMoreSearchResults(String query) {
     final token = _continuations[query.trim()];

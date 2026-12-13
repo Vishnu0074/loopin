@@ -756,7 +756,7 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
         title: row['title']?.toString() ?? '',
         artist: row['artist']?.toString() ?? 'Unknown Artist',
         album: row['album']?.toString(),
-        imageUrl: row['image_url']?.toString() ?? '',
+        imageUrl: Song.highQualityArtworkUrl(row['image_url']?.toString()),
         mediaUrl: '',
       );
 

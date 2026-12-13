@@ -165,13 +165,19 @@ class _SignupPageState extends State<SignupPage>
                             const SizedBox(height: 24),
                             BlocConsumer<AuthBloc, AuthState>(
                               listener: (context, state) {
-                                if (state is AuthUnauthenticated &&
-                                    state.message != null) {
-                                  final message = state.message!;
-                                  LoopinSnackBar.show(context, message);
-                                  if (message.startsWith('Account created')) {
-                                    Navigator.pop(context, email.text.trim());
-                                  }
+                                if (state is AuthSignupSucceeded) {
+                                  LoopinSnackBar.show(
+                                    context,
+                                    'Account created successfully. Please sign in.',
+                                    type: LoopinSnackBarType.success,
+                                  );
+                                  Navigator.pop(context, state.email);
+                                } else if (state is AuthSignupFailed) {
+                                  LoopinSnackBar.show(
+                                    context,
+                                    state.message,
+                                    type: LoopinSnackBarType.error,
+                                  );
                                 }
                               },
                               builder: (context, state) {

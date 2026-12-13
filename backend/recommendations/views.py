@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalog.views import service_map
-from .engine import build_recommendations
+from .engine import build_personal_mix, build_recommendations, build_repeat_playlist
 
 
 def _recommendation_response(request):
@@ -27,7 +27,8 @@ def _recommendation_response(request):
         limit,
     )
     return Response({
-        "recommendations": recommendations,
+        # `queue` is the canonical key consumed by Flutter. Returning the same
+        # full song list again under `recommendations` nearly doubles egress.
         "queue": recommendations,
         "count": len(recommendations),
         "requested": limit,
@@ -57,3 +58,42 @@ class NextSongView(APIView):
 
     def post(self, request):
         return _recommendation_response(request)
+
+
+class PersonalMixView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        service = service_map().get("recommendations")
+        if service is not None and not service.enabled:
+            return Response({"recommendations": [], "queue": [], "disabled": True})
+        try:
+            limit = max(1, min(int(request.data.get("limit", 25)), 50))
+        except (TypeError, ValueError):
+            limit = 25
+        songs = build_personal_mix(request.user, limit=limit)
+        return Response({
+            "queue": songs,
+            "count": len(songs),
+            "source": "loopin_mix",
+        })
+
+
+class RepeatPlaylistView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        service = service_map().get("recommendations")
+        if service is not None and not service.enabled:
+            return Response({"recommendations": [], "queue": [], "disabled": True})
+        try:
+            limit = max(1, min(int(request.data.get("limit", 25)), 50))
+        except (TypeError, ValueError):
+            limit = 25
+        songs = build_repeat_playlist(request.user, limit=limit)
+        return Response({
+            "recommendations": songs,
+            "queue": songs,
+            "count": len(songs),
+            "source": "loopin_repeat",
+        })

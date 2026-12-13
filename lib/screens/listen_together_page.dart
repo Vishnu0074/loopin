@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show sin;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
+import '../services/track_normalizer.dart';
+import '../services/youtube_music_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/loopin_snackbar.dart';
 
@@ -23,7 +27,7 @@ class ListenTogetherPage extends StatefulWidget {
 
 class _ListenTogetherPageState extends State<ListenTogetherPage> {
   final _auth = AuthService();
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
   final _codeInput = TextEditingController();
   final _searchInput = TextEditingController();
@@ -34,25 +38,34 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   StreamSubscription? _messages;
   StreamSubscription? _playerStates;
   StreamSubscription? _indices;
-  StreamSubscription? _systemAudioFrames;
-  static const MethodChannel _systemAudio = MethodChannel("com.example.loopin/system_audio");
-  static const EventChannel _systemAudioEvents = EventChannel("com.example.loopin/system_audio_events");
-  bool _sharingSystemAudio = false;
+  StreamSubscription? _seeks;
+  StreamSubscription? _queues;
+  StreamSubscription? _repeats;
   AudioPlayer? _listener;
-  Timer? _heartbeat;
   Timer? _clockSyncTimer;
   Timer? _controlTimer;
   Timer? _presenceTimer;
 
   int _serverClockOffsetMs = 0;
+  int _roundTripMs = 0;
   bool _hasClockOffset = false;
+  bool _pausedMainAudio = false;
+  bool _syncingWithHost = false;
+  Map<String, dynamic>? _lastReceivedState;
   int _stateApplyGeneration = 0;
   int _queueIndex = 0;
   final Map<String, String> _resolvedStreams = {};
+  bool? _lastSentPlaying;
+  String _lastSentQueueKey = '';
+  String? _loadingTrackId;
+  Future<void>? _loadingTrackFuture;
 
   String? _code;
   String? _error;
+  String? _selfUsername;
   bool _host = false;
+  bool _isCoHost = false;
+  bool get _canControl => _host || _isCoHost;
   bool _connected = false;
   bool _busy = false;
   bool _searching = false;
@@ -73,37 +86,49 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   @override
   void initState() {
     super.initState();
-    _systemAudioFrames = _systemAudioEvents.receiveBroadcastStream().listen((frame) {
-      if (_sharingSystemAudio && _host && _connected && frame is Uint8List) {
-        _socket?.sink.add(frame);
-      }
-    }, onError: (Object error) { if (mounted) setState(() => _error = "System audio capture failed: $error"); });
     _playerStates = _audio.playerStateStream.listen((s) {
-      if (_host && mounted) {
+      if (_host && _connected && mounted) {
         setState(() => _playing = s.playing);
-        _publishSnapshot();
+        if (_lastSentPlaying != s.playing) {
+          _lastSentPlaying = s.playing;
+          unawaited(_publishPlayPause(s.playing));
+        }
       }
     });
     _indices = _audio.currentIndexStream.listen((_) {
-      if (_host) {
-        _publishSnapshot(trackChanged: true);
+      if (_host && _connected) {
+        unawaited(_publishTrackChanged());
+      }
+    });
+    _seeks = _audio.seekEventStream.listen((position) {
+      if (_host && _connected) {
+        _publishSeek(position);
+      }
+    });
+    _queues = _audio.queueStream.listen((queue) {
+      if (_host && _connected) {
+        _publishQueueIfChanged(queue);
+      }
+    });
+    _repeats = _audio.repeatEventStream.listen((_) {
+      if (_host && _connected) {
+        _publishSeek(Duration.zero);
       }
     });
   }
 
   @override
   void dispose() {
-    _heartbeat?.cancel();
     _clockSyncTimer?.cancel();
     _controlTimer?.cancel();
     _messages?.cancel();
     _socket?.sink.close();
     _playerStates?.cancel();
     _indices?.cancel();
-    _systemAudioFrames?.cancel();
+    _seeks?.cancel();
+    _queues?.cancel();
+    _repeats?.cancel();
     _presenceTimer?.cancel();
-    _systemAudio.invokeMethod<void>("stopCapture");
-    _systemAudio.invokeMethod<void>("stopPcm");
     _listener?.dispose();
     _codeInput.dispose();
     _searchInput.dispose();
@@ -140,7 +165,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ? 'Could not connect to room "$code". The room may no longer exist or the server is unavailable.'
           : 'Could not connect to the room server. Please check your internet connection.';
     }
-    return msg.replaceFirst(RegExp(r'^(Exception|StateError|AuthException):\s*'), '');
+    return msg.replaceFirst(
+      RegExp(r'^(Exception|StateError|AuthException):\s*'),
+      '',
+    );
   }
 
   Future<void> _create() async {
@@ -172,15 +200,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _join() async {
+    if (_busy) return;
     final code = _codeInput.text.trim().toUpperCase();
     if (code.length != 6) {
       const msg = 'Please enter a 6-character room code.';
       setState(() => _error = msg);
-      CustomSnackBar.show(
-        context,
-        message: msg,
-        isError: true,
-      );
+      CustomSnackBar.show(context, message: msg, isError: true);
       return;
     }
     setState(() {
@@ -227,6 +252,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
     await _auth.refreshAccessToken();
     token = await _auth.accessToken() ?? token;
+    _selfUsername = (await _auth.restore())?.username;
 
     final base = Uri.parse(AuthService.baseUrl);
     final uri = Uri(
@@ -257,11 +283,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             _connected = false;
             _error = friendly;
           });
-          CustomSnackBar.show(
-            context,
-            message: friendly,
-            isError: true,
-          );
+          CustomSnackBar.show(context, message: friendly, isError: true);
         }
       },
       onDone: () {
@@ -293,12 +315,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       });
       CustomSnackBar.show(context, message: 'Connected to room $code');
     }
-    _heartbeat?.cancel();
-    _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (_host) {
-        _publishSnapshot();
-      }
-    });
+    if (_host) {
+      unawaited(_publishInitialState());
+    }
     _sendClockPing();
     _clockSyncTimer?.cancel();
     _clockSyncTimer = Timer.periodic(
@@ -341,10 +360,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _onMessage(dynamic raw) async {
-    if (raw is Uint8List && !_host) {
-      try { await _systemAudio.invokeMethod<void>("playPcm", raw); } catch (e) { debugPrint("PCM playback failed: $e"); }
-      return;
-    }
     try {
       final decoded = jsonDecode(raw.toString());
       if (decoded is! Map) return;
@@ -355,20 +370,44 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final received = DateTime.now().millisecondsSinceEpoch;
         final server = _int(data['server_time_ms']);
         if (sent > 0 && server > 0 && received >= sent) {
+          final rtt = received - sent;
           final estimate = server - ((sent + received) ~/ 2);
+          _roundTripMs = _hasClockOffset
+              ? ((_roundTripMs * 3) + rtt) ~/ 4
+              : rtt;
           _serverClockOffsetMs = _hasClockOffset
               ? ((_serverClockOffsetMs * 3) + estimate) ~/ 4
               : estimate;
           _hasClockOffset = true;
+          if (mounted) setState(() {});
         }
         return;
       }
       if (type == 'welcome') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
+        final isHost = data['is_host'] == true;
+        final nextQueue = _songs(state['queue']);
+        final nextCurrent = _song(state['track']);
+        final nextPlaying = state['playing'] == true;
+        final nextRevision = _int(state['revision']);
+        final nextQueueIndex = _int(state['current_index']);
+
+        _connected = true;
+        _host = isHost;
+        _isCoHost =
+            data['is_co_host'] == true ||
+            data['can_control'] == true ||
+            data['role'] == 'co_host';
+        _code = data['code']?.toString() ?? _code;
+        _queue = nextQueue;
+        _current = nextCurrent;
+        _playing = nextPlaying;
+        _revision = nextRevision;
+        _queueIndex = nextQueueIndex;
+        _lastReceivedState = state;
+
         if (mounted) {
           setState(() {
-            _host = data['is_host'] == true;
-            _code = data['code']?.toString();
             _suggestions = List<Map<String, dynamic>>.from(
               data['suggestions'] ?? [],
             );
@@ -376,13 +415,16 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 .whereType<Map>()
                 .map((item) => Map<String, dynamic>.from(item))
                 .toList();
-            _queue = _songs(state['queue']);
-            _current = _song(state['track']);
-            _playing = state['playing'] == true;
-            _revision = _int(state['revision']);
-            _queueIndex = _int(state['current_index']);
           });
         }
+        _sendClockPing();
+        // Quick burst of pings to converge clock offset immediately after join.
+        Timer(const Duration(milliseconds: 200), () {
+          if (_connected && mounted) _sendClockPing();
+        });
+        Timer(const Duration(milliseconds: 500), () {
+          if (_connected && mounted) _sendClockPing();
+        });
         _preloadUpcoming(_queue, _queueIndex);
         if (_current != null && !_host) {
           unawaited(_applyState(state, _int(state['server_time_ms'])));
@@ -394,12 +436,19 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
         if (_int(state['revision']) <= _revision) return;
         _revision = _int(state['revision']);
+        _lastReceivedState = state;
+        final nextCurrent = _song(state['track']);
+        final nextPlaying = state['playing'] == true;
+        final nextQueue = _songs(state['queue']);
+        final nextQueueIndex = _int(state['current_index']);
+        final prevCurrentId = _current?.id;
         if (mounted) {
           setState(() {
-            _current = _song(state['track']);
-            _playing = state['playing'] == true;
-            _queue = _songs(state['queue']);
-            _queueIndex = _int(state['current_index']);
+            _current = nextCurrent;
+            _playing = nextPlaying;
+            if (nextQueue.isNotEmpty) _queue = nextQueue;
+            _queueIndex = nextQueueIndex;
+        _lastReceivedState = state;
           });
         }
         _preloadUpcoming(_queue, _queueIndex);
@@ -408,6 +457,15 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             : _int(state['server_time_ms']);
         if (!_host) {
           unawaited(_applyState(state, target));
+        } else if (type == 'playback') {
+          unawaited(
+            _applyHostRemotePlayback(
+              nextCurrent: nextCurrent,
+              prevCurrentId: prevCurrentId,
+              nextPlaying: nextPlaying,
+              nextQueueIndex: nextQueueIndex,
+            ),
+          );
         }
       } else if (type == 'queue_update') {
         final state = Map<String, dynamic>.from(data['state'] ?? {});
@@ -420,13 +478,49 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         }
         _preloadUpcoming(_queue, _queueIndex);
       } else if (type == 'participants_update') {
+        final nextParticipants = (data['participants'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        final selfUsername = _selfUsername;
+        final selfCoHost = data['is_co_host'] == true ||
+            data['can_control'] == true ||
+            (selfUsername != null &&
+                nextParticipants.any(
+                  (p) =>
+                      p['username']?.toString() == selfUsername &&
+                      _isParticipantCoHost(p),
+                ));
         if (mounted) {
           setState(() {
-            _participants = (data['participants'] as List? ?? [])
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList();
+            _participants = nextParticipants;
+            if (!_host) _isCoHost = selfCoHost;
           });
+        }
+      } else if (type == 'role_update') {
+        final nextCoHost =
+            data['is_co_host'] == true ||
+            data['can_control'] == true ||
+            data['role'] == 'co_host';
+        final nextParticipants = data['participants'] is List
+            ? (data['participants'] as List)
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList()
+            : null;
+        if (mounted) {
+          setState(() {
+            if (!_host) _isCoHost = nextCoHost;
+            if (nextParticipants != null) _participants = nextParticipants;
+          });
+          if (!_host) {
+            CustomSnackBar.show(
+              context,
+              message: nextCoHost
+                  ? 'Host granted you playback control'
+                  : 'Host removed your playback control',
+            );
+          }
         }
       } else if (type == 'suggestions' || type == 'suggestion_decided') {
         if (mounted) {
@@ -452,98 +546,297 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
+  Future<String?> _resolveDirectStream(Song song) async {
+    final direct = await _api.resolveStream(song);
+    if (direct != null && direct.isNotEmpty) return direct;
+
+    // Match by normalized title + artist so we don't pick an unrelated track.
+    final rawTitle = TrackNormalizer.unescapeHtml(song.title);
+    final cleanTitle = TrackNormalizer.normalizeTitle(rawTitle);
+    final titleQuery = cleanTitle.isNotEmpty ? cleanTitle : rawTitle;
+    final rawArtist = TrackNormalizer.unescapeHtml(
+      song.artist,
+    ).split('•').first.trim();
+    final cleanArtist = TrackNormalizer.primaryArtist(rawArtist);
+    final artistTokens = TrackNormalizer.extractArtistTokens(rawArtist).toSet();
+
+    if (titleQuery.isNotEmpty) {
+      var candidates = await _api.search(
+        '$titleQuery $cleanArtist'.trim(),
+        pages: 1,
+        limit: 5,
+      );
+      if (candidates.isEmpty && cleanArtist.isNotEmpty) {
+        candidates = await _api.search(titleQuery, pages: 1, limit: 5);
+      }
+      Song? best;
+      var bestScore = 0;
+      for (final candidate in candidates) {
+        final cTitle = TrackNormalizer.normalizeTitle(candidate.title);
+        var score = 0;
+        if (cleanTitle.isNotEmpty && cTitle == cleanTitle) {
+          score += 3;
+        } else if (cleanTitle.isNotEmpty &&
+            (cTitle.contains(cleanTitle) || cleanTitle.contains(cTitle))) {
+          score += 1;
+        }
+        final cArtists = TrackNormalizer.extractArtistTokens(
+          candidate.artist,
+        ).toSet();
+        if (artistTokens.isNotEmpty &&
+            cArtists.intersection(artistTokens).isNotEmpty) {
+          score += 2;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+      if (best != null) {
+        final resolved = await _api.resolveStream(best);
+        if (resolved != null && resolved.isNotEmpty) return resolved;
+      }
+    }
+
+    // For YouTube Music tracks without a matching catalog entry, resolve directly.
+    if (song.id.startsWith('ytm:')) {
+      final videoId = song.id.substring(4).trim();
+      if (videoId.isNotEmpty) {
+        final ytUrl = await YouTubeMusicService().resolveStream(videoId);
+        if (ytUrl != null && ytUrl.isNotEmpty) return ytUrl;
+      }
+    }
+    return null;
+  }
+
+  Future<String?> _resolveListenerStreamUrl(Song song) async {
+    final direct =
+        _resolvedStreams.remove(song.id) ?? await _resolveDirectStream(song);
+    // Keep the provider URL direct. The Loopin API must never relay audio bytes.
+    return direct;
+  }
+
   Future<void> _applyState(
     Map<String, dynamic> state,
-    int targetEpochMs,
-  ) async {
+    int targetEpochMs, {
+    bool forceSeek = false,
+  }) async {
+    if (_host) return;
     final song = _song(state['track']);
     if (song == null) return;
     final generation = ++_stateApplyGeneration;
-    final player = _host ? await _audio.player : (_listener ??= AudioPlayer());
-    final trackChanged = _host
-        ? false
-        : (_listenerTrackId != song.id || player.audioSource == null);
-    if (trackChanged) {
-      final url =
-          _resolvedStreams.remove(song.id) ?? await _api.resolveStream(song);
-      if (url == null || url.isEmpty) {
-        throw StateError('Could not resolve ${song.title}');
-      }
-      if (generation != _stateApplyGeneration) return;
-      await player.setUrl(url, preload: true);
-      _listenerTrackId = song.id;
+
+    final player = _listener ??= AudioPlayer();
+
+    // Pause immediately on pause events so listener doesn't lag behind host.
+    if (state['playing'] != true && player.playing) {
+      unawaited(player.pause());
     }
+
+    // Pause GlobalAudioService once so just_audio_background's shared
+    // AudioHandler doesn't race with _listener without adding latency every event.
+    if (state['playing'] == true && !_pausedMainAudio) {
+      _pausedMainAudio = true;
+      try {
+        final mainPlayer = await _audio.player;
+        if (mainPlayer.playing) {
+          await mainPlayer.pause();
+        }
+      } catch (_) {}
+      if (generation != _stateApplyGeneration) return;
+    }
+
+    // Wait for any in-flight load of the same track instead of aborting it.
+    if (_loadingTrackFuture != null && _loadingTrackId == song.id) {
+      try {
+        await _loadingTrackFuture;
+      } catch (_) {}
+      if (generation != _stateApplyGeneration) return;
+    }
+
+    final trackChanged =
+        _listenerTrackId != song.id || player.audioSource == null;
+    if (trackChanged) {
+      final loadCompleter = Completer<void>();
+      _loadingTrackId = song.id;
+      _loadingTrackFuture = loadCompleter.future;
+      try {
+        final url = await _resolveListenerStreamUrl(song);
+        if (url == null || url.isEmpty) {
+          throw StateError('Could not resolve ${song.title}');
+        }
+        if (generation != _stateApplyGeneration) {
+          return;
+        }
+        final initialPosMs = _computeTargetPositionMs(state, targetEpochMs);
+        await player.setAudioSource(
+          AudioSource.uri(
+            Uri.parse(url),
+            tag: MediaItem(
+              id: song.id,
+              album: song.album ?? 'Loopin',
+              title: song.title,
+              artist: song.artist,
+              artUri: song.imageUrl.isNotEmpty
+                  ? Uri.tryParse(song.imageUrl)
+                  : null,
+            ),
+          ),
+          initialPosition: initialPosMs > 120
+              ? Duration(milliseconds: initialPosMs)
+              : Duration.zero,
+          preload: true,
+        );
+        if (generation != _stateApplyGeneration) return;
+        _listenerTrackId = song.id;
+      } catch (error) {
+        if (mounted) {
+          CustomSnackBar.show(
+            context,
+            message: 'Could not play "${song.title}": $error',
+            isError: true,
+          );
+        }
+        return;
+      } finally {
+        if (!loadCompleter.isCompleted) loadCompleter.complete();
+        if (identical(_loadingTrackFuture, loadCompleter.future)) {
+          _loadingTrackFuture = null;
+          _loadingTrackId = null;
+        }
+      }
+    }
+
+    if (generation != _stateApplyGeneration) return;
+
+    final position = _computeTargetPositionMs(state, targetEpochMs);
+    final drift = (player.position.inMilliseconds - position).abs();
+    if (forceSeek || (drift > 250 && (!trackChanged || position > 150))) {
+      await player.seek(Duration(milliseconds: position));
+    }
+    if (generation != _stateApplyGeneration) return;
+    _controlTimer?.cancel();
+    if (state['playing'] == true) {
+      if (!player.playing ||
+          player.processingState == ProcessingState.completed) {
+        unawaited(player.play());
+      }
+    } else if (player.playing) {
+      unawaited(player.pause());
+    }
+  }
+
+  int _computeTargetPositionMs(Map<String, dynamic> state, int targetEpochMs) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final targetServer = targetEpochMs > 0
         ? targetEpochMs
         : _int(state['server_time_ms']);
-    final targetLocal = targetServer > 0
-        ? targetServer - _serverClockOffsetMs
-        : now;
-    final elapsed = targetServer > 0
-        ? (now + _serverClockOffsetMs - targetServer).clamp(0, 10000).toInt()
-        : 0;
-    final position =
-        _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
-    final signedDrift = player.position.inMilliseconds - position;
-    final drift = signedDrift.abs();
-    if (generation != _stateApplyGeneration) return;
-    if (trackChanged || drift > 180) {
-      await player.seek(Duration(milliseconds: position));
-      await player.setSpeed(1.0);
-    } else if (state['playing'] == true && drift >= 45) {
-      final correction = (1.0 - signedDrift / 12000)
-          .clamp(0.985, 1.015)
-          .toDouble();
-      await player.setSpeed(correction);
-    } else if (player.speed != 1.0) {
-      await player.setSpeed(1.0);
-    }
-    if (generation != _stateApplyGeneration) return;
-    _controlTimer?.cancel();
-    final delay = (targetLocal - DateTime.now().millisecondsSinceEpoch)
-        .clamp(0, 3000)
-        .toInt();
-    _controlTimer = Timer(Duration(milliseconds: delay), () {
-      if (generation != _stateApplyGeneration) return;
-      if (state['playing'] == true) {
-        if (!player.playing) unawaited(player.play());
-      } else if (player.playing) {
-        unawaited(player.pause());
-      }
-    });
+    final elapsed = (_hasClockOffset && targetServer > 0)
+        ? (now + _serverClockOffsetMs - targetServer).clamp(0, 600000).toInt()
+        : (_roundTripMs > 0 ? (_roundTripMs ~/ 2) : 0);
+    return _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
   }
 
-  Future<void> _publishSnapshot({bool trackChanged = false}) async {
+  Future<void> _applyHostRemotePlayback({
+    required Song? nextCurrent,
+    required String? prevCurrentId,
+    required bool nextPlaying,
+    required int nextQueueIndex,
+  }) async {
+    if (!_host) return;
+    try {
+      final player = await _audio.player;
+      if (nextCurrent != null && nextCurrent.id != prevCurrentId) {
+        if (nextQueueIndex >= 0 && nextQueueIndex < _audio.queue.length) {
+          await _audio.playAtIndex(nextQueueIndex);
+        } else {
+          await _audio.playSong(nextCurrent);
+        }
+      }
+      if (nextPlaying != player.playing) {
+        _lastSentPlaying = nextPlaying;
+        if (nextPlaying) {
+          unawaited(player.play());
+        } else {
+          unawaited(player.pause());
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _publishInitialState() async {
     if (!_host || !_connected) return;
     try {
       final player = await _audio.player;
-      final index = _audio.currentIndex;
+      final index = _audio.currentIndex ?? 0;
       final queue = _audio.queue;
-      final song = index != null && index >= 0 && index < queue.length
-          ? queue[index]
-          : null;
-      if (song != null && (trackChanged || song.id != _current?.id)) {
+      final song = index >= 0 && index < queue.length ? queue[index] : null;
+      _lastSentPlaying = player.playing;
+      _lastSentQueueKey = queue.map((s) => s.id).join(',');
+      if (queue.isNotEmpty) {
+        _send({
+          'action': 'queue_update',
+          'queue': queue.map((s) => s.toJson()).toList(),
+          'current_index': index,
+        });
+      }
+      if (song != null) {
         _current = song;
         _send({
           'action': 'playback',
           'event': 'track',
           'track': song.toJson(),
+          'position_ms': player.position.inMilliseconds,
+          'playing': player.playing,
+          'current_index': index,
           'target_epoch_ms':
-              DateTime.now().millisecondsSinceEpoch +
-              _serverClockOffsetMs +
-              150,
+              DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
         });
       }
+      if (mounted) {
+        setState(() {
+          _queue = List<Song>.from(queue);
+          _current = song;
+          _playing = player.playing;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _publishPlayPause(bool playing) async {
+    if (!_host || !_connected) return;
+    try {
+      final player = await _audio.player;
       _send({
-        'action': 'heartbeat',
+        'action': 'playback',
+        'event': playing ? 'play' : 'pause',
         'position_ms': player.position.inMilliseconds,
-        'sampled_at_server_ms':
+        'target_epoch_ms':
             DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _publishTrackChanged() async {
+    if (!_host || !_connected) return;
+    try {
+      final player = await _audio.player;
+      final index = _audio.currentIndex ?? 0;
+      final queue = _audio.queue;
+      final song = index >= 0 && index < queue.length ? queue[index] : null;
+      if (song == null || song.id == _current?.id) return;
+      _publishQueueIfChanged(queue);
+      _current = song;
+      _lastSentPlaying = player.playing;
+      _send({
+        'action': 'playback',
+        'event': 'track',
+        'track': song.toJson(),
+        'position_ms': 0,
         'playing': player.playing,
-        'track': song?.toJson(),
-        'queue': queue.map((s) => s.toJson()).toList(),
-        'current_index': index ?? 0,
+        'current_index': index,
+        'target_epoch_ms':
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
       });
       if (mounted) {
         setState(() {
@@ -555,13 +848,38 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     } catch (_) {}
   }
 
+  void _publishSeek(Duration position) {
+    if (!_host || !_connected) return;
+    _send({
+      'action': 'playback',
+      'event': 'seek',
+      'position_ms': position.inMilliseconds,
+      'target_epoch_ms':
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
+    });
+  }
+
+  void _publishQueueIfChanged(List<Song> queue) {
+    if (!_host || !_connected) return;
+    final key = queue.map((s) => s.id).join(',');
+    if (key == _lastSentQueueKey) return;
+    _lastSentQueueKey = key;
+    _send({
+      'action': 'queue_update',
+      'queue': queue.map((s) => s.toJson()).toList(),
+      'current_index': _audio.currentIndex ?? 0,
+    });
+    if (mounted) {
+      setState(() => _queue = List<Song>.from(queue));
+    }
+  }
+
   void _preloadUpcoming(List<Song> queue, int currentIndex) {
     if (_host || !_connected || queue.isEmpty) return;
     for (final song in queue.skip(currentIndex + 1).take(3)) {
       if (_resolvedStreams.containsKey(song.id)) continue;
       unawaited(
-        _api
-            .resolveStream(song)
+        _resolveDirectStream(song)
             .then((url) {
               if (url != null && url.isNotEmpty && mounted) {
                 _resolvedStreams[song.id] = url;
@@ -598,9 +916,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _addSongDirectly(Song song) async {
-    if (!_host) return;
+    if (!_canControl) return;
     try {
-      final url = await _api.resolveStream(song);
+      final url = await _resolveDirectStream(song);
       if (url == null) throw StateError('No playable stream found.');
       final playable = Song(
         id: song.id,
@@ -616,18 +934,26 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         genre: song.genre,
         lyricsId: song.lyricsId,
       );
-      await _audio.appendSongToQueue(playable);
-      final updatedQueue = List<Song>.from(_audio.queue);
-      if (!updatedQueue.any((entry) => entry.id == playable.id)) {
-        updatedQueue.add(playable);
+      List<Song> updatedQueue;
+      int currentIndex;
+      if (_host) {
+        await _audio.appendSongToQueue(playable);
+        updatedQueue = List<Song>.from(_audio.queue);
+        if (!updatedQueue.any((entry) => entry.id == playable.id)) {
+          updatedQueue.add(playable);
+        }
+        currentIndex = _audio.currentIndex ?? 0;
+      } else {
+        updatedQueue = List<Song>.from(_queue)..add(playable);
+        currentIndex = _queueIndex;
       }
       if (mounted) setState(() => _queue = updatedQueue);
+      _lastSentQueueKey = updatedQueue.map((s) => s.id).join(',');
       _send({
         'action': 'queue_update',
         'queue': updatedQueue.map((s) => s.toJson()).toList(),
-        'current_index': _audio.currentIndex ?? 0,
+        'current_index': currentIndex,
       });
-      _publishSnapshot(trackChanged: false);
       if (mounted) {
         CustomSnackBar.show(context, message: 'Added "${song.title}" to queue');
       }
@@ -638,10 +964,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
-  Future<void> _decide(Map<String, dynamic> item, bool add) async {
+  Future<void> _decide(
+    Map<String, dynamic> item, {
+    required bool accept,
+    bool playNext = false,
+  }) async {
     final song = _song(item['track']);
     if (song == null) return;
-    if (!add) {
+    if (!accept) {
       _send({
         'action': 'suggestion_decision',
         'suggestion_id': item['id'],
@@ -650,7 +980,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       return;
     }
     try {
-      final url = await _api.resolveStream(song);
+      final url = await _resolveDirectStream(song);
       if (url == null) throw StateError('No playable stream found.');
       final playable = Song(
         id: song.id,
@@ -666,10 +996,28 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         genre: song.genre,
         lyricsId: song.lyricsId,
       );
-      await _audio.appendSongToQueue(playable);
-      final updatedQueue = List<Song>.from(_audio.queue);
-      if (!updatedQueue.any((entry) => entry.id == playable.id)) {
-        updatedQueue.add(playable);
+      List<Song> updatedQueue;
+      int currentIndex;
+      if (_host) {
+        if (playNext) {
+          await _audio.playNext(playable);
+        } else {
+          await _audio.appendSongToQueue(playable);
+        }
+        updatedQueue = List<Song>.from(_audio.queue);
+        if (!updatedQueue.any((entry) => entry.id == playable.id)) {
+          updatedQueue.add(playable);
+        }
+        currentIndex = _audio.currentIndex ?? 0;
+      } else {
+        updatedQueue = List<Song>.from(_queue);
+        if (playNext && updatedQueue.isNotEmpty) {
+          final insertAt = (_queueIndex + 1).clamp(0, updatedQueue.length);
+          updatedQueue.insert(insertAt, playable);
+        } else {
+          updatedQueue.add(playable);
+        }
+        currentIndex = _queueIndex;
       }
       if (mounted) setState(() => _queue = updatedQueue);
       _send({
@@ -677,12 +1025,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'suggestion_id': item['id'],
         'decision': 'added',
         'queue': updatedQueue.map((s) => s.toJson()).toList(),
-        'current_index': _audio.currentIndex ?? 0,
+        'current_index': currentIndex,
       });
       if (mounted) {
         CustomSnackBar.show(
           context,
-          message: 'Accepted "${song.title}" to queue',
+          message: playNext
+              ? 'Added "${song.title}" to play next'
+              : 'Added "${song.title}" to queue',
         );
       }
     } catch (e) {
@@ -694,36 +1044,83 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _toggle() async {
-    final player = await _audio.player;
-    final wasPlaying = player.playing;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    const leadMs = 220;
-    final targetLocal = now + leadMs;
-    final targetServer = targetLocal + _serverClockOffsetMs;
-    final position = player.position.inMilliseconds + (wasPlaying ? leadMs : 0);
-
-    _controlTimer?.cancel();
-    _controlTimer = Timer(const Duration(milliseconds: leadMs), () {
+    if (_host) {
+      final player = await _audio.player;
+      final wasPlaying = player.playing;
+      final position = player.position.inMilliseconds;
+      _controlTimer?.cancel();
       if (wasPlaying) {
         unawaited(player.pause());
       } else {
         unawaited(player.play());
       }
-    });
+      _lastSentPlaying = !wasPlaying;
+      if (mounted) setState(() => _playing = !wasPlaying);
+      _send({
+        'action': 'playback',
+        'event': wasPlaying ? 'pause' : 'play',
+        'position_ms': position,
+        'target_epoch_ms':
+            DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
+      });
+      return;
+    }
+
+    if (!_isCoHost) return;
+    final wasPlaying = _playing;
+    final position = _listener?.position.inMilliseconds ?? 0;
+    if (wasPlaying) {
+      unawaited(_listener?.pause());
+    } else {
+      unawaited(_listener?.play());
+    }
     if (mounted) setState(() => _playing = !wasPlaying);
     _send({
       'action': 'playback',
       'event': wasPlaying ? 'pause' : 'play',
       'position_ms': position,
-      'target_epoch_ms': targetServer,
+      'target_epoch_ms':
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs,
     });
   }
 
   Future<void> _next() async {
-    final index = _audio.currentIndex ?? 0;
-    if (index + 1 < _audio.queue.length) {
-      await _audio.playAtIndex(index + 1);
-      await _publishSnapshot(trackChanged: true);
+    if (_host) {
+      final index = _audio.currentIndex ?? 0;
+      if (index + 1 < _audio.queue.length) {
+        await _audio.playAtIndex(index + 1);
+        await _publishTrackChanged();
+      }
+      return;
+    }
+
+    if (!_isCoHost) return;
+    final nextIndex = _queueIndex + 1;
+    if (nextIndex < _queue.length) {
+      final nextSong = _queue[nextIndex];
+      if (mounted) {
+        setState(() {
+          _queueIndex = nextIndex;
+          _current = nextSong;
+          _playing = true;
+        });
+      }
+      final targetEpochMs =
+          DateTime.now().millisecondsSinceEpoch + _serverClockOffsetMs + 150;
+      _send({
+        'action': 'playback',
+        'event': 'track',
+        'track': nextSong.toJson(),
+        'position_ms': 0,
+        'playing': true,
+        'current_index': nextIndex,
+        'target_epoch_ms': targetEpochMs,
+      });
+      unawaited(_applyState({
+        'track': nextSong.toJson(),
+        'position_ms': 0,
+        'playing': true,
+      }, targetEpochMs));
     }
   }
 
@@ -754,7 +1151,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         ),
         content: Text(
           content,
-          style: const TextStyle(color: AppColors.muted, fontSize: 14),
+          style: TextStyle(color: AppColors.muted, fontSize: 14),
         ),
         actions: [
           TextButton(
@@ -790,20 +1187,73 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     }
   }
 
-  Future<void> _leave({bool localOnly = false}) async {
-    if (_sharingSystemAudio) {
-      _sharingSystemAudio = false;
-      await _systemAudio.invokeMethod<void>("stopCapture");
+  Future<void> _syncWithHost() async {
+    if (_host || !_connected || _syncingWithHost) return;
+    final code = _code;
+    if (code == null || code.isEmpty) return;
+    setState(() => _syncingWithHost = true);
+    try {
+      _sendClockPing();
+      Map<String, dynamic>? state;
+      try {
+        final room = await _auth.get('/listen-together/rooms/$code/');
+        if (room['state'] is Map) {
+          state = Map<String, dynamic>.from(room['state'] as Map);
+        }
+      } catch (_) {}
+      state ??= _lastReceivedState;
+      if (state == null) return;
+
+      _lastReceivedState = state;
+      final nextQueue = _songs(state['queue']);
+      final nextCurrent = _song(state['track']);
+      final nextPlaying = state['playing'] == true;
+      final nextIndex = _int(state['current_index']);
+      final nextRevision = _int(state['revision']);
+      if (mounted) {
+        setState(() {
+          if (nextRevision > _revision) _revision = nextRevision;
+          if (nextQueue.isNotEmpty) _queue = nextQueue;
+          if (nextCurrent != null) _current = nextCurrent;
+          _playing = nextPlaying;
+          _queueIndex = nextIndex;
+        });
+      }
+      if (nextCurrent != null) {
+        await _applyState(
+          state,
+          _int(state['server_time_ms']),
+          forceSeek: true,
+        );
+      }
+      if (mounted) {
+        CustomSnackBar.show(context, message: 'Synced with host');
+      }
+    } catch (e) {
+      if (mounted) {
+        CustomSnackBar.show(
+          context,
+          message: 'Could not sync with host: $e',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncingWithHost = false);
     }
-    await _systemAudio.invokeMethod<void>("stopPcm");
+  }
+
+  Future<void> _leave({bool localOnly = false}) async {
     if (!localOnly && _host) {
       _send({'action': 'end_room'});
     }
-    _heartbeat?.cancel();
     _clockSyncTimer?.cancel();
     _controlTimer?.cancel();
     _presenceTimer?.cancel();
     _stateApplyGeneration++;
+    _loadingTrackId = null;
+    _loadingTrackFuture = null;
+    _lastSentPlaying = null;
+    _lastSentQueueKey = '';
     _resolvedStreams.clear();
     await _messages?.cancel();
     await _socket?.sink.close();
@@ -811,17 +1261,22 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     _socket = null;
     _welcomeCompleter = null;
     await _listener?.stop();
+    await _listener?.dispose();
+    _listener = null;
+    _listenerTrackId = null;
     if (mounted) {
       setState(() {
         _code = null;
         _connected = false;
         _host = false;
+        _isCoHost = false;
+        _pausedMainAudio = false;
+        _syncingWithHost = false;
+        _lastReceivedState = null;
         _suggestions = [];
         _participants = [];
         _queue = [];
         _current = null;
-        _listener = null;
-        _listenerTrackId = null;
         _playing = false;
         _results = [];
         _searchInput.clear();
@@ -856,59 +1311,20 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       children: [
         const SizedBox(height: 12),
+
         // Header
-        Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: AppColors.accent.withValues(alpha: 0.25),
-                width: 1,
-              ),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.sensors_rounded, color: AppColors.accent, size: 16),
-                SizedBox(width: 8),
-                Text(
-                  'REAL-TIME AUDIO SHARING',
-                  style: TextStyle(
-                    color: AppColors.accent,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ],
-            ),
+        Text(
+          'Listen Together',
+          style: AppFonts.display(
+            fontSize: 48,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
           ),
         ),
-        const SizedBox(height: 14),
-        Center(
-          child: Text(
-            'Listen Together',
-            style: AppFonts.display(
-              fontSize: 48,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Text(
-            'Share music synchronously with friends across devices with sub-second clock alignment.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
+        Text(
+          'Share music synchronously with friends across devices with sub-second clock alignment.',
+          textAlign: TextAlign.start,
+          style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.45),
         ),
         const SizedBox(height: 28),
 
@@ -1049,25 +1465,22 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         // Mode Content
         if (_entryMode == 0) _buildJoinCard() else _buildHostCard(),
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 20),
 
-        // How it works / Feature highlights
         _buildFeaturesList(),
-        const SizedBox(height: 30),
+        const SizedBox(height: 24),
       ],
     );
   }
 
   Widget _buildJoinCard() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
+        color: palette.surfaceElevated,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
-          width: 1,
-        ),
+        border: Border.all(color: palette.divider, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1077,31 +1490,27 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.12),
+                  color: palette.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
-                  Icons.key_rounded,
-                  color: AppColors.accent,
-                  size: 22,
-                ),
+                child: Icon(Icons.key_rounded, color: palette.accent, size: 22),
               ),
               const SizedBox(width: 12),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Enter Room Code',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: palette.text,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
                     'Ask the host for their 6-character room code',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: palette.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -1112,12 +1521,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           // Clean, modern room code input
           Container(
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.35),
+              color: palette.background.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: _codeInput.text.isNotEmpty
-                    ? AppColors.accent.withValues(alpha: 0.5)
-                    : Colors.white.withValues(alpha: 0.12),
+                    ? palette.accent.withValues(alpha: 0.5)
+                    : palette.divider,
                 width: 1.2,
               ),
             ),
@@ -1127,68 +1536,98 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               textCapitalization: TextCapitalization.characters,
               maxLength: 6,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 24,
+              textAlignVertical: TextAlignVertical.center,
+              style: TextStyle(
+                color: palette.text,
+                fontSize: 22,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 8,
+                letterSpacing: 6,
               ),
               decoration: InputDecoration(
+                filled: false,
                 hintText: 'ENTER CODE',
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  fontSize: 16,
+                  color: palette.muted.withValues(alpha: 0.55),
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 4,
+                  letterSpacing: 3.5,
                 ),
                 counterText: '',
-                prefixIcon: const Padding(
-                  padding: EdgeInsets.only(left: 14, right: 6),
-                  child: Icon(Icons.tag_rounded, color: AppColors.accent, size: 22),
+                prefixIcon: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: Icon(
+                      Icons.tag_rounded,
+                      color: palette.accent,
+                      size: 20,
+                    ),
+                  ),
                 ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 42),
-                suffixIcon: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_codeInput.text.isNotEmpty)
-                      IconButton(
-                        tooltip: 'Clear',
-                        icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
-                        onPressed: () {
-                          _codeInput.clear();
-                          setState(() {});
-                        },
-                      )
-                    else
-                      IconButton(
-                        tooltip: 'Paste from clipboard',
-                        icon: const Icon(Icons.content_paste_rounded, size: 18, color: AppColors.muted),
-                        onPressed: () async {
-                          final data = await Clipboard.getData(Clipboard.kTextPlain);
-                          if (data?.text != null) {
-                            final clean = data!.text!.trim().toUpperCase().replaceAll(
-                              RegExp(r'[^A-Z0-9]'),
-                              '',
-                            );
-                            if (clean.isNotEmpty) {
-                              final target = clean.length > 6 ? clean.substring(0, 6) : clean;
-                              _codeInput.text = target;
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
+                ),
+                suffixIcon: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: _codeInput.text.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Clear',
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: palette.muted,
+                            ),
+                            onPressed: () {
+                              _codeInput.clear();
                               setState(() {});
-                              HapticFeedback.lightImpact();
-                              if (target.length == 6) {
-                                _join();
+                            },
+                          )
+                        : IconButton(
+                            tooltip: 'Paste from clipboard',
+                            icon: Icon(
+                              Icons.content_paste_rounded,
+                              size: 18,
+                              color: palette.muted,
+                            ),
+                            onPressed: () async {
+                              final data = await Clipboard.getData(
+                                Clipboard.kTextPlain,
+                              );
+                              if (data?.text != null) {
+                                final clean = data!.text!
+                                    .trim()
+                                    .toUpperCase()
+                                    .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+                                if (clean.isNotEmpty) {
+                                  final target = clean.length > 6
+                                      ? clean.substring(0, 6)
+                                      : clean;
+                                  _codeInput.text = target;
+                                  setState(() {});
+                                  HapticFeedback.lightImpact();
+                                  if (target.length == 6) {
+                                    _join();
+                                  }
+                                }
                               }
-                            }
-                          }
-                        },
-                      ),
-                    const SizedBox(width: 6),
-                  ],
+                            },
+                          ),
+                  ),
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
                 ),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 16,
+                ),
               ),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
@@ -1210,7 +1649,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             children: [
               Text(
                 '${_codeInput.text.length}/6 characters',
-                style: const TextStyle(color: Colors.white38, fontSize: 11),
+                style: TextStyle(color: palette.muted, fontSize: 11),
               ),
               const SizedBox(width: 14),
               GestureDetector(
@@ -1222,7 +1661,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       '',
                     );
                     if (clean.isNotEmpty) {
-                      final target = clean.length > 6 ? clean.substring(0, 6) : clean;
+                      final target = clean.length > 6
+                          ? clean.substring(0, 6)
+                          : clean;
                       _codeInput.text = target;
                       setState(() {});
                       HapticFeedback.lightImpact();
@@ -1232,14 +1673,22 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     }
                   }
                 },
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.content_paste_rounded, size: 13, color: AppColors.accent),
+                    Icon(
+                      Icons.content_paste_rounded,
+                      size: 13,
+                      color: AppColors.accent,
+                    ),
                     SizedBox(width: 4),
                     Text(
                       'Paste code',
-                      style: TextStyle(color: AppColors.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: AppColors.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -1306,14 +1755,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   color: AppColors.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wifi_tethering_rounded,
                   color: AppColors.accent,
                   size: 22,
                 ),
               ),
               const SizedBox(width: 12),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -1407,11 +1856,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 12,
-              height: 1.3,
-            ),
+            style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.3),
           ),
         ),
       ],
@@ -1419,118 +1864,41 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Widget _buildFeaturesList() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            'HOW IT WORKS',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.5,
-            ),
-          ),
-        ),
-        _buildFeatureItem(
-          icon: Icons.sync_rounded,
-          title: 'Sub-Second Audio Clock',
-          subtitle:
-              'Continuous NTP-style ping calculations correct audio drift across devices.',
-        ),
-        const SizedBox(height: 10),
-        _buildFeatureItem(
-          icon: Icons.group_rounded,
-          title: 'Shared Song Requests',
-          subtitle:
-              'Everyone in the room can search and suggest songs without interrupting playback.',
-        ),
-        const SizedBox(height: 10),
-        _buildFeatureItem(
-          icon: Icons.share_rounded,
-          title: 'Instant 6-Letter Codes',
-          subtitle:
-              'No complex logins required for your friends to jump into the room.',
-        ),
-      ],
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          _buildFeatureItem(Icons.sync_rounded, 'Synced playback'),
+          _buildFeatureItem(Icons.queue_music_rounded, 'Shared queue'),
+          _buildFeatureItem(Icons.tag_rounded, '6-letter code'),
+        ],
+      ),
     );
   }
 
-  Widget _buildFeatureItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: AppColors.accent, size: 18),
+  Widget _buildFeatureItem(IconData icon, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: AppColors.accent, size: 15),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            color: AppColors.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // ==========================================
   // ACTIVE ROOM SCREEN
   // ==========================================
-
-  Future<void> _toggleSystemAudio(bool enabled) async {
-    if (!_host || !_connected) return;
-    if (!enabled) {
-      setState(() => _sharingSystemAudio = false);
-      await _systemAudio.invokeMethod<void>("stopCapture");
-      return;
-    }
-    try {
-      await _systemAudio.invokeMethod<bool>("startCapture");
-      if (!mounted) return;
-      setState(() => _sharingSystemAudio = true);
-      CustomSnackBar.show(context, message: "Device audio sharing started");
-    } on PlatformException catch (e) {
-      if (mounted) CustomSnackBar.show(context, message: e.message ?? "Could not start system audio sharing", isError: true);
-    }
-  }
 
   Widget _buildRoomView() {
     return Column(
@@ -1541,7 +1909,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         // Scrollable content
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 30),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 120),
             children: [
               _buildErrorBanner(),
               // Room Code Card
@@ -1550,10 +1918,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               _buildParticipantsCard(),
               const SizedBox(height: 16),
 
-              if (_host && Theme.of(context).platform == TargetPlatform.android) ...[
-                _buildSystemAudioCard(),
-                const SizedBox(height: 14),
-              ],
               // Now Playing Section
               _buildNowPlayingCard(),
               const SizedBox(height: 20),
@@ -1577,8 +1941,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Widget _buildParticipantsCard() {
-    final hosts = _participants.where((item) => item['is_host'] == true).toList();
-    final listeners = _participants.where((item) => item['is_host'] != true).toList();
+    final hosts = _participants
+        .where((item) => item['is_host'] == true)
+        .toList();
+    final listeners = _participants
+        .where((item) => item['is_host'] != true)
+        .toList();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1589,69 +1957,101 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            const Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('People in this room', style: TextStyle(
-              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700,
-            ))),
-            Text('${_participants.length} connected',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-          ]),
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, color: AppColors.accent, size: 19),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'People in this room',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                '${_participants.length} connected',
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           if (_participants.isEmpty)
-            const Text('Waiting for participants…',
-              style: TextStyle(color: AppColors.muted, fontSize: 12))
+            Text(
+              'Waiting for participants…',
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
+            )
           else ...[
-            ...hosts.map((person) => _buildParticipantRow(person, isHost: true)),
-            ...listeners.map((person) => _buildParticipantRow(person, isHost: false)),
+            ...hosts.map(
+              (person) => _buildParticipantRow(person, isHost: true),
+            ),
+            ...listeners.map(
+              (person) => _buildParticipantRow(person, isHost: false),
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildParticipantRow(Map<String, dynamic> person, {required bool isHost}) {
-    final name = (person['display_name'] ?? person['username'] ?? 'Listener').toString();
+  bool _isParticipantCoHost(Map<String, dynamic> person) =>
+      person['is_co_host'] == true ||
+      person['can_control'] == true ||
+      person['role'] == 'co_host';
+
+  Widget _buildParticipantRow(
+    Map<String, dynamic> person, {
+    required bool isHost,
+  }) {
+    final name = (person['display_name'] ?? person['username'] ?? 'Listener')
+        .toString();
+    final isCoHost = !isHost && _isParticipantCoHost(person);
+    final privileged = isHost || isCoHost;
     return Padding(
       padding: const EdgeInsets.only(top: 7),
-      child: Row(children: [
-        CircleAvatar(
-          radius: 14,
-          backgroundColor: isHost
-              ? AppColors.accent.withValues(alpha: 0.16)
-              : Colors.white.withValues(alpha: 0.08),
-          child: Icon(
-            isHost ? Icons.star_rounded : Icons.headphones_rounded,
-            size: 14,
-            color: isHost ? AppColors.accent : Colors.white70,
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 14,
+            backgroundColor: privileged
+                ? AppColors.accent.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.08),
+            child: Icon(
+              isHost
+                  ? Icons.star_rounded
+                  : isCoHost
+                      ? Icons.admin_panel_settings_rounded
+                      : Icons.headphones_rounded,
+              size: 14,
+              color: privileged ? AppColors.accent : Colors.white70,
+            ),
           ),
-        ),
-        const SizedBox(width: 9),
-        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 12))),
-        Text(isHost ? 'HOST' : 'LISTENING', style: TextStyle(
-          color: isHost ? AppColors.accent : AppColors.muted,
-          fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.7,
-        )),
-      ]),
-    );
-  }
-
-  Widget _buildSystemAudioCard() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: _sharingSystemAudio ? AppColors.accent.withValues(alpha: 0.45) : Colors.white.withValues(alpha: 0.06))),
-      child: Row(children: [
-        Container(width: 38, height: 38, decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.surround_sound_rounded, color: AppColors.accent)),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text("Share device audio", style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 3),
-          Text(_sharingSystemAudio ? "Broadcasting audio-only over the room connection" : "Android will ask you to allow audio capture", style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-        ])),
-        Switch.adaptive(value: _sharingSystemAudio, onChanged: _connected ? _toggleSystemAudio : null, activeThumbColor: AppColors.accent),
-      ]),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          ),
+          Text(
+            isHost
+                ? 'HOST'
+                : isCoHost
+                    ? 'CO-HOST'
+                    : 'LISTENING',
+            style: TextStyle(
+              color: privileged ? AppColors.accent : AppColors.muted,
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.7,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1709,7 +2109,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 if (_hasClockOffset) ...[
                   const SizedBox(width: 6),
                   Text(
-                    '• ${_serverClockOffsetMs.abs()}ms',
+                    '• ${_roundTripMs}ms',
                     style: const TextStyle(
                       color: Colors.white54,
                       fontSize: 10,
@@ -1794,7 +2194,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
                     Text(
                       'ROOM CODE',
@@ -1920,7 +2320,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                         color: AppColors.accent.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
+                      child: Text(
                         'NOW STREAMING',
                         style: TextStyle(
                           color: AppColors.accent,
@@ -1946,10 +2346,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       song?.artist ?? 'Playback begins as soon as track starts',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -1957,18 +2354,18 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             ],
           ),
           const SizedBox(height: 14),
-          const Divider(color: AppColors.divider, height: 1),
+          Divider(color: AppColors.divider, height: 1),
           const SizedBox(height: 10),
-          if (_host)
+          if (_canControl)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
                   children: [
                     Icon(Icons.tune_rounded, color: AppColors.muted, size: 16),
-                    SizedBox(width: 6),
+                    const SizedBox(width: 6),
                     Text(
-                      'Host controls',
+                      _host ? 'Host controls' : 'Co-host controls',
                       style: TextStyle(color: AppColors.muted, fontSize: 11),
                     ),
                   ],
@@ -2025,16 +2422,45 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   size: 16,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  _playing
-                      ? 'In sync with host playback'
-                      : 'Host paused playback',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                Expanded(
+                  child: Text(
+                    _playing
+                        ? 'In sync with host playback'
+                        : 'Host paused playback',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
                 ),
-                const Spacer(),
-                const Text(
-                  'Controlled by host',
-                  style: TextStyle(color: Colors.white38, fontSize: 11),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: _syncingWithHost ? null : _syncWithHost,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent.withValues(alpha: 0.16),
+                    foregroundColor: AppColors.accent,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: _syncingWithHost
+                      ? SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.accent,
+                          ),
+                        )
+                      : const Icon(Icons.sync_rounded, size: 15),
+                  label: Text(
+                    _syncingWithHost ? 'Syncing...' : 'Sync with host',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -2174,7 +2600,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   ? 'Search and add tracks to start jamming with friends!'
                   : 'The host has not added any songs yet.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
             if (_host) ...[
               const SizedBox(height: 16),
@@ -2202,22 +2628,22 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             children: [
               Text(
                 'UP NEXT (${_queue.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.muted,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,
                 ),
               ),
-              if (_host)
+              if (_canControl)
                 TextButton.icon(
                   onPressed: () => setState(() => _roomTab = 2),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.add_rounded,
                     size: 14,
                     color: AppColors.accent,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Add Song',
                     style: TextStyle(color: AppColors.accent, fontSize: 11),
                   ),
@@ -2225,103 +2651,169 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             ],
           ),
         ),
-        ..._queue.asMap().entries.map((entry) {
-          final index = entry.key;
-          final song = entry.value;
-          final isPlayingNow = _current?.id == song.id;
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: _queue.length,
+          onReorderItem: (oldIndex, newIndex) {
+            if (!_canControl) return;
+            final currentIdx = _host ? (_audio.currentIndex ?? _queueIndex) : _queueIndex;
+            if (oldIndex <= currentIdx || oldIndex >= _queue.length) return;
+            final targetIndex =
+                newIndex.clamp(currentIdx + 1, _queue.length - 1).toInt();
+            if (targetIndex == oldIndex) return;
+            setState(() {
+              final moved = _queue.removeAt(oldIndex);
+              _queue.insert(targetIndex, moved);
+            });
+            if (_host) {
+              unawaited(_audio.reorderQueue(oldIndex, newIndex));
+            } else {
+              _send({
+                'action': 'queue_update',
+                'queue': _queue.map((s) => s.toJson()).toList(),
+                'current_index': _queueIndex,
+              });
+            }
+          },
+          itemBuilder: (context, index) {
+            final song = _queue[index];
+            final isPlayingNow = _current?.id == song.id;
+            final currentIdx = _host ? (_audio.currentIndex ?? _queueIndex) : _queueIndex;
+            final canMutate =
+                _canControl && !isPlayingNow && index > currentIdx && _queue.length > 1;
 
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: isPlayingNow
-                  ? AppColors.accent.withValues(alpha: 0.1)
-                  : AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isPlayingNow
-                    ? AppColors.accent.withValues(alpha: 0.35)
-                    : Colors.white.withValues(alpha: 0.04),
-              ),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 2,
-              ),
-              leading: Stack(
-                alignment: Alignment.center,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: song.imageUrl.isNotEmpty
-                        ? Image.network(
-                            song.imageUrl,
-                            width: 44,
-                            height: 44,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _art(44),
-                          )
-                        : _art(44),
+            return _QueueSwipeTile(
+              key: ValueKey('lt-queue-${song.id}'),
+              canDismiss: canMutate,
+              onDismissed: () {
+                setState(() {
+                  _queue.removeAt(index);
+                });
+                if (_host) {
+                  unawaited(
+                    _audio.removeFromQueue(index, expectedSongId: song.id),
+                  );
+                } else {
+                  _send({
+                    'action': 'queue_update',
+                    'queue': _queue.map((s) => s.toJson()).toList(),
+                    'current_index': _queueIndex,
+                  });
+                }
+              },
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: isPlayingNow
+                      ? AppColors.accent.withValues(alpha: 0.1)
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isPlayingNow
+                        ? AppColors.accent.withValues(alpha: 0.35)
+                        : Colors.white.withValues(alpha: 0.04),
                   ),
-                  if (isPlayingNow && _playing)
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
+                  leading: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ClipRRect(
                         borderRadius: BorderRadius.circular(8),
+                        child: song.imageUrl.isNotEmpty
+                            ? Image.network(
+                                song.imageUrl,
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _art(44),
+                              )
+                            : _art(44),
                       ),
-                      alignment: Alignment.center,
-                      child: const _EqualizerBars(isPlaying: true, size: 14),
+                      if (isPlayingNow && _playing)
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          alignment: Alignment.center,
+                          child: const _EqualizerBars(isPlaying: true, size: 14),
+                        ),
+                    ],
+                  ),
+                  title: Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isPlayingNow ? AppColors.accent : Colors.white,
+                      fontSize: 13,
+                      fontWeight:
+                          isPlayingNow ? FontWeight.bold : FontWeight.w500,
                     ),
-                ],
-              ),
-              title: Text(
-                song.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isPlayingNow ? AppColors.accent : Colors.white,
-                  fontSize: 13,
-                  fontWeight: isPlayingNow ? FontWeight.bold : FontWeight.w500,
+                  ),
+                  subtitle: Text(
+                    song.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _formatDuration(song.durationSeconds),
+                        style: const TextStyle(
+                          color: Colors.white38,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (canMutate)
+                        ReorderableDragStartListener(
+                          index: index,
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              color: Colors.white38,
+                              size: 20,
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.06),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              subtitle: Text(
-                song.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _formatDuration(song.durationSeconds),
-                    style: const TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.06),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '${index + 1}',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
+            );
+          },
+        ),
       ],
     );
   }
@@ -2354,7 +2846,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   ? 'Listener suggestions will pop up here for your approval.'
                   : 'Suggest songs to the host using the search tab!',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
@@ -2375,7 +2867,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Text(
             'PENDING REQUESTS (${_suggestions.length})',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 11,
               fontWeight: FontWeight.bold,
@@ -2400,7 +2892,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_outline_rounded,
                       size: 14,
                       color: AppColors.accent,
@@ -2408,7 +2900,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     const SizedBox(width: 6),
                     Text(
                       'Suggested by $user',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -2451,7 +2943,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                             song.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11,
                             ),
@@ -2459,26 +2951,44 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                         ],
                       ),
                     ),
-                    if (_host) ...[
+                    if (_canControl) ...[
                       IconButton.filledTonal(
-                        onPressed: () => _decide(item, true),
+                        onPressed: () => _decide(item, accept: true, playNext: true),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.accent.withValues(
+                            alpha: 0.16,
+                          ),
+                          foregroundColor: AppColors.accent,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.playlist_play_rounded, size: 19),
+                        tooltip: 'Play Next',
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        onPressed: () => _decide(item, accept: true, playNext: false),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.greenAccent.withValues(
                             alpha: 0.15,
                           ),
                           foregroundColor: Colors.greenAccent,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
                         ),
-                        icon: const Icon(Icons.check_rounded, size: 18),
+                        icon: const Icon(Icons.queue_music_rounded, size: 18),
                         tooltip: 'Add to Queue',
                       ),
                       const SizedBox(width: 6),
                       IconButton.filledTonal(
-                        onPressed: () => _decide(item, false),
+                        onPressed: () => _decide(item, accept: false),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.redAccent.withValues(
                             alpha: 0.15,
                           ),
                           foregroundColor: Colors.redAccent,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
                         ),
                         icon: const Icon(Icons.close_rounded, size: 18),
                         tooltip: 'Dismiss',
@@ -2493,7 +3003,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                           color: Colors.white.withValues(alpha: 0.06),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Pending',
                           style: TextStyle(
                             color: AppColors.muted,
@@ -2524,7 +3034,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
           child: Row(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
                 child: Icon(
                   Icons.search_rounded,
@@ -2553,7 +3063,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     _searchInput.clear();
                     setState(() => _results = []);
                   },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
                     size: 18,
                     color: AppColors.muted,
@@ -2561,7 +3071,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 ),
               IconButton(
                 onPressed: _searching ? null : _search,
-                icon: const Icon(
+                icon: Icon(
                   Icons.arrow_forward_rounded,
                   color: AppColors.accent,
                   size: 20,
@@ -2571,7 +3081,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           ),
         ),
         if (_searching)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8),
             child: LinearProgressIndicator(
               color: AppColors.accent,
@@ -2597,7 +3107,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                   _host
                       ? 'Find songs to add to the queue'
                       : 'Search tracks to suggest to the host',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                  style: TextStyle(color: AppColors.muted, fontSize: 13),
                 ),
               ],
             ),
@@ -2643,9 +3153,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                 '${song.artist} • ${_formatDuration(song.durationSeconds)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
-              trailing: _host
+              trailing: _canControl
                   ? FilledButton.tonalIcon(
                       onPressed: () => _addSongDirectly(song),
                       icon: const Icon(Icons.add_rounded, size: 16),
@@ -2737,7 +3247,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
       color: Colors.white.withValues(alpha: 0.05),
       borderRadius: BorderRadius.circular(8),
     ),
-    child: const Icon(Icons.music_note_rounded, color: AppColors.muted),
+    child: Icon(Icons.music_note_rounded, color: AppColors.muted),
   );
 }
 
@@ -2745,16 +3255,98 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 // ANIMATED EQUALIZER COMPONENT
 // ==========================================
 
+class _QueueSwipeTile extends StatefulWidget {
+  const _QueueSwipeTile({
+    super.key,
+    required this.canDismiss,
+    required this.onDismissed,
+    required this.child,
+  });
+
+  final bool canDismiss;
+  final VoidCallback onDismissed;
+  final Widget child;
+
+  @override
+  State<_QueueSwipeTile> createState() => _QueueSwipeTileState();
+}
+
+class _QueueSwipeTileState extends State<_QueueSwipeTile> {
+  double _progress = 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _progress.clamp(0.0, 1.0);
+    final bg = Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFF5C72).withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 22),
+      child: Transform.scale(
+        scale: 0.9 + 0.15 * p,
+        child: const Icon(
+          Icons.delete_outline_rounded,
+          color: Color(0xFFFF7A8A),
+          size: 22,
+        ),
+      ),
+    );
+
+    return Dismissible(
+      key: widget.key ?? UniqueKey(),
+      direction: widget.canDismiss
+          ? DismissDirection.endToStart
+          : DismissDirection.none,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      background: bg,
+      secondaryBackground: bg,
+      onUpdate: (details) {
+        if ((details.progress - _progress).abs() > 0.01 ||
+            (details.progress == 0.0 && _progress != 0.0)) {
+          setState(() => _progress = details.progress);
+        }
+      },
+      confirmDismiss: (_) async => widget.canDismiss,
+      onDismissed: (_) => widget.onDismissed(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          children: [
+            if (p > 0)
+              Positioned.fill(
+                bottom: 8,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: p,
+                    heightFactor: 1.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(
+                          alpha: (0.20 + 0.65 * p).clamp(0.0, 1.0),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            widget.child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _EqualizerBars extends StatefulWidget {
   final bool isPlaying;
-  final Color color;
+  final Color? color;
   final double size;
 
-  const _EqualizerBars({
-    required this.isPlaying,
-    this.color = AppColors.accent,
-    this.size = 18,
-  });
+  const _EqualizerBars({required this.isPlaying, this.color, this.size = 18});
 
   @override
   State<_EqualizerBars> createState() => _EqualizerBarsState();
@@ -2838,7 +3430,7 @@ class _EqualizerBarsState extends State<_EqualizerBars>
       width: (widget.size * 1.1) / 4,
       height: widget.size * fraction,
       decoration: BoxDecoration(
-        color: widget.color,
+        color: widget.color ?? context.palette.accent,
         borderRadius: BorderRadius.circular(2),
       ),
     );

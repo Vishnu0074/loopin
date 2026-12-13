@@ -22,7 +22,6 @@ class UserDataControlsTests(TestCase):
             first_played_at=timezone.now(), last_played_at=timezone.now(), play_count=1,
         )
         ListeningEvent.objects.create(user=self.user, song_id='generated-1', title='Generated', event_type='queue_generate')
-        ListeningEvent.objects.create(user=self.user, song_id='disliked-1', title='Disliked', event_type='dislike')
         playlist = Playlist.objects.create(user=self.user, name='My playlist')
         PlaylistSong.objects.create(playlist=playlist, song_id='playlist-1', title='Playlist track', artist='Artist')
         AudioSettings.objects.create(user=self.user)
@@ -72,3 +71,48 @@ class UserDataControlsTests(TestCase):
             'action': 'wipe_everything', 'password': 'safe-password-123',
         }, format='json')
         self.assertEqual(response.status_code, 400)
+
+
+class MusicPreferencesTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='music-listener', email='music@example.com',
+            password='safe-password-123',
+        )
+        self.profile = UserProfile.objects.create(user=self.user, phone_number='+918888888888')
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_preferences_require_at_least_three_languages(self):
+        response = self.client.patch('/api/auth/preferences/', {
+            'preferred_languages': ['Malayalam', 'English'],
+            'preferred_artists': [],
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.profile.refresh_from_db()
+        self.assertFalse(self.profile.onboarding_completed)
+
+    def test_partial_preferences_update_preserves_existing_languages(self):
+        self.profile.preferred_languages = ['Malayalam', 'English', 'Hindi']
+        self.profile.preferred_artists = ['A R Rahman']
+        self.profile.save(update_fields=['preferred_languages', 'preferred_artists'])
+
+        response = self.client.patch('/api/auth/preferences/', {
+            'preferred_artists': ['Anirudh'],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.preferred_languages, ['Malayalam', 'English', 'Hindi'])
+        self.assertEqual(self.profile.preferred_artists, ['Anirudh'])
+
+    def test_preferences_save_ordered_languages_and_optional_artists(self):
+        response = self.client.patch('/api/auth/preferences/', {
+            'preferred_languages': ['Malayalam', 'English', 'Hindi'],
+            'preferred_artists': ['A R Rahman'],
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.preferred_languages, ['Malayalam', 'English', 'Hindi'])
+        self.assertEqual(self.profile.preferred_artists, ['A R Rahman'])
+        self.assertTrue(self.profile.onboarding_completed)

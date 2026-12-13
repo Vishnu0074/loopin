@@ -119,14 +119,159 @@ export class AuthManager {
   public async searchSongs(query: string): Promise<any[]> {
     const clean = query.trim();
     if (!clean) return [];
-    const baseUrl = this.getBaseApiUrl();
-    const url = `${baseUrl}/api/catalog/music/search/?q=${encodeURIComponent(clean)}&page=1&limit=20`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+
+    const apiKey = 'AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30';
+    const date = new Date();
+    const version = `1.${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}.01.00`;
+    const response = await fetch(
+      `https://music.youtube.com/youtubei/v1/search?alt=json&key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Origin': 'https://music.youtube.com',
+          'Accept': '*/*'
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB_REMIX',
+              clientVersion: version,
+              hl: 'en',
+              gl: 'IN'
+            },
+            user: {}
+          },
+          query: clean,
+          params: 'EgWKAQIIAWoMEA4QChADEAQQCRAF'
+        }),
+        signal: AbortSignal.timeout(12_000)
+      }
+    );
     if (!response.ok) {
-      throw new Error(`Search failed: HTTP ${response.status}`);
+      throw new Error(`YouTube Music search failed: HTTP ${response.status}`);
+    }
+
+    const data: any = await response.json();
+    const rows: any[] = [];
+    const seen = new Set<string>();
+    const text = (value: any): string => {
+      if (!value || typeof value !== 'object') return String(value || '');
+      if (Array.isArray(value.runs)) return value.runs.map((run: any) => run?.text || '').join('');
+      return String(value.simpleText || '');
+    };
+    const visit = (value: any): void => {
+      if (!value || typeof value !== 'object') return;
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      const item = value.musicResponsiveListItemRenderer;
+      if (item && typeof item === 'object') {
+        const videoId = item.playlistItemData?.videoId ||
+          item.flexColumns?.flatMap((column: any) => {
+            const renderer = column?.musicResponsiveListItemFlexColumnRenderer;
+            return renderer?.text?.runs || [];
+          }).map((run: any) => run?.navigationEndpoint?.watchEndpoint?.videoId)
+            .find((id: any) => typeof id === 'string' && id.length === 11) || '';
+        const columns = item.flexColumns || [];
+        const title = text(columns[0]?.musicResponsiveListItemFlexColumnRenderer?.text);
+        const subtitle = text(columns[1]?.musicResponsiveListItemFlexColumnRenderer?.text);
+        if (videoId && title && !seen.has(videoId)) {
+          const parts = subtitle.split('•').map((part: string) => part.trim()).filter(Boolean);
+          const thumbnails = item.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ||
+            item.thumbnail?.thumbnails || [];
+          rows.push({
+            id: `ytm:${videoId}`,
+            title,
+            artist: parts[0] || 'Unknown Artist',
+            album: parts[1] || '',
+            image_url: thumbnails.length ? thumbnails[thumbnails.length - 1].url : '',
+            media_url: ''
+          });
+          seen.add(videoId);
+        }
+      }
+      Object.values(value).forEach(visit);
+    };
+    visit(data);
+    return rows.slice(0, 20);
+  }
+
+  private async fetchWithAuth(path: string, init: RequestInit = {}): Promise<Response> {
+    let token = await this.getUsableAccessToken();
+    if (!token) {
+      throw new Error('Please sign in to Loopin first.');
+    }
+    const baseUrl = this.getBaseApiUrl();
+    const headers: Record<string, string> = {
+      'Accept': 'application/json',
+      ...(init.headers as Record<string, string> | undefined),
+      'Authorization': `Bearer ${token}`
+    };
+    let response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (response.status === 401) {
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed) {
+        token = refreshed;
+        response = await fetch(`${baseUrl}${path}`, {
+          ...init,
+          headers: { ...headers, 'Authorization': `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000)
+        });
+      }
+    }
+    return response;
+  }
+
+  public async getLikedSongIds(): Promise<string[]> {
+    const response = await this.fetchWithAuth('/api/listening/likes/');
+    if (!response.ok) {
+      throw new Error(`Failed to fetch liked songs: HTTP ${response.status}`);
     }
     const data: any = await response.json();
-    return Array.isArray(data.results) ? data.results : [];
+    const likes = Array.isArray(data?.likes) ? data.likes : [];
+    return likes
+      .map((item: any) => String(item?.song_id ?? item?.id ?? '').trim())
+      .filter((id: string) => id.length > 0);
+  }
+
+  public async toggleLike(track: import('../models/types').Track): Promise<boolean> {
+    const songId = String(track.id ?? '').trim();
+    const title = String(track.title ?? '').trim();
+    if (!songId || !title) {
+      throw new Error('Track ID and title are required to like a song.');
+    }
+    const response = await this.fetchWithAuth('/api/listening/likes/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        song_id: songId,
+        title,
+        artist: track.artist || '',
+        album: track.album || '',
+        image_url: track.image_url || '',
+        metadata: {
+          image_url: track.image_url || ''
+        }
+      })
+    });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const err: any = await response.json();
+        detail = err?.detail || err?.error || detail;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(detail);
+    }
+    const data: any = await response.json();
+    return Boolean(data?.liked);
   }
 
   public async refreshAccessToken(): Promise<string | null> {

@@ -92,7 +92,10 @@ export type OutboundWsMessage =
   | { action: 'subscribe' }
   | { action: 'play' }
   | { action: 'pause' }
+  | { action: 'toggle' }
   | { action: 'next' }
   | { action: 'previous' }
   | { action: 'seek'; position_ms: number }
-  | { action: 'play_track'; track: Track };
+  | { action: 'play_track'; track: Track }
+  | { action: 'append_track'; track: Track }
+  | { action: 'reorder_queue'; queue: QueueItem[] };

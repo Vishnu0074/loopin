@@ -1,153 +1,111 @@
 import 'package:flutter/material.dart';
 
+import '../services/external_link_service.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
 
   static const _version = '1.0.0+1';
-  static const _repository = 'github.com/Vishnu0074/loopin';
+  static const _repositoryUrl = 'https://github.com/Vishnu0074/loopin';
+  static const _githubUrl = 'https://github.com/Vishnu0074';
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Scaffold(
       appBar: AppBar(title: const Text('About Loopin')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 42),
             children: [
-              const SizedBox(height: 12),
-              Center(
-                child: Column(
-                  children: [
-                    Container(
-                      width: 104,
-                      height: 104,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(30),
-                        border: Border.all(color: AppColors.divider),
-                      ),
-                      padding: const EdgeInsets.all(14),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: Image.asset(
-                          'assets/loopin.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.graphic_eq_rounded,
-                            size: 52,
-                            color: AppColors.accent,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Loopin',
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'A simple place for music you want to repeat.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.muted, height: 1.4),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: const Text(
-                        'Version $_version',
-                        style: TextStyle(color: AppColors.muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 32),
-              _sectionTitle('A little about Loopin'),
+              _buildHero(palette),
+              const SizedBox(height: 28),
+              _sectionTitle(palette, 'THE STORY OF LOOPIN'),
+              _buildStoryCard(palette),
+              const SizedBox(height: 26),
+              _sectionTitle(palette, 'CREATOR'),
+              _buildCreatorCard(context, palette),
+              const SizedBox(height: 26),
+              _sectionTitle(palette, 'CONTRIBUTORS'),
+              _buildContributorCard(context, palette),
+              const SizedBox(height: 26),
+              _sectionTitle(palette, 'EXPLORE'),
               _panel(
-                child: const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text(
-                    'Loopin is a music player built around a simple idea: your music should feel personal, easy to discover, and effortless to return to. Explore tracks, build your listening queue, save favorites, follow lyrics, and pick up where you left off.\n\nWe’re continuing to improve the listening experience with thoughtful features and a focus on reliable playback.',
-                    style: TextStyle(color: AppColors.muted, height: 1.6),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              _sectionTitle('Explore'),
-              _panel(
+                palette,
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.code_rounded),
+                      leading: Icon(Icons.code_rounded, color: palette.text),
                       title: const Text('Open-source notices'),
-                      subtitle: const Text('Third-party packages and licences'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      subtitle: Text(
+                        'Third-party packages and licences',
+                        style: TextStyle(color: palette.muted, fontSize: 12),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: palette.muted,
+                      ),
                       onTap: () => showLicensePage(
                         context: context,
                         applicationName: 'Loopin',
                         applicationVersion: _version,
                         applicationIcon: Padding(
                           padding: const EdgeInsets.all(8),
-                          child: Image.asset('assets/loopin.png', width: 48, height: 48),
+                          child: Image.asset(
+                            'assets/loopin.png',
+                            width: 48,
+                            height: 48,
+                          ),
                         ),
                       ),
                     ),
-                    const Divider(height: 1, color: AppColors.divider),
+                    Divider(height: 1, color: palette.divider),
                     ListTile(
-                      leading: const Icon(Icons.code_outlined),
+                      leading: Icon(Icons.code_outlined, color: palette.text),
                       title: const Text('Source code'),
-                      subtitle: const Text(_repository),
-                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                      onTap: () => _showRepository(context),
+                      subtitle: Text(
+                        'github.com/Vishnu0074/loopin',
+                        style: TextStyle(color: palette.muted, fontSize: 12),
+                      ),
+                      trailing: Icon(
+                        Icons.open_in_new_rounded,
+                        size: 18,
+                        color: palette.muted,
+                      ),
+                      onTap: () =>
+                          ExternalLinkService.open(context, _repositoryUrl),
                     ),
-                    const Divider(height: 1, color: AppColors.divider),
+                    Divider(height: 1, color: palette.divider),
                     ListTile(
-                      leading: const Icon(Icons.shield_outlined),
+                      leading: Icon(Icons.shield_outlined, color: palette.text),
                       title: const Text('Privacy & data'),
-                      subtitle: const Text('How Loopin uses account and listening data'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      subtitle: Text(
+                        'How Loopin uses account and listening data',
+                        style: TextStyle(color: palette.muted, fontSize: 12),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: palette.muted,
+                      ),
                       onTap: () => _showPrivacy(context),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              _sectionTitle('Made with care'),
-              _panel(
-                child: const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.favorite_rounded, color: AppColors.accent, size: 20),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Designed and developed independently. Thank you for listening and helping Loopin get better.',
-                          style: TextStyle(color: AppColors.muted, height: 1.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              const Center(
+              const SizedBox(height: 32),
+              Center(
                 child: Text(
-                  'LOOPIN  •  KEEP THE MUSIC GOING',
+                  'LOOPIN  •  HIGH ON MUSIC',
                   style: TextStyle(
-                    color: Colors.white30,
-                    fontSize: 10,
-                    letterSpacing: 1.5,
+                    color: palette.muted.withValues(alpha: 0.55),
+                    fontSize: 10.5,
+                    letterSpacing: 1.8,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -159,33 +117,357 @@ class AboutPage extends StatelessWidget {
     );
   }
 
-  static Widget _sectionTitle(String title) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 10),
-        child: Text(
-          title,
-          style: const TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700),
+  Widget _buildHero(AppPalette palette) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [palette.cardGradientStart, palette.cardGradientEnd],
         ),
-      );
-
-  static Widget _panel({required Widget child}) => Material(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      );
-
-  void _showRepository(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Loopin source code'),
-        content: const SelectableText('https://$_repository'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 5,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'NOW PLAYING YOUR STORY',
+                      style: TextStyle(
+                        color: palette.accent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Made for the love of music.',
+                      style: TextStyle(color: palette.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.graphic_eq_rounded, color: palette.accent, size: 27),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: palette.divider),
+            ),
+            padding: const EdgeInsets.all(14),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.asset(
+                'assets/loopin.png',
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) =>
+                    AnimatedMorphingEq(size: 48, color: palette.accent),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Loopin',
+            style: AppFonts.display(
+              fontSize: 42,
+              fontWeight: FontWeight.w700,
+              color: palette.text,
+              height: 1.0,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'High on Music',
+            style: TextStyle(
+              color: palette.accent,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: palette.surfaceElevated,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: palette.divider),
+            ),
+            child: Text(
+              'Version $_version',
+              style: TextStyle(color: palette.muted, fontSize: 11.5),
+            ),
+          ),
         ],
       ),
     );
   }
+
+  Widget _buildStoryCard(AppPalette palette) {
+    return _panel(
+      palette,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  color: palette.accent,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'A late-night hobby',
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Born after midnight as a quiet hobby —\n'
+              'a developer chasing clean code, digging through hidden sources,\n'
+              'and weaving streams, lyrics, and shared rooms from scratch,\n'
+              'simply for the joy of building and never stopping.',
+              style: TextStyle(
+                color: palette.text.withValues(alpha: 0.9),
+                fontSize: 13.5,
+                height: 1.65,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No shortcuts, no noise — just curiosity, late-night commits, and a love for keeping the music going.',
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 13,
+                height: 1.55,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCreatorCard(BuildContext context, AppPalette palette) {
+    return _panel(
+      palette,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: palette.accent.withValues(alpha: 0.14),
+                  ),
+                  child: Icon(
+                    Icons.person_rounded,
+                    color: palette.accent,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Vishnu',
+                        style: TextStyle(
+                          color: palette.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Creator & Independent Developer',
+                        style: TextStyle(color: palette.muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: palette.divider),
+          ListTile(
+            leading: Icon(Icons.code_rounded, color: palette.accent),
+            title: const Text('GitHub profile'),
+            subtitle: Text(
+              'github.com/Vishnu0074',
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 12,
+                decoration: TextDecoration.underline,
+                decorationColor: palette.muted.withValues(alpha: 0.5),
+              ),
+            ),
+            trailing: Icon(
+              Icons.open_in_new_rounded,
+              size: 18,
+              color: palette.muted,
+            ),
+            onTap: () => ExternalLinkService.open(context, _githubUrl),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContributorCard(BuildContext context, AppPalette palette) {
+    return _panel(
+      palette,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                color: palette.accent.withValues(alpha: 0.14),
+              ),
+              child: Icon(
+                Icons.extension_rounded,
+                color: palette.accent,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Rao Thomas',
+                    style: TextStyle(
+                      color: palette.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Contributor · VS Code Extension',
+                    style: TextStyle(
+                      color: palette.accent,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Contributed the VS Code extension integration for Loopin, bringing playback and control right into the editor.',
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontSize: 12.5,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => ExternalLinkService.open(
+                      context,
+                      'https://github.com/BingVader',
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.code_rounded,
+                            color: palette.accent,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            'github.com/BingVader',
+                            style: TextStyle(
+                              color: palette.accent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.open_in_new_rounded,
+                            color: palette.muted,
+                            size: 13,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _sectionTitle(AppPalette palette, String title) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      title,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 1.4,
+        color: palette.muted,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
+
+  static Widget _panel(AppPalette palette, {required Widget child}) => Material(
+    color: palette.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(color: palette.divider),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
 
   void _showPrivacy(BuildContext context) {
     showDialog<void>(
@@ -199,7 +481,10 @@ class AboutPage extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );

@@ -4,10 +4,11 @@ from django.urls import include, path
 from django.views.static import serve as media_serve
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from .views import home, player, queue, lyrics, login, register, profile
+from .views import home, player, queue, lyrics, login, register, profile, downloads
 
 urlpatterns = [
     path("player/", player, name="player"),
+    path("downloads/", downloads, name="downloads"),
     path("queue/", queue, name="queue"),
     path("lyrics/", lyrics, name="lyrics"),
     path("login/", login, name="login"),
@@ -22,6 +23,5 @@ urlpatterns = [
     path("api/recommendations/", include("recommendations.urls")),
     path("api/playlists/", include("playlists.urls")),
     path("api/listen-together/", include("realtime.urls")),
-    path("api/qa/", include("qa_reports.urls")),
     path("media/<path:path>", media_serve, {"document_root": settings.MEDIA_ROOT}),
 ]

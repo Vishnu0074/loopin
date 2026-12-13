@@ -8,7 +8,7 @@ const lenis=(!reduced&&!touchDevice&&typeof window.Lenis==='function')?new windo
 const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(!e.isIntersecting)return;e.target.classList.add('is-visible','letters-visible');observer.unobserve(e.target)}),{threshold:.12,rootMargin:'0px 0px -8% 0px'});
 document.querySelectorAll('.reveal,.reveal-scale').forEach(el=>observer.observe(el));root.classList.add('motion-ready');
 
-const cursor=document.querySelector('.cursor');if(cursor)window.addEventListener('pointermove',e=>cursor.style.transform=`translate3d(${e.clientX-3}px,${e.clientY-3}px,0)`);
+const cursor=document.querySelector('.cursor');if(cursor&&!touchDevice&&!reduced){window.addEventListener('pointermove',e=>{cursor.style.transform=`translate3d(${e.clientX-280}px,${e.clientY-280}px,0)`;cursor.classList.add('is-active')},{passive:true});document.addEventListener('pointerleave',()=>cursor.classList.remove('is-active'));}
 const dots=[...document.querySelectorAll('.progress-dots i')],scenes=[...document.querySelectorAll('[data-scene]')];
 const sceneObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(!e.isIntersecting)return;const i=scenes.indexOf(e.target);dots.forEach((d,n)=>d.classList.toggle('active',n===i))}),{threshold:.45});scenes.forEach(s=>sceneObserver.observe(s));
 

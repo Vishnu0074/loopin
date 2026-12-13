@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { ConnectionStatus, LyricLine, PlayerState, QueueItem } from '../models/types';
 import { LyricsParser } from './lyricsParser';
+import { log } from '../utils/logger';
 
 export class PlayerStateManager implements vscode.Disposable {
   private _state: PlayerState = {
@@ -29,8 +30,39 @@ export class PlayerStateManager implements vscode.Disposable {
   private _onDidChangeStatus = new vscode.EventEmitter<ConnectionStatus>();
   public readonly onDidChangeStatus = this._onDidChangeStatus.event;
 
+  private _repeatOne = false;
+  private _lastRepeatTriggerAt = 0;
+  private _manualSkipAt = 0;
+  private _onDidChangeRepeat = new vscode.EventEmitter<boolean>();
+  public readonly onDidChangeRepeat = this._onDidChangeRepeat.event;
+
+  private _onDidRequestRepeat = new vscode.EventEmitter<import('../models/types').Track | null>();
+  public readonly onDidRequestRepeat = this._onDidRequestRepeat.event;
+
+  private _configDisposable?: vscode.Disposable;
+
   constructor() {
     this.startTicker();
+    this._configDisposable = vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('loopin.lyricsOffsetMs')) {
+        this._activeLyricIndex = this.computeActiveLyricIndex(this._state.position_ms);
+        this._onDidChangeTick.fire({
+          position_ms: this._state.position_ms,
+          activeLyricIndex: this._activeLyricIndex
+        });
+      }
+    });
+  }
+
+  private getLyricsOffsetMs(): number {
+    const config = vscode.workspace.getConfiguration('loopin');
+    const offset = config.get<number>('lyricsOffsetMs', 250);
+    return Number.isFinite(offset) ? offset : 250;
+  }
+
+  private computeActiveLyricIndex(positionMs: number): number {
+    const adjusted = Math.max(0, positionMs + this.getLyricsOffsetMs());
+    return LyricsParser.getActiveIndex(this._parsedLyrics, adjusted);
   }
 
   public getState(): PlayerState {
@@ -49,6 +81,21 @@ export class PlayerStateManager implements vscode.Disposable {
     return this._connectionStatus;
   }
 
+  public getRepeatOne(): boolean {
+    return this._repeatOne;
+  }
+
+  public toggleRepeatOne(): boolean {
+    this._repeatOne = !this._repeatOne;
+    log.log(`[Repeat] Repeat One ${this._repeatOne ? 'enabled' : 'disabled'}`);
+    this._onDidChangeRepeat.fire(this._repeatOne);
+    return this._repeatOne;
+  }
+
+  public markManualTrackChange() {
+    this._manualSkipAt = Date.now();
+  }
+
   public setConnectionStatus(status: ConnectionStatus) {
     if (this._connectionStatus !== status) {
       this._connectionStatus = status;
@@ -57,7 +104,27 @@ export class PlayerStateManager implements vscode.Disposable {
   }
 
   public updatePlayerState(newState: Partial<PlayerState>) {
-    const prevTrackId = this._state.track?.id;
+    const prevTrack = this._state.track;
+    const prevTrackId = prevTrack?.id;
+    const prevPos = this._state.position_ms;
+    const prevDur = this._state.duration_ms;
+
+    // If Repeat One is active and the player auto-advanced to the next track right
+    // as the previous track ended (not a manual skip), replay the previous track.
+    if (
+      this._repeatOne &&
+      prevTrack &&
+      newState.track &&
+      String(newState.track.id) !== String(prevTrackId) &&
+      prevDur > 1000 &&
+      prevPos >= prevDur - 12000 &&
+      Date.now() - this._manualSkipAt > 3000 &&
+      Date.now() - this._lastRepeatTriggerAt > 1500
+    ) {
+      this._lastRepeatTriggerAt = Date.now();
+      log.log(`[Repeat] Auto-advance detected near end (${prevPos}/${prevDur}ms); replaying ${prevTrack.title}`);
+      this._onDidRequestRepeat.fire(prevTrack);
+    }
 
     this._state = {
       ...this._state,
@@ -78,7 +145,7 @@ export class PlayerStateManager implements vscode.Disposable {
       this._state.lyrics = null;
     }
 
-    this._activeLyricIndex = LyricsParser.getActiveIndex(this._parsedLyrics, this._state.position_ms);
+    this._activeLyricIndex = this.computeActiveLyricIndex(this._state.position_ms);
 
     this._onDidChangeState.fire(this._state);
     this._onDidChangeTick.fire({
@@ -91,7 +158,7 @@ export class PlayerStateManager implements vscode.Disposable {
     if (this._state.track && String(this._state.track.id) === String(trackId)) {
       this._state.lyrics = lyrics;
       this._parsedLyrics = LyricsParser.parse(lyrics);
-      this._activeLyricIndex = LyricsParser.getActiveIndex(this._parsedLyrics, this._state.position_ms);
+      this._activeLyricIndex = this.computeActiveLyricIndex(this._state.position_ms);
       this._onDidChangeState.fire(this._state);
       this._onDidChangeTick.fire({
         position_ms: this._state.position_ms,
@@ -107,11 +174,8 @@ export class PlayerStateManager implements vscode.Disposable {
 
   public handleCommand(command: string, position_ms?: number) {
     if (command === 'play' || command === 'pause') {
+      // Never overwrite position_ms on play/pause: backend player_command defaults position_ms to 0.
       this._state.playing = command === 'play';
-      if (typeof position_ms === 'number') {
-        this._state.position_ms = Math.max(0, position_ms);
-        this._activeLyricIndex = LyricsParser.getActiveIndex(this._parsedLyrics, this._state.position_ms);
-      }
       this._lastPositionUpdateTimestamp = Date.now();
       this._onDidChangeState.fire(this._state);
       this._onDidChangeTick.fire({
@@ -121,7 +185,7 @@ export class PlayerStateManager implements vscode.Disposable {
     } else if (command === 'seek' && typeof position_ms === 'number') {
       this._state.position_ms = Math.max(0, position_ms);
       this._lastPositionUpdateTimestamp = Date.now();
-      this._activeLyricIndex = LyricsParser.getActiveIndex(this._parsedLyrics, this._state.position_ms);
+      this._activeLyricIndex = this.computeActiveLyricIndex(this._state.position_ms);
       this._onDidChangeState.fire(this._state);
       this._onDidChangeTick.fire({
         position_ms: this._state.position_ms,
@@ -134,14 +198,14 @@ export class PlayerStateManager implements vscode.Disposable {
     this._tickerInterval = setInterval(() => {
       if (this._state.playing && this._state.track) {
         const now = Date.now();
-        const delta = this._lastPositionUpdateTimestamp > 0 ? now - this._lastPositionUpdateTimestamp : 250;
+        const delta = this._lastPositionUpdateTimestamp > 0 ? now - this._lastPositionUpdateTimestamp : 100;
         this._lastPositionUpdateTimestamp = now;
 
         const nextPosition = Math.min(this._state.position_ms + delta, this._state.duration_ms || Infinity);
         this._state.position_ms = nextPosition;
 
-        const nextIndex = LyricsParser.getActiveIndex(this._parsedLyrics, nextPosition);
-        if (nextIndex !== this._activeLyricIndex || delta >= 500) {
+        const nextIndex = this.computeActiveLyricIndex(nextPosition);
+        if (nextIndex !== this._activeLyricIndex || delta >= 200) {
           this._activeLyricIndex = nextIndex;
         }
 
@@ -149,10 +213,24 @@ export class PlayerStateManager implements vscode.Disposable {
           position_ms: nextPosition,
           activeLyricIndex: this._activeLyricIndex
         });
+
+        if (
+          this._repeatOne &&
+          this._state.duration_ms > 1500 &&
+          nextPosition >= this._state.duration_ms - 1500 &&
+          now - this._lastRepeatTriggerAt > 2500
+        ) {
+          this._lastRepeatTriggerAt = now;
+          log.log(`[Repeat] Near end (${nextPosition}/${this._state.duration_ms}ms); seeking to 0`);
+          this._state.position_ms = 0;
+          this._lastPositionUpdateTimestamp = now;
+          this._activeLyricIndex = this.computeActiveLyricIndex(0);
+          this._onDidRequestRepeat.fire(null);
+        }
       } else {
         this._lastPositionUpdateTimestamp = Date.now();
       }
-    }, 250);
+    }, 100);
   }
 
   public reset() {
@@ -173,8 +251,11 @@ export class PlayerStateManager implements vscode.Disposable {
     if (this._tickerInterval) {
       clearInterval(this._tickerInterval);
     }
+    this._configDisposable?.dispose();
     this._onDidChangeState.dispose();
     this._onDidChangeTick.dispose();
     this._onDidChangeStatus.dispose();
+    this._onDidChangeRepeat.dispose();
+    this._onDidRequestRepeat.dispose();
   }
 }

@@ -5,9 +5,17 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 
+from accounts.models import UserProfile
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
-from .engine import build_recommendations
-from catalog.music_api import _song as catalog_song
+from .engine import (
+    _artist_tokens,
+    _duration_seconds,
+    _find_video_id,
+    _normalize,
+    _thumbnail_url,
+    build_recommendations,
+)
+from catalog.policy import is_blocked_album
 
 
 class RecommendationEngineTests(TestCase):
@@ -17,6 +25,7 @@ class RecommendationEngineTests(TestCase):
             email="recommendation@example.com",
             password="test-password",
         )
+        UserProfile.objects.create(user=self.user, phone_number=None)
         self.current = {
             "id": "current-1",
             "title": "Current Track",
@@ -44,12 +53,31 @@ class RecommendationEngineTests(TestCase):
                 self.user, self.current, [], [], limit
             )
 
-    def test_catalog_rejects_unplayable_album(self):
-        raw = {
-            'id': 'blocked-1', 'song': 'Unavailable Love Song',
-            'album': 'Top Trending Love Songs',
+    def test_blocked_album_policy_rejects_unplayable_album(self):
+        self.assertTrue(is_blocked_album("Top Trending Love Songs"))
+        self.assertFalse(is_blocked_album("Malayalam Film Songs"))
+
+    def test_unicode_artist_matching_preserves_indian_scripts(self):
+        self.assertEqual(_normalize("മോഹൻലാൽ"), "മോഹൻലാൽ")
+        self.assertIn("മോഹൻലാൽ", _artist_tokens("മോഹൻലാൽ, Featured Artist"))
+
+    def test_youtube_renderer_helpers_extract_video_metadata(self):
+        renderer = {
+            "playlistItemData": {"videoId": "abcdefghijk"},
+            "thumbnail": {
+                "musicThumbnailRenderer": {
+                    "thumbnail": {
+                        "thumbnails": [
+                            {"url": "https://example.com/small.jpg"},
+                            {"url": "https://example.com/large.jpg"},
+                        ]
+                    }
+                }
+            },
         }
-        self.assertIsNone(catalog_song(raw))
+        self.assertEqual(_find_video_id(renderer), "abcdefghijk")
+        self.assertEqual(_thumbnail_url(renderer), "https://example.com/large.jpg")
+        self.assertEqual(_duration_seconds("3:12"), 192)
 
     def test_non_devotional_seed_never_returns_devotional_candidates(self):
         candidates = [
@@ -138,7 +166,7 @@ class RecommendationEngineTests(TestCase):
         self.assertIn("recent-1", result_ids)
         self.assertIn("fresh-2", result_ids)
 
-    def test_disliked_track_is_never_recommended(self):
+    def test_legacy_dislike_event_does_not_block_recommendations(self):
         ListeningEvent.objects.create(
             user=self.user,
             song_id="disliked-1",
@@ -150,7 +178,27 @@ class RecommendationEngineTests(TestCase):
             self.song("disliked-1", "Current Artist"),
             self.song("fresh-3", "Different Artist"),
         ])
-        self.assertEqual([item["id"] for item in result], ["fresh-3"])
+        self.assertEqual({item["id"] for item in result}, {"disliked-1", "fresh-3"})
+
+    def test_preferred_language_order_boosts_first_saved_language(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Hindi", "Malayalam", "Tamil"]
+        profile.save(update_fields=["preferred_languages"])
+        result = self.recommend([
+            self.song("ml-track", "Different Artist", language="Malayalam"),
+            self.song("hi-track", "Different Artist", language="Hindi"),
+        ])
+        self.assertEqual(result[0]["id"], "hi-track")
+
+    def test_preferred_artist_boost_matches_collaboration_credits(self):
+        profile = self.user.profile
+        profile.preferred_artists = ["Preferred Artist"]
+        profile.save(update_fields=["preferred_artists"])
+        result = self.recommend([
+            self.song("other-artist", "Other Artist"),
+            self.song("preferred-collab", "Other Artist, Preferred Artist"),
+        ])
+        self.assertEqual(result[0]["id"], "preferred-collab")
 
     def test_current_track_language_and_genre_filter_unrelated_candidates(self):
         result = self.recommend([
@@ -241,16 +289,14 @@ class RecommendationEngineTests(TestCase):
 
     @patch("recommendations.engine._fetch_candidates", return_value=[])
     @patch("recommendations.engine._taste_queries", return_value=["Current Artist", "Pop music"])
-    def test_discovery_rotates_provider_pages_between_queue_generations(self, _taste, fetch):
+    def test_discovery_uses_unpaged_youtube_music_search(self, _taste, fetch):
         from .engine import _discover
 
-        ListeningEvent.objects.create(
-            user=self.user, song_id="played-before", title="Played",
-            artist="Current Artist", event_type="queue_generate",
-        )
         _discover(self.user, self.current, [])
-        pages = [call.args[1] for call in fetch.call_args_list]
-        self.assertEqual(pages, [2, 3])
+        self.assertEqual(
+            sorted(call.args for call in fetch.call_args_list),
+            sorted([("Current Artist",), ("Pop music",)]),
+        )
 
     def test_old_generated_queue_event_does_not_block_candidate(self):
         event = ListeningEvent.objects.create(
@@ -340,3 +386,249 @@ class RecommendationEngineTests(TestCase):
         self.assertNotIn("Old Liked Artist", queries)
         self.assertNotIn("Old History Genre music", queries)
         self.assertNotIn("Old Liked Genre music", queries)
+
+    def test_repeat_playlist_ignores_legacy_dislike_events(self):
+        from .engine import build_repeat_playlist
+
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user, song_id="heard-1", title="Heard Song",
+            artist="Artist One", play_count=8, completion_count=4,
+            first_played_at=now - timedelta(days=5), last_played_at=now - timedelta(days=1),
+        )
+        LikedSong.objects.create(
+            user=self.user, song_id="liked-2", title="Liked Song",
+            artist="Artist Two",
+        )
+        ListeningEvent.objects.create(
+            user=self.user, song_id="disliked-2", title="Disliked Song",
+            artist="Artist Three", event_type="dislike",
+        )
+        ListeningHistory.objects.create(
+            user=self.user, song_id="disliked-2", title="Disliked Song",
+            artist="Artist Three", play_count=2,
+            first_played_at=now - timedelta(days=2), last_played_at=now - timedelta(days=1),
+        )
+
+        songs = build_repeat_playlist(self.user, limit=10)
+        ids = {s["id"] for s in songs}
+        self.assertIn("heard-1", ids)
+        self.assertIn("liked-2", ids)
+        self.assertIn("disliked-2", ids)
+
+    def test_catalog_song_extracts_artist_from_artist_map_and_unescapes_html(self):
+        raw = {
+            "id": "legacy-provider-1",
+            "title": "Tu Mil Jaaye (From &quot;KING&quot;)",
+            "subtitle": "Sachin-Jigar, Arijit Singh - Tu Mil Jaaye (From &quot;KING&quot;)",
+            "more_info": {
+                "album": "KING &amp; Co",
+                "artistMap": {
+                    "primary_artists": [
+                        {"id": "1", "name": "Sachin-Jigar"},
+                        {"id": "2", "name": "Arijit Singh"},
+                    ]
+                },
+            },
+        }
+        song = catalog_song(raw)
+        self.assertIsNotNone(song)
+        self.assertEqual(song["title"], 'Tu Mil Jaaye (From "KING")')
+        self.assertEqual(song["artist"], "Sachin-Jigar, Arijit Singh")
+        self.assertEqual(song["album"], "KING & Co")
+
+    def test_compilation_reuploads_of_same_song_are_deduplicated(self):
+        result = self.recommend([
+            self.song("comp-1", "Current Artist", title="Zaalima", album="Best of 2025"),
+            self.song("comp-2", "Current Artist", title='Zaalima (From "Raees")', album="Raees"),
+            self.song("comp-3", "Current Artist", title="Zaalima", album="Dil Se Dance"),
+            self.song("unique-1", "Current Artist", title="Kesariya", album="Brahmastra"),
+        ])
+        result_ids = [item["id"] for item in result]
+        self.assertEqual(result_ids, ["comp-1", "unique-1"])
+
+    def test_multi_artist_history_boosts_individual_artist_collaborations(self):
+        LikedSong.objects.create(
+            user=self.user,
+            song_id="liked-solo",
+            title="Solo Hit",
+            artist="Preferred Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+        )
+        result = self.recommend([
+            self.song("collab-taste-1", "Other Artist, Preferred Artist", genre="", language=""),
+        ])
+        self.assertEqual([item["id"] for item in result], ["collab-taste-1"])
+
+    def test_explicit_preference_weight_can_prioritize_onboarding_preferences(self):
+        profile = self.user.profile
+        profile.preferred_languages = ["Hindi"]
+        profile.preferred_artists = ["Preferred Artist"]
+        profile.save(update_fields=["preferred_languages", "preferred_artists"])
+
+        LikedSong.objects.create(
+            user=self.user,
+            song_id="liked-context",
+            title="Liked Context Song",
+            artist="Current Artist",
+            metadata={"genre": "Pop", "language": "Malayalam"},
+        )
+        candidates = [
+            self.song("taste-song", "Current Artist", genre="Pop", language="Malayalam"),
+            self.song("pref-song", "Preferred Artist", genre="Pop", language="Hindi"),
+        ]
+
+        regular = build_recommendations(
+            self.user,
+            self.song("seed-1", "Current Artist", genre="Pop", language="Malayalam"),
+            [],
+            candidates,
+            10,
+        )
+        self.assertEqual(regular[0]["id"], "taste-song")
+
+        mix = build_recommendations(
+            self.user,
+            {},
+            [],
+            candidates,
+            10,
+            preference_weight=0.80,
+        )
+        self.assertEqual(mix[0]["id"], "pref-song")
+
+    def test_mix_discovery_includes_languages_learned_from_listening_history(self):
+        from .engine import _taste_queries
+
+        now = timezone.now()
+        ListeningHistory.objects.create(
+            user=self.user,
+            song_id="history-language-1",
+            title="Malayalam Favourite",
+            artist="History Artist",
+            metadata={"genre": "Melodic", "language": "Malayalam"},
+            play_count=12,
+            completion_count=8,
+            first_played_at=now - timedelta(days=5),
+            last_played_at=now - timedelta(days=1),
+        )
+
+        queries = _taste_queries(self.user, {}, preference_weight=0.35)
+
+        self.assertIn("History Artist", queries)
+        self.assertIn("Melodic music", queries)
+        self.assertIn("Malayalam songs", queries)
+
+    def test_personal_mix_fetches_a_wider_history_led_candidate_pool(self):
+        from .engine import build_personal_mix
+
+        candidates = [
+            self.song("mix-a", "Artist A"),
+            self.song("mix-b", "Artist B"),
+            self.song("mix-c", "Artist C"),
+        ]
+        with patch("recommendations.engine.build_recommendations", return_value=candidates) as build:
+            songs = build_personal_mix(self.user, limit=10)
+
+        build.assert_called_once_with(
+            self.user, {}, [], [], 20, preference_weight=0.35
+        )
+        self.assertEqual({song["id"] for song in songs}, {"mix-a", "mix-b", "mix-c"})
+
+    def test_personal_mix_interleaves_artists_and_limits_artist_repetition(self):
+        from .engine import _diversify_personal_mix
+
+        ranked = [
+            self.song("artist-a-1", "Artist A"),
+            self.song("artist-a-2", "Artist A"),
+            self.song("artist-a-3", "Artist A"),
+            self.song("artist-a-4", "Artist A"),
+            self.song("artist-b-1", "Artist B"),
+            self.song("artist-b-2", "Artist B"),
+            self.song("artist-c-1", "Artist C"),
+        ]
+
+        songs = _diversify_personal_mix(ranked, limit=7)
+
+        self.assertEqual(
+            [song["id"] for song in songs[:3]],
+            ["artist-a-1", "artist-b-1", "artist-c-1"],
+        )
+        counts = {}
+        for song in songs:
+            counts[song["artist"]] = counts.get(song["artist"], 0) + 1
+        self.assertLessEqual(counts.get("Artist A", 0), 5)
+
+    def test_personal_mix_never_returns_more_than_two_tracks_from_one_album(self):
+        from .engine import _diversify_personal_mix
+
+        ranked = [
+            self.song("album-a-1", "Artist A", album="Shared Album"),
+            self.song("album-b-1", "Artist B", album="Shared Album"),
+            self.song("album-c-1", "Artist C", album="Shared Album"),
+            self.song("album-d-1", "Artist D", album="Other Album"),
+        ]
+
+        songs = _diversify_personal_mix(ranked, limit=4)
+
+        self.assertEqual(
+            sum(song["album"] == "Shared Album" for song in songs),
+            2,
+        )
+
+
+
+class RecommendationResponseBandwidthTests(TestCase):
+    """Keep recommendation responses from duplicating the same song array."""
+
+    def setUp(self):
+        from rest_framework.test import APIRequestFactory
+        from django.contrib.auth.models import AnonymousUser
+
+        self.factory = APIRequestFactory()
+        self.user = AnonymousUser()
+        self.songs = [{
+            "id": "song-1",
+            "title": "Song One",
+            "artist": "Artist One",
+            "album": "Album One",
+            "image_url": "https://cdn.example.test/song.jpg",
+            "media_url": "https://cdn.example.test/song.mp3",
+        }]
+
+    def _assert_single_song_list(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("queue", response.data)
+        self.assertNotIn("recommendations", response.data)
+        self.assertEqual(response.data["queue"], self.songs)
+
+    @patch("recommendations.views.service_map", return_value={})
+    @patch("recommendations.views.build_recommendations")
+    def test_discover_and_next_return_only_canonical_queue(self, build, _service_map):
+        from .views import DiscoverView, NextSongView
+
+        build.return_value = self.songs
+        for view in (DiscoverView, NextSongView):
+            request = self.factory.post("/", {}, format="json")
+            request.user = self.user
+            self._assert_single_song_list(view.as_view()(request))
+
+    @patch("recommendations.views.service_map", return_value={})
+    @patch("recommendations.views.build_personal_mix")
+    def test_mix_returns_only_canonical_queue(self, build, _service_map):
+        from .views import PersonalMixView
+
+        build.return_value = self.songs
+        request = self.factory.post("/", {}, format="json")
+        request.user = self.user
+        self._assert_single_song_list(PersonalMixView.as_view()(request))
+
+    @patch("recommendations.views.service_map", return_value={})
+    @patch("recommendations.views.build_repeat_playlist")
+    def test_repeat_returns_only_canonical_queue(self, build, _service_map):
+        from .views import RepeatPlaylistView
+
+        build.return_value = self.songs
+        request = self.factory.post("/", {}, format="json")
+        request.user = self.user
+        self._assert_single_song_list(RepeatPlaylistView.as_view()(request))

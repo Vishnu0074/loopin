@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import '../theme/app_palette.dart';
-import '../theme/theme_controller.dart';
+import 'package:loopin/screens/music_preferences_page.dart';
+
 import '../services/auth_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
-import 'audio_settings_page.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../theme/theme_controller.dart';
+import '../widgets/animated_morphing_eq.dart';
+import 'about_page.dart';
 import 'admin_page.dart';
+import 'audio_settings_page.dart';
+import 'debug_console_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
-import 'debug_console_page.dart';
-import 'about_page.dart';
+import 'manage_storage_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -21,7 +26,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
   bool _isLoggedIn = false;
-  bool _standaloneMode = false;
+  bool _standaloneMode = true;
   bool _modeLoading = true;
   bool _modeUpdating = false;
 
@@ -71,250 +76,360 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final children = <Widget>[
-      const Text(
-        'Account',
-        style: TextStyle(
-          fontSize: 14,
-          color: AppColors.muted,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      const SizedBox(height: 8),
-      _card(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.person_outline_rounded),
-            title: const Text('Profile'),
-            subtitle: Text(_isLoggedIn ? 'Account details from Loopin' : 'View account profile'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ProfilePage()),
-            ).then((_) => _checkAuth()),
-          ),
-          if (!_isLoggedIn) ...[
-            const Divider(height: 1, color: AppColors.divider),
-            ListTile(
-              leading: const Icon(Icons.login_rounded, color: AppColors.accent),
-              title: const Text('Sign in (optional)'),
-              subtitle: const Text('Log in to sync favorites and listening rooms'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const LoginPage()),
-              ).then((_) => _checkAuth()),
-            ),
-          ],
-        ],
-      ),
-      if (!_isLoggedIn) ...[
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: FilledButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginPage()),
-            ).then((_) => _checkAuth()),
-            icon: const Icon(Icons.login_rounded),
-            label: const Text('Sign in (optional)'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.accent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-        ),
-      ],
-      const SizedBox(height: 24),
-      const Text(
-        'Playback',
-        style: TextStyle(
-          fontSize: 14,
-          color: AppColors.muted,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      const SizedBox(height: 8),
-      _card(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.graphic_eq_rounded),
-            title: const Text('Audio quality & effects'),
-            subtitle: const Text('Quality, balance, mono and equalizer'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AudioSettingsPage()),
-            ),
-          ),
-          const Divider(height: 1, color: AppColors.divider),
-          const ListTile(
-            leading: Icon(Icons.notifications_none_rounded),
-            title: Text('Notifications'),
-            subtitle: Text('Playback controls and updates'),
-            trailing: Icon(Icons.chevron_right_rounded),
-          ),
-          const Divider(height: 1, color: AppColors.divider),
-          SwitchListTile(
-            secondary: Icon(
-              _standaloneMode
-                  ? Icons.cloud_off_rounded
-                  : Icons.cloud_sync_rounded,
-            ),
-            title: const Text('Standalone mode'),
-            subtitle: Text(
-              _modeLoading
-                  ? 'Checking connection mode…'
-                  : _standaloneMode
-                  ? 'WebSocket connections are disabled. Playback stays on this device.'
-                  : 'Keep Loopin connected for remote playback and Sync features.',
-            ),
-            value: _standaloneMode,
-            onChanged: _modeLoading || _modeUpdating
-                ? null
-                : _setStandaloneMode,
-          ),
-        ],
-      ),
-    ];
-    children.addAll([
-      const SizedBox(height: 24),
-      AnimatedBuilder(
-        animation: themeController,
-        builder: (context, _) {
-          final selected = themeController.palette;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Appearance', style: TextStyle(fontSize: 14, color: selected.muted, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Material(
-                color: selected.surface,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: RadioGroup<LoopinThemeId>(
-                  groupValue: selected.id,
-                  onChanged: (value) {
-                    if (value != null) themeController.select(value);
-                  },
-                  child: Column(
-                    children: [
-                      for (final palette in AppPalette.all)
-                        RadioListTile<LoopinThemeId>(
-                          value: palette.id,
-                          activeColor: selected.accent,
-                          title: Row(
-                            children: [
-                              Expanded(child: Text(palette.name, style: TextStyle(color: selected.text, fontWeight: FontWeight.w600))),
-                              Container(
-                                width: 54,
-                                height: 22,
-                                decoration: BoxDecoration(
-                                  color: palette.background,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: palette.divider),
-                                ),
-                                alignment: Alignment.center,
-                                child: Container(width: 28, height: 5, decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(8))),
-                              ),
-                            ],
-                          ),
-                          subtitle: Text(palette.description, style: TextStyle(color: selected.muted, fontSize: 12)),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ]);
-    // Temporarily expose diagnostics to all users while QA is in progress.
-    // Upload authorization is still enforced by QaUploadService/backend.
-    children.addAll([
-      const SizedBox(height: 24),
-      const Text('Developer tools', style: TextStyle(fontSize: 14, color: AppColors.muted, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      _card(children: [ListTile(leading: const Icon(Icons.bug_report_outlined, color: AppColors.accent), title: const Text('Diagnose'), subtitle: const Text('Review logs and upload QA screenshots'), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugConsolePage()))) ]),
-    ]);
-    if (staff) {
-      children.addAll([
-        const SizedBox(height: 24),
-        const Text(
-          'Administration',
-          style: TextStyle(
-            fontSize: 14,
-            color: AppColors.muted,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        _card(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.admin_panel_settings_outlined),
-              title: const Text('Loopin Admin'),
-              subtitle: const Text('Switch services and inspect liked songs'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AdminPage()),
-              ),
-            ),
-          ],
-        ),
-      ]);
-    }
-    children.addAll([
-      const SizedBox(height: 24),
-      const Text(
-        'About',
-        style: TextStyle(
-          fontSize: 14,
-          color: AppColors.muted,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      const SizedBox(height: 8),
-      _card(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.info_outline_rounded),
-            title: const Text('About Loopin'),
-            subtitle: const Text('App details, credits and open-source licences'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AboutPage()),
-            ),
-          ),
-        ],
-      ),
-    ]);
+    final palette = context.palette;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        title: const Text(
+          'Settings',
+          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: const BoxConstraints(maxWidth: 680),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-            children: children,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+            children: [
+              _sectionLabel(palette, 'ACCOUNT'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.person_outline_rounded,
+                    title: 'Profile',
+                    subtitle: _isLoggedIn
+                        ? 'Account details from Loopin'
+                        : 'View account profile',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ProfilePage()),
+                    ).then((_) => _checkAuth()),
+                  ),
+                  if (!_isLoggedIn) ...[
+                    _divider(palette),
+                    _navTile(
+                      palette,
+                      icon: Icons.login_rounded,
+                      accented: true,
+                      title: 'Sign in',
+                      subtitle: 'Optional · Sync favorites and listening rooms',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const LoginPage()),
+                      ).then((_) => _checkAuth()),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'PLAYBACK & AUDIO'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: palette.accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      alignment: Alignment.center,
+                      child: AnimatedMorphingEq(
+                        size: 18,
+                        color: palette.accent,
+                      ),
+                    ),
+                    title: 'Audio quality & effects',
+                    subtitle: 'Quality, balance, mono and equalizer',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AudioSettingsPage(),
+                      ),
+                    ),
+                  ),
+                  _divider(palette),
+                  _navTile(
+                    palette,
+                    icon: Icons.tune_rounded,
+                    title: 'Music preferences',
+                    subtitle: 'Languages and favourite artists',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const MusicPreferencesPage(),
+                      ),
+                    ),
+                  ),
+                  _divider(palette),
+                  _switchTile(
+                    palette,
+                    icon: _standaloneMode
+                        ? Icons.cloud_off_rounded
+                        : Icons.cloud_sync_rounded,
+                    title: 'Standalone mode',
+                    subtitle: _modeLoading
+                        ? 'Checking connection mode…'
+                        : _standaloneMode
+                        ? 'Realtime sync off · Background refresh every 30 minutes'
+                        : 'Realtime player, Sync rooms and frequent updates enabled',
+                    value: _standaloneMode,
+                    onChanged: _modeLoading || _modeUpdating
+                        ? null
+                        : _setStandaloneMode,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'STORAGE'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.storage_rounded,
+                    accented: true,
+                    title: 'Manage storage',
+                    subtitle: 'Library data, downloads and backup recovery',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ManageStoragePage(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              AnimatedBuilder(
+                animation: themeController,
+                builder: (context, _) {
+                  final selected = themeController.palette;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionLabel(selected, 'APPEARANCE'),
+                      _card(
+                        selected,
+                        children: [
+                          for (var i = 0; i < AppPalette.all.length; i++) ...[
+                            if (i > 0) _divider(selected),
+                            _themeTile(selected, AppPalette.all[i]),
+                          ],
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'DEVELOPER'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.bug_report_outlined,
+                    accented: true,
+                    title: 'Diagnose',
+                    subtitle: 'View, copy and inspect diagnostic logs',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DebugConsolePage(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (staff) ...[
+                const SizedBox(height: 24),
+                _sectionLabel(palette, 'ADMINISTRATION'),
+                _card(
+                  palette,
+                  children: [
+                    _navTile(
+                      palette,
+                      icon: Icons.admin_panel_settings_outlined,
+                      title: 'Loopin Admin',
+                      subtitle: 'Switch services and inspect liked songs',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AdminPage()),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'ABOUT'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.info_outline_rounded,
+                    title: 'About Loopin',
+                    subtitle: 'Story, creator credits and licences',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AboutPage()),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _card({required List<Widget> children}) => Material(
-    color: AppColors.surface,
-    borderRadius: BorderRadius.circular(20),
-    clipBehavior: Clip.antiAlias,
-    child: Column(children: children),
+  Widget _sectionLabel(AppPalette palette, String text) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 1.4,
+        color: palette.muted,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
   );
+
+  Widget _divider(AppPalette palette) =>
+      Divider(height: 1, indent: 64, color: palette.divider);
+
+  Widget _card(AppPalette palette, {required List<Widget> children}) =>
+      Material(
+        color: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: palette.divider),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: children),
+      );
+
+  Widget _iconBadge(
+    AppPalette palette,
+    IconData icon, {
+    bool accented = false,
+  }) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: accented
+          ? palette.accent.withValues(alpha: 0.14)
+          : palette.surfaceElevated,
+      borderRadius: BorderRadius.circular(11),
+    ),
+    child: Icon(
+      icon,
+      size: 19,
+      color: accented ? palette.accent : palette.text,
+    ),
+  );
+
+  Widget _navTile(
+    AppPalette palette, {
+    IconData? icon,
+    Widget? leading,
+    bool accented = false,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    leading: leading ?? _iconBadge(palette, icon!, accented: accented),
+    title: Text(
+      title,
+      style: TextStyle(
+        color: palette.text,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    subtitle: Text(
+      subtitle,
+      style: TextStyle(color: palette.muted, fontSize: 12),
+    ),
+    trailing: Icon(Icons.chevron_right_rounded, size: 20, color: palette.muted),
+    onTap: onTap,
+  );
+
+  Widget _switchTile(
+    AppPalette palette, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) => SwitchListTile.adaptive(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    secondary: _iconBadge(palette, icon, accented: value),
+    title: Text(
+      title,
+      style: TextStyle(
+        color: palette.text,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    subtitle: Text(
+      subtitle,
+      style: TextStyle(color: palette.muted, fontSize: 12),
+    ),
+    activeThumbColor: palette.accent,
+    activeTrackColor: palette.accent.withValues(alpha: 0.35),
+    value: value,
+    onChanged: onChanged,
+  );
+
+  Widget _themeTile(AppPalette selected, AppPalette item) {
+    final isSelected = selected.id == item.id;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: item.background,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: isSelected ? item.accent : selected.divider,
+            width: isSelected ? 1.6 : 1.0,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: item.accent),
+        ),
+      ),
+      title: Text(
+        item.name,
+        style: TextStyle(
+          color: selected.text,
+          fontSize: 14.5,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        item.description,
+        style: TextStyle(color: selected.muted, fontSize: 12),
+      ),
+      trailing: Icon(
+        isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
+        size: 20,
+        color: isSelected ? selected.accent : selected.divider,
+      ),
+      onTap: () => themeController.select(item.id),
+    );
+  }
 }

@@ -4,96 +4,127 @@ import '../bloc/library_bloc.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/playlist_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import '../widgets/loopin_snackbar.dart';
+import '../widgets/custom_bottom_sheet.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
  Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
- Future<void> _create() async {
-   final ctl = TextEditingController();
-   bool isPublic = false;
-    final result = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      backgroundColor: AppColors.surface,
-     builder: (sheetContext) => StatefulBuilder(
-       builder: (context, setSheet) => Padding(
-         padding: EdgeInsets.only(
-           left: 20,
-           right: 20,
-           top: 20,
-           bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-         ),
-         child: Column(
-           mainAxisSize: MainAxisSize.min,
-           crossAxisAlignment: CrossAxisAlignment.start,
-           children: [
-             const Text('Create playlist', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-             const SizedBox(height: 6),
-             const Text('Build a collection and choose who can discover it.'),
-             const SizedBox(height: 18),
-             TextField(
-               controller: ctl,
-               autofocus: true,
-               maxLength: 120,
-               decoration: const InputDecoration(labelText: 'Playlist name', hintText: 'e.g. Late Night Malayalam'),
-             ),
-             const SizedBox(height: 8),
-             const Text('Privacy', style: TextStyle(fontWeight: FontWeight.w700)),
-             const SizedBox(height: 8),
-             Row(
-               children: [
-                 Expanded(
-                   child: ChoiceChip(
-                     label: const Text('Private'),
-                     avatar: const Icon(Icons.lock_outline, size: 18),
-                     selected: !isPublic,
-                     onSelected: (_) => setSheet(() => isPublic = false),
-                   ),
-                 ),
-                 const SizedBox(width: 10),
-                 Expanded(
-                   child: ChoiceChip(
-                     label: const Text('Public'),
-                     avatar: const Icon(Icons.public, size: 18),
-                     selected: isPublic,
-                     onSelected: (_) => setSheet(() => isPublic = true),
-                   ),
-                 ),
-               ],
-             ),
-             const SizedBox(height: 6),
-             Text(
-               isPublic ? 'Anyone using Loopin can discover and play this playlist.' : 'Only you can see and edit this playlist.',
-               style: const TextStyle(color: AppColors.muted),
-             ),
-             const SizedBox(height: 18),
-             SizedBox(
-               width: double.infinity,
-               child: FilledButton(
-                 onPressed: () => Navigator.pop(sheetContext, {'name': ctl.text.trim(), 'is_public': isPublic}),
-                 child: const Text('Create playlist'),
-               ),
-             ),
-           ],
-         ),
+ Future<void> _openPlaylist(Playlist playlist) async {
+   final libraryBloc = context.read<LibraryBloc>();
+   await Navigator.push<void>(
+     context,
+     MaterialPageRoute<void>(
+       builder: (_) => BlocProvider.value(
+         value: libraryBloc,
+         child: PlaylistDetailPage(playlist: playlist),
        ),
      ),
    );
-   ctl.dispose();
-   if (result == null || result['name'].toString().isEmpty) return;
-   if (mounted) {
-     context.read<LibraryBloc>().add(PlaylistCreated(
-       result['name'].toString(),
-       isPublic: result['is_public'] == true,
-     ));
-   }
+   if (mounted) await _load();
  }
+  Future<void> _create() async {
+    String playlistName = '';
+    final result = await showCustomBottomSheet<String>(
+      context: context,
+      barrierLabel: 'Dismiss create playlist modal',
+      contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+      avoidKeyboard: true,
+      builder: (dialogContext) => SingleChildScrollView(
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.queue_music_rounded,
+                    size: 36,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Create playlist',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Create it, then open the playlist to add songs.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 22),
+              TextField(
+                autofocus: true,
+                maxLength: 120,
+                onChanged: (value) => playlistName = value,
+                decoration: const InputDecoration(
+                  labelText: 'Playlist name',
+                  hintText: 'e.g. Late Night Malayalam',
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: () =>
+                      Navigator.of(dialogContext).pop(playlistName.trim()),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Create playlist',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.muted,
+                  minimumSize: const Size(0, 38),
+                ),
+                child: const Text('Cancel'),
+              ),
+            ],
+        ),
+      ),
+    );
+    if (result == null || result.isEmpty) return;
+    if (mounted) {
+      context.read<LibraryBloc>().add(PlaylistCreated(result));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,9 +135,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
           LoopinSnackBar.show(context, state.error!);
           return;
         }
-        final playlist = state.createdPlaylist!;
         context.read<LibraryBloc>().add(const PlaylistCreationAcknowledged());
-        Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: playlist))).then((_) => _load());
       },
       child: BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, libraryState) {
@@ -204,10 +233,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: p)),
-        ).then((_) => _load()),
+        onTap: () => _openPlaylist(p),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Row(
@@ -251,12 +277,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                           : ' songs · ',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                      style: TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+              Icon(Icons.chevron_right_rounded, color: AppColors.muted),
             ],
           ),
         ),
@@ -274,27 +300,33 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(showOwner ? ' songs · ' : ' songs · '),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistDetailPage(playlist: p))).then((_) { _load(); }),
+      onTap: () => _openPlaylist(p),
     ),
   );
 }
 
 class PlaylistDetailPage extends StatefulWidget {
   final Playlist playlist;
-  const PlaylistDetailPage({super.key, required this.playlist});
+  final PlaylistService? api;
+  const PlaylistDetailPage({super.key, required this.playlist, this.api});
   @override
   State<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
 }
 
 class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
-  final _api = PlaylistService();
+  late final _api = widget.api ?? PlaylistService();
   List<PlaylistSong> _songs = [];
   bool _loading = true;
   bool _canEdit = true;
+  bool _isPublic = false;
+  bool _updatingVisibility = false;
+  late String _playlistName;
 
   @override
   void initState() {
     super.initState();
+    _isPublic = widget.playlist.isPublic;
+    _playlistName = widget.playlist.name;
     _load();
   }
 
@@ -302,7 +334,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     try {
       final d = await _api.detail(widget.playlist.id);
       final rows = (d['songs'] as List? ?? const []).whereType<Map>().map((x) => PlaylistSong.fromJson(Map<String, dynamic>.from(x))).toList();
-      if (mounted) setState(() { _songs = rows; _canEdit = d['can_edit'] != false; });
+      if (mounted) {
+        setState(() {
+          _songs = rows;
+          _canEdit = d['can_edit'] != false;
+          _isPublic = d['is_public'] == true;
+        });
+      }
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
     } finally {
@@ -312,12 +350,17 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
   Future<void> _add() async {
     if (!_canEdit) return;
-    final changed = await showModalBottomSheet<bool>(
+    final libraryBloc = context.read<LibraryBloc>();
+    final changed = await showCustomBottomSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 680),
-      backgroundColor: AppColors.surface,
-      builder: (_) => _AddSongsSheet(playlistId: widget.playlist.id, api: _api),
+      barrierLabel: 'Dismiss add songs modal',
+      contentPadding: EdgeInsets.zero,
+      maxWidth: 680,
+      avoidKeyboard: true,
+      builder: (_) => BlocProvider.value(
+        value: libraryBloc,
+        child: _AddSongsSheet(playlistId: widget.playlist.id, api: _api),
+      ),
     );
     if (changed == true) _load();
   }
@@ -338,20 +381,114 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Future<void> _play() async {
     if (_songs.isEmpty) return;
     final audio = GlobalAudioService();
-    await audio.playSong(
-      _songs.first.toSong(),
-      context: _songs.map((song) => song.toSong()).toList(growable: false),
+    final playlistQueue = _songs.map((song) => song.toSong()).toList(
+      growable: false,
     );
-    if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const MusicPlayerPage()));
+    try {
+      // Preserve playlist order before AudioService appends recommendations.
+      await audio.playSong(playlistQueue.first, context: playlistQueue);
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MusicPlayerPage(initialSong: playlistQueue.first),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) LoopinSnackBar.show(context, error.toString());
+    }
+  }
+
+  Future<void> _setPublic(bool isPublic) async {
+    if (!_canEdit || _updatingVisibility || _isPublic == isPublic) return;
+    final previous = _isPublic;
+    setState(() {
+      _isPublic = isPublic;
+      _updatingVisibility = true;
+    });
+    try {
+      await _api.setVisibility(widget.playlist.id, isPublic: isPublic);
+      if (mounted) {
+        LoopinSnackBar.show(
+          context,
+          isPublic ? 'Playlist published' : 'Playlist made private',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _isPublic = previous);
+        LoopinSnackBar.show(context, error.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _updatingVisibility = false);
+    }
+  }
+
+  Future<void> _renamePlaylist() async {
+    final controller = TextEditingController(text: _playlistName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename playlist'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Playlist name'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty || name == _playlistName || !mounted) return;
+    context.read<LibraryBloc>().add(PlaylistRenamed(widget.playlist.id, name));
+    setState(() => _playlistName = name);
+  }
+
+  Future<void> _deletePlaylist() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete playlist?'),
+        content: Text('“$_playlistName” will be removed from this device. This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    context.read<LibraryBloc>().add(PlaylistDeleted(widget.playlist.id));
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.playlist.name),
+        title: Text(_playlistName),
         actions: [
           if (_canEdit) IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
+          if (_canEdit)
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'rename') _renamePlaylist();
+                if (value == 'delete') _deletePlaylist();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'rename', child: Text('Rename playlist')),
+                PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
+              ],
+            ),
         ],
       ),
       body: _loading
@@ -363,21 +500,59 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(' songs', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                if (widget.playlist.isPublic)
-                                  const Text('Public playlist', style: TextStyle(fontSize: 12, color: AppColors.muted))
-                                else
-                                  const Text('Private playlist', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                              ],
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_songs.length} songs',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              FilledButton.icon(
+                                onPressed: _play,
+                                icon: const Icon(Icons.play_arrow),
+                                label: const Text('Play'),
+                              ),
+                            ],
                           ),
-                          FilledButton.icon(onPressed: _play, icon: const Icon(Icons.play_arrow), label: const Text('Play')),
+                          if (_canEdit)
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              secondary: Icon(
+                                _isPublic
+                                    ? Icons.public_rounded
+                                    : Icons.lock_outline_rounded,
+                              ),
+                              title: Text(
+                                _isPublic
+                                    ? 'Playlist is public'
+                                    : 'Publish playlist',
+                              ),
+                              subtitle: Text(
+                                _isPublic
+                                    ? 'Anyone can find and play it.'
+                                    : 'Make this playlist visible to everyone.',
+                              ),
+                              value: _isPublic,
+                              onChanged: _updatingVisibility
+                                  ? null
+                                  : _setPublic,
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                _isPublic
+                                    ? 'Public playlist'
+                                    : 'Private playlist',
+                                style: TextStyle(color: AppColors.muted),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -390,7 +565,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                             )
                           : ReorderableListView.builder(
                               itemCount: _songs.length,
-                              onReorder: _reorder,
+                              onReorderItem: _reorder,
                               itemBuilder: (c, i) {
                                 final s = _songs[i];
                                 return Card(
@@ -427,54 +602,98 @@ class _AddSongsSheet extends StatefulWidget {
   final int playlistId;
   final PlaylistService api;
   const _AddSongsSheet({required this.playlistId, required this.api});
+
   @override
   State<_AddSongsSheet> createState() => _AddSongsSheetState();
 }
 
 class _AddSongsSheetState extends State<_AddSongsSheet> {
   final _search = TextEditingController();
-  final _searchApi = MonochromeApi();
+  final _searchApi = YouTubeMusicCatalog();
   final Set<String> _addedIds = {};
   Map<String, dynamic> _sources = {};
   List<Song> _results = [];
-  bool _loading = true;
+  bool _loadingSources = true;
+  bool _loadingSearch = false;
+  bool _searchActive = false;
   bool _changed = false;
   String _tab = 'Liked';
+  int _searchGeneration = 0;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _loadSources();
+  }
 
-  Future<void> _load() async {
+  Future<void> _loadSources() async {
     try {
       final data = await widget.api.sources();
       if (mounted) setState(() => _sources = data);
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => _loadingSources = false);
     }
   }
 
   Song _song(Map row) => Song(
-    id: row['song_id']?.toString() ?? '',
-    title: row['title']?.toString() ?? '',
-    artist: row['artist']?.toString() ?? '',
-    album: row['album']?.toString(),
-    imageUrl: row['image_url']?.toString() ?? '',
-    mediaUrl: '',
-  );
+        id: row['song_id']?.toString() ?? '',
+        title: row['title']?.toString() ?? '',
+        artist: row['artist']?.toString() ?? 'Unknown Artist',
+        album: row['album']?.toString(),
+        imageUrl: row['image_url']?.toString() ?? '',
+        mediaUrl: '',
+      );
 
   Future<void> _searchSongs() async {
-    if (_search.text.trim().isEmpty) return;
-    setState(() => _loading = true);
+    final query = _search.text.trim();
+    if (query.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final generation = ++_searchGeneration;
+    setState(() {
+      _searchActive = true;
+      _loadingSearch = true;
+      _results = [];
+    });
     try {
-      final songs = await _searchApi.searchPage(_search.text.trim(), page: 1, limit: 30);
-      if (mounted) setState(() => _results = songs);
+      final songs = await _searchApi.search(query, pages: 2);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _results = songs);
+      }
     } catch (e) {
-      if (mounted) LoopinSnackBar.show(context, e.toString());
+      if (mounted && generation == _searchGeneration) {
+        LoopinSnackBar.show(context, e.toString());
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _loadingSearch = false);
+      }
     }
+  }
+
+  void _onSearchChanged(String _) {
+    ++_searchGeneration;
+    setState(() {
+      _searchActive = false;
+      _loadingSearch = false;
+      _results = [];
+    });
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    _onSearchChanged('');
+  }
+
+  void _selectTab(String tab) {
+    ++_searchGeneration;
+    setState(() {
+      _tab = tab;
+      _searchActive = false;
+      _loadingSearch = false;
+      _results = [];
+    });
   }
 
   Future<void> _add(Song song) async {
@@ -492,66 +711,220 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     }
   }
 
+  Widget _cover(Song song) {
+    final imageUrl = song.imageUrl.trim();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 56,
+        height: 56,
+        child: imageUrl.isEmpty
+            ? _coverPlaceholder()
+            : Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _coverPlaceholder(),
+              ),
+      ),
+    );
+  }
+
+  Widget _coverPlaceholder() => ColoredBox(
+        color: AppColors.surfaceElevated,
+        child: Icon(Icons.music_note_rounded, color: AppColors.muted),
+      );
+
   @override
-  void dispose() { _search.dispose(); super.dispose(); }
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final raw = _sources[_tab.toLowerCase()] as List? ?? const [];
-    final source = raw.whereType<Map>().map(_song).where((s) => s.id.isNotEmpty).toList();
-    final songs = _tab == 'Search' ? _results : source;
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * .78,
-        child: Column(children: [
+    final sourceSongs = raw
+        .whereType<Map>()
+        .map(_song)
+        .where((song) => song.id.isNotEmpty)
+        .toList();
+    final songs = _searchActive ? _results : sourceSongs;
+    final availableHeight =
+        (MediaQuery.sizeOf(context).height -
+                MediaQuery.viewInsetsOf(context).bottom -
+                24)
+            .clamp(0.0, 720.0)
+            .toDouble();
+
+    return SizedBox(
+      height: availableHeight * 0.88,
+      child: Column(
+        children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Row(children: [
-              const Expanded(child: Text('Add songs', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-              // Closing the sheet must never wait for network writes.
-              TextButton(
-                onPressed: () => Navigator.pop(context, _changed),
-                child: const Text('Done'),
-              ),
-            ]),
+            padding: const EdgeInsets.fromLTRB(20, 12, 16, 0),
+            child: Column(
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.muted.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Add songs',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, _changed),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Choose from your library or search music.',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: TextField(
               controller: _search,
+              textInputAction: TextInputAction.search,
+              onChanged: _onSearchChanged,
               onSubmitted: (_) => _searchSongs(),
               decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: 'Search songs',
-                suffixIcon: IconButton(onPressed: _searchSongs, icon: const Icon(Icons.arrow_forward)),
+                hintText: 'Search music...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        onPressed: _clearSearch,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
               ),
             ),
           ),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: ['Liked', 'Recent', 'Search'].map((tab) => Padding(
-            padding: const EdgeInsets.all(4),
-            child: ChoiceChip(label: Text(tab), selected: _tab == tab, onSelected: (_) => setState(() => _tab = tab)),
-          )).toList()),
-          Expanded(
-            child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView.builder(
-                  itemCount: songs.length,
-                  itemBuilder: (context, index) {
-                    final song = songs[index];
-                    final added = _addedIds.contains(song.id);
-                    return ListTile(
-                      title: Text(song.title),
-                      subtitle: Text(song.artist),
-                      trailing: IconButton(
-                        tooltip: added ? 'Added' : 'Add to playlist',
-                        icon: Icon(added ? Icons.check_circle : Icons.add_circle_outline, color: added ? Colors.green : null),
-                        onPressed: added ? null : () => _add(song),
-                      ),
-                    );
-                  },
-                ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Row(
+              children: [
+                for (final tab in ['Liked', 'Recent'])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(tab),
+                      selected: !_searchActive && _tab == tab,
+                      onSelected: (_) => _selectTab(tab),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ]),
+          Expanded(
+            child: _loadingSources || _loadingSearch
+                ? const Center(child: CircularProgressIndicator())
+                : songs.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _searchActive
+                                    ? Icons.search_off_rounded
+                                    : Icons.library_music_outlined,
+                                size: 36,
+                                color: AppColors.muted,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                _searchActive
+                                    ? 'No songs found'
+                                    : _tab == 'Liked'
+                                        ? 'No liked songs yet'
+                                        : 'No recent songs yet',
+                                style: TextStyle(color: AppColors.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        itemCount: songs.length,
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(height: 6),
+                        itemBuilder: (context, index) {
+                          final song = songs[index];
+                          final added = _addedIds.contains(song.id);
+                          return Card(
+                            key: ValueKey('add-song-${song.id}'),
+                            color: AppColors.surface,
+                            margin: EdgeInsets.zero,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              leading: _cover(song),
+                              title: Text(
+                                song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: AppColors.muted),
+                              ),
+                              trailing: IconButton(
+                                tooltip:
+                                    added ? 'Added' : 'Add to playlist',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: added
+                                      ? AppColors.accent.withValues(alpha: 0.14)
+                                      : AppColors.surfaceElevated,
+                                  foregroundColor: added
+                                      ? AppColors.accent
+                                      : AppColors.text,
+                                ),
+                                icon: Icon(
+                                  added
+                                      ? Icons.check_rounded
+                                      : Icons.add_rounded,
+                                ),
+                                onPressed:
+                                    added ? null : () => _add(song),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }

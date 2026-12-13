@@ -80,6 +80,18 @@ class PlaylistDetailView(APIView):
             'songs': [song_json(s) for s in playlist.songs.exclude(album__iexact=BLOCKED_ALBUM_TITLE)],
         })
 
+    def patch(self, request, playlist_id):
+        playlist = self._get(request, playlist_id)
+        if not playlist:
+            return Response({'detail': 'Playlist not found.'}, status=404)
+        is_public = request.data.get('is_public')
+        if not isinstance(is_public, bool):
+            return Response({'detail': 'is_public must be a boolean.'}, status=400)
+        if playlist.is_public != is_public:
+            playlist.is_public = is_public
+            playlist.save(update_fields=['is_public', 'updated_at'])
+        return Response({**playlist_json(playlist), 'can_edit': True})
+
     def _get(self, request, playlist_id):
         return Playlist.objects.filter(user=request.user, id=playlist_id).first()
 

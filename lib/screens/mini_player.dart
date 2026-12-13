@@ -11,7 +11,9 @@ import 'lyrics_page.dart';
 import 'music_player_page.dart';
 
 class MiniPlayer extends StatefulWidget {
-  const MiniPlayer({super.key});
+  final ValueChanged<bool>? onExpandedChanged;
+
+  const MiniPlayer({super.key, this.onExpandedChanged});
 
   @override
   State<MiniPlayer> createState() => _MiniPlayerState();
@@ -63,12 +65,14 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   }
 
   void _expand() {
+    widget.onExpandedChanged?.call(true);
     _expandController.forward();
     _startAutoCollapse();
   }
 
   void _collapse() {
     _cancelAutoCollapse();
+    widget.onExpandedChanged?.call(false);
     _expandController.reverse();
   }
 
@@ -132,7 +136,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   ) {
     return Container(
       height: 78,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surfaceElevated,
         border: Border(top: BorderSide(color: Colors.white10, width: 1)),
       ),
@@ -162,7 +166,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         width: 50,
                         height: 50,
                         color: AppColors.surface,
-                        child: const Icon(
+                        child: Icon(
                           Icons.music_note_rounded,
                           color: AppColors.muted,
                         ),
@@ -190,7 +194,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                           song.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 11,
                           ),
@@ -245,7 +249,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         ),
                         const SizedBox(width: 6),
                         StreamBuilder<PlayerState>(
-                          stream: player?.playerStateStream,
+                          stream: audio.playerStateStream,
                           initialData: player?.playerState,
                           builder: (context, state) {
                             final playing = state.data?.playing ?? false;
@@ -257,7 +261,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             return Container(
                               width: 36,
                               height: 36,
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: AppColors.accent,
                               ),
@@ -325,7 +329,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
 
                     // Progress Slider Row
                     StreamBuilder<Duration>(
-                      stream: player?.positionStream,
+                      stream: audio.positionStream,
                       initialData: Duration.zero,
                       builder: (context, posSnap) {
                         return StreamBuilder<Duration?>(
@@ -344,7 +348,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                               children: [
                                 Text(
                                   _fmt(pos),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: AppColors.muted,
                                   ),
@@ -377,7 +381,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                 ),
                                 Text(
                                   _fmt(dur),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: AppColors.muted,
                                   ),
@@ -487,7 +491,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
     Song song,
   ) {
     return StreamBuilder<PlayerState>(
-      stream: player?.playerStateStream,
+      stream: audio.playerStateStream,
       initialData: player?.playerState,
       builder: (context, state) {
         final isPlaying = state.data?.playing ?? false;
@@ -501,8 +505,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
               animation: _expandAnimation,
               builder: (context, child) {
                 final anim = _expandAnimation.value;
-                final currentWidth =
-                    (64.0 + (maxPillWidth - 64.0) * anim).clamp(64.0, maxPillWidth);
+                final currentWidth = (64.0 + (maxPillWidth - 64.0) * anim)
+                    .clamp(64.0, maxPillWidth);
                 final currentAlignment = Alignment.lerp(
                   Alignment.bottomRight,
                   Alignment.bottomCenter,
@@ -584,8 +588,12 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                   colors: [
-                                    const Color(0xFF222228).withValues(alpha: 0.45),
-                                    const Color(0xFF141418).withValues(alpha: 0.30),
+                                    const Color(
+                                      0xFF222228,
+                                    ).withValues(alpha: 0.45),
+                                    const Color(
+                                      0xFF141418,
+                                    ).withValues(alpha: 0.30),
                                   ],
                                 ),
                                 border: Border.all(
@@ -598,14 +606,25 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                   // --- Circle Mode View (fades out as it expands) ---
                                   if (anim < 0.95)
                                     Opacity(
-                                      opacity: (1.0 - anim * 2.0).clamp(0.0, 1.0),
-                                      child: _buildCircleMode(context, audio, player, song),
+                                      opacity: (1.0 - anim * 2.0).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                      child: _buildCircleMode(
+                                        context,
+                                        audio,
+                                        player,
+                                        song,
+                                      ),
                                     ),
 
                                   // --- Pill Mode View (fades in as it expands) ---
                                   if (anim > 0.05)
                                     Opacity(
-                                      opacity: ((anim - 0.2) / 0.8).clamp(0.0, 1.0),
+                                      opacity: ((anim - 0.2) / 0.8).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
                                       child: OverflowBox(
                                         minWidth: maxPillWidth,
                                         maxWidth: maxPillWidth,
@@ -667,14 +686,19 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                       final pos = posSnap.data ?? Duration.zero;
                       final dur = durSnap.data ?? Duration.zero;
                       final progress = dur.inMilliseconds > 0
-                          ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                          ? (pos.inMilliseconds / dur.inMilliseconds).clamp(
+                              0.0,
+                              1.0,
+                            )
                           : 0.0;
 
                       return CircularProgressIndicator(
                         value: progress,
                         strokeWidth: 2.2,
                         backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accent),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.palette.accent,
+                        ),
                       );
                     },
                   );
@@ -685,33 +709,20 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
             // Rotating Vinyl / Circular Cover Artwork
             RotationTransition(
               turns: _spinController,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.4),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: Image.network(
-                    song.imageUrl,
+              child: ClipOval(
+                child: Image.network(
+                  song.imageUrl,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
                     width: 44,
                     height: 44,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 44,
-                      height: 44,
-                      color: AppColors.surface,
-                      child: const Icon(
-                        Icons.music_note_rounded,
-                        color: AppColors.muted,
-                        size: 20,
-                      ),
+                    color: AppColors.surface,
+                    child: Icon(
+                      Icons.music_note_rounded,
+                      color: AppColors.muted,
+                      size: 20,
                     ),
                   ),
                 ),
@@ -767,7 +778,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             width: 44,
                             height: 44,
                             color: AppColors.surface,
-                            child: const Icon(
+                            child: Icon(
                               Icons.music_note_rounded,
                               color: AppColors.muted,
                               size: 20,
@@ -813,7 +824,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             song.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11.5,
                             ),
@@ -841,7 +852,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                   IconButton(
                     tooltip: isPlaying ? 'Pause' : 'Play',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                    constraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 38,
+                    ),
                     onPressed: () async {
                       _startAutoCollapse();
                       await audio.togglePlayback();
@@ -856,7 +870,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                 IconButton(
                   tooltip: 'Next',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
                   onPressed: () {
                     _startAutoCollapse();
                     audio.next();
@@ -866,9 +883,12 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                 IconButton(
                   tooltip: 'Minimize to circle',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   onPressed: _collapse,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.unfold_less_rounded,
                     size: 18,
                     color: AppColors.muted,
@@ -894,7 +914,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                     final pos = posSnap.data ?? Duration.zero;
                     final dur = durSnap.data ?? Duration.zero;
                     final progress = dur.inMilliseconds > 0
-                        ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                        ? (pos.inMilliseconds / dur.inMilliseconds).clamp(
+                            0.0,
+                            1.0,
+                          )
                         : 0.0;
 
                     return ClipRRect(
@@ -905,8 +928,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         value: progress,
                         minHeight: 1.5,
                         backgroundColor: Colors.white10,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.accent,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.palette.accent,
                         ),
                       ),
                     );

@@ -8,6 +8,9 @@ import { log } from '../utils/logger';
 export class LoopinWsClient implements vscode.Disposable {
   private _ws?: WebSocket;
   private _reconnectTimeout?: NodeJS.Timeout;
+  private _heartbeatInterval?: NodeJS.Timeout;
+  private _pongTimeout?: NodeJS.Timeout;
+  private _syncVerifyTimeout?: NodeJS.Timeout;
   private _reconnectAttempts = 0;
   private _isExplicitlyClosed = false;
 
@@ -51,11 +54,17 @@ export class LoopinWsClient implements vscode.Disposable {
         log.log('[WS] Connected successfully! Sending initial subscribe...');
         this._reconnectAttempts = 0;
         this.stateManager.setConnectionStatus('connected');
-        // Initial subscription
         this.send({ action: 'subscribe' });
+        this.startHeartbeat();
+      });
+
+      this._ws.on('pong', () => {
+        this.clearPongTimeout();
       });
 
       this._ws.on('message', (data: WebSocket.RawData) => {
+        this.clearPongTimeout();
+        this.clearSyncVerifyTimeout();
         try {
           const rawStr = data.toString();
           const message: any = JSON.parse(rawStr);
@@ -67,6 +76,8 @@ export class LoopinWsClient implements vscode.Disposable {
       });
 
       this._ws.on('close', async (code: number, reason: Buffer) => {
+        this.stopHeartbeat();
+        this.clearSyncVerifyTimeout();
         const reasonStr = reason ? reason.toString() : '';
         console.log(`[Loopin WS] Closed code: ${code}, reason: ${reasonStr}`);
 
@@ -160,6 +171,10 @@ export class LoopinWsClient implements vscode.Disposable {
         break;
       }
 
+      case 'playback_owner':
+      case 'command_result':
+        break;
+
       case 'error': {
         const errMsg = msg.message || msg.error || 'Unknown Loopin error';
         console.warn('[Loopin Server Error]', errMsg);
@@ -184,32 +199,55 @@ export class LoopinWsClient implements vscode.Disposable {
   }
 
   public play(): boolean {
-    return this.send({ action: 'play' });
+    const ok = this.send({ action: 'play' });
+    if (ok) this.scheduleSyncVerify();
+    return ok;
   }
 
   public pause(): boolean {
-    return this.send({ action: 'pause' });
+    const ok = this.send({ action: 'pause' });
+    if (ok) this.scheduleSyncVerify();
+    return ok;
   }
 
   public togglePlay(): boolean {
-    const isPlaying = this.stateManager.getState().playing;
-    return isPlaying ? this.pause() : this.play();
+    const ok = this.send({ action: 'toggle' });
+    if (ok) this.scheduleSyncVerify();
+    return ok;
   }
 
   public next(): boolean {
-    return this.send({ action: 'next' });
+    this.stateManager.markManualTrackChange();
+    const ok = this.send({ action: 'next' });
+    if (ok) this.scheduleSyncVerify();
+    return ok;
   }
 
   public previous(): boolean {
-    return this.send({ action: 'previous' });
+    this.stateManager.markManualTrackChange();
+    const ok = this.send({ action: 'previous' });
+    if (ok) this.scheduleSyncVerify();
+    return ok;
   }
 
   public seek(positionMs: number): boolean {
-    return this.send({ action: 'seek', position_ms: Math.max(0, Math.floor(positionMs)) });
+    const ok = this.send({ action: 'seek', position_ms: Math.max(0, Math.floor(positionMs)) });
+    if (ok) this.scheduleSyncVerify();
+    return ok;
   }
 
   public playTrack(track: import('../models/types').Track): boolean {
+    this.stateManager.markManualTrackChange();
     return this.send({ action: 'play_track', track });
+  }
+
+  public appendTrack(track: import('../models/types').Track): boolean {
+    return this.send({ action: 'append_track', track });
+  }
+
+  public reorderQueue(queue: import('../models/types').QueueItem[]): boolean {
+    this.stateManager.updateQueue(queue);
+    return this.send({ action: 'reorder_queue', queue });
   }
 
   public subscribe(): boolean {
@@ -235,8 +273,63 @@ export class LoopinWsClient implements vscode.Disposable {
     }
   }
 
+  private startHeartbeat() {
+    this.stopHeartbeat();
+    this._heartbeatInterval = setInterval(() => {
+      if (!this._ws || this._ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      // Ask the server for authoritative player state so missed events self-heal,
+      // and ping the socket to detect half-open/dropped connections quickly.
+      this.send({ action: 'subscribe' });
+      this.clearPongTimeout();
+      try {
+        this._ws.ping();
+        this._pongTimeout = setTimeout(() => {
+          log.log('[WS] Heartbeat timeout — terminating stale socket to reconnect.');
+          this._ws?.terminate();
+        }, 10_000);
+      } catch {
+        this._ws?.terminate();
+      }
+    }, 15_000);
+  }
+
+  private stopHeartbeat() {
+    if (this._heartbeatInterval) {
+      clearInterval(this._heartbeatInterval);
+      this._heartbeatInterval = undefined;
+    }
+    this.clearPongTimeout();
+  }
+
+  private clearPongTimeout() {
+    if (this._pongTimeout) {
+      clearTimeout(this._pongTimeout);
+      this._pongTimeout = undefined;
+    }
+  }
+
+  private scheduleSyncVerify() {
+    this.clearSyncVerifyTimeout();
+    this._syncVerifyTimeout = setTimeout(() => {
+      if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+        this.send({ action: 'subscribe' });
+      }
+    }, 1500);
+  }
+
+  private clearSyncVerifyTimeout() {
+    if (this._syncVerifyTimeout) {
+      clearTimeout(this._syncVerifyTimeout);
+      this._syncVerifyTimeout = undefined;
+    }
+  }
+
   public disconnect() {
     this._isExplicitlyClosed = true;
+    this.stopHeartbeat();
+    this.clearSyncVerifyTimeout();
     this.clearReconnectTimeout();
     if (this._ws) {
       this._ws.close();

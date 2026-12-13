@@ -53,6 +53,16 @@ class AuthUnauthenticated extends AuthState {
   const AuthUnauthenticated([this.message]);
 }
 
+class AuthSignupSucceeded extends AuthState {
+  final String email;
+  const AuthSignupSucceeded(this.email);
+}
+
+class AuthSignupFailed extends AuthState {
+  final String message;
+  const AuthSignupFailed(this.message);
+}
+
 class AuthAuthenticated extends AuthState {
   final AuthUser user;
   const AuthAuthenticated(this.user);
@@ -98,11 +108,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           password: event.password,
           passwordConfirm: event.confirm,
         );
-        emit(const AuthUnauthenticated(
-          'Account created successfully. Please sign in.',
-        ));
+        emit(AuthSignupSucceeded(event.email));
       } catch (error) {
-        emit(AuthUnauthenticated(error.toString()));
+        emit(AuthSignupFailed(error.toString()));
       }
     });
 

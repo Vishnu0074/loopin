@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
-import '../services/monochrome_api.dart';
-import '../services/service_config_service.dart';
+import '../services/youtube_music_catalog.dart';
+import '../services/local_music_store.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/song_queue_menu.dart';
 
@@ -21,6 +22,7 @@ class CategoryGridPage extends StatefulWidget {
   final String query;
   final String? subtitle;
   final String? bannerImageUrl;
+  final List<Song> initialSongs;
 
   const CategoryGridPage({
     super.key,
@@ -28,6 +30,7 @@ class CategoryGridPage extends StatefulWidget {
     required this.query,
     this.subtitle,
     this.bannerImageUrl,
+    this.initialSongs = const [],
   });
 
   @override
@@ -35,9 +38,8 @@ class CategoryGridPage extends StatefulWidget {
 }
 
 class _CategoryGridPageState extends State<CategoryGridPage> {
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
-  final _services = ServiceConfigService();
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
 
@@ -97,30 +99,35 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   Future<void> _loadInitial() async {
+    Map<String, List<Song>> localSections = {};
+    try {
+      localSections = await LocalMusicStore().homepageSections();
+    } catch (_) {}
+    if (!mounted) return;
+    final cachedSongs = _deduplicate([
+      ...widget.initialSongs,
+      ...(localSections[widget.query] ?? const <Song>[]),
+    ]);
     setState(() {
-      _loading = true;
+      _songs = cachedSongs;
+      _filteredSongs = cachedSongs;
+      _loading = cachedSongs.isEmpty;
       _error = null;
       _currentPage = 1;
+      _hasMore = cachedSongs.isNotEmpty;
     });
-
-    if (!await _services.enabled('search')) {
-      final msg = await _services.message('search');
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = msg;
-        });
-      }
-      return;
-    }
 
     try {
       final results = await _api.searchPage(widget.query, page: 1, limit: 30);
       final deduplicated = _deduplicate(results);
+      final visibleSongs = deduplicated.isNotEmpty ? deduplicated : _songs;
+      if (deduplicated.isNotEmpty) {
+        await LocalMusicStore().saveHomepageSection(widget.query, deduplicated);
+      }
       if (mounted) {
         setState(() {
-          _songs = deduplicated;
-          _filteredSongs = deduplicated;
+          _songs = visibleSongs;
+          _filteredSongs = visibleSongs;
           _loading = false;
           _hasMore = results.length >= 20;
           _currentPage = 1;
@@ -130,7 +137,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Failed to load category tracks. Please try again.';
+          _error = _songs.isEmpty
+              ? 'Failed to load category tracks. Please try again.'
+              : null;
         });
       }
     }
@@ -264,7 +273,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               else ...[
                 _songGrid(),
                 if (_loadingMore)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
@@ -437,7 +446,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               )
             else
               Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -513,7 +522,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                   style: const TextStyle(fontSize: 14),
                   decoration: InputDecoration(
                     hintText: 'Filter in ${widget.title}...',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.search_rounded,
                       size: 20,
                       color: AppColors.muted,
@@ -540,7 +549,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: AppColors.accent),
+                      borderSide: BorderSide(color: AppColors.accent),
                     ),
                   ),
                 ),
@@ -572,7 +581,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
             children: [
               Text(
                 '${_filteredSongs.length} Tracks',
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.muted,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -863,8 +872,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    Icons.graphic_eq_rounded,
+                                  const AnimatedMorphingEq(
                                     size: 11,
                                     color: Colors.white,
                                   ),
@@ -915,7 +923,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                             color: Colors.black.withValues(alpha: 0.75),
                             shape: BoxShape.circle,
                           ),
-                          child: const SizedBox(
+                          child: SizedBox(
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
@@ -1004,7 +1012,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: Colors.white10),
               ),
-              child: const Center(
+              child: Center(
                 child: SizedBox(
                   width: 20,
                   height: 20,
@@ -1038,7 +1046,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Colors.white10),
             ),
-            child: const Center(
+            child: Center(
               child: SizedBox(
                 width: 24,
                 height: 24,
@@ -1091,13 +1099,13 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.music_off_rounded,
               size: 48,
               color: AppColors.muted,
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'No songs found in this category.',
               style: TextStyle(color: AppColors.muted, fontSize: 14),
             ),
@@ -1192,7 +1200,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                             currentSong.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 11,
                             ),
@@ -1201,7 +1209,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.open_in_full_rounded,
                         size: 20,
                         color: AppColors.accent,

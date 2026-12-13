@@ -63,12 +63,12 @@ class CustomSnackBar {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            baseTint.withValues(alpha: 0.45),
-                            baseTint.withValues(alpha: 0.28),
+                            baseTint.withValues(alpha: 0.24),
+                            baseTint.withValues(alpha: 0.14),
                           ],
                         ),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.35),
+                          color: Colors.white.withValues(alpha: 0.22),
                         ),
                       ),
                       child: Row(

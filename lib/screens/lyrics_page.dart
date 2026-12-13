@@ -6,6 +6,7 @@ import '../services/audio_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/lyrics_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 
 class LyricsPage extends StatefulWidget {
@@ -43,6 +44,13 @@ class _LyricsPageState extends State<LyricsPage> {
       _loading = false;
       _setupLineKeys(cached);
       _activeLineIndex = _calculateActiveLine(_audio.currentPosition);
+      if (_activeLineIndex != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_autoScroll && _activeLineIndex != null) {
+            _scrollToActiveLine(_activeLineIndex!, immediate: true);
+          }
+        });
+      }
     }
 
     _loadSong(_currentSong);
@@ -74,6 +82,11 @@ class _LyricsPageState extends State<LyricsPage> {
         if (newSong.id != _currentSong.id) {
           setState(() {
             _currentSong = newSong;
+            _data = null;
+            _error = null;
+            _loading = true;
+            _activeLineIndex = null;
+            _lineKeys.clear();
           });
           _loadSong(newSong);
         }
@@ -110,23 +123,42 @@ class _LyricsPageState extends State<LyricsPage> {
     return active;
   }
 
-  void _scrollToActiveLine(int index) {
-    if (index < 0 || index >= _lineKeys.length) return;
+  void _scrollToActiveLine(
+    int index, {
+    bool immediate = false,
+    int retry = 0,
+  }) {
+    if (!mounted || index < 0 || index >= _lineKeys.length) return;
     final key = _lineKeys[index];
     final currentContext = key.currentContext;
     if (currentContext != null) {
       Scrollable.ensureVisible(
         currentContext,
         alignment: 0.4,
-        duration: const Duration(milliseconds: 350),
+        duration: immediate
+            ? Duration.zero
+            : const Duration(milliseconds: 350),
         curve: Curves.easeOutCubic,
       );
+      return;
     }
+
+    if (!_scrollController.hasClients || _data == null || retry >= 2) return;
+    final position = _scrollController.position;
+    final total = (_data!.lines.length + 1).clamp(1, 100000);
+    final fraction = ((index + 1) / total).clamp(0.0, 1.0);
+    final targetOffset =
+        (position.maxScrollExtent * fraction - position.viewportDimension * 0.25)
+            .clamp(0.0, position.maxScrollExtent);
+    _scrollController.jumpTo(targetOffset);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToActiveLine(index, immediate: immediate, retry: retry + 1);
+    });
   }
 
   Future<void> _loadSong(Song song) async {
     final cached = LyricsService.getCached(song);
-    if (cached != null) {
+    if (cached != null && cached.lines.isNotEmpty && cached.text.trim().isNotEmpty) {
       setState(() {
         _data = cached;
         _loading = false;
@@ -136,19 +168,37 @@ class _LyricsPageState extends State<LyricsPage> {
       });
       if (_autoScroll && _activeLineIndex != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _scrollToActiveLine(_activeLineIndex!);
+          _scrollToActiveLine(_activeLineIndex!, immediate: true);
         });
       }
-    } else if (_data == null) {
+    } else {
+      // Clear stale lyrics when changing tracks or retrying a failed lookup.
       setState(() {
+        _data = null;
+        _lineKeys.clear();
+        _activeLineIndex = null;
         _loading = true;
         _error = null;
       });
     }
 
     try {
-      final data = await _service.fetch(song);
+      final data = await _service.fetch(song).timeout(const Duration(seconds: 12));
       if (!mounted || _currentSong.id != song.id) return;
+      if (data.lines.isEmpty || data.text.trim().isEmpty) {
+        setState(() {
+          _data = null;
+          _loading = false;
+          _error = null;
+          _lineKeys.clear();
+          _activeLineIndex = null;
+        });
+        await HomeWidgetService.updateLyrics(
+          song: '${song.title} · ${song.artist}',
+          text: 'Lyrics are not available for this track.',
+        );
+        return;
+      }
 
       _setupLineKeys(data);
       setState(() {
@@ -160,7 +210,7 @@ class _LyricsPageState extends State<LyricsPage> {
 
       if (_autoScroll && _activeLineIndex != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _scrollToActiveLine(_activeLineIndex!);
+          _scrollToActiveLine(_activeLineIndex!, immediate: true);
         });
       }
 
@@ -182,12 +232,17 @@ class _LyricsPageState extends State<LyricsPage> {
       }
     } catch (error) {
       if (!mounted || _currentSong.id != song.id) return;
-      if (_data == null) {
-        setState(() {
-          _error = error;
-          _loading = false;
-        });
-      }
+      setState(() {
+        _data = null;
+        _error = error;
+        _loading = false;
+        _lineKeys.clear();
+        _activeLineIndex = null;
+      });
+      await HomeWidgetService.updateLyrics(
+        song: '${song.title} · ${song.artist}',
+        text: 'Lyrics are not available for this track.',
+      );
     }
   }
 
@@ -244,7 +299,7 @@ class _LyricsPageState extends State<LyricsPage> {
         ],
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -254,34 +309,11 @@ class _LyricsPageState extends State<LyricsPage> {
                 ],
               ),
             )
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lyrics_outlined, size: 54, color: Colors.white24),
-                        const SizedBox(height: 16),
-                        Text(
-                          _error.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', ''),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.muted, fontSize: 14),
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.surfaceElevated,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => _loadSong(_currentSong),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Try again'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+          : (_error != null ||
+                  _data == null ||
+                  _data!.lines.isEmpty ||
+                  _data!.text.trim().isEmpty)
+              ? _lyricsUnavailableState()
               : Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 760),
@@ -335,6 +367,54 @@ class _LyricsPageState extends State<LyricsPage> {
     );
   }
 
+  Widget _lyricsUnavailableState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.lyrics_outlined,
+                size: 36,
+                color: AppColors.accent,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Lyrics unavailable',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'We couldn’t find lyrics for “${_currentSong.title}”. Try again later.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: () => _loadSong(_currentSong),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Try again'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.accent,
+                side: BorderSide(color: AppColors.accent.withValues(alpha: 0.5)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.only(bottom: 32, top: 8),
@@ -355,7 +435,7 @@ class _LyricsPageState extends State<LyricsPage> {
           Text(
             _currentSong.artist,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.accent,
               fontWeight: FontWeight.w600,
               fontSize: 16,
@@ -376,7 +456,7 @@ class _LyricsPageState extends State<LyricsPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_data!.isSynced) ...[
-                    const Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.accent),
+                    AnimatedMorphingEq(size: 13, color: AppColors.accent),
                     const SizedBox(width: 5),
                   ],
                   Text(

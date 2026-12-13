@@ -4,5 +4,7 @@ src/**
 .gitignore
 .vscodeignore
 tsconfig.json
+eslint.config.mjs
+.eslintrc.json
 **/*.map
 *.vsix

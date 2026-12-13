@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import '../models/song.dart';
 import 'debug_log_service.dart';
-import 'auth_service.dart';
-import 'service_config_service.dart';
+import 'local_music_store.dart';
+import 'stats_service.dart';
+import 'youtube_music_catalog.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
 
@@ -10,34 +13,42 @@ bool _isBlockedRecommendationAlbum(String? album) =>
     'top trending love songs';
 
 class RecommendationService {
-  static final RecommendationService _instance = RecommendationService._internal();
-  final AuthService _backend = AuthService();
-  final ServiceConfigService _services = ServiceConfigService();
-  final Set<String> _likedIds = {};
-
+  static final RecommendationService _instance =
+      RecommendationService._internal();
   factory RecommendationService() => _instance;
   RecommendationService._internal();
 
+  final LocalMusicStore _local = LocalMusicStore();
+  final YouTubeMusicCatalog _youtube = YouTubeMusicCatalog();
+  final Set<String> _likedIds = {};
+
   void recordPlay(Song song) {
-    _sendEvent(song, 'play');
+    _recommendationLog.record('listening.track_started', {
+      'song_id': song.id,
+      'title': song.title,
+    });
   }
 
-  void recordCompletion(Song song) {
-    _sendEvent(song, 'complete', position: song.durationSeconds?.toDouble() ?? 0);
+  void recordCompletion(Song song, {String? sessionId}) {
+    unawaited(StatsService().recordPlaybackMarker(
+      song,
+      'complete',
+      positionSeconds: song.durationSeconds?.toDouble() ?? 0,
+      sessionId: sessionId,
+    ));
   }
 
-  void recordSkip(Song song, {required Duration listened}) {
-    _sendEvent(song, 'skip', position: listened.inSeconds.toDouble());
+  void recordSkip(Song song, {required Duration listened, String? sessionId}) {
+    unawaited(StatsService().recordPlaybackMarker(
+      song,
+      'skip',
+      positionSeconds: listened.inSeconds.toDouble(),
+      sessionId: sessionId,
+    ));
   }
 
-  /// The backend now owns recommendation filtering. Flutter only reports which
-  /// songs are currently in the local playback queue and consumes the already
-  /// filtered queue returned by Django.
   void recordQueueGenerated(Iterable<Song> songs) {
     final batch = songs.where((song) => song.id.isNotEmpty).toList();
-    for (final song in batch) {
-      _sendEvent(song, 'queue_generate');
-    }
     _recommendationLog.record('recommendation.generated_batch', {
       'count': batch.length,
       'tracks': batch.take(50).map((song) => {
@@ -47,15 +58,52 @@ class RecommendationService {
         'album': song.album,
       }).toList(),
     });
-    _recommendationLog.info('Recorded generated queue songs for backend filtering (${batch.length})');
+    _recommendationLog.info(
+      'Generated local/YouTube Music candidate batch (${batch.length})',
+    );
   }
 
-  Future<List<Song>> loadDiscoverFeed({int limit = 36}) => buildRecommendations(
-    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
-    limit: limit,
-    endpoint: '/recommendations/discover/',
-  );
+  Future<List<Song>> loadDiscoverFeed({int limit = 36}) async {
+    final cached = await _cachedDiscoveryPool();
+    if (cached.isNotEmpty) return cached.take(limit).toList();
+    try {
+      return await _youtube.searchPage('trending music India', limit: limit);
+    } catch (_) {
+      return const [];
+    }
+  }
 
+  Future<List<Song>> loadPersonalMix({int limit = 25}) async {
+    final liked = await _local.likedSongs();
+    final history = await _historySongs();
+    final pool = _deduplicate([
+      ...liked,
+      ...history,
+      ...(await _cachedDiscoveryPool()),
+    ]);
+    return pool.take(limit).toList();
+  }
+
+  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) async {
+    final stats = await StatsService().getCombinedStats();
+    final top = (stats['top_songs'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Song(
+          id: row['song_id']?.toString() ?? '',
+          title: row['title']?.toString() ?? '',
+          artist: row['artist']?.toString() ?? 'Unknown Artist',
+          imageUrl: row['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        ))
+        .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
+        .toList();
+    final liked = await _local.likedSongs();
+    return _deduplicate([...top, ...liked]).take(limit).toList();
+  }
+
+  /// Recommendations use local history/library context and YouTube Music radio.
+  /// Django is not required. If YouTube is unavailable, cached metadata is
+  /// used as a fallback; playback still needs a live stream or local file.
   Future<List<Song>> buildRecommendations(
     Song current, {
     int limit = 30,
@@ -63,119 +111,116 @@ class RecommendationService {
     Iterable<Song> candidates = const [],
     String endpoint = '/recommendations/next/',
   }) async {
-    if (!await _services.enabled('recommendations')) return const [];
-
-    final queue = <Song>[];
-    final seenIds = <String>{};
-
-    for (final song in currentQueue) {
-      if (song.id.isEmpty || seenIds.contains(song.id) ||
-          _isBlockedRecommendationAlbum(song.album)) {
-        continue;
-      }
-      seenIds.add(song.id);
-      queue.add(song);
+    final requestedLimit = limit.clamp(1, 50).toInt();
+    final seenIds = currentQueue.map((song) => song.id).toSet();
+    final seenKeys = currentQueue.map(_trackKey).toSet();
+    if (current.id.isNotEmpty) {
+      seenIds.add(current.id);
+      seenKeys.add(_trackKey(current));
     }
 
-    // Keep the request bounded during long listening sessions. Django also
-    // blocks recently generated songs from listening history, so the complete
-    // lifetime queue does not need to be sent on every refill request.
-    if (queue.length > 120) {
-      queue.removeRange(0, queue.length - 120);
-    }
-
-    final payload = {
-      'current': _songPayload(current),
-      'queue': queue.map(_songPayload).toList(),
-      'candidates': candidates.map(_songPayload).toList(),
-      'limit': limit.clamp(1, 50).toInt(),
-    };
-    _recommendationLog.record('recommendation.request', {
-      'endpoint': endpoint,
-      'current_track': _songPayload(current),
-      'current_queue_count': queue.length,
-      'supplied_candidate_count': candidates.length,
-      'requested_limit': limit.clamp(1, 50).toInt(),
-    });
-
-    Map<String, dynamic> response;
-    try {
-      response = await _backend.post(endpoint, payload);
-    } on AuthException catch (error) {
-      // A stale/expired access token must not leave guest playback with an
-      // empty queue. Retry this public endpoint without credentials; valid
-      // tokens still use the personalized authenticated response above.
-      if (error.statusCode != 401) rethrow;
-      _recommendationLog.warning(
-        'Recommendation auth expired; retrying public discovery without credentials.',
-      );
-      response = await _backend.post(
-        endpoint,
-        payload,
-        authenticated: false,
-      );
-    }
-
-    final raw = (response['queue'] ?? response['recommendations']) as List? ?? const [];
     final result = <Song>[];
-
-    for (final item in raw.whereType<Map>()) {
-      final song = Song(
-        id: item['id']?.toString() ?? '',
-        title: item['title']?.toString() ?? '',
-        artist: item['artist']?.toString() ?? 'Unknown Artist',
-        album: item['album']?.toString(),
-        imageUrl: item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '',
-        mediaUrl: item['media_url']?.toString() ?? '',
-        language: item['language']?.toString(),
-        durationSeconds: int.tryParse(item['duration']?.toString() ?? ''),
-        tempo: double.tryParse(item['tempo']?.toString() ?? ''),
-        genre: item['genre']?.toString() ?? item['category']?.toString(),
-      );
-      if (song.id.isNotEmpty && song.title.isNotEmpty &&
-          !_isBlockedRecommendationAlbum(song.album)) {
+    void appendUnique(Iterable<Song> songs) {
+      if (result.length >= requestedLimit) return;
+      for (final song in songs) {
+        if (song.id.isEmpty ||
+            song.title.isEmpty ||
+            _isBlockedRecommendationAlbum(song.album) ||
+            !seenIds.add(song.id) ||
+            !seenKeys.add(_trackKey(song))) {
+          continue;
+        }
         result.add(song);
+        if (result.length >= requestedLimit) return;
       }
     }
 
-    _recommendationLog.record('recommendation.response', {
-      'endpoint': endpoint,
-      'response_count': result.length,
-      'requested_limit': limit.clamp(1, 50).toInt(),
-      'response_tracks': result.take(50).map((song) => {
-        'id': song.id,
-        'title': song.title,
-        'artist': song.artist,
-        'album': song.album,
-        'language': song.language,
-        'genre': song.genre,
-      }).toList(),
+    // Consume the local metadata pool first so queue refills remain immediate
+    // and useful when the device has no network connection.
+    appendUnique(candidates);
+    appendUnique(await _cachedDiscoveryPool());
+
+    if (result.length < requestedLimit && current.id.isNotEmpty) {
+      try {
+        final radio = await _youtube.recommendationsFor(
+          current,
+          limit: requestedLimit,
+        );
+        appendUnique(radio);
+      } catch (error) {
+        _recommendationLog.warning(
+          'YouTube Music radio unavailable; retaining cached local candidates: $error',
+        );
+      }
+    }
+
+    if (result.length < requestedLimit) {
+      try {
+        final query = current.id.isEmpty
+            ? 'trending music India'
+            : '${current.artist} ${current.title}'.trim();
+        appendUnique(await _youtube.searchPage(query, limit: requestedLimit));
+      } catch (_) {}
+    }
+
+    _recommendationLog.record('recommendation.local_response', {
+      'seed': current.id,
+      'requested': requestedLimit,
+      'returned': result.length,
+      'source': 'youtube_music_and_local_cache',
     });
-    _recommendationLog.success('Backend filtered queue: ${result.length} songs');
     return result;
   }
 
-  Map<String, dynamic> _songPayload(Song song) => {
-    'id': song.id,
-    'title': song.title,
-    'artist': song.artist,
-    'album': song.album ?? '',
-    'language': song.language ?? '',
-    'duration': song.durationSeconds ?? 0,
-    'tempo': song.tempo ?? 0,
-    'genre': song.genre ?? '',
-  };
+  Future<List<Song>> _cachedDiscoveryPool() async {
+    final sections = await _local.homepageSections();
+    final songs = <Song>[];
+    for (final section in sections.values) {
+      songs.addAll(section);
+    }
+    songs.addAll(await _local.likedSongs());
+    songs.addAll(await _historySongs());
+    return _deduplicate(songs);
+  }
 
-  Future<void> _sendEvent(Song song, String type, {double position = 0}) async {
-    if (!await _services.enabled('listening_sync')) return;
-    try {
-      await _backend.post('/listening/events/', {
-        'song_id': song.id, 'title': song.title, 'artist': song.artist,
-        'album': song.album ?? '', 'event_type': type,
-        'position_seconds': position, 'duration_seconds': song.durationSeconds ?? 0,
-        'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'tempo': song.tempo ?? 0, 'genre': song.genre ?? ''},
-      });
-    } catch (_) {}
+  Future<List<Song>> _historySongs() async {
+    final rows = await _local.listeningHistory();
+    return rows.map((row) => Song(
+      id: row['song_id']?.toString() ?? row['id']?.toString() ?? '',
+      title: row['title']?.toString() ?? '',
+      artist: row['artist']?.toString() ?? 'Unknown Artist',
+      album: row['album']?.toString(),
+      imageUrl: row['cover_image']?.toString() ?? '',
+      mediaUrl: '',
+      durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
+      language: row['language']?.toString(),
+      genre: row['genre']?.toString(),
+    )).where((song) => song.id.isNotEmpty && song.title.isNotEmpty).toList();
+  }
+
+  List<Song> _deduplicate(Iterable<Song> songs) {
+    final result = <Song>[];
+    final ids = <String>{};
+    final keys = <String>{};
+    for (final song in songs) {
+      if (song.id.isEmpty ||
+          song.title.isEmpty ||
+          _isBlockedRecommendationAlbum(song.album) ||
+          !ids.add(song.id) ||
+          !keys.add(_trackKey(song))) {
+        continue;
+      }
+      result.add(song);
+    }
+    return result;
+  }
+
+  String _trackKey(Song song) {
+    String clean(String value) => value
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return '${clean(song.title)}|${clean(song.artist)}';
   }
 
   bool isLiked(String songId) => _likedIds.contains(songId);
@@ -191,67 +236,27 @@ class RecommendationService {
   }
 
   Future<void> syncLike(Song song, bool liked) async {
-    if (!await _services.enabled('listening_sync')) {
-      throw StateError(await _services.message('listening_sync'));
-    }
-    try {
-      final response = await _backend.post('/listening/likes/', {
-        'song_id': song.id, 'title': song.title, 'artist': song.artist,
-        'album': song.album ?? '', 'image_url': song.imageUrl,
-        'metadata': {'language': song.language ?? '', 'genre': song.genre ?? '', 'tempo': song.tempo ?? 0},
-      });
-      final serverLiked = response['liked'] == true;
-      if (serverLiked != liked) {
-        throw StateError('The server returned an unexpected like state.');
-      }
-      setLikeLocally(song.id, serverLiked);
-    } catch (error) {
-      throw StateError(error.toString());
-    }
+    await _local.setLiked(song, liked);
+    setLikeLocally(song.id, liked);
   }
 
   Future<bool> toggleLike(Song song) async {
-    final liked = !isLiked(song.id);
+    final liked = await _local.toggleLike(song);
     setLikeLocally(song.id, liked);
-    try {
-      await syncLike(song, liked);
-      return liked;
-    } catch (error) {
-      setLikeLocally(song.id, !liked);
-      throw StateError(error.toString());
-    }
+    return liked;
   }
 
   Future<Set<String>> loadLikedIds() async {
-    try {
-      final response = await _backend.get('/listening/likes/');
-      final ids = (response['likes'] as List? ?? const []).whereType<Map>()
-          .map((item) => item['song_id']?.toString() ?? '')
-          .where((id) => id.isNotEmpty).toSet();
-      _likedIds..clear()..addAll(ids);
-    } catch (_) {}
+    final songs = await _local.likedSongs();
+    _likedIds
+      ..clear()
+      ..addAll(songs.map((song) => song.id));
     return Set<String>.from(_likedIds);
   }
 
-  Future<List<Song>> loadLikedSongs() async {
-    final response = await _backend.get('/listening/likes/');
-    return (response['likes'] as List? ?? const []).whereType<Map>().map((item) => Song(
-      id: item['song_id']?.toString() ?? '', title: item['title']?.toString() ?? '',
-      artist: item['artist']?.toString() ?? 'Unknown Artist', album: item['album']?.toString(),
-      imageUrl: item['image_url']?.toString() ?? '', mediaUrl: '',
-    )).where((song) => song.id.isNotEmpty).toList();
+  Future<List<Song>> loadLikedSongs() async => _local.likedSongs();
+
+  Future<void> recordLike(Song song) async {
+    await toggleLike(song);
   }
-
-  Future<void> recordLike(Song song) => toggleLike(song).then((_) {});
-
-  Future<void> recordDislike(Song song) async {
-    if (!await _services.enabled('listening_sync')) throw StateError(await _services.message('listening_sync'));
-    await _backend.post('/listening/events/', {
-      'song_id': song.id, 'title': song.title, 'artist': song.artist,
-      'album': song.album ?? '', 'event_type': 'dislike',
-      'position_seconds': 0, 'duration_seconds': song.durationSeconds ?? 0,
-      'metadata': {'image_url': song.imageUrl, 'language': song.language ?? '', 'genre': song.genre ?? '', 'tempo': song.tempo ?? 0},
-    });
-  }
-
 }

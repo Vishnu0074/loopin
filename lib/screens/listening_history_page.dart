@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/app_storage.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
 import 'music_player_page.dart';
 
@@ -37,34 +40,67 @@ class RecentListeningSection extends StatefulWidget {
 
 class _RecentListeningSectionState extends State<RecentListeningSection> {
   final _api = PlaylistService();
+  final _storage = AppStorage();
+  static const _cacheKey = 'home_recent_history_v1';
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
+  bool _requestInFlight = false;
+  Timer? _refreshDebounce;
   StreamSubscription<int?>? _trackSubscription;
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreCache());
     _load();
     _trackSubscription = GlobalAudioService().currentIndexStream.listen((_) {
-      if (mounted) _load();
+      if (!mounted) return;
+      _refreshDebounce?.cancel();
+      _refreshDebounce = Timer(
+        const Duration(milliseconds: 650),
+        () => _load(),
+      );
     });
   }
 
+  Future<void> _restoreCache() async {
+    try {
+      final raw = await _storage.read(key: _cacheKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final rows = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      if (mounted && _items.isEmpty) {
+        setState(() {
+          _items = rows;
+          _loading = false;
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
+    if (_requestInFlight) return;
+    _requestInFlight = true;
     try {
       final data = await _api.historyPage(page: 1, pageSize: 12);
       final rows = (data['items'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      await _storage.write(key: _cacheKey, value: jsonEncode(rows));
       if (mounted) setState(() => _items = rows);
     } catch (_) {
+      // Keep cached history visible while the API is unavailable/waking up.
     } finally {
+      _requestInFlight = false;
       if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   void dispose() {
+    _refreshDebounce?.cancel();
     _trackSubscription?.cancel();
     super.dispose();
   }
@@ -89,7 +125,7 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: Colors.white10),
             ),
-            child: const Center(
+            child: Center(
               child: SizedBox(
                 width: 20,
                 height: 20,
@@ -106,7 +142,7 @@ class _RecentListeningSectionState extends State<RecentListeningSection> {
     if (_items.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: pad, vertical: 12),
-        child: const Text(
+        child: Text(
           'Songs you play will show up here.',
           style: TextStyle(color: AppColors.muted),
         ),
@@ -233,7 +269,7 @@ class _HistorySongCard extends StatefulWidget {
 }
 
 class _HistorySongCardState extends State<_HistorySongCard> {
-  final _resolver = MonochromeApi();
+  final _resolver = YouTubeMusicCatalog();
   AudioPlayer? _preview;
   bool _previewing = false;
   bool _busy = false;
@@ -382,7 +418,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                           width: 52,
                           height: 52,
                           color: AppColors.surfaceElevated,
-                          child: const Icon(Icons.music_note, color: AppColors.muted),
+                          child: Icon(Icons.music_note, color: AppColors.muted),
                         )
                       : Image.network(
                           song.imageUrl,
@@ -393,7 +429,7 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                             width: 52,
                             height: 52,
                             color: AppColors.surfaceElevated,
-                            child: const Icon(Icons.music_note, color: AppColors.muted),
+                            child: Icon(Icons.music_note, color: AppColors.muted),
                           ),
                         ),
                 ),
@@ -418,13 +454,13 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                         song.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.muted,
                           fontSize: 12,
                         ),
                       ),
                       if (_previewing)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(top: 2),
                           child: Text(
                             'PREVIEWING · release to stop',
@@ -441,7 +477,22 @@ class _HistorySongCardState extends State<_HistorySongCard> {
                 IconButton(
                   tooltip: 'Like',
                   onPressed: _like,
-                  icon: const Icon(Icons.favorite_border_rounded, size: 20),
+                  icon: Builder(
+                    builder: (context) {
+                      final isLiked = context.select<LibraryBloc, bool>(
+                        (bloc) => bloc.state.likedSongs.any(
+                          (s) => s.id == widget.song.id,
+                        ),
+                      );
+                      return Icon(
+                        isLiked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: isLiked ? AppColors.accent : null,
+                        size: 20,
+                      );
+                    },
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Add to playlist',
@@ -467,7 +518,7 @@ class _RecentPlayedCard extends StatefulWidget {
 
 class _RecentPlayedCardState extends State<_RecentPlayedCard> {
   final _audio = GlobalAudioService();
-  final _resolver = MonochromeApi();
+  final _resolver = YouTubeMusicCatalog();
   AudioPlayer? _preview;
   bool _previewing = false;
   bool _busy = false;
@@ -588,20 +639,31 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                   Positioned(
                     top: 6,
                     right: 6,
-                    child: GestureDetector(
-                      onTap: _like,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.favorite_border_rounded,
-                          color: Colors.white70,
-                          size: 15,
-                        ),
-                      ),
+                    child: Builder(
+                      builder: (context) {
+                        final isLiked = context.select<LibraryBloc, bool>(
+                          (bloc) => bloc.state.likedSongs.any(
+                            (s) => s.id == song.id,
+                          ),
+                        );
+                        return GestureDetector(
+                          onTap: _like,
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              isLiked
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: isLiked ? AppColors.accent : Colors.white70,
+                              size: 15,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                   // Floating play button at bottom right
@@ -633,9 +695,8 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                         color: Colors.black.withValues(alpha: 0.75),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(
-                              Icons.graphic_eq_rounded,
+                          children: [
+                            AnimatedMorphingEq(
                               color: AppColors.accent,
                               size: 26,
                             ),
@@ -676,7 +737,7 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 11,
                       ),
@@ -695,7 +756,7 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
     return Container(
       color: AppColors.surfaceElevated,
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.music_note_rounded,
         color: AppColors.muted,
         size: 32,

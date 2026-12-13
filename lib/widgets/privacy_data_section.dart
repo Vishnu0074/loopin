@@ -85,12 +85,17 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('PRIVACY & DATA', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.w800)),
+        Text('PRIVACY & DATA', style: TextStyle(color: AppColors.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.w800)),
         const SizedBox(height: 5),
         const Text('Manage your music data', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.055))),
+        Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.055)),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Column(children: [
             _actionTile(
               icon: Icons.auto_awesome_outlined,
@@ -102,9 +107,9 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
             _actionTile(
               icon: Icons.cleaning_services_outlined,
               title: 'Clear personal data',
-              subtitle: 'Delete likes, playlists, listening history, statistics, audio settings and your QA uploads. Keep your account.',
+              subtitle: 'Delete likes, playlists, listening history, statistics and audio settings. Keep your account.',
               destructive: true,
-              onTap: busy ? null : () => _runAction(action: 'clear_personal_data', title: 'Clear all personal data?', description: 'This permanently deletes your music library data, listening records, playlists, audio settings and diagnostic uploads. Your account remains active.', confirmLabel: 'Clear my data', destructive: true),
+              onTap: busy ? null : () => _runAction(action: 'clear_personal_data', title: 'Clear all personal data?', description: 'This permanently deletes your music library data, listening records, playlists and audio settings. Your account remains active.', confirmLabel: 'Clear my data', destructive: true),
             ),
             _separator(),
             _actionTile(
@@ -135,7 +140,7 @@ class _PrivacyDataSectionState extends State<PrivacyDataSection> {
       child: Icon(icon, color: destructive ? const Color(0xFFFF6B81) : AppColors.accent, size: 20),
     ),
     title: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: destructive ? const Color(0xFFFF8798) : null)),
-    subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle, style: const TextStyle(fontSize: 11, color: AppColors.muted))),
+    subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle, style: TextStyle(fontSize: 11, color: AppColors.muted))),
     trailing: _workingAction != null ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.chevron_right_rounded, size: 20),
   );
 }

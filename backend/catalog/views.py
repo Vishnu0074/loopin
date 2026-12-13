@@ -56,7 +56,7 @@ class PublicConfigView(APIView):
 
     def get(self, request):
         rows = service_map()
-        return Response({
+        response = Response({
             'services': {
                 key: {
                     'label': row.label,
@@ -66,6 +66,26 @@ class PublicConfigView(APIView):
                 for key, row in rows.items()
             }
         })
+        response['Cache-Control'] = 'public, max-age=60'
+        return response
+
+
+def _resolve_apk_info(request, settings):
+    """Return (apk_url, apk_available) for the given PlatformSettings row."""
+    apk_url = ''
+    apk_available = False
+    if settings:
+        if settings.apk_file:
+            try:
+                apk_available = settings.apk_file.storage.exists(settings.apk_file.name)
+            except Exception:
+                apk_available = False
+            if apk_available:
+                apk_url = request.build_absolute_uri('/api/catalog/installation/download/apk/')
+        elif settings.apk_url:
+            apk_url = settings.apk_url
+            apk_available = True
+    return apk_url, apk_available
 
 
 class InstallationConfigView(APIView):
@@ -74,27 +94,39 @@ class InstallationConfigView(APIView):
 
     def get(self, request):
         settings = PlatformSettings.objects.first()
-        apk_url = ''
-        apk_available = False
-        if settings:
-            if settings.apk_file:
-                try:
-                    apk_available = settings.apk_file.storage.exists(settings.apk_file.name)
-                except Exception:
-                    apk_available = False
-                if apk_available:
-                    apk_url = request.build_absolute_uri('/api/catalog/installation/download/apk/')
-            elif settings.apk_url:
-                apk_url = settings.apk_url
-                apk_available = True
+        apk_url, apk_available = _resolve_apk_info(request, settings)
         ide_url = settings.ide_url if settings else 'https://github.com/Vishnu0074/Loopin_Dir/releases/download/IDE/loopin-vscode-0.1.0.vsix'
-        return Response({
+        response = Response({
             'apk_url': apk_url,
             'apk_available': apk_available,
             'ide_url': ide_url,
             'apk_downloads': settings.apk_downloads if settings else 0,
             'ide_downloads': settings.ide_downloads if settings else 0,
         })
+        response['Cache-Control'] = 'public, max-age=300'
+        return response
+
+
+class AppUpdateView(APIView):
+    """Public endpoint returning the admin-configured app update notification."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        settings = PlatformSettings.objects.first()
+        apk_url, apk_available = _resolve_apk_info(request, settings)
+        response = Response({
+            'update_available': bool(settings and settings.update_available),
+            'latest_version': (settings.update_version or '').strip() if settings else '',
+            'title': (settings.update_title or '').strip() if settings else '',
+            'short_description': (settings.update_short_description or '').strip() if settings else '',
+            'detailed_description': (settings.update_detailed_description or '').strip() if settings else '',
+            'apk_url': apk_url,
+            'apk_available': apk_available,
+            'updated_at': settings.updated_at.isoformat() if settings else None,
+        })
+        response['Cache-Control'] = 'public, max-age=60'
+        return response
 
 
 def _download_fingerprint(request):
@@ -177,3 +209,23 @@ class AdminServicesView(APIView):
         if 'message' in request.data: row.message = str(request.data['message'])[:255]
         row.save(update_fields=['enabled', 'message', 'updated_at'])
         return Response({'key': row.key, 'label': row.label, 'enabled': row.enabled, 'message': row.message, 'updated_at': row.updated_at})
+
+
+class YouTubeMusicSearchView(APIView):
+    """Small metadata-only search endpoint for the browser companion player."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        query = str(request.query_params.get("q", "")).strip()
+        if not query:
+            return Response({"results": [], "count": 0})
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", 20)), 40))
+        except (TypeError, ValueError):
+            limit = 20
+        from recommendations.engine import _fetch_candidates
+
+        results = _fetch_candidates(query)[:limit]
+        return Response({"results": results, "count": len(results), "provider": "youtube_music"})

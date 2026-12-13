@@ -1,72 +1,66 @@
-# Loopin for VS Code & Antigravity IDE 🎵
+Loopin for VS Code & Antigravity
 
-Stream live music player state, queue, synchronized LRC lyrics, and direct player controls seamlessly within VS Code and Google Antigravity IDE.
+Bring your music experience directly into your development environment.
+Downloads:Link:https://loopin-api-xuaf.onrender.com/downloads/
 
----
+Loopin integrates your music player with Visual Studio Code and Google Antigravity IDE, allowing you to monitor and control playback in real time without leaving your workspace.
 
-## 🌟 Features
+Stream live playback information, browse your upcoming queue, follow synchronized lyrics, and manage playback directly from your IDE.
 
-- **⚡ Real-Time Player Sync**: Connected via WebSockets to the Loopin server and Flutter app. Updates dynamically with track changes, seek positions, and play/pause state.
-- **🎤 Synchronized Lyrics**: High-precision LRC timestamp parsing, automatic active-line scrolling, smooth size transitions, clean white active text (without a background highlight), and clickable timestamps to seek.
-- **⏯️ Full Playback Controls**: Control playback directly from the sidebar or compact VS Code Status Bar buttons (Play/Pause, Next, Previous).
-- **📋 Live Queue Viewer**: See the currently playing track at the top, followed by deduplicated upcoming songs with clear spacing.
-- **🔒 Secure Authentication**: Native JWT login stored in VS Code `SecretStorage` with auto-reconnect and refresh support.
-- **✨ Ultra-Modern Glassmorphic UI**: Sleek sidebar matching VS Code dark/light themes with smooth animations, neon accents, and responsive layout.
+Web Player: [https://loopin-api-xuaf.onrender.com/](https://loopin-player-web-preview.onrender.com/)
 
----
+Playback from the Loopin Web Player or Mobile App is synchronized automatically with your connected IDE.
+Install Loopin from the Visual Studio Code Marketplace or the supported Antigravity IDE extension marketplace.
+Link:https://loopin-api-xuaf.onrender.com/downloads/
 
-## 🚀 Getting Started
+Authenticate using either of the following methods:
 
-### 1. Sign In
-You can sign in either:
-- Directly inside the Loopin sidebar view (Username / Email & Password)
-- Or via the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
-  ```
-  Loopin: Login
-  ```
+Sidebar Authentication
 
-### 2. Live Sync
+Open the Loopin sidebar and enter your username or email address and password.
+
+Command Palette
+1. Open the Command Palette using Ctrl+Shift+P on Windows/Linux or Cmd+Shift+P on macOS.
+2. Search for Loopin: Login.
+3. Enter your credentials when prompted.
 Once authenticated:
-1. Start playing a track on your **Loopin Flutter App**.
-2. The extension automatically syncs playback status, album art, duration, queue, and real-time scrolling lyrics in VS Code!
+1. Open the [Loopin Web Player](https://loopin-api-xuaf.onrender.com/) or launch the Loopin Mobile App.
+2. Sign in using your Loopin account.
+3. Start playing a track.
+Your IDE will automatically receive playback updates, including track information, album artwork, playback position, queue, and synchronized lyrics.
 
----
+No additional configuration is required when using the default server settings.
+Access these commands through the IDE Command Palette.
+Command	Description
+Loopin: Login	Authenticate with your Loopin account.
+Loopin: Logout	Sign out and securely clear stored credentials.
+Loopin: Reconnect WebSocket	Manually reconnect to the live playback stream.
+Loopin: Play / Pause	Toggle playback state.
+Loopin: Play	Resume playback.
+Loopin: Pause	Pause playback.
+Loopin: Next Track	Skip to the next track.
+Loopin: Previous Track	Return to the previous track.
+Loopin: Focus Sidebar Player & Lyrics	Open and focus the Loopin sidebar.
+Loopin provides configurable settings to customize the connection and playback experience.
+Setting	Description	Default
+loopin.serverUrl	Base URL of the Loopin REST API.	https://loopin-api-xuaf.onrender.com
+loopin.wsUrl	WebSocket endpoint for live playback synchronization.	wss://loopin-api-xuaf.onrender.com/ws/player/
+loopin.statusBar.showControls	Show or hide playback controls in the Status Bar.	true
+loopin.autoScrollLyrics	Automatically scroll to the currently active lyric.	true
+Settings can be modified through the IDE Settings interface or directly in settings.json.
+Loopin is a music streaming application focused on delivering a seamless listening experience across platforms.
 
-## 🎮 Commands
+The IDE extension extends that experience into your development workflow, allowing you to stay connected to your music while you code.
 
-| Command | Description |
-|---|---|
-| `Loopin: Login` | Authenticate with your Loopin account |
-| `Loopin: Logout` | Sign out and clear stored tokens securely |
-| `Loopin: Reconnect WebSocket` | Force reconnect the WebSocket stream |
-| `Loopin: Play / Pause` | Toggle playback state |
-| `Loopin: Play` | Resume playback |
-| `Loopin: Pause` | Pause playback |
-| `Loopin: Next Track` | Skip to next song in queue |
-| `Loopin: Previous Track` | Skip to previous song |
-| `Loopin: Focus Sidebar Player & Lyrics` | Open and focus the Loopin sidebar view |
+Listen. Code. Stay in Flow.
 
----
+Web Player: https://loopin-api-xuaf.onrender.com/
 
-## ⚙️ Extension Settings
+Developer: https://github.com/Vishnu0074
+IDE Integration:https://github.com/BingVader
+Found a bug, have a feature request, or want to contribute?
 
-- `loopin.serverUrl`: Base REST API URL (Default: `https://loopin-api-xuaf.onrender.com`)
-- `loopin.wsUrl`: WebSocket stream endpoint (Default: `wss://loopin-api-xuaf.onrender.com/ws/player/`)
-- `loopin.statusBar.showControls`: Toggle quick playback buttons in status bar (Default: `true`)
-- `loopin.autoScrollLyrics`: Auto-center active lyric lines (Default: `true`)
+Please report issues and share suggestions through the project's GitHub repository.
+https://github.com/Vishnu0074/Loopin_Dir
 
----
-
-## 🏗️ Architecture
-
-```
-Flutter Loopin App (Playback Authority)
-         │
-         │ WebSocket (Live State / Lyrics / Queue)
-         ▼
- Loopin Backend (Render)
-         │
-         ├──────────────► VS Code Extension (Client)
-         │
-         └──────────────► Antigravity IDE Extension (Client)
-```
+Contributions and feedback are welcome.

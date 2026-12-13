@@ -33,6 +33,49 @@ class MeView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request): return Response(UserSerializer(request.user).data)
 
+
+class MusicPreferencesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _profile(self, user):
+        from .models import UserProfile
+        try:
+            return user.profile
+        except UserProfile.DoesNotExist:
+            return UserProfile.objects.create(user=user, phone_number=None)
+
+    def get(self, request):
+        profile = self._profile(request.user)
+        return Response({
+            'preferred_languages': profile.preferred_languages or [],
+            'preferred_artists': profile.preferred_artists or [],
+            'onboarding_completed': profile.onboarding_completed,
+            'minimum_languages': 3,
+        })
+
+    def patch(self, request):
+        profile = self._profile(request.user)
+        languages = request.data.get('preferred_languages', profile.preferred_languages or [])
+        artists = request.data.get('preferred_artists', profile.preferred_artists or [])
+        if not isinstance(languages, list) or not isinstance(artists, list):
+            return Response({'detail': 'Languages and artists must be lists.'}, status=400)
+        languages = list(dict.fromkeys(str(value).strip() for value in languages if str(value).strip()))
+        artists = list(dict.fromkeys(str(value).strip() for value in artists if str(value).strip()))
+        if len(languages) < 3:
+            return Response({'detail': 'Choose at least three preferred languages.'}, status=400)
+        if len(languages) > 12 or len(artists) > 30:
+            return Response({'detail': 'Choose up to 12 languages and 30 artists.'}, status=400)
+        profile.preferred_languages = languages
+        profile.preferred_artists = artists
+        profile.onboarding_completed = True
+        profile.save(update_fields=['preferred_languages', 'preferred_artists', 'onboarding_completed', 'updated_at'])
+        return Response({
+            'preferred_languages': profile.preferred_languages,
+            'preferred_artists': profile.preferred_artists,
+            'onboarding_completed': profile.onboarding_completed,
+        })
+
+
 class AdminUsersView(APIView):
     permission_classes = [IsAdminUser]
     def get(self, request):
@@ -96,19 +139,6 @@ class UserDataControlsView(APIView):
             return Response({'detail': 'Staff accounts cannot be deleted from this screen.'}, status=403)
 
         with transaction.atomic():
-            # Private QA uploads are user-linked personal data too. Remove the
-            # stored objects as well as their database records.
-            from qa_reports.models import QAReport
-            from qa_reports.views import qa_storage
-            reports = list(QAReport.objects.filter(contributor=user).prefetch_related('screenshots'))
-            storage = qa_storage()
-            for report in reports:
-                paths = [report.manifest_path, report.diagnostic_log_path]
-                paths.extend(item.storage_path for item in report.screenshots.all())
-                for path in paths:
-                    if path:
-                        storage.delete(path)
-            QAReport.objects.filter(contributor=user).delete()
 
             if action == 'clear_personal_data':
                 Playlist.objects.filter(user=user).delete()

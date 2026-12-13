@@ -242,10 +242,54 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       background: rgba(255, 42, 109, 0.15);
     }
 
+    .icon-btn.active {
+      color: var(--loopin-primary);
+      background: rgba(255, 42, 109, 0.16);
+    }
+
     .icon-btn svg {
       width: 14px;
       height: 14px;
       fill: currentColor;
+    }
+
+    /* Compact Theme Intensity Bar */
+    .theme-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      background: var(--loopin-bg-card);
+      border: 1px solid var(--loopin-bg-card-border);
+      font-size: 0.7rem;
+      color: var(--loopin-text-muted);
+      flex-shrink: 0;
+    }
+
+    .theme-bar.disabled {
+      opacity: 0.45;
+    }
+
+    .theme-bar-label {
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .theme-slider {
+      flex: 1;
+      accent-color: var(--loopin-primary);
+      cursor: pointer;
+      height: 4px;
+    }
+
+    .theme-val {
+      min-width: 34px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      font-weight: 600;
     }
 
     /* Navigation Tabs */
@@ -461,6 +505,34 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       fill: #ffffff;
     }
 
+    .ctrl-btn.like-btn {
+      width: 28px;
+      height: 28px;
+      color: var(--loopin-text-muted);
+    }
+
+    .ctrl-btn.like-btn.liked {
+      color: #ff2a6d;
+      filter: drop-shadow(0 0 6px rgba(255, 42, 109, 0.55));
+    }
+
+    .ctrl-btn.like-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+      transform: none;
+    }
+
+    .ctrl-btn.repeat-btn {
+      width: 28px;
+      height: 28px;
+      color: var(--loopin-text-muted);
+    }
+
+    .ctrl-btn.repeat-btn.active {
+      color: var(--loopin-primary);
+      background: rgba(255, 42, 109, 0.14);
+    }
+
     /* Tab Content Area */
     .tab-content {
       flex: 1;
@@ -492,7 +564,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       padding: 8px 12px;
       border-radius: 8px;
       cursor: pointer;
-      transition: color 280ms ease, font-size 280ms ease, font-weight 280ms ease, transform 280ms ease;
+      transition: color 140ms ease, font-size 140ms ease, font-weight 140ms ease, transform 140ms ease;
       transform-origin: left center;
       background: transparent;
       border: 0;
@@ -600,6 +672,51 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       border-color: rgba(255, 42, 109, 0.3);
     }
 
+    .queue-item.draggable {
+      cursor: grab;
+    }
+
+    .queue-item.dragging {
+      opacity: 0.45;
+      cursor: grabbing;
+    }
+
+    .queue-item.drag-over {
+      border-color: var(--loopin-primary);
+      box-shadow: 0 0 0 1px var(--loopin-primary);
+    }
+
+    .queue-drag-handle {
+      color: var(--loopin-text-dim);
+      font-size: 0.85rem;
+      line-height: 1;
+      cursor: grab;
+      user-select: none;
+      padding: 0 2px;
+    }
+
+    .queue-play-btn {
+      background: rgba(255, 42, 109, 0.12);
+      border: 1px solid rgba(255, 42, 109, 0.3);
+      color: #ff6b94;
+      border-radius: 6px;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      font-size: 0.68rem;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .queue-play-btn:hover {
+      background: rgba(255, 42, 109, 0.28);
+      color: #ffffff;
+      transform: scale(1.06);
+    }
+
     .queue-idx {
       font-size: 0.75rem;
       font-weight: 600;
@@ -644,8 +761,10 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     .search-result-info { flex: 1; min-width: 0; }
     .search-result-title { color: #fff; font-size: .8rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .search-result-artist { color: var(--loopin-text-muted); font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .search-actions { display: flex; gap: 5px; flex-shrink: 0; }
     .search-play { border: 1px solid rgba(255,42,109,.35); border-radius: 7px; padding: 6px 9px; color: #ff6b94; background: rgba(255,42,109,.1); cursor: pointer; font-size: .72rem; font-weight: 700; }
     .search-play:hover { background: rgba(255,42,109,.22); }
+    .search-play:disabled { opacity: 0.55; cursor: wait; }
 
     /* Login Form View */
     #login-view {
@@ -779,6 +898,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         <span class="status-dot" id="status-dot"></span>
         <span id="status-text">Connecting...</span>
       </div>
+      <button class="icon-btn" id="btn-theme-toggle" title="Song Background Theme: OFF (Click to turn on)">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+      </button>
       <button class="icon-btn" id="btn-reconnect" title="Reconnect">
         <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
       </button>
@@ -786,6 +908,13 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         <svg id="auth-icon" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
       </button>
     </div>
+  </div>
+
+  <!-- Theme Intensity Bar -->
+  <div class="theme-bar disabled" id="theme-intensity-bar">
+    <span class="theme-bar-label">Theme</span>
+    <input type="range" id="theme-intensity-slider" class="theme-slider" min="0" max="200" step="5" value="40" disabled title="Adjust song background theme intensity" />
+    <span class="theme-val" id="theme-intensity-val">40%</span>
   </div>
 
   <!-- Tabs -->
@@ -822,6 +951,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     <!-- Controls -->
     <div class="controls">
+      <button class="ctrl-btn repeat-btn" id="btn-repeat" title="Repeat Song: OFF">
+        <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>
+      </button>
       <button class="ctrl-btn" id="btn-prev" title="Previous">
         <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
       </button>
@@ -830,6 +962,9 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       </button>
       <button class="ctrl-btn" id="btn-next" title="Next">
         <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+      </button>
+      <button class="ctrl-btn like-btn" id="btn-like" title="Like Song" disabled>
+        <svg id="like-icon" viewBox="0 0 24 24"><path d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/></svg>
       </button>
     </div>
   </div>
@@ -906,6 +1041,12 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     let activeLineIdx = -1;
     let isAuthenticated = false;
     let currentStatus = 'disconnected';
+    let themeEnabled = false;
+    let themeIntensity = 0.4;
+    let repeatOne = false;
+    let likedSongIds = new Set();
+    let lastLyricsSignature = '';
+    const pendingSearchButtons = new Map();
 
     // Elements
     const statusBadge = document.getElementById('status-badge');
@@ -935,10 +1076,17 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
     const timeCurrent = document.getElementById('time-current');
     const timeTotal = document.getElementById('time-total');
 
+    const btnRepeat = document.getElementById('btn-repeat');
     const btnPrev = document.getElementById('btn-prev');
     const btnPlayPause = document.getElementById('btn-play-pause');
     const playPauseIcon = document.getElementById('play-pause-icon');
     const btnNext = document.getElementById('btn-next');
+    const btnLike = document.getElementById('btn-like');
+    const likeIcon = document.getElementById('like-icon');
+    const btnThemeToggle = document.getElementById('btn-theme-toggle');
+    const themeIntensityBar = document.getElementById('theme-intensity-bar');
+    const themeIntensitySlider = document.getElementById('theme-intensity-slider');
+    const themeIntensityVal = document.getElementById('theme-intensity-val');
 
     const searchForm = document.getElementById('search-form');
     const searchInput = document.getElementById('search-input');
@@ -996,12 +1144,45 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       vscode.postMessage({ command: 'togglePlay' });
     });
 
+    btnRepeat.addEventListener('click', () => {
+      repeatOne = !repeatOne;
+      updateRepeatButton();
+      vscode.postMessage({ command: 'toggleRepeat' });
+    });
+
     btnPrev.addEventListener('click', () => {
       vscode.postMessage({ command: 'previous' });
     });
 
     btnNext.addEventListener('click', () => {
       vscode.postMessage({ command: 'next' });
+    });
+
+    btnLike.addEventListener('click', () => {
+      if (!currentState.track || !isAuthenticated) return;
+      const trackId = String(currentState.track.id);
+      const nextLiked = !likedSongIds.has(trackId);
+      if (nextLiked) {
+        likedSongIds.add(trackId);
+      } else {
+        likedSongIds.delete(trackId);
+      }
+      updateLikeButton();
+      vscode.postMessage({ command: 'toggleLike', track: currentState.track });
+    });
+
+    btnThemeToggle.addEventListener('click', () => {
+      themeEnabled = !themeEnabled;
+      applyThemeUiState();
+      vscode.postMessage({ command: 'toggleTheme', enabled: themeEnabled });
+    });
+
+    themeIntensitySlider.addEventListener('input', () => {
+      const pct = parseInt(themeIntensitySlider.value, 10) || 0;
+      themeIntensity = pct / 100;
+      themeIntensityVal.innerText = pct + '%';
+      applyThemeUiState();
+      vscode.postMessage({ command: 'setThemeIntensity', intensity: themeIntensity });
     });
 
     btnReconnect.addEventListener('click', () => {
@@ -1076,6 +1257,29 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         info.appendChild(title);
         info.appendChild(artist);
         row.appendChild(info);
+        const actions = document.createElement('div');
+        actions.className = 'search-actions';
+        const trackPayload = {
+          id: String(song.id),
+          title: song.title || 'Untitled',
+          artist: song.artist || 'Unknown Artist',
+          album: song.album || '',
+          image_url: song.image_url || '',
+          duration: song.duration || 0,
+          language: song.language || '',
+          genre: song.genre || '',
+          tempo: song.tempo || ''
+        };
+        const queueBtn = document.createElement('button');
+        queueBtn.className = 'search-play';
+        queueBtn.type = 'button';
+        queueBtn.textContent = '+ Queue';
+        queueBtn.addEventListener('click', () => {
+          queueBtn.disabled = true;
+          queueBtn.textContent = 'Adding…';
+          pendingSearchButtons.set('queue:' + trackPayload.id, { btn: queueBtn, label: '+ Queue' });
+          vscode.postMessage({ command: 'appendTrack', track: trackPayload });
+        });
         const play = document.createElement('button');
         play.className = 'search-play';
         play.type = 'button';
@@ -1083,22 +1287,12 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         play.addEventListener('click', () => {
           play.disabled = true;
           play.textContent = 'Sending…';
-          vscode.postMessage({
-            command: 'playTrack',
-            track: {
-              id: String(song.id),
-              title: song.title || 'Untitled',
-              artist: song.artist || 'Unknown Artist',
-              album: song.album || '',
-              image_url: song.image_url || '',
-              duration: song.duration || 0,
-              language: song.language || '',
-              genre: song.genre || '',
-              tempo: song.tempo || ''
-            }
-          });
+          pendingSearchButtons.set('play:' + trackPayload.id, { btn: play, label: '▶ Play' });
+          vscode.postMessage({ command: 'playTrack', track: trackPayload });
         });
-        row.appendChild(play);
+        actions.appendChild(queueBtn);
+        actions.appendChild(play);
+        row.appendChild(actions);
         searchResults.appendChild(row);
       });
     }
@@ -1349,6 +1543,7 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       const ambientGlow = document.getElementById('ambient-glow');
       if (ambientGlow) {
         ambientGlow.style.background = 'radial-gradient(circle at 50% 25%, ' + glow + ' 0%, rgba(' + darkR + ', ' + darkG + ', ' + darkB + ', 0.45) 48%, rgba(9, 9, 11, 0) 82%)';
+        ambientGlow.style.opacity = themeEnabled ? String(Math.min(1, 0.45 * themeIntensity)) : '0';
       }
 
       const toHex = (n) => n.toString(16).padStart(2, '0');
@@ -1414,7 +1609,47 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
       }
 
       updateProgress(state.position_ms, state.duration_ms);
+      updateLikeButton();
       renderQueue(state.queue || []);
+    }
+
+    function updateLikeButton() {
+      const track = currentState.track;
+      if (!track || !isAuthenticated) {
+        btnLike.disabled = true;
+        btnLike.classList.remove('liked');
+        btnLike.title = isAuthenticated ? 'No song playing' : 'Sign in to like songs';
+        likeIcon.innerHTML = '<path d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/>';
+        return;
+      }
+      btnLike.disabled = false;
+      const isLiked = likedSongIds.has(String(track.id));
+      btnLike.classList.toggle('liked', isLiked);
+      btnLike.title = isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs';
+      if (isLiked) {
+        likeIcon.innerHTML = '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>';
+      } else {
+        likeIcon.innerHTML = '<path d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/>';
+      }
+    }
+
+    function updateRepeatButton() {
+      btnRepeat.classList.toggle('active', repeatOne);
+      btnRepeat.title = repeatOne ? 'Repeat Song: ON' : 'Repeat Song: OFF';
+    }
+
+    function applyThemeUiState() {
+      btnThemeToggle.classList.toggle('active', themeEnabled);
+      btnThemeToggle.title = themeEnabled ? 'Song Background Theme: ON (Click to turn off)' : 'Song Background Theme: OFF (Click to turn on)';
+      themeIntensityBar.classList.toggle('disabled', !themeEnabled);
+      themeIntensitySlider.disabled = !themeEnabled;
+      const pct = Math.round(themeIntensity * 100);
+      themeIntensitySlider.value = String(pct);
+      themeIntensityVal.innerText = pct + '%';
+      const ambientGlow = document.getElementById('ambient-glow');
+      if (ambientGlow) {
+        ambientGlow.style.display = themeEnabled ? 'block' : 'none';
+      }
     }
 
     function updateProgress(posMs, durMs, force = false) {
@@ -1432,9 +1667,13 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
 
     // Render Lyrics
     function renderLyrics(lines) {
-      parsedLyrics = lines || [];
-      // The DOM is rebuilt on each state update, so re-apply the active class
-      // even when playback is still within the same lyric line.
+      const nextLines = lines || [];
+      const sig = (currentState.track ? String(currentState.track.id) : '') + ':' + nextLines.length + ':' + (nextLines[0]?.text || '') + ':' + (nextLines[nextLines.length - 1]?.text || '');
+      if (sig === lastLyricsSignature) {
+        return;
+      }
+      lastLyricsSignature = sig;
+      parsedLyrics = nextLines;
       activeLineIdx = -1;
       lyricsLines.innerHTML = '';
 
@@ -1539,15 +1778,68 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
         queueList.appendChild(upcomingLabel);
       }
 
+      let dragFromIdx = -1;
+
       upcomingWithoutCurrent.forEach((item, idx) => {
         const div = document.createElement('div');
-        div.className = 'queue-item';
+        div.className = 'queue-item draggable';
+        div.draggable = true;
         div.innerHTML =
+          '<div class="queue-drag-handle" title="Drag to reorder">⋮⋮</div>' +
           '<div class="queue-idx">' + (idx + 1) + '</div>' +
           '<div class="queue-details">' +
             '<div class="queue-title">' + escapeHtml(item.title || 'Untitled') + '</div>' +
             '<div class="queue-artist">' + escapeHtml(item.artist || 'Unknown Artist') + '</div>' +
           '</div>';
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = 'queue-play-btn';
+        playBtn.title = 'Play this song';
+        playBtn.textContent = '▶';
+        playBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          vscode.postMessage({ command: 'playTrack', track: item });
+        });
+        div.appendChild(playBtn);
+
+        div.addEventListener('dragstart', (e) => {
+          dragFromIdx = idx;
+          div.classList.add('dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(idx));
+          }
+        });
+        div.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          if (dragFromIdx !== -1 && dragFromIdx !== idx) {
+            div.classList.add('drag-over');
+          }
+        });
+        div.addEventListener('dragleave', () => {
+          div.classList.remove('drag-over');
+        });
+        div.addEventListener('drop', (e) => {
+          e.preventDefault();
+          div.classList.remove('drag-over');
+          if (dragFromIdx < 0 || dragFromIdx === idx) return;
+          const reorderedUpcoming = upcomingWithoutCurrent.slice();
+          const [moved] = reorderedUpcoming.splice(dragFromIdx, 1);
+          reorderedUpcoming.splice(idx, 0, moved);
+          const prefix = currentIdx >= 0 ? upcoming.slice(0, currentIdx + 1) : [];
+          const nextQueue = prefix.concat(reorderedUpcoming);
+          currentState.queue = nextQueue;
+          renderQueue(nextQueue);
+          vscode.postMessage({ command: 'reorderQueue', queue: nextQueue });
+        });
+        div.addEventListener('dragend', () => {
+          dragFromIdx = -1;
+          div.classList.remove('dragging');
+          queueList.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+        });
+
         queueList.appendChild(div);
       });
     }
@@ -1624,12 +1916,61 @@ export function getWebviewContent(webview?: vscode.Webview, logoUri?: string, no
           renderSearchResults(msg.results || []);
           break;
 
-        case 'playTrackResult':
+        case 'playTrackResult': {
+          const entry = msg.trackId ? pendingSearchButtons.get('play:' + msg.trackId) : null;
+          if (entry) {
+            entry.btn.disabled = false;
+            entry.btn.textContent = entry.label;
+            pendingSearchButtons.delete('play:' + msg.trackId);
+          }
           if (msg.success) {
             searchStatus.innerText = 'Sent to Loopin. Playback will sync here.';
           } else {
             searchStatus.innerText = msg.error || 'Could not start playback.';
           }
+          break;
+        }
+
+        case 'appendTrackResult': {
+          const entry = msg.trackId ? pendingSearchButtons.get('queue:' + msg.trackId) : null;
+          if (entry) {
+            entry.btn.disabled = false;
+            entry.btn.textContent = entry.label;
+            pendingSearchButtons.delete('queue:' + msg.trackId);
+          }
+          if (msg.success) {
+            searchStatus.innerText = 'Added to Loopin queue.';
+          } else {
+            searchStatus.innerText = msg.error || 'Could not add to queue.';
+          }
+          break;
+        }
+
+        case 'themeSettings':
+          themeEnabled = Boolean(msg.enabled);
+          themeIntensity = typeof msg.intensity === 'number' ? msg.intensity : 0.4;
+          applyThemeUiState();
+          break;
+
+        case 'repeat':
+          repeatOne = Boolean(msg.repeatOne);
+          updateRepeatButton();
+          break;
+
+        case 'likedSongs':
+          likedSongIds = new Set(Array.isArray(msg.songIds) ? msg.songIds.map(String) : []);
+          updateLikeButton();
+          break;
+
+        case 'likeResult':
+          if (msg.success && msg.songId) {
+            if (msg.liked) {
+              likedSongIds.add(String(msg.songId));
+            } else {
+              likedSongIds.delete(String(msg.songId));
+            }
+          }
+          updateLikeButton();
           break;
 
         case 'loginResult':

@@ -6,7 +6,9 @@ concurrently so queue refills cannot block playback for dozens of seconds.
 """
 from collections import Counter
 from datetime import timedelta
+import html
 import math
+import random
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import logging
@@ -15,11 +17,13 @@ from difflib import SequenceMatcher
 import requests
 from django.utils import timezone
 
-from catalog.music_api import _song as catalog_song, is_blocked_album
+from accounts.models import UserProfile
+from catalog.policy import is_blocked_album
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 
-JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
+YOUTUBE_MUSIC_URL = "https://music.youtube.com/youtubei/v1/search"
+YOUTUBE_MUSIC_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
 REQUEST_TIMEOUT = 8
 MAX_DISCOVERY_QUERIES = 10
 RESULTS_PER_QUERY = 40
@@ -29,11 +33,32 @@ logger = logging.getLogger(__name__)
 
 
 def _text(value):
-    return str(value or "").strip()
+    return html.unescape(str(value or "")).strip()
 
 
 def _normalize(value):
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", _text(value).lower())).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _text(value).lower(), flags=re.UNICODE)).strip()
+
+
+def _split_artists(value):
+    """Split a collaboration credit string into individual artist names."""
+    cleaned = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value), flags=re.IGNORECASE)
+    parts = [part.strip() for part in re.split(r"[,&]+", cleaned)]
+    seen = []
+    seen_keys = set()
+    for part in parts:
+        key = _normalize(part)
+        if key and key not in seen_keys:
+            seen_keys.add(key)
+            seen.append(part)
+    return seen
+
+
+def _core_title(value):
+    """Normalize a title while stripping parenthetical edition/film tags."""
+    stripped = re.sub(r"[\(\[].*?[\)\]]", " ", _text(value))
+    core = _normalize(stripped)
+    return core or _normalize(value)
 
 
 def _artist_tokens(value):
@@ -42,7 +67,7 @@ def _artist_tokens(value):
     # comma-separated credit string to be identical.
     value = re.sub(r"\b(feat(?:uring)?|ft)\.?\b", ",", _text(value).lower())
     return {
-        token for token in re.findall(r"[a-z0-9]+", value)
+        token for token in re.findall(r"[^\W_]+", value, flags=re.UNICODE)
         if len(token) > 1 and token not in {"the", "and"}
     }
 
@@ -54,56 +79,145 @@ def _number(value):
         return 0.0
 
 
-def _song_from_raw(raw):
-    if not isinstance(raw, dict):
-        return None
-    song = catalog_song(raw)
-    if not song:
-        return None
-    more = raw.get("more_info") if isinstance(raw.get("more_info"), dict) else {}
-    song.update({
-        "language": _text(raw.get("language") or more.get("language")),
-        "genre": _text(
-            raw.get("genre") or raw.get("genres") or raw.get("category")
-            or more.get("genre") or more.get("genres") or more.get("category")
-        ),
-        "category": _text(
-            raw.get("genre") or raw.get("genres") or raw.get("category")
-            or more.get("genre") or more.get("genres") or more.get("category")
-        ),
-        "tempo": _number(raw.get("tempo") or more.get("tempo") or more.get("bpm")),
-        "popularity": _number(raw.get("play_count") or raw.get("playcount")),
-    })
-    return song
+def _walk(value, key):
+    if isinstance(value, dict):
+        if key in value:
+            yield value[key]
+        for child in value.values():
+            yield from _walk(child, key)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _walk(child, key)
+
+
+def _renderer_text(value):
+    if not isinstance(value, dict):
+        return _text(value)
+    runs = value.get("runs")
+    if isinstance(runs, list):
+        return "".join(_text(run.get("text")) for run in runs if isinstance(run, dict))
+    return _text(value.get("simpleText"))
+
+
+def _column_text(column):
+    if not isinstance(column, dict):
+        return ""
+    renderer = (
+        column.get("musicResponsiveListItemFlexColumnRenderer")
+        or column.get("musicResponsiveListItemFixedColumnRenderer")
+    )
+    return _renderer_text(renderer.get("text")) if isinstance(renderer, dict) else ""
+
+
+def _find_video_id(item):
+    playlist = item.get("playlistItemData")
+    if isinstance(playlist, dict) and playlist.get("videoId"):
+        return _text(playlist.get("videoId"))
+    for endpoint in _walk(item, "watchEndpoint"):
+        video_id = _text(endpoint.get("videoId"))
+        if video_id:
+            return video_id
+    return ""
+
+
+def _thumbnail_url(value):
+    for thumbnail in _walk(value, "thumbnails"):
+        if isinstance(thumbnail, list):
+            urls = [_text(row.get("url")) for row in thumbnail if isinstance(row, dict)]
+            urls = [url for url in urls if url]
+            if urls:
+                return urls[-1]
+    return ""
+
+
+def _duration_seconds(value):
+    parts = _text(value).split(":")
+    try:
+        numbers = [int(part) for part in parts]
+        if len(numbers) == 2:
+            return numbers[0] * 60 + numbers[1]
+        if len(numbers) == 3:
+            return numbers[0] * 3600 + numbers[1] * 60 + numbers[2]
+    except (TypeError, ValueError):
+        pass
+    return 0
 
 
 def _fetch_candidates(query, page=1):
+    """Search YouTube Music WEB_REMIX and normalize song result renderers.
+
+    This endpoint is undocumented and may change. It returns metadata only;
+    audio stream resolution remains a client-side playback concern.
+    """
     if not query:
         return []
     try:
-        response = requests.get(
-            JIOSAAVN_URL,
-            params={
-                "__call": "search.getResults",
-                "q": query,
-                "n": RESULTS_PER_QUERY,
-                "p": max(1, int(page)),
-                "_format": "json",
-                "_marker": "0",
-                "cc": "in",
-                "ctx": "web6dot0",
-                "api_version": "4",
+        from datetime import datetime
+
+        date = datetime.now().strftime("%Y%m%d")
+        response = requests.post(
+            YOUTUBE_MUSIC_URL,
+            params={"alt": "json", "key": YOUTUBE_MUSIC_API_KEY},
+            json={
+                "context": {
+                    "client": {
+                        "clientName": "WEB_REMIX",
+                        "clientVersion": f"1.{date}.01.00",
+                        "hl": "en",
+                        "gl": "IN",
+                    },
+                    "user": {},
+                },
+                "query": query,
+                "params": "EgWKAQIIAWoMEA4QChADEAQQCRAF",
             },
-            headers={"User-Agent": "Mozilla/5.0"},
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Origin": "https://music.youtube.com",
+                "Content-Type": "application/json",
+                "Accept": "*/*",
+            },
             timeout=REQUEST_TIMEOUT,
         )
         response.raise_for_status()
         data = response.json()
-        rows = data.get("results", []) if isinstance(data, dict) else []
-        if not isinstance(rows, list) and isinstance(data.get("songs"), dict):
-            rows = data["songs"].get("data", [])
-        return [song for raw in rows if (song := _song_from_raw(raw))]
-    except (requests.RequestException, ValueError, TypeError):
+        results = []
+        seen = set()
+        for item in _walk(data, "musicResponsiveListItemRenderer"):
+            video_id = _find_video_id(item)
+            if not video_id or video_id in seen:
+                continue
+            columns = item.get("flexColumns") or []
+            title = _column_text(columns[0]) if columns else ""
+            subtitle = _column_text(columns[1]) if len(columns) > 1 else ""
+            if not title:
+                continue
+            parts = [part.strip() for part in subtitle.split("•") if part.strip()]
+            artist = parts[0] if parts else "Unknown Artist"
+            album = parts[1] if len(parts) > 1 else ""
+            fixed = item.get("fixedColumns") or []
+            duration = _column_text(fixed[0]) if fixed else ""
+            song = {
+                "id": f"ytm:{video_id}",
+                "title": title,
+                "artist": artist,
+                "album": album,
+                "image_url": _thumbnail_url(item),
+                "media_url": "",
+                "language": "",
+                "genre": "YouTube Music",
+                "category": "YouTube Music",
+                "tempo": 0,
+                "popularity": 0,
+                "duration_seconds": _duration_seconds(duration),
+            }
+            results.append(song)
+            seen.add(video_id)
+            if len(results) >= RESULTS_PER_QUERY:
+                break
+        return results
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        logger.exception("YouTube Music discovery failed for query: %s", query)
         return []
 
 
@@ -116,7 +230,7 @@ def _recommendation_reset_at(user):
         return None
 
 
-def _taste_queries(user, current):
+def _taste_queries(user, current, preference_weight=0.20):
     reset_at = _recommendation_reset_at(user)
     history_qs = ListeningHistory.objects.filter(user=user)
     likes_qs = LikedSong.objects.filter(user=user)
@@ -153,8 +267,8 @@ def _taste_queries(user, current):
         # Skipped-heavy tracks should not become discovery queries merely
         # because they are recent. Keep only positive listening affinity.
         if weight > 0:
-            if row.artist:
-                artists[_text(row.artist)] += weight
+            for artist_name in _split_artists(row.artist):
+                artists[artist_name] += weight
             genre = _text(metadata.get("genre") or metadata.get("category"))
             language = _text(metadata.get("language"))
             if genre:
@@ -164,8 +278,8 @@ def _taste_queries(user, current):
 
     for row in likes:
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
-        if row.artist:
-            artists[_text(row.artist)] += 2.5
+        for artist_name in _split_artists(row.artist):
+            artists[artist_name] += 2.5
         genre = _text(metadata.get("genre") or metadata.get("category"))
         language = _text(metadata.get("language"))
         if genre:
@@ -181,33 +295,59 @@ def _taste_queries(user, current):
             queries.append(value)
 
     current_artist = _text(current.get("artist"))
+    current_artists = _split_artists(current_artist)
+    preferred_artists = []
+    preferred_languages = []
+    if user and user.is_authenticated:
+        try:
+            preferred_artists = list(user.profile.preferred_artists or [])
+            preferred_languages = list(user.profile.preferred_languages or [])
+        except UserProfile.DoesNotExist:
+            pass
     # Discovery is deliberately anchored to artist, genre and language.
     # Searching the active title causes covers/renditions and unrelated songs
     # with similar names to dominate the queue.
-    add(current_artist)
+    for artist_name in current_artists[:2]:
+        add(artist_name)
+    if len(current_artists) <= 1:
+        add(current_artist)
+    # Keep onboarding preferences in the discovery pool, but do not let them
+    # crowd out artists and styles learned from actual listening behaviour.
+    preferred_artist_limit = 4 if preference_weight >= 0.5 else 2
+    preferred_language_limit = 3 if preference_weight >= 0.5 else 2
+    for artist_name in preferred_artists[:preferred_artist_limit]:
+        add(artist_name)
+    for lang in preferred_languages[:preferred_language_limit]:
+        add(f"{lang} songs")
     current_genre = _text(current.get("genre") or current.get("category"))
     current_language = _text(current.get("language"))
     if current_genre:
         add(current_genre + " music")
-    if current_artist and current_language:
-        add(current_artist + " " + current_language + " songs")
-    for value, _ in artists.most_common(3):
+    primary_artist = current_artists[0] if current_artists else current_artist
+    if primary_artist and current_language:
+        add(primary_artist + " " + current_language + " songs")
+    # Historical signals are the primary source for Loopin Mix discovery.
+    # Language is included here as well as in profile preferences so the Mix
+    # can learn a listener's language habits even without onboarding choices.
+    for value, _ in artists.most_common(4):
         add(value)
     for value, _ in genres.most_common(2):
         add(value + " music")
-    # Do not use language-only or trending searches for recommendations.
+    for value, _ in languages.most_common(2):
+        add(value + " songs")
+    # Do not use language-only or trending searches for regular recommendations.
     # They repeatedly return the same chart-heavy pool regardless of taste.
     return queries[:MAX_DISCOVERY_QUERIES]
 
 
-def _discover(user, current, supplied):
+def _discover(user, current, supplied, preference_weight=0.20):
     candidates = {}
     for item in supplied:
         if isinstance(item, dict) and _text(item.get("id")):
             candidates[_text(item["id"])] = dict(item)
 
     if user and user.is_authenticated:
-        queries = _taste_queries(user, current)
+        queries = _taste_queries(user, current, preference_weight=preference_weight)
         # Include a small familiar pool so liked tracks can reappear without
         # depending on a provider text search to rediscover their exact IDs.
         liked_rows_qs = LikedSong.objects.filter(user=user)
@@ -231,30 +371,26 @@ def _discover(user, current, supplied):
         # guests searched only generic trending music, which the strict
         # current-track filter then rejected almost entirely.
         queries = []
-        current_artist = _text(current.get("artist"))
-        for value in (
-            current.get("artist"),
+        for artist_name in _split_artists(current.get("artist"))[:2]:
+            if _normalize(artist_name) not in {_normalize(item) for item in queries}:
+                queries.append(artist_name)
+        genre_query = (
             (str(current.get("genre") or current.get("category")).strip() + " music")
-                if current.get("genre") or current.get("category") else "",
-        ):
-            value = _text(value)
-            if value and _normalize(value) not in {_normalize(item) for item in queries}:
-                queries.append(value)
+            if current.get("genre") or current.get("category") else ""
+        )
+        if genre_query and _normalize(genre_query) not in {_normalize(item) for item in queries}:
+            queries.append(genre_query)
         queries = queries[:MAX_DISCOVERY_QUERIES]
-    # JioSaavn's first page is stable and chart-heavy. Rotate pages by queue
-    # generation so repeated refills explore different candidates predictably.
-    generation_index = (
-        ListeningEvent.objects.filter(user=user, event_type="queue_generate").count()
-        if user and user.is_authenticated else timezone.now().timetuple().tm_yday
-    )
-    page_by_query = {
-        query: ((generation_index + index) % 4) + 1
-        for index, query in enumerate(queries)
-    }
+    # When Discover is opened with an empty seed and no taste signals yet
+    # (guests or brand-new accounts), fall back to general discovery queries.
+    if not queries and not any(_text(current.get(k)) for k in ("id", "title", "artist", "genre", "category")):
+        queries = ["top hits", "trending songs"]
+    # WEB_REMIX search does not expose a stable page-number parameter.
+    # Keep provider calls bounded and vary query seeds using listening taste.
     # A fixed worker cap bounds latency and avoids serial provider round-trips.
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {
-            pool.submit(_fetch_candidates, query, page_by_query[query]): query
+            pool.submit(_fetch_candidates, query): query
             for query in queries
         }
         for future in as_completed(futures):
@@ -265,8 +401,8 @@ def _discover(user, current, supplied):
                 logger.exception("Recommendation discovery query failed: %s", query)
                 continue
             logger.info(
-                "Recommendation discovery query returned %d tracks: %s (page %d)",
-                len(rows), query, page_by_query[query]
+                "YouTube Music discovery query returned %d tracks: %s",
+                len(rows), query
             )
             for song in rows:
                 song_id = _text(song.get("id"))
@@ -330,26 +466,22 @@ def _blocked_songs(user, queue, current):
     return unique
 
 
-def _rank(user, candidates, current, limit):
+def _rank(user, candidates, current, limit, preference_weight=0.20):
     history = []
     likes = []
-    dislikes = set()
     if user and user.is_authenticated:
         reset_at = _recommendation_reset_at(user)
         history_qs = ListeningHistory.objects.filter(user=user)
         likes_qs = LikedSong.objects.filter(user=user)
-        dislikes_qs = ListeningEvent.objects.filter(user=user, event_type="dislike")
         if reset_at:
             history_qs = history_qs.filter(last_played_at__gt=reset_at)
             likes_qs = likes_qs.filter(liked_at__gt=reset_at)
-            dislikes_qs = dislikes_qs.filter(created_at__gt=reset_at)
         history = list(
             history_qs.only("song_id", "artist", "play_count", "completion_count", "skip_count",
                             "early_skip_count", "late_skip_count", "metadata", "last_played_at")
             .order_by("-last_played_at")[:300]
         )
         likes = list(likes_qs.only("song_id", "artist", "metadata")[:150])
-        dislikes = set(dislikes_qs.values_list("song_id", flat=True).distinct())
 
     artist_score, genre_score, language_score = Counter(), Counter(), Counter()
     short_artist_score, short_genre_score, short_language_score = Counter(), Counter(), Counter()
@@ -371,19 +503,17 @@ def _rank(user, candidates, current, limit):
         weight = signal * recency
         short_weight = signal * (0.5 ** (age / 1.5))
         artist = _normalize(row.artist)
+        artist_parts = [_normalize(a) for a in _split_artists(row.artist) if _normalize(a)]
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
-        if artist:
-            artist_score[artist] += weight
+        for part in artist_parts or ([artist] if artist else []):
+            artist_score[part] += weight
+            short_artist_score[part] += short_weight
         if genre:
             genre_score[genre] += weight
-        if language:
-            language_score[language] += weight
-        if artist:
-            short_artist_score[artist] += short_weight
-        if genre:
             short_genre_score[genre] += short_weight
         if language:
+            language_score[language] += weight
             short_language_score[language] += short_weight
         seen[row.song_id] += row.play_count
         last_played[row.song_id] = age
@@ -393,8 +523,9 @@ def _rank(user, candidates, current, limit):
         metadata = row.metadata if isinstance(row.metadata, dict) else {}
         # A like indicates a broad preference for an artist/style; it should
         # never make the exact liked track dominate the next-up queue.
-        if row.artist:
-            artist_score[_normalize(row.artist)] += 2.5
+        for part in (_normalize(a) for a in _split_artists(row.artist)):
+            if part:
+                artist_score[part] += 2.5
         genre = _normalize(metadata.get("genre") or metadata.get("category"))
         language = _normalize(metadata.get("language"))
         if genre:
@@ -407,16 +538,46 @@ def _rank(user, candidates, current, limit):
     current_genre = _normalize(current.get("genre") or current.get("category"))
     current_language = _normalize(current.get("language"))
     current_tempo = _number(current.get("tempo"))
+    preferred_languages = []
+    preferred_artists = set()
+    if user and user.is_authenticated:
+        try:
+            profile = user.profile
+            preferred_languages = [
+                _normalize(value) for value in (profile.preferred_languages or [])
+                if _normalize(value)
+            ]
+            preferred_artists = {
+                _normalize(value) for value in (profile.preferred_artists or [])
+                if _normalize(value)
+            }
+        except UserProfile.DoesNotExist:
+            pass
 
     ranked = []
     seen_ids = set()
+    seen_tracks = {}
     current_devotional = _is_devotional(current)
     rejected_category_mismatch = 0
     for song in candidates:
         song_id = _text(song.get("id"))
-        if not song_id or song_id in seen_ids or song_id in dislikes:
+        if not song_id or song_id in seen_ids:
             continue
         seen_ids.add(song_id)
+
+        # Deduplicate compilation re-uploads / alternate editions of the same
+        # recording (different YouTube video IDs, same song and artist).
+        core_title = _core_title(song.get("title"))
+        candidate_artist_tokens = _artist_tokens(song.get("artist"))
+        if core_title:
+            prior_artists = seen_tracks.get(core_title, [])
+            if any(
+                (candidate_artist_tokens and prior and bool(candidate_artist_tokens & prior))
+                or (not candidate_artist_tokens and not prior)
+                for prior in prior_artists
+            ):
+                continue
+            seen_tracks.setdefault(core_title, []).append(candidate_artist_tokens)
 
         # Keep devotional and non-devotional listening sessions separate.
         # A negative score penalty is not sufficient: strong artist/taste
@@ -488,8 +649,10 @@ def _rank(user, candidates, current, limit):
         # allow a candidate supported by the listener's established taste to
         # act as a fallback when provider metadata is incomplete. A fresh
         # account still requires a real current-track connection.
+        artist_parts = [_normalize(a) for a in _split_artists(song.get("artist")) if _normalize(a)]
         taste_match = bool(
-            (artist and artist_score[artist] > 0)
+            any(artist_score[part] > 0 for part in artist_parts)
+            or (artist and artist_score[artist] > 0)
             or (genre and genre_score[genre] > 0)
         )
         # Language is a compatibility filter, not a relevance signal by
@@ -499,17 +662,24 @@ def _rank(user, candidates, current, limit):
             continue
 
         # Normalised 40/30/10/20 blend: taste, current context, discovery, trending.
-        artist_affinity = max(0.0, artist_score[artist])
+        artist_affinity = max(
+            [0.0, artist_score[artist], *(artist_score[part] for part in artist_parts)]
+        )
+        short_artist_affinity = max(
+            [0.0, short_artist_score[artist], *(short_artist_score[part] for part in artist_parts)]
+        )
         genre_affinity = max(0.0, genre_score[genre])
         language_affinity = max(0.0, language_score[language])
         # Language is compatibility metadata, not personal taste evidence.
         taste_score = (
-            0.65 * (1.0 - math.exp(-artist_affinity / 4.0))
-            + 0.35 * (1.0 - math.exp(-genre_affinity / 6.0))
+            0.55 * (1.0 - math.exp(-artist_affinity / 4.0))
+            + 0.30 * (1.0 - math.exp(-genre_affinity / 6.0))
+            + 0.15 * (1.0 - math.exp(-language_affinity / 5.0))
         )
         short_affinity = (
-            0.65 * (1.0 - math.exp(-max(0.0, short_artist_score[artist]) / 3.0))
-            + 0.35 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
+            0.55 * (1.0 - math.exp(-short_artist_affinity / 3.0))
+            + 0.30 * (1.0 - math.exp(-max(0.0, short_genre_score[genre]) / 4.0))
+            + 0.15 * (1.0 - math.exp(-max(0.0, short_language_score[language]) / 4.0))
         )
 
         context_score = 0.0
@@ -561,12 +731,39 @@ def _rank(user, candidates, current, limit):
             -0.22 if current_language and language and language != current_language
             else 0.0
         )
-        score = (
+        lang_pref_score = (
+            max(0.15, 1.0 - preferred_languages.index(language) * 0.3)
+            if language in preferred_languages
+            else 0.0
+        )
+        artist_pref_score = (
+            1.0
+            if (
+                artist in preferred_artists
+                or any(
+                    _normalize(part) in preferred_artists
+                    for part in _split_artists(song.get("artist"))
+                )
+            )
+            else 0.0
+        )
+        if preferred_languages and preferred_artists:
+            preference_score = 0.55 * lang_pref_score + 0.45 * artist_pref_score
+        elif preferred_languages:
+            preference_score = lang_pref_score
+        elif preferred_artists:
+            preference_score = artist_pref_score
+        else:
+            preference_score = 0.0
+
+        base_score = (
             0.30 * taste_score + 0.30 * context_score + 0.20 * short_affinity
             + 0.12 * discovery_score + 0.03 * trending_score
-            + category_adjustment + album_continuity + language_adjustment + familiar_bonus
-            - recent_play_penalty - frequency_penalty
+            + category_adjustment + album_continuity + language_adjustment
+            + familiar_bonus - recent_play_penalty - frequency_penalty
         )
+        pref_weight = max(0.0, min(1.0, float(preference_weight)))
+        score = (1.0 - pref_weight) * base_score + pref_weight * preference_score
         ranked.append((score, song))
 
     if rejected_category_mismatch:
@@ -594,7 +791,7 @@ def _rank(user, candidates, current, limit):
             break
 
     # If strict diversity still leaves a short queue, relax artist diversity
-    # only. Never exceed two tracks from the same album; dislikes remain blocked.
+    # only. Never exceed two tracks from the same album.
     if len(selected) < limit:
         selected_ids = {_text(song.get("id")) for song in selected}
         for _, song in ranked:
@@ -618,7 +815,7 @@ def _rank(user, candidates, current, limit):
     return selected
 
 
-def build_recommendations(user, current, queue, supplied_candidates, limit):
+def build_recommendations(user, current, queue, supplied_candidates, limit, preference_weight=0.20):
     current = current if isinstance(current, dict) else {}
     if is_blocked_album(current.get('album')):
         logger.info('Recommendation seed rejected: blocked album %s', _text(current.get('album')))
@@ -626,7 +823,7 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
     queue = queue if isinstance(queue, list) else []
     supplied_candidates = supplied_candidates if isinstance(supplied_candidates, list) else []
 
-    candidates = _discover(user, current, supplied_candidates)
+    candidates = _discover(user, current, supplied_candidates, preference_weight=preference_weight)
     blocked = _blocked_songs(user, queue, current)
     filtered = [
         song for song in candidates
@@ -635,7 +832,7 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
         and _text(song.get("id"))
         and not any(_is_same_track(song, blocked_song) for blocked_song in blocked)
     ]
-    ranked = _rank(user, filtered, current, limit)
+    ranked = _rank(user, filtered, current, limit, preference_weight=preference_weight)
     # Discovery provenance is internal ranking metadata, not public song data.
     for song in ranked:
         song.pop("_discovery_queries", None)
@@ -645,3 +842,169 @@ def build_recommendations(user, current, queue, supplied_candidates, limit):
         _text(current.get("title"))[:80],
     )
     return ranked
+
+
+def _mix_artist_keys(song):
+    """Return normalized artist credits used by the Mix diversity pass."""
+    parts = [_normalize(part) for part in _split_artists(song.get("artist"))]
+    parts = list(dict.fromkeys(part for part in parts if part))
+    if parts:
+        return parts
+    song_id = _text(song.get("id"))
+    return [f"unknown:{song_id}"] if song_id else []
+
+
+def _diversify_personal_mix(songs, limit):
+    """Interleave artist buckets while preserving each artist's ranked order."""
+    buckets = {}
+    seen_ids = set()
+    for song in songs:
+        if not isinstance(song, dict):
+            continue
+        song_id = _text(song.get("id"))
+        if not song_id or song_id in seen_ids:
+            continue
+        seen_ids.add(song_id)
+        artist_keys = _mix_artist_keys(song)
+        bucket_key = artist_keys[0] if artist_keys else f"unknown:{song_id}"
+        buckets.setdefault(bucket_key, []).append(song)
+
+    selected = []
+    selected_ids = set()
+    artist_counts = Counter()
+    album_counts = Counter()
+    def fill_with_artist_cap(max_per_artist):
+        # Each pass gets fresh cursors so candidates skipped by the strict
+        # artist cap can be reconsidered by the relaxed fallback pass.
+        cursors = {key: 0 for key in buckets}
+        made_progress = True
+        while made_progress and len(selected) < limit:
+            made_progress = False
+            for bucket_key, bucket in buckets.items():
+                if len(selected) >= limit:
+                    break
+                while cursors[bucket_key] < len(bucket):
+                    song = bucket[cursors[bucket_key]]
+                    cursors[bucket_key] += 1
+                    song_id = _text(song.get("id"))
+                    if not song_id or song_id in selected_ids:
+                        continue
+                    artist_keys = _mix_artist_keys(song)
+                    album_key = _normalize(song.get("album"))
+                    if any(artist_counts[key] >= max_per_artist for key in artist_keys):
+                        continue
+                    if album_key and album_counts[album_key] >= 2:
+                        continue
+
+                    selected.append(song)
+                    selected_ids.add(song_id)
+                    for key in artist_keys:
+                        artist_counts[key] += 1
+                    if album_key:
+                        album_counts[album_key] += 1
+                    made_progress = True
+                    break
+
+    # First pass strongly favours variety. If the catalogue is too narrow,
+    # relax the artist cap while keeping the two-per-album limit.
+    fill_with_artist_cap(3)
+    if len(selected) < limit:
+        fill_with_artist_cap(5)
+    return selected[:limit]
+
+
+def build_personal_mix(user, limit=25):
+    """Build a history-led, diverse playable collection for Loopin Mix."""
+    requested = max(1, min(int(limit), 50))
+    # Fetch a wider ranked pool so the diversity pass can replace same-artist
+    # results instead of returning a short Mix.
+    candidate_limit = min(50, max(requested, requested * 2))
+    songs = build_recommendations(
+        user,
+        {},
+        [],
+        [],
+        candidate_limit,
+        # Actual listening behaviour gets 65%; onboarding preferences get 35%.
+        preference_weight=0.35,
+    )
+    return _diversify_personal_mix(songs, requested)
+
+
+def build_repeat_playlist(user, limit=25):
+    """Build a shuffled collection of previously heard & loved songs."""
+    if not user or not user.is_authenticated:
+        return []
+
+    reset_at = _recommendation_reset_at(user)
+    history_qs = ListeningHistory.objects.filter(user=user, play_count__gte=1)
+    likes_qs = LikedSong.objects.filter(user=user)
+    if reset_at:
+        history_qs = history_qs.filter(last_played_at__gt=reset_at)
+        likes_qs = likes_qs.filter(liked_at__gt=reset_at)
+
+    pool = {}
+
+    for row in history_qs.order_by("-play_count", "-last_played_at")[:150]:
+        song_id = _text(row.song_id)
+        if not song_id or is_blocked_album(row.album):
+            continue
+        # Skip tracks the user almost always skips early unless they also completed them.
+        early_skips = getattr(row, "early_skip_count", 0)
+        if early_skips > row.play_count and row.completion_count == 0:
+            continue
+        metadata = row.metadata if isinstance(row.metadata, dict) else {}
+        affinity = (
+            min(row.play_count, 20)
+            + min(row.completion_count, 10) * 1.5
+            - min(early_skips, 8) * 1.5
+        )
+        if affinity <= 0:
+            continue
+        pool[song_id] = {
+            "id": song_id,
+            "title": _text(row.title) or "Unknown Track",
+            "artist": _text(row.artist) or "Unknown Artist",
+            "album": _text(row.album),
+            "image_url": _text(row.image_url or metadata.get("image_url")),
+            "media_url": "",
+            "language": _text(metadata.get("language")),
+            "genre": _text(metadata.get("genre") or metadata.get("category")),
+            "tempo": _number(metadata.get("tempo")),
+            "_weight": max(0.5, affinity),
+        }
+
+    for row in likes_qs.order_by("-liked_at")[:80]:
+        song_id = _text(row.song_id)
+        if not song_id or is_blocked_album(row.album):
+            continue
+        metadata = row.metadata if isinstance(row.metadata, dict) else {}
+        existing = pool.get(song_id)
+        if existing:
+            existing["_weight"] += 4.0
+        else:
+            pool[song_id] = {
+                "id": song_id,
+                "title": _text(row.title) or "Unknown Track",
+                "artist": _text(row.artist) or "Unknown Artist",
+                "album": _text(row.album),
+                "image_url": _text(row.image_url or metadata.get("image_url")),
+                "media_url": "",
+                "language": _text(metadata.get("language")),
+                "genre": _text(metadata.get("genre") or metadata.get("category")),
+                "tempo": _number(metadata.get("tempo")),
+                "_weight": 5.0,
+            }
+
+    if not pool:
+        return []
+
+    # Weighted shuffle: pick tracks with probability proportional to affinity
+    # so loved/replayed tracks surface often while every tap feels freshly shuffled.
+    items = list(pool.values())
+    scored = [
+        (random.random() ** (1.0 / max(0.5, item.pop("_weight", 1.0))), item)
+        for item in items
+    ]
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [song for _, song in scored[:limit]]

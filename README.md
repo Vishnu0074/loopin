@@ -27,4 +27,4 @@ use their existing audio background integrations.
 
 ## High-resolution artwork
 
-JioSaavn search results normalize known thumbnail URLs to the 500×500 cover variant when the provider exposes size variants. UI components should use the normalized `Song.imageUrl` and provide a fallback for unavailable artwork.
+YouTube Music search results provide artwork thumbnails. Loopin stores the normalized artwork URL and provider video ID as metadata; playable stream URLs are resolved on demand and are not durable identifiers.

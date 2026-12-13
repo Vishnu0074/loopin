@@ -901,7 +901,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         child: Image.network(
           song.imageUrl,
           fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
+          filterQuality: FilterQuality.high,
           errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
         ),
       ),
@@ -2628,9 +2628,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                         width: labelSize,
                         height: labelSize,
                         fit: BoxFit.cover,
-                        filterQuality: kIsWeb
-                            ? FilterQuality.low
-                            : FilterQuality.medium,
+                        filterQuality: FilterQuality.high,
                         errorBuilder: (_, __, ___) => Container(
                           width: labelSize,
                           height: labelSize,
@@ -3065,7 +3063,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           Image.network(
             song.imageUrl,
             fit: BoxFit.cover,
-            filterQuality: FilterQuality.low,
+            filterQuality: FilterQuality.high,
             errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
           )
         else
@@ -3074,7 +3072,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
             child: Image.network(
               song.imageUrl,
               fit: BoxFit.cover,
-              filterQuality: FilterQuality.medium,
+              filterQuality: FilterQuality.high,
               errorBuilder: (_, __, ___) =>
                   const ColoredBox(color: Colors.black),
             ),

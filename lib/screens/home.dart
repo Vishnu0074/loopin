@@ -1290,10 +1290,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               final artist = item['artist']?.toString() ?? 'Unknown artist';
               final id =
                   item['song_id']?.toString() ?? item['id']?.toString() ?? '';
-              final imageUrl =
-                  item['image_url']?.toString() ??
-                  item['imageUrl']?.toString() ??
-                  '';
+              final imageUrl = Song.highQualityArtworkUrl(
+                item['image_url']?.toString() ?? item['imageUrl']?.toString(),
+              );
               final plays = (item['plays'] as num?)?.toInt() ?? 0;
               final rawMedia = item['media_url']?.toString() ?? '';
               final song = Song(
@@ -1635,8 +1634,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final artist = item['artist']?.toString() ?? '';
       final plays = item['plays']?.toString() ?? '0';
       final id = item['song_id']?.toString() ?? item['id']?.toString() ?? '';
-      final imageUrl =
-          item['image_url']?.toString() ?? item['imageUrl']?.toString() ?? '';
+      final imageUrl = Song.highQualityArtworkUrl(
+        item['image_url']?.toString() ?? item['imageUrl']?.toString(),
+      );
       final rawMedia = item['media_url']?.toString() ?? '';
       final song = Song(
         id: id.isNotEmpty ? id : 'top_${title.hashCode}',
@@ -2830,7 +2830,7 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
         height: double.infinity,
         fit: BoxFit.cover,
         alignment: Alignment.center,
-        filterQuality: FilterQuality.medium,
+        filterQuality: FilterQuality.high,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return _placeholder();

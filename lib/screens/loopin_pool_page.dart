@@ -183,7 +183,7 @@ class _LoopinPoolPageState extends State<LoopinPoolPage> {
     title: row['title']?.toString() ?? 'Unknown Title',
     artist: row['artist']?.toString() ?? 'Unknown Artist',
     album: row['album']?.toString(),
-    imageUrl: row['image_url']?.toString() ?? '',
+    imageUrl: Song.highQualityArtworkUrl(row['image_url']?.toString()),
     mediaUrl: '',
   );
 

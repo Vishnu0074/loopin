@@ -13,6 +13,39 @@ class Song {
   final String? genre;
   final String? lyricsId;
 
+  /// Requests a larger rendition from image CDNs that support URL resizing.
+  /// This changes only artwork URLs; it never downloads or stores image bytes.
+  static String highQualityArtworkUrl(String? value) {
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) return '';
+
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !uri.hasAuthority) return raw;
+
+    final host = uri.host.toLowerCase();
+    if (host.endsWith('googleusercontent.com')) {
+      final resizedPath = uri.path.replaceFirstMapped(
+        RegExp(r'=(?:w\d+-h\d+|s\d+)(-[a-z0-9-]+)?$'),
+        (match) => '=w1200-h1200${match.group(1) ?? ''}',
+      );
+      if (resizedPath != uri.path) {
+        return uri.replace(path: resizedPath).toString();
+      }
+    }
+
+    final width = int.tryParse(uri.queryParameters['w'] ?? '');
+    final height = int.tryParse(uri.queryParameters['h'] ?? '');
+    if (width != null && height != null && (width < 1200 || height < 1200)) {
+      return uri.replace(queryParameters: {
+        ...uri.queryParameters,
+        'w': '1200',
+        'h': '1200',
+      }).toString();
+    }
+
+    return raw;
+  }
+
   static bool isBlockedAlbum(String? album) {
     final normalized = (album ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
     return normalized == 'top trending love songs';
@@ -57,7 +90,7 @@ class Song {
       title: json['title']?.toString() ?? 'Unknown Title',
       artist: json['artist']?.toString() ?? 'Unknown Artist',
       subtitle: json['subtitle']?.toString(),
-      imageUrl: json['image_url']?.toString() ?? '',
+      imageUrl: highQualityArtworkUrl(json['image_url']?.toString()),
       mediaUrl: rawMedia.contains('/catalog/music/stream/') ? '' : rawMedia,
       album: json['album']?.toString(),
       isrc: json['isrc']?.toString(),

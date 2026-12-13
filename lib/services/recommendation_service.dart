@@ -92,7 +92,7 @@ class RecommendationService {
           id: row['song_id']?.toString() ?? '',
           title: row['title']?.toString() ?? '',
           artist: row['artist']?.toString() ?? 'Unknown Artist',
-          imageUrl: row['image_url']?.toString() ?? '',
+          imageUrl: Song.highQualityArtworkUrl(row['image_url']?.toString()),
           mediaUrl: '',
         ))
         .where((song) => song.id.isNotEmpty && song.title.isNotEmpty)
@@ -190,7 +190,7 @@ class RecommendationService {
       title: row['title']?.toString() ?? '',
       artist: row['artist']?.toString() ?? 'Unknown Artist',
       album: row['album']?.toString(),
-      imageUrl: row['cover_image']?.toString() ?? '',
+      imageUrl: Song.highQualityArtworkUrl(row['cover_image']?.toString()),
       mediaUrl: '',
       durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
       language: row['language']?.toString(),

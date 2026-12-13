@@ -88,8 +88,9 @@ class PlaylistService {
                 artist: item['artist']?.toString() ?? 'Unknown Artist',
                 album: item['album']?.toString(),
                 subtitle: item['subtitle']?.toString(),
-                imageUrl: item['image_url']?.toString() ??
-                    item['cover_image']?.toString() ?? '',
+                imageUrl: Song.highQualityArtworkUrl(
+                  item['image_url']?.toString() ?? item['cover_image']?.toString(),
+                ),
                 mediaUrl: '',
                 durationSeconds:
                     (metadata['duration_seconds'] as num?)?.toInt(),
@@ -118,7 +119,7 @@ class PlaylistService {
           title: row['title']?.toString() ?? '',
           artist: row['artist']?.toString() ?? 'Unknown Artist',
           album: row['album']?.toString(),
-          imageUrl: row['image_url']?.toString() ?? '',
+          imageUrl: Song.highQualityArtworkUrl(row['image_url']?.toString()),
           mediaUrl: '',
         ))
         .where((song) => song.id.isNotEmpty)
@@ -326,8 +327,9 @@ class PlaylistService {
       artist: row['artist']?.toString() ?? 'Unknown Artist',
       album: row['album']?.toString(),
       subtitle: row['subtitle']?.toString(),
-      imageUrl: row['cover_image']?.toString() ??
-          row['image_url']?.toString() ?? '',
+      imageUrl: Song.highQualityArtworkUrl(
+        row['cover_image']?.toString() ?? row['image_url']?.toString(),
+      ),
       mediaUrl: '',
       durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
       language: row['language']?.toString(),
@@ -411,7 +413,7 @@ class PlaylistService {
           id: row['song_id']?.toString() ?? '',
           title: row['title']?.toString() ?? 'Unknown Title',
           artist: row['artist']?.toString() ?? 'Unknown Artist',
-          imageUrl: row['image_url']?.toString() ?? '',
+          imageUrl: Song.highQualityArtworkUrl(row['image_url']?.toString()),
           mediaUrl: '',
         ))
         .where((song) => song.id.isNotEmpty)

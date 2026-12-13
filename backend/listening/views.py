@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from catalog.views import service_disabled_response, service_is_enabled
-from catalog.music_api import BLOCKED_ALBUM_TITLE, is_blocked_album
+from catalog.policy import BLOCKED_ALBUM_TITLE, is_blocked_album
 from .models import AudioSettings, LikedSong, ListeningEvent, ListeningHistory
 from .serializers import AudioSettingsSerializer, LikedSongSerializer, ListeningEventSerializer
 

@@ -1,48 +1,49 @@
 # Loopin — YouTube Music Search
 
-## Goal
+## Provider
 
-Use YouTube / YouTube Music as Loopin's primary discovery provider. Search must not call JioSaavn or depend on the Django music catalogue.
+YouTube Music WEB_REMIX is Loopin's single music discovery/catalogue source. Flutter search and browse call `YouTubeMusicService` directly. The Django metadata search endpoint is retained only for the browser companion player.
 
-## Existing implementation
+## Implemented behavior
 
-- `lib/services/youtube_music_service.dart` — existing WEB_REMIX discovery client.
-- `lib/services/smart_search_service.dart` — currently combines YouTube Music discovery with the old Monochrome/JioSaavn catalogue. This hybrid behavior must be removed during the provider migration.
+- Search song results and video IDs.
+- Search artists, albums and playlists through entity renderers.
+- Browse entity pages and continuation tokens.
+- Autocomplete suggestions.
+- Normalize provider results to Loopin `Song` and `YouTubeMusicEntity` models.
+- Store provider IDs as `ytm:<videoId>`.
+- Resolve old saved track IDs by title/artist metadata search rather than treating old provider IDs as YouTube IDs.
+- Discover radio candidates through YouTube Music `next` / related-track responses.
+- Keep playback resolution separate from search metadata.
 
-## Required search behavior
-
-- Search songs and videos.
-- Search artists, albums and playlists.
-- Provide autocomplete suggestions.
-- Support browse pages and continuation tokens where available.
-- Parse provider metadata defensively.
-- Deduplicate by provider + video ID.
-- Handle unavailable, private, age-restricted and region-restricted content.
-- Keep search UI independent of the provider response schema.
-
-## Target flow
+## Data flow
 
 ```text
-Search UI
-   |
-   v
-MusicDiscoveryProvider
-   |
-   v
-YouTubeMusicService
-   |
-   v
-Normalized Loopin Song / MusicEntity models
-   |
-   +--> Local search history / library
-   |
-   +--> PlaybackProvider (separate contract)
+Flutter Search / Discover / Playlists / Pool
+                 |
+                 v
+         SmartSearchService
+                 |
+                 v
+        YouTubeMusicService
+          WEB_REMIX / InnerTube
+                 |
+                 v
+   Normalized Song + MusicEntity models
+                 |
+        +--------+--------+
+        |                 |
+        v                 v
+   Local library     Playback provider
+   and queue         (stream resolver)
 ```
 
-## Important
+## Important constraints
 
-A YouTube Music video ID is an identifier, not a playable media URL. Search and metadata APIs do not return a direct audio stream. Playback must use a separately selected playback integration appropriate to Android and Web.
+A video ID is not a playable media URL. Search returns metadata; Android resolves a fresh stream URL separately. The browser player uses the YouTube IFrame Player API instead of the Django stream proxy.
 
-Do not use JioSaavn as a fallback. If YouTube discovery fails, show a provider error/empty state and preserve the user's local library and queue.
+WEB_REMIX is undocumented and unstable. Do not add a JioSaavn fallback. If YouTube Music is unavailable, show an error/empty state and preserve the local library and queue.
 
-See [docs/YOUTUBE_MUSIC_MIGRATION.md](docs/YOUTUBE_MUSIC_MIGRATION.md) for official API references, playback options, data-retention/download restrictions, SimpMusic architecture research and the full migration checklist.
+Offline YouTube media caching is disabled. Store metadata and provider IDs, not copies of audiovisual content.
+
+See [docs/YOUTUBE_MUSIC_MIGRATION.md](docs/YOUTUBE_MUSIC_MIGRATION.md) for the full migration guide.

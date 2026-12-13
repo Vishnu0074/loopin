@@ -327,8 +327,9 @@ class PlaylistService {
       artist: row['artist']?.toString() ?? 'Unknown Artist',
       album: row['album']?.toString(),
       subtitle: row['subtitle']?.toString(),
-      imageUrl: row['cover_image']?.toString() ??
-          row['image_url']?.toString() ?? '',
+      imageUrl: Song.highQualityArtworkUrl(
+        row['cover_image']?.toString() ?? row['image_url']?.toString(),
+      ),
       mediaUrl: '',
       durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
       language: row['language']?.toString(),

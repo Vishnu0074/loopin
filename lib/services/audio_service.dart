@@ -2235,7 +2235,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       final queue = snapshot.queue.skip(snapshot.currentIndex).toList();
       if (queue.isEmpty) return;
       var currentSong = queue.first;
-      if (_playbackCache.readyPath(currentSong.id) == null) {
+      final localCopy = await LocalMusicStore()
+          .downloadedSongFor(currentSong.id)
+          .catchError((Object _) => null);
+      if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+        currentSong = localCopy;
+      } else if (_playbackCache.readyPath(currentSong.id) == null) {
         try {
           final freshUrl = await _resolvePlaybackUrl(
             currentSong,

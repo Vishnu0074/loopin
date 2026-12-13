@@ -387,3 +387,8 @@ This branch has not yet been validated with Flutter analysis/builds or Django te
 WEB_REMIX and direct stream extraction are unofficial and unstable. A successful stream resolution today is not a guarantee that the same client, format or URL will remain available. Direct stream URLs are short-lived; resolve them close to playback and retry on expiry. The web client deliberately uses the embedded player because browser direct-stream playback and cross-origin behavior are not dependable.
 
 **Offline YouTube media storage is intentionally disabled.** Do not re-enable it without prior written permission from YouTube or a separate, clearly licensed media source. Metadata, artwork URLs, playlist structure and queue state are separate from storing copies of audiovisual content.
+
+
+### Flutter Web playback caveat
+
+The Flutter Web app still shares the `just_audio` playback path and therefore attempts the direct stream resolver. This is not yet verified in a browser: `youtube_explode_dart` can encounter browser CORS restrictions when resolving YouTube pages/streams, and a server-side media proxy would add bandwidth and compliance concerns. The Django-hosted browser player is the current embedded-player path. A separate Flutter Web IFrame playback adapter is still required before claiming full Flutter Web playback parity.

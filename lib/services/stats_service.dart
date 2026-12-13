@@ -326,7 +326,9 @@ class StatsService {
           'last_active_date': dailyMinutes > 0 ? today : '',
           'streak_days':
               (remote['listening_streak_days'] as num?)?.toInt() ?? 0,
-          'last_active_hour_epoch': now.hour,
+          'last_active_hour_epoch': DateTime(
+            now.year, now.month, now.day, now.hour,
+          ).millisecondsSinceEpoch,
           'streak_hours':
               (remote['listening_streak_hours'] as num?)?.toInt() ?? 0,
           'song_plays': songPlays,

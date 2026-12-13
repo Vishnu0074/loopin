@@ -105,6 +105,11 @@ class PlaylistService {
     ]);
 
     try {
+      final remoteStats = await _api.get('/listening/stats/');
+      await StatsService().importRemoteStatsSnapshot(remoteStats);
+    } catch (_) {}
+
+    try {
       final historyResponse =
           await _api.get('/listening/history/?page=1&page_size=40');
       final historyRows = (historyResponse['items'] ??

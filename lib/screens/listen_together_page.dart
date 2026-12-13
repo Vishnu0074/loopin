@@ -12,7 +12,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/track_normalizer.dart';
 import '../services/youtube_music_service.dart';
 import '../theme/app_theme.dart';
@@ -27,7 +27,7 @@ class ListenTogetherPage extends StatefulWidget {
 
 class _ListenTogetherPageState extends State<ListenTogetherPage> {
   final _auth = AuthService();
-  final _api = MonochromeApi();
+  final _api = YouTubeMusicCatalog();
   final _audio = GlobalAudioService();
   final _codeInput = TextEditingController();
   final _searchInput = TextEditingController();

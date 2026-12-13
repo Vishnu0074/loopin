@@ -91,3 +91,26 @@ This branch has been edited remotely; Flutter analysis, Android/Web builds and d
 ## YouTube policy warning
 
 The current WEB_REMIX discovery and direct stream resolver are unofficial reverse-engineered integrations. Local caching does not make them an approved YouTube integration. YouTube's published Developer Policies prohibit scraping YouTube applications, accessing API Data through non-API technology, and background playback through YouTube API clients; they also restrict storing audiovisual copies and offline playback without prior written approval. The current SimpMusic-style provider path therefore carries material policy and service-availability risk and must not be described as an officially supported or policy-cleared production integration. See the [YouTube API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies).
+
+
+## Storage management and reinstall recovery
+
+The Settings page includes a Manage storage screen. It reports logical UTF-8 payload sizes for liked songs, playlist metadata and song lists, homepage cache, listening history and listening statistics. These are estimates of stored records, not the full SQLite file allocation or Android's total app-size figure. Download size and file count are queried from the shared media collection.
+
+### Portable backup
+
+- Export uses Android's Storage Access Framework `ACTION_CREATE_DOCUMENT`; the user chooses where to save `Loopin_Backup.json` (for example Documents, Downloads or removable storage).
+- Restore uses `ACTION_OPEN_DOCUMENT`; it validates the backup format/version before restoring likes, playlists, per-playlist song lists, homepage cache, history and local listening statistics.
+- Credentials and session tokens are not exported.
+- The backup is an ordinary JSON file controlled by the user. Copy it to cloud storage or another device if cross-device recovery is required.
+- The app-private SQLite database is deleted by Android on uninstall. The portable backup is the recovery mechanism; users must export it before uninstalling and restore it after reinstalling.
+
+### Audio file downloads
+
+The player overflow menu has a Download action for direct HTTPS audio files that the user owns or is licensed to save. Android writes these files through MediaStore into the shared `Music/Loopin` folder. It uses scoped storage and does not request broad file-management permissions. The folder's audio files remain in shared storage after the app is uninstalled.
+
+YouTube Music IDs (`ytm:<videoId>`) are deliberately rejected by the download action. The app does not extract or save YouTube-hosted streams as offline audio. This is separate from the app's metadata backup and avoids treating a temporary stream URL as a downloadable asset.
+
+### Play Protect and storage permissions
+
+The implementation does not add `MANAGE_EXTERNAL_STORAGE`, legacy broad external-storage permissions, or accessibility permissions. Backup uses the system document picker and audio writes use MediaStore's app-scoped shared-media access. This follows Android's scoped-storage model, but no implementation can guarantee that Play Protect will never flag an app; sideloaded apps may still be scanned. Distribution outside Play Store does not waive copyright or YouTube service restrictions.

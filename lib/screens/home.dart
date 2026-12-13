@@ -51,6 +51,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   static const _searchHistoryKey = 'home_search_history';
   static const _homeStatsCacheKey = 'home_cached_stats_v1';
   static const _homePreferencesCacheKey = 'home_cached_preferences_v1';
+  static const _homeRemoteRefreshKey = 'home_remote_refresh_at_v1';
+  static const _homeRemoteRefreshInterval = Duration(minutes: 30);
   static const _searchTapRegionGroup = 'home_search';
   List<String> _preferredArtists = const [];
   List<String> _preferredLanguages = const [];
@@ -88,9 +90,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // The gate's fresh response wins over an older persisted preference cache.
     final initial = widget.initialPreferences;
     if (initial != null) _applyPreferences(initial);
-    unawaited(_loadStats(force: true));
-    unawaited(_loadPublicPlaylists());
-    if (!skipPreferences) unawaited(_loadPreferredArtists());
+    await _refreshHomepageIfDue(skipPreferences: skipPreferences);
   }
 
   Future<void> _loadPublicPlaylists() async {
@@ -177,11 +177,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Revalidate stale homepage data quietly; cached content stays visible.
-      unawaited(_loadStats(force: true));
-      unawaited(_loadPreferredArtists());
-      unawaited(_loadPublicPlaylists());
+      // Keep cached homepage content visible and refresh remote data at most
+      // once every 30 minutes, even if the app is repeatedly backgrounded.
+      unawaited(_refreshHomepageIfDue());
     }
+  }
+
+  Future<void> _refreshHomepageIfDue({
+    bool force = false,
+    bool skipPreferences = false,
+  }) async {
+    final now = DateTime.now();
+    if (!force) {
+      final raw = await _storage.read(key: _homeRemoteRefreshKey);
+      final lastRefresh = raw == null ? null : DateTime.tryParse(raw);
+      if (lastRefresh != null &&
+          now.difference(lastRefresh) < _homeRemoteRefreshInterval) {
+        return;
+      }
+    }
+
+    // Persist the attempt before starting requests so overlapping lifecycle
+    // events cannot fan out duplicate API calls.
+    await _storage.write(
+      key: _homeRemoteRefreshKey,
+      value: now.toIso8601String(),
+    );
+    await Future.wait([
+      _loadStats(force: true),
+      _loadPublicPlaylists(),
+      if (!skipPreferences && widget.initialPreferences == null)
+        _loadPreferredArtists(),
+    ]);
   }
 
   Future<void> _maybeShowAppUpdateModal() async {

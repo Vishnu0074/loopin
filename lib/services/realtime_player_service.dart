@@ -32,7 +32,7 @@ class RealtimePlayerService {
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
   bool _disposed = false;
-  bool _standaloneMode = false;
+  bool _standaloneMode = true;
   Future<void>? _modeLoadJob;
   bool _modeInitialized = false;
   static const String _standaloneStorageKey = 'loopin_standalone_mode';
@@ -60,7 +60,7 @@ class RealtimePlayerService {
     if (_modeInitialized) return;
     if (_modeLoadJob != null) return _modeLoadJob;
     _modeLoadJob = () async {
-      _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) == 'true';
+      _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) != 'false';
       _modeInitialized = true;
     }();
     try {
@@ -253,7 +253,7 @@ class RealtimePlayerService {
       );
       _onConnected?.call();
       channel.sink.add(jsonEncode({'action': 'subscribe'}));
-      _heartbeatTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
+      _heartbeatTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
         final active = _channel;
         if (_disposed || active == null) return;
         try {

@@ -25,7 +25,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
   bool _isLoggedIn = false;
-  bool _standaloneMode = false;
+  bool _standaloneMode = true;
   bool _modeLoading = true;
   bool _modeUpdating = false;
 
@@ -173,8 +173,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: _modeLoading
                         ? 'Checking connection mode…'
                         : _standaloneMode
-                        ? 'WebSockets disabled · Playback stays on this device'
-                        : 'Connected for remote playback and Sync rooms',
+                        ? 'Realtime sync off · Background refresh every 30 minutes'
+                        : 'Realtime player, Sync rooms and frequent updates enabled',
                     value: _standaloneMode,
                     onChanged: _modeLoading || _modeUpdating
                         ? null

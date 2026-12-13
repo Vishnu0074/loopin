@@ -146,11 +146,13 @@ class GlobalAudioService with WidgetsBindingObserver {
   factory GlobalAudioService() => _instance;
   GlobalAudioService._internal() {
     WidgetsBinding.instance.addObserver(this);
-    _backgroundSyncTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+    _backgroundSyncTimer = Timer.periodic(const Duration(minutes: 30), (_) {
       // The timer keeps the realtime state reconciled while Android leaves the
       // audio foreground service alive. If the Flutter isolate is suspended,
       // resume() below performs the authoritative catch-up when it returns.
-      if (_player?.playing == true) unawaited(_syncRealtime(force: true));
+      if (!_realtime.standaloneMode && _player?.playing == true) {
+        unawaited(_syncRealtime(force: true));
+      }
     });
     ready = _initialize();
     unawaited(
@@ -176,11 +178,11 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   void _startListeningHeartbeat() {
-    if (_listeningHeartbeatTimer != null) return;
+    if (_realtime.standaloneMode || _listeningHeartbeatTimer != null) return;
     // Poll listening stats every ten minutes during active playback.
     // Avoid an additional request immediately when playback starts.
     _listeningHeartbeatTimer = Timer.periodic(
-      const Duration(minutes: 10),
+      const Duration(minutes: 30),
       (_) => unawaited(_sendListeningHeartbeat()),
     );
   }
@@ -194,8 +196,10 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_listeningEventsTimer != null) return;
     // Upload accumulated track events once per three-minute listening window.
     _listeningEventsTimer = Timer.periodic(
-      const Duration(minutes: 3),
-      (_) => unawaited(StatsService().flushPendingProgress(sync: true)),
+      const Duration(minutes: 15),
+      (_) => unawaited(
+        StatsService().flushPendingProgress(sync: !_realtime.standaloneMode),
+      ),
     );
   }
 
@@ -205,7 +209,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _sendListeningHeartbeat() async {
-    if (_player?.playing != true || !_realtime.isPlaybackOwner) return;
+    if (_realtime.standaloneMode ||
+        _player?.playing != true ||
+        !_realtime.isPlaybackOwner) return;
     try {
       await StatsService().sendHeartbeat();
       _audioLog.info('STATS background listening heartbeat sent');
@@ -228,7 +234,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(_persistPlaybackSnapshot());
     }
     if (state == AppLifecycleState.resumed) {
-      if (defaultTargetPlatform == TargetPlatform.android &&
+      if (!_realtime.standaloneMode &&
+          defaultTargetPlatform == TargetPlatform.android &&
           _player?.playing == true &&
           _realtime.isPlaybackOwner) {
         _startListeningHeartbeat();
@@ -238,8 +245,10 @@ class GlobalAudioService with WidgetsBindingObserver {
         unawaited(StatsService().flushPendingProgress(sync: true));
       }
       // Reconnect and reconcile remote playback state when the UI returns.
-      unawaited(_realtime.resume());
-      unawaited(_syncRealtime(force: true));
+      if (!_realtime.standaloneMode) {
+        unawaited(_realtime.resume());
+        unawaited(_syncRealtime(force: true));
+      }
     }
   }
 

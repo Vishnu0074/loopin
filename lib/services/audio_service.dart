@@ -1264,12 +1264,10 @@ class GlobalAudioService with WidgetsBindingObserver {
         completedIndex >= 0 &&
         completedIndex < _queue.length) {
       final completedSong = _queue[completedIndex];
-      if (!completedSong.id.startsWith('ytm:')) {
-        _recommendations.recordCompletion(
-          completedSong,
-          sessionId: StatsService().activeSessionId,
-        );
-      }
+      _recommendations.recordCompletion(
+        completedSong,
+        sessionId: StatsService().activeSessionId,
+      );
     }
 
     // just_audio normally advances while a next source is loaded. If the queue
@@ -1366,7 +1364,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       List<Song> recommendations;
       try {
-        // Consume the previous ranked batch before asking Django to discover
+        // Consume the previous ranked batch before asking YouTube Music to discover
         // more candidates. This avoids repeating the same provider searches
         // for every +12 refill and keeps recommendation generation off the
         // playback-critical path.
@@ -1390,15 +1388,16 @@ class GlobalAudioService with WidgetsBindingObserver {
           final engine = RecommendationEngineService();
           await engine.initialize();
           if (engine.isV2Enabled) {
-            // Re-seed from the last queued YouTube track on later refills so
-            // each radio request can move forward instead of repeating the
-            // original seed's first batch.
+            // Re-seed from the last queued YouTube track on later refills.
+            // RecommendationService uses YouTube Music directly and falls
+            // back to locally cached homepage/library candidates when offline.
             final seed = _queue.isNotEmpty && _queue.last.id.startsWith('ytm:')
                 ? _queue.last
                 : current;
-            recommendations = await YouTubeMusicService().recommendationsFor(
+            recommendations = await _recommendations.buildRecommendations(
               seed,
               limit: 50,
+              currentQueue: _queue,
             );
           } else {
             recommendations = await _recommendations.buildRecommendations(

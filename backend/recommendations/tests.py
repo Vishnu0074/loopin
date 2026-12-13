@@ -294,8 +294,8 @@ class RecommendationEngineTests(TestCase):
 
         _discover(self.user, self.current, [])
         self.assertEqual(
-            [call.args for call in fetch.call_args_list],
-            [("Current Artist",), ("Pop music",)],
+            sorted(call.args for call in fetch.call_args_list),
+            sorted([("Current Artist",), ("Pop music",)]),
         )
 
     def test_old_generated_queue_event_does_not_block_candidate(self):

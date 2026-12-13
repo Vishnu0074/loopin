@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/device_storage_service.dart';
@@ -89,13 +88,18 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
     }
     setState(() => _busy = true);
     try {
-      if (restore) {
-        await _deviceStorage.importBackup();
-        _showMessage('Backup restored. Your local library has been updated.');
-      } else {
-        await _deviceStorage.exportBackup();
-        _showMessage('Choose a folder such as Documents or Downloads to save your backup.');
+      final completed = restore
+          ? await _deviceStorage.importBackup()
+          : await _deviceStorage.exportBackup();
+      if (!completed) {
+        _showMessage('Backup operation cancelled.');
+        return;
       }
+      _showMessage(
+        restore
+            ? 'Backup restored. Your local library has been updated.'
+            : 'Backup saved to the location you selected.',
+      );
       await _load();
     } catch (error) {
       _showMessage('Backup operation failed: $error');

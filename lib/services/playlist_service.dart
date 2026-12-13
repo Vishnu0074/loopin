@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/song.dart';
 import '../models/playlist.dart';
 import 'auth_service.dart';
@@ -10,6 +12,22 @@ class PlaylistService {
   final AuthService _api = AuthService();
   final LocalMusicStore _local = LocalMusicStore();
   Future<void>? _remoteImportJob;
+  Future<void> _playlistMutationJob = Future<void>.value();
+
+  Future<T> _serializePlaylistMutation<T>(
+    Future<T> Function() action,
+  ) {
+    final completer = Completer<T>();
+    final next = _playlistMutationJob.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    _playlistMutationJob = next.catchError((Object _) {});
+    return completer.future;
+  }
 
   Future<List<Playlist>> list() => _local.playlists();
 
@@ -216,35 +234,71 @@ class PlaylistService {
     ));
   }
 
-  Future<void> addSong(int id, Song song) async {
-    final songs = await _local.playlistSongs(id);
-    if (songs.any((item) => item.id == song.id)) return;
-    await _local.savePlaylistSongs(id, [...songs, song]);
-  }
+  Future<void> addSong(int id, Song song) =>
+      _serializePlaylistMutation(() async {
+        final songs = await _local.playlistSongs(id);
+        if (songs.any((item) => item.id == song.id)) return;
+        await _local.savePlaylistSongs(id, [...songs, song]);
+      });
 
-  Future<void> removeSong(int id, String songId) async {
-    final songs = await _local.playlistSongs(id);
-    await _local.savePlaylistSongs(
-      id,
-      songs.where((song) => song.id != songId).toList(),
+  Future<void> removeSong(int id, String songId) =>
+      _serializePlaylistMutation(() async {
+        final songs = await _local.playlistSongs(id);
+        await _local.savePlaylistSongs(
+          id,
+          songs.where((song) => song.id != songId).toList(),
+        );
+      });
+
+  Future<void> reorder(int id, List<String> ids) =>
+      _serializePlaylistMutation(() async {
+        final songs = await _local.playlistSongs(id);
+        final byId = {for (final song in songs) song.id: song};
+        final ordered = <Song>[
+          for (final songId in ids)
+            if (byId.containsKey(songId)) byId.remove(songId)!,
+          ...byId.values,
+        ];
+        await _local.savePlaylistSongs(id, ordered);
+      });
+
+  Future<Map<String, dynamic>> sources() async {
+    final liked = await _local.likedSongs();
+    final history = await _local.listeningHistory();
+    Song historySong(Map row) => Song(
+      id: row['song_id']?.toString() ?? row['id']?.toString() ?? '',
+      title: row['title']?.toString() ?? 'Unknown Title',
+      artist: row['artist']?.toString() ?? 'Unknown Artist',
+      album: row['album']?.toString(),
+      subtitle: row['subtitle']?.toString(),
+      imageUrl: row['cover_image']?.toString() ??
+          row['image_url']?.toString() ?? '',
+      mediaUrl: '',
+      durationSeconds: (row['duration_seconds'] as num?)?.toInt(),
+      language: row['language']?.toString(),
     );
+    return {
+      'liked': liked.map((song) => {
+        'song_id': song.id,
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+        'image_url': song.imageUrl,
+      }).toList(),
+      'recent': history
+          .map(historySong)
+          .where((song) => song.id.isNotEmpty)
+          .map((song) => {
+            'song_id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'album': song.album,
+            'image_url': song.imageUrl,
+          })
+          .toList(),
+      'offline': true,
+    };
   }
-
-  Future<void> reorder(int id, List<String> ids) async {
-    final songs = await _local.playlistSongs(id);
-    final byId = {for (final song in songs) song.id: song};
-    final ordered = <Song>[
-      for (final songId in ids)
-        if (byId.containsKey(songId)) byId.remove(songId)!,
-      ...byId.values,
-    ];
-    await _local.savePlaylistSongs(id, ordered);
-  }
-
-  Future<Map<String, dynamic>> sources() async => {
-    'sources': const [],
-    'offline': true,
-  };
 
   Future<List<Song>> likedSongs() => _local.likedSongs();
 

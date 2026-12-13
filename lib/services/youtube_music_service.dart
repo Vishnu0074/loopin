@@ -84,9 +84,15 @@ class YouTubeMusicService {
 
   /// True while repeated provider timeouts have opened the stream circuit.
   bool get isStreamProviderCoolingDown {
+    final now = DateTime.now();
+    final botUntil = _botVerificationCooldownUntil;
+    if (botUntil != null) {
+      if (now.isBefore(botUntil)) return true;
+      _botVerificationCooldownUntil = null;
+    }
     final until = _streamProviderCooldownUntil;
     if (until == null) return false;
-    if (DateTime.now().isBefore(until)) return true;
+    if (now.isBefore(until)) return true;
     _streamProviderCooldownUntil = null;
     _consecutiveStreamTimeouts = 0;
     return false;

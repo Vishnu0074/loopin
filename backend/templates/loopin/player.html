@@ -99,6 +99,10 @@ function ensureYouTubePlayer(){
         }
       });
     };
+    if(window.YT?.Player){
+      window.onYouTubeIframeAPIReady();
+      return;
+    }
     if(!document.querySelector('script[data-youtube-iframe-api]')){
       const script=document.createElement('script');
       script.src='https://www.youtube.com/iframe_api';
@@ -373,22 +377,11 @@ async function searchMusic(query){
   musicSearchStatus.textContent='Searching…';
   musicResults.innerHTML='';
   try{
-    // Match the Flutter Discover search: fetch the first two 20-result pages
-    // from the same catalog endpoint and deduplicate by provider track ID.
-    const pages=await Promise.all([1,2].map(async page=>{
-      const r=await Loopin.api('/catalog/music/search/?q='+encodeURIComponent(clean)+'&page='+page+'&limit=20');
-      if(!r.ok)throw new Error('Search unavailable');
-      const d=await r.json();
-      return Array.isArray(d.results)?d.results:[];
-    }));
+    const response=await Loopin.api('/catalog/music/search/?q='+encodeURIComponent(clean)+'&limit=40');
+    if(!response.ok)throw new Error('Search unavailable');
+    const data=await response.json();
     if(request!==musicSearchRequest)return;
-    const seen=new Set();
-    const results=pages.flat().filter(song=>{
-      const id=String(song?.id||'');
-      if(!id||seen.has(id))return false;
-      seen.add(id);
-      return true;
-    });
+    const results=Array.isArray(data.results)?data.results:[];
     renderMusicResults(results);
     musicSearchStatus.textContent=results.length?results.length+' results':'No songs found.';
   }catch(e){
@@ -535,7 +528,6 @@ async function playNextWebRecommendation(){
 async function playWebSong(song,{preserveQueue=false}={}){
   if(!song?.id)return;
   const videoId=youtubeVideoId(song);
-  if(!videoId)throw new Error('This track does not contain a YouTube video ID.');
   if(!preserveQueue){
     webRecommendationRequest++;webRecommendationBusy=false;
     webRecommendationQueue=[];renderWebRecommendations();
@@ -543,6 +535,7 @@ async function playWebSong(song,{preserveQueue=false}={}){
   }
   musicSearchStatus.textContent='Loading '+song.title+'…';
   try{
+    if(!videoId)throw new Error('This track does not contain a YouTube video ID.');
     const player=await ensureYouTubePlayer();
     const track={
       id:String(song.id),title:song.title,artist:song.artist,album:song.album||'',

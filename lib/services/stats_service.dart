@@ -240,8 +240,7 @@ class StatsService {
     } catch (_) {}
   }
 
-  /// Queue a completion/skip marker locally. It shares the same three-minute
-  /// batch upload as progress/played events instead of issuing its own request.
+  /// Queue a completion/skip marker locally without making a network request.
   Future<void> recordPlaybackMarker(
     Song song,
     String eventType, {
@@ -250,7 +249,7 @@ class StatsService {
   }) async {
     if (eventType != 'complete' && eventType != 'skip') return;
     // Persist the current track's final listening segment before its terminal
-    // marker so the server creates history before applying completion/skip counts.
+    // marker so local history and aggregates stay consistent.
     await flushPendingProgress(song: song);
     await _saveLocalProgress(
       0,

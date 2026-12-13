@@ -217,6 +217,8 @@ class StatsService {
 
       final updated = {
         'total_seconds': totalSeconds + seconds,
+        'total_plays': ((map['total_plays'] as num?)?.toInt() ?? 0) +
+            (eventType == 'played' ? 1 : 0),
         'daily_seconds': dailySeconds + seconds,
         'last_active_date': todayStr,
         'streak_days': dayStreak,
@@ -269,6 +271,71 @@ class StatsService {
 
   Future<void> sendHeartbeat() async {}
 
+  /// Import the previous server aggregate once during the local-library
+  /// migration. All future increments and reads remain device-owned.
+  Future<void> importRemoteStatsSnapshot(Map<String, dynamic> remote) async {
+    await _localWriteJob;
+    try {
+      final raw = await _storage.read(key: _localTrackingKey);
+      if (raw != null && raw.isNotEmpty) {
+        final existing = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        if (((existing['total_seconds'] as num?)?.toInt() ?? 0) > 0 ||
+            (existing['song_plays'] as Map?)?.isNotEmpty == true) {
+          return;
+        }
+      }
+      final hours = (remote['total_played_hours'] as num?)?.toDouble() ?? 0;
+      final minutes = (remote['total_played_minutes'] as num?)?.toInt() ??
+          (hours * 60).round();
+      final dailyMinutes = (remote['daily_minutes'] as num?)?.toInt() ?? 0;
+      final topSongs = (remote['top_songs'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      final songPlays = <String, dynamic>{};
+      for (final row in topSongs) {
+        final id = row['song_id']?.toString() ?? row['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        songPlays[id] = {
+          'song_id': id,
+          'title': row['title']?.toString() ?? '',
+          'artist': row['artist']?.toString() ?? '',
+          'image_url': row['image_url']?.toString() ??
+              row['imageUrl']?.toString() ?? '',
+          'plays': (row['plays'] as num?)?.toInt() ?? 0,
+        };
+      }
+      final dailyPlays = Map<String, dynamic>.from(
+        remote['daily_plays'] as Map? ?? const {},
+      );
+      final now = DateTime.now();
+      final today = '${now.year.toString().padLeft(4, '0')}-'
+          '${now.month.toString().padLeft(2, '0')}-'
+          '${now.day.toString().padLeft(2, '0')}';
+      await _storage.write(
+        key: _localTrackingKey,
+        value: jsonEncode({
+          'total_seconds': minutes * 60,
+          'total_plays': (remote['total_plays'] as num?)?.toInt() ??
+              songPlays.values.fold<int>(
+                0,
+                (sum, row) =>
+                    sum + ((row['plays'] as num?)?.toInt() ?? 0),
+              ),
+          'daily_seconds': dailyMinutes * 60,
+          'last_active_date': dailyMinutes > 0 ? today : '',
+          'streak_days':
+              (remote['listening_streak_days'] as num?)?.toInt() ?? 0,
+          'last_active_hour_epoch': now.hour,
+          'streak_hours':
+              (remote['listening_streak_hours'] as num?)?.toInt() ?? 0,
+          'song_plays': songPlays,
+          'daily_plays': dailyPlays,
+        }),
+      );
+    } catch (_) {}
+  }
+
   /// Builds the listening dashboard entirely from on-device aggregates.
   /// This is intentionally independent of Django so the home screen works offline.
   Future<Map<String, dynamic>> getCombinedStats() async {
@@ -302,10 +369,11 @@ class StatsService {
         (key, value) => MapEntry(key.toString(), (value as num).toInt()),
       ),
     );
-    final totalPlays = songPlays.values.whereType<Map>().fold<int>(
-      0,
-      (sum, row) => sum + ((row['plays'] as num?)?.toInt() ?? 0),
-    );
+    final totalPlays = (local['total_plays'] as num?)?.toInt() ??
+        songPlays.values.whereType<Map>().fold<int>(
+          0,
+          (sum, row) => sum + ((row['plays'] as num?)?.toInt() ?? 0),
+        );
     final result = <String, dynamic>{
       'total_played_hours': totalSeconds / 3600,
       'total_played_minutes': totalSeconds ~/ 60,

@@ -2628,9 +2628,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                         width: labelSize,
                         height: labelSize,
                         fit: BoxFit.cover,
-                        filterQuality: kIsWeb
-                            ? FilterQuality.high
-                            : FilterQuality.high,
+                        filterQuality: FilterQuality.high,
                         errorBuilder: (_, __, ___) => Container(
                           width: labelSize,
                           height: labelSize,

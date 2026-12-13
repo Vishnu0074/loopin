@@ -4,16 +4,6 @@ import '../models/playlist.dart';
 import '../models/song.dart';
 import 'local_music_database.dart';
 
-class LocalLibrarySnapshot {
-  final List<Song> likedSongs;
-  final List<Playlist> playlists;
-
-  const LocalLibrarySnapshot({
-    this.likedSongs = const [],
-    this.playlists = const [],
-  });
-}
-
 /// Local-first source of truth for lightweight music metadata.
 ///
 /// Stored fields are deliberately compact: provider ID, title, subtitle/album,
@@ -35,7 +25,7 @@ class LocalMusicStore {
   Map<String, dynamic> _songToLocalJson(Song song) => {
     'id': song.id,
     'title': song.title,
-    'subtitle': song.album ?? song.artist,
+    'subtitle': song.subtitle ?? song.album ?? song.artist,
     'artist': song.artist,
     'album': song.album,
     'cover_image': song.imageUrl,
@@ -48,7 +38,8 @@ class LocalMusicStore {
     id: row['id']?.toString() ?? '',
     title: row['title']?.toString() ?? 'Unknown Title',
     artist: row['artist']?.toString() ?? 'Unknown Artist',
-    album: row['album']?.toString() ?? row['subtitle']?.toString(),
+    album: row['album']?.toString(),
+    subtitle: row['subtitle']?.toString(),
     imageUrl: row['cover_image']?.toString() ?? '',
     mediaUrl: '',
     durationSeconds: (row['duration_seconds'] as num?)?.toInt(),

@@ -86,9 +86,8 @@ class YouTubeMusicCatalog {
       final videoId = value.substring(4).trim();
       return videoId.isEmpty ? null : videoId;
     }
-    // Accept raw YouTube video IDs only. Legacy provider IDs are resolved by
-    // metadata search rather than sent to YouTube's player endpoint.
-    if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(value)) return value;
+    // All Loopin YouTube IDs must be explicitly namespaced. Unprefixed IDs
+    // may belong to the retired catalogue and must be resolved by metadata.
     return null;
   }
 

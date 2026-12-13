@@ -804,7 +804,7 @@ class GlobalAudioService with WidgetsBindingObserver {
               );
         if (mediaUrl != null && mediaUrl.isNotEmpty) {
           firstPlayable = Song(
-            id: candidate.id,
+            id: YouTubeMusicCatalog.canonicalIdFor(candidate),
             title: candidate.title,
             artist: candidate.artist,
             album: candidate.album,
@@ -1165,7 +1165,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
             if (mediaUrl == null) return song;
             return Song(
-              id: song.id,
+              id: YouTubeMusicCatalog.canonicalIdFor(song),
               title: song.title,
               artist: song.artist,
               album: song.album,
@@ -2161,18 +2161,18 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (mediaUrl == null)
       throw StateError('No playable stream found for "${song.title}".');
     return Song(
-      id: song.id,
+      id: YouTubeMusicCatalog.canonicalIdFor(song),
       title: song.title,
       artist: song.artist,
       album: song.album,
       imageUrl: song.imageUrl,
       mediaUrl: mediaUrl,
-      isrc: streamSong.isrc,
-      language: streamSong.language,
-      durationSeconds: streamSong.durationSeconds,
-      tempo: streamSong.tempo,
-      genre: streamSong.genre,
-      lyricsId: streamSong.lyricsId,
+      isrc: song.isrc,
+      language: song.language,
+      durationSeconds: song.durationSeconds,
+      tempo: song.tempo,
+      genre: song.genre,
+      lyricsId: song.lyricsId,
     );
   }
 

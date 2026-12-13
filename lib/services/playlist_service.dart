@@ -103,14 +103,7 @@ class PlaylistService {
         await _serializePlaylistMutation(() async {
           final existingSongs = await _local.playlistSongs(id);
           if (existingSongs.isEmpty) {
-            await _serializePlaylistMutation(() async {
-          final current = await _local.playlistSongs(id);
-          if (current.isEmpty) {
             await _local.savePlaylistSongs(id, songs);
-          } else {
-            songs = current;
-          }
-        });
           }
         });
       } catch (_) {
@@ -208,7 +201,14 @@ class PlaylistService {
             })
             .where((song) => song.id.isNotEmpty)
             .toList();
-        await _local.savePlaylistSongs(id, songs);
+        await _serializePlaylistMutation(() async {
+          final current = await _local.playlistSongs(id);
+          if (current.isEmpty) {
+            await _local.savePlaylistSongs(id, songs);
+          } else {
+            songs = current;
+          }
+        });
       } catch (_) {}
     }
     return {

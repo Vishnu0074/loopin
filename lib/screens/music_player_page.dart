@@ -3981,8 +3981,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                             Icons.check_circle_rounded,
                             color: AppColors.accent,
                           )
-                        : const Icon(Icons.add_rounded),
-                    onTap: containingIds.contains(playlist.id)
+                        : playlist.canEdit
+                            ? const Icon(Icons.add_rounded)
+                            : const Icon(Icons.lock_outline_rounded),
+                    onTap: containingIds.contains(playlist.id) ||
+                            !playlist.canEdit
                         ? null
                         : () async {
                             try {

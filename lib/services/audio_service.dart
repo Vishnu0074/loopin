@@ -925,8 +925,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       rethrow;
     }
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     if (directMediaUrl == null) {
       throw StateError('No playable stream was found for "${song.title}".');
     }
@@ -991,8 +992,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     } catch (error) {
       if (!_realtime.isPlaybackOwner ||
-          selectionGeneration != _playSelectionGeneration)
+          selectionGeneration != _playSelectionGeneration) {
         return;
+      }
       _audioLog.warning('Primary audio source failed: $error');
       rethrow;
     }
@@ -1226,8 +1228,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // ran dry, however, it enters completed; adding sources later does not
     // restart it. Force a refill attempt and explicitly resume the next source.
     if (player.loopMode == LoopMode.one ||
-        player.processingState != ProcessingState.completed)
+        player.processingState != ProcessingState.completed) {
       return;
+    }
 
     await _ensureRecommendations(force: true);
     if (player.processingState != ProcessingState.completed) return;
@@ -1276,8 +1279,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!_realtime.isPlaybackOwner) return;
     if (_currentIndex == null ||
         _currentIndex! < 0 ||
-        _currentIndex! >= _queue.length)
+        _currentIndex! >= _queue.length) {
       return;
+    }
     if (!force && _remainingAhead >= _recommendationRefillThreshold) return;
 
     final playlist = _playlist;
@@ -1298,8 +1302,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       final currentIndex = _currentIndex;
       if (currentIndex == null ||
           currentIndex < 0 ||
-          currentIndex >= _queue.length)
+          currentIndex >= _queue.length) {
         return;
+      }
       final current = _queue[currentIndex];
       _audioLog.record('queue.refill.start', {
         'attempt': attempts,
@@ -2423,73 +2428,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
   }
 
-  Set<String> _pinnedPlaybackCacheIds(List<Song> upcoming) {
-    final pinned = upcoming.map((song) => song.id).toSet();
-    final index = _currentIndex;
-    if (index != null && index >= 0 && index < _queue.length) {
-      pinned.add(_queue[index].id);
-      if (index > 0) pinned.add(_queue[index - 1].id);
-    }
-    final playlist = _playlist;
-    if (playlist != null) {
-      final limit = playlist.children.length < _queue.length
-          ? playlist.children.length
-          : _queue.length;
-      for (var i = 0; i < limit; i++) {
-        final child = playlist.children[i];
-        if (child is UriAudioSource && child.uri.isScheme('file')) {
-          pinned.add(_queue[i].id);
-        }
-      }
-    }
-    pinned.addAll(_pendingRecommendationCandidates.map((song) => song.id));
-    return pinned;
-  }
-
-  Future<void> _promoteCachedTrack(String songId) async {
-    final previousMutation = _queueMutationJob;
-    final mutationDone = Completer<void>();
-    _queueMutationJob = mutationDone.future;
-    try {
-      await previousMutation;
-      final playlist = _playlist;
-      final activePlayer = _player;
-      if (playlist == null || activePlayer == null || _replacingQueue) return;
-      final current = activePlayer.currentIndex ?? _currentIndex ?? -1;
-      if (_playbackCache.readyPath(songId) == null) return;
-      for (
-        var index = current + 1;
-        index < _queue.length && index < playlist.children.length;
-        index++
-      ) {
-        if (_queue[index].id != songId) continue;
-        if (!shouldPromoteCachedTrack(
-          trackIndex: index,
-          currentIndex: current,
-          duration: activePlayer.duration,
-          position: activePlayer.position,
-        )) {
-          continue;
-        }
-        final child = playlist.children[index];
-        if (child is UriAudioSource && child.uri.isScheme('file')) continue;
-        final song = _queue[index];
-        await playlist.removeAt(index);
-        try {
-          await playlist.insert(index, _audioSourceFor(song));
-        } catch (error) {
-          await playlist.insert(index, _networkSourceFor(song));
-          rethrow;
-        }
-        _audioLog.info('AUDIO upcoming track ready offline: ${song.title}');
-      }
-    } catch (error) {
-      _audioLog.warning('AUDIO cache swap failed for $songId: $error');
-    } finally {
-      mutationDone.complete();
-    }
-  }
-
   Future<void> removeFromQueue(int index, {String? expectedSongId}) async {
     if (!_realtime.isPlaybackOwner) return;
 
@@ -2617,13 +2555,15 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (_realtime.standaloneMode ||
         _applyingRemoteState ||
         _applyingRemoteCommand ||
-        !_realtime.isPlaybackOwner)
+        !_realtime.isPlaybackOwner) {
       return;
+    }
     if (!force &&
         _lastRemoteSync != null &&
         DateTime.now().difference(_lastRemoteSync!) <
-            const Duration(milliseconds: 350))
+            const Duration(milliseconds: 350)) {
       return;
+    }
     final index = _currentIndex;
     final player = _player;
     final song = index != null && index >= 0 && index < _queue.length
@@ -2663,8 +2603,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         title == null ||
         artist == null ||
         mediaUrl == null ||
-        mediaUrl.isEmpty)
+        mediaUrl.isEmpty) {
       return null;
+    }
     return Song(
       id: id,
       title: title,
@@ -2951,8 +2892,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   void _drainPendingRealtimeUpdates() {
     if (_applyingRemoteState ||
         _applyingRemoteCommand ||
-        _realtime.isPlaybackOwner)
+        _realtime.isPlaybackOwner) {
       return;
+    }
     final pendingState = _pendingRealtimeState;
     if (pendingState != null) {
       _pendingRealtimeState = null;
@@ -2971,8 +2913,9 @@ class GlobalAudioService with WidgetsBindingObserver {
         _currentIndex != null &&
         _currentIndex! >= 0 &&
         _currentIndex! < _queue.length &&
-        _queue[_currentIndex!].id != trackId)
+        _queue[_currentIndex!].id != trackId) {
       return;
+    }
     _lastRemoteSync = DateTime.now();
   }
 

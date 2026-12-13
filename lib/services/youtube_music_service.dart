@@ -660,8 +660,18 @@ class YouTubeMusicService {
           _rememberStreamFailure(videoId, const Duration(seconds: 20));
         }
         return url;
-      } on TimeoutException {
-        _rememberStreamFailure(videoId, const Duration(seconds: 20));
+      } catch (error) {
+        final message = error.toString().toLowerCase();
+        final botVerification = message.contains('sign in to confirm') ||
+            message.contains('not a bot');
+        if (botVerification) {
+          _botVerificationCooldownUntil =
+              DateTime.now().add(const Duration(minutes: 2));
+        }
+        _rememberStreamFailure(
+          videoId,
+          botVerification ? const Duration(minutes: 2) : const Duration(seconds: 20),
+        );
         return null;
       }
     }

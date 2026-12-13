@@ -296,6 +296,7 @@ class StatsService {
 
   Future<void> _syncPendingProgress() async {
     await _localWriteJob;
+    await RealtimePlayerService().initializeMode();
     if (RealtimePlayerService().standaloneMode) return;
     // Guest listening remains local; never submit an offline queue under a
     // different account or force an unauthenticated session refresh.
@@ -357,6 +358,7 @@ class StatsService {
   /// three-minute batched listening-event uploads.
   /// Guests are intentionally excluded because their listening data is local.
   Future<void> sendHeartbeat() async {
+    await RealtimePlayerService().initializeMode();
     if (RealtimePlayerService().standaloneMode) return;
     final token = await _api.accessToken();
     if (token == null || token.isEmpty) return;
@@ -365,6 +367,7 @@ class StatsService {
 
   Future<Map<String, dynamic>> getCombinedStats() async {
     await _localWriteJob;
+    await RealtimePlayerService().initializeMode();
     var remote = <String, dynamic>{};
     try {
       if (!RealtimePlayerService().standaloneMode) {

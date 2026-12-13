@@ -279,7 +279,7 @@ class LocalMusicStore {
 
   Future<bool> hasDownloadedSong(String sourceSongId) async {
     final songs = await downloadedSongs();
-    return songs.any((song) => song.id == 'local:$sourceSongId');
+    return songs.any((song) => song.id == sourceSongId);
   }
 
   Future<void> saveDownloadedSong(Song source, String localUri) async {

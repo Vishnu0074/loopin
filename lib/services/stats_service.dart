@@ -5,6 +5,7 @@ import 'app_storage.dart';
 
 import '../models/song.dart';
 import 'auth_service.dart';
+import 'local_music_store.dart';
 import 'realtime_player_service.dart';
 
 class StatsService {
@@ -257,6 +258,14 @@ class StatsService {
         key: _localTrackingKey,
         value: jsonEncode(updated),
       );
+      if (seconds > 0 || eventType == 'played' ||
+          eventType == 'complete' || eventType == 'skip') {
+        await LocalMusicStore().recordHistory(
+          song,
+          listenedSeconds: seconds,
+          eventType: eventType,
+        );
+      }
     } catch (_) {}
   }
 
@@ -365,98 +374,57 @@ class StatsService {
     await _api.get('/listening/stats/');
   }
 
+  /// Builds the listening dashboard entirely from on-device aggregates.
+  /// This is intentionally independent of Django so the home screen works offline.
   Future<Map<String, dynamic>> getCombinedStats() async {
     await _localWriteJob;
-    await RealtimePlayerService().initializeMode();
-    var remote = <String, dynamic>{};
-    try {
-      if (!RealtimePlayerService().standaloneMode) {
-        remote = await _api.get('/listening/stats/');
-      } else {
-        final cached = await _storage.read(key: _statsKey);
-        if (cached != null) {
-          remote = Map<String, dynamic>.from(jsonDecode(cached) as Map);
-        }
-      }
-      if (remote.isNotEmpty) {
-        await _storage.write(key: _statsKey, value: jsonEncode(remote));
-      }
-    } catch (_) {
-      // Use the last successful server snapshot if the backend is temporarily
-      // unreachable; never fabricate a one-day streak for a new listener.
-      try {
-        final cached = await _storage.read(key: _statsKey);
-        if (cached != null) {
-          remote = Map<String, dynamic>.from(jsonDecode(cached) as Map);
-        }
-      } catch (_) {}
-    }
-
-    var local = <String, dynamic>{};
+    Map<String, dynamic> local = {};
     try {
       final raw = await _storage.read(key: _localTrackingKey);
-      if (raw != null) local = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      if (raw != null && raw.isNotEmpty) {
+        local = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      }
     } catch (_) {}
 
-    final localTotalSeconds = (local['total_seconds'] as num?)?.toInt() ?? 0;
-    final localDailySeconds = (local['daily_seconds'] as num?)?.toInt() ?? 0;
-    final localDayStreak = (local['streak_days'] as num?)?.toInt() ?? 0;
-    final localHourStreak = (local['streak_hours'] as num?)?.toInt() ?? 0;
+    final totalSeconds = (local['total_seconds'] as num?)?.toInt() ?? 0;
+    final dailySeconds = (local['daily_seconds'] as num?)?.toInt() ?? 0;
+    final songPlays = Map<String, dynamic>.from(
+      local['song_plays'] as Map? ?? const {},
+    );
+    final topSongs = songPlays.values
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList()
+      ..sort((a, b) =>
+          ((b['plays'] as num?)?.toInt() ?? 0).compareTo(
+            (a['plays'] as num?)?.toInt() ?? 0,
+          ));
+    if (topSongs.length > 10) topSongs.removeRange(10, topSongs.length);
 
-    final remoteHours =
-        (remote['total_played_hours'] as num?)?.toDouble() ?? 0.0;
-    final remoteTotalMinutes =
-        (remote['total_played_minutes'] as num?)?.toInt() ??
-        (remoteHours * 60).round();
-    final localTotalMinutes = localTotalSeconds ~/ 60;
-    final combinedTotalMinutes = remoteTotalMinutes > localTotalMinutes
-        ? remoteTotalMinutes
-        : localTotalMinutes;
-    final remoteDailyMins = (remote['daily_minutes'] as num?)?.toInt() ?? 0;
-    final localHours = localTotalSeconds / 3600.0;
-    final localDailyMins = (localDailySeconds / 60.0).round();
-
-    final topSongs = (remote['top_songs'] as List? ?? const []).toList();
-    if (topSongs.isEmpty && local['song_plays'] is Map) {
-      final songMap = Map<String, dynamic>.from(local['song_plays'] as Map);
-      topSongs.addAll(songMap.values.whereType<Map>().toList()
-        ..sort((a, b) => ((b['plays'] as num?)?.toInt() ?? 0)
-            .compareTo((a['plays'] as num?)?.toInt() ?? 0)));
-      if (topSongs.length > 10) topSongs.removeRange(10, topSongs.length);
-    }
-
-    final localDailyPlays = Map<String, int>.from(
+    final likedSongs = await LocalMusicStore().likedSongs();
+    final dailyPlays = Map<String, int>.from(
       (local['daily_plays'] as Map? ?? const {}).map(
-        (k, v) => MapEntry(k.toString(), (v as num).toInt()),
+        (key, value) => MapEntry(key.toString(), (value as num).toInt()),
       ),
     );
-    if (remote['daily_plays'] is Map) {
-      final remoteDaily = Map<String, int>.from(
-        (remote['daily_plays'] as Map).map(
-          (k, v) => MapEntry(k.toString(), (v as num).toInt()),
-        ),
-      );
-      remoteDaily.forEach((k, v) {
-        localDailyPlays[k] = (localDailyPlays[k] ?? 0) > v ? localDailyPlays[k]! : v;
-      });
-    }
-
-    final finalStreak = (remote['listening_streak_days'] as num?)?.toInt() ?? localDayStreak;
-    return {
-      'total_played_hours': remoteHours > localHours ? remoteHours : localHours,
-      'total_played_minutes': combinedTotalMinutes,
-      'daily_minutes': remoteDailyMins > localDailyMins
-          ? remoteDailyMins
-          : localDailyMins,
-      'listening_streak_days': finalStreak,
-      'listening_streak_hours':
-          (remote['listening_streak_hours'] as num?)?.toInt() ?? localHourStreak,
-      'total_plays': remote['total_plays'] ?? topSongs.length,
-      'total_likes': remote['total_likes'] ?? 0,
-      'top_genre': remote['top_genre'] ?? 'Discovering',
-      'genres': remote['genres'] ?? const [],
+    final totalPlays = topSongs.fold<int>(
+      0,
+      (sum, row) => sum + ((row['plays'] as num?)?.toInt() ?? 0),
+    );
+    final result = <String, dynamic>{
+      'total_played_hours': totalSeconds / 3600,
+      'total_played_minutes': totalSeconds ~/ 60,
+      'daily_minutes': dailySeconds ~/ 60,
+      'listening_streak_days': (local['streak_days'] as num?)?.toInt() ?? 0,
+      'listening_streak_hours': (local['streak_hours'] as num?)?.toInt() ?? 0,
+      'total_plays': totalPlays,
+      'total_likes': likedSongs.length,
+      'top_genre': 'Discovering',
+      'genres': const [],
       'top_songs': topSongs,
-      'daily_plays': localDailyPlays,
+      'daily_plays': dailyPlays,
     };
+    await _storage.write(key: _statsKey, value: jsonEncode(result));
+    return result;
   }
 }

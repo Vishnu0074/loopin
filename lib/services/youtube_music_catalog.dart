@@ -16,6 +16,12 @@ class YouTubeMusicCatalog {
   static String canonicalIdFor(Song song) =>
       _canonicalIds[song.id] ?? song.id;
 
+  /// Whether another continuation page is available for [query].
+  bool hasMoreSearchResults(String query) {
+    final token = _continuations[query.trim()];
+    return token != null && token.isNotEmpty;
+  }
+
   Future<List<Song>> searchPage(
     String query, {
     int page = 1,
@@ -24,7 +30,7 @@ class YouTubeMusicCatalog {
     final clean = query.trim();
     if (clean.isEmpty) return const [];
     final token = page <= 1 ? null : _continuations[clean];
-    if (page > 1 && token == null) return const [];
+    if (page > 1 && (token == null || token.isEmpty)) return const [];
 
     final result = await _service.search(
       clean,

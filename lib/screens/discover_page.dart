@@ -350,6 +350,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _songs = const [];
       _loadingMore = false;
       _searchEntities = const [];
       _lyricsMatchIds = const {};
@@ -395,7 +396,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
           _log.warning('Local lyrics search failed: $error');
         }
         if (!mounted || generation != _searchGeneration) return;
-        final songs = _mergeSongs(page.songs, lyricMatches);
+        final freshSongs = _mergeSongs(page.songs, lyricMatches);
+        final songs = freshSongs.isEmpty
+            ? _songs
+            : _mergeSongs(freshSongs, _songs);
         if (songs.isNotEmpty) {
           await LocalMusicStore().saveHomepageSection(clean, songs);
         }
@@ -412,8 +416,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
       } else {
         // Android and web use the same catalog search contract and two-page
         // result window. Ignore responses from an older query.
-        final songs = await _api.search(clean, pages: 2);
+        final freshSongs = await _api.search(clean, pages: 2);
         if (!mounted || generation != _searchGeneration) return;
+        final songs = freshSongs.isEmpty
+            ? _songs
+            : [...freshSongs, ..._songs];
+        if (songs.isNotEmpty) {
+          await LocalMusicStore().saveHomepageSection(clean, songs);
+        }
         setState(() {
           _songs = songs;
           _loading = false;

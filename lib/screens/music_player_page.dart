@@ -3945,7 +3945,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     subtitle: Text('${playlist.songCount} songs'),
                     onTap: () async {
                       try {
-                        final added = await api.addSong(playlist.id, song);
+                        final added = await api.addSongIfAbsent(playlist.id, song);
                         if (sheetContext.mounted) Navigator.pop(sheetContext);
                         if (mounted) {
                           try {

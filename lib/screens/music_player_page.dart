@@ -3945,12 +3945,19 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     subtitle: Text('${playlist.songCount} songs'),
                     onTap: () async {
                       try {
-                        await api.addSong(playlist.id, song);
+                        final added = await api.addSong(playlist.id, song);
                         if (sheetContext.mounted) Navigator.pop(sheetContext);
                         if (mounted) {
+                          try {
+                            context.read<LibraryBloc>().add(
+                              const LibraryRefreshed(),
+                            );
+                          } catch (_) {}
                           LoopinSnackBar.show(
                             context,
-                            'Added to ${playlist.name}',
+                            added
+                                ? 'Added to ${playlist.name}'
+                                : 'Already in ${playlist.name}',
                           );
                         }
                       } catch (e) {

@@ -37,6 +37,13 @@ class YouTubeMusicSearchPage {
   final String? continuationToken;
 }
 
+class _CachedStreamUrl {
+  const _CachedStreamUrl(this.url, this.expiresAt);
+
+  final String url;
+  final DateTime expiresAt;
+}
+
 /// Isolated WEB_REMIX client for optional recommendation and smart-search
 /// features. Its undocumented endpoints may change independently of Loopin.
 class YouTubeMusicService {
@@ -75,6 +82,10 @@ class YouTubeMusicService {
   final Duration _providerCooldownDuration;
   final YoutubeExplode _streamResolver = YoutubeExplode();
   final Map<String, Future<String?>> _streamResolutionJobs = {};
+  final Map<String, _CachedStreamUrl> _resolvedStreamUrls = {};
+  static const _streamUrlCacheLimit = 100;
+  static const _streamUrlFallbackTtl = Duration(minutes: 2);
+  static const _streamUrlExpirySafetyWindow = Duration(seconds: 30);
   final Map<String, DateTime> _streamFailureUntil = {};
   final Map<String, DateTime> _lyricsMissUntil = {};
   DateTime? _botVerificationCooldownUntil;
@@ -398,6 +409,16 @@ class YouTubeMusicService {
       return Future<String?>.value(null);
     }
 
+    // A previously resolved URL remains usable while its signed expiry is
+    // valid, even if a later request has opened the provider circuit.
+    final cached = _resolvedStreamUrls[cleanId];
+    if (cached != null) {
+      if (DateTime.now().isBefore(cached.expiresAt)) {
+        return Future<String?>.value(cached.url);
+      }
+      _resolvedStreamUrls.remove(cleanId);
+    }
+
     // Bot verification is provider/session-wide, not specific to one song.
     // Stop retrying every queue item while the provider blocks this client.
     final providerCooldown = _botVerificationCooldownUntil;
@@ -423,7 +444,12 @@ class YouTubeMusicService {
     final active = _streamResolutionJobs[cleanId];
     if (active != null) return active;
 
-    final job = _resolveStreamOnce(cleanId);
+    final job = _resolveStreamOnce(cleanId).then((url) {
+      if (url != null && url.isNotEmpty) {
+        _cacheResolvedStream(cleanId, url);
+      }
+      return url;
+    });
     _streamResolutionJobs[cleanId] = job;
     return job.whenComplete(() {
       if (identical(_streamResolutionJobs[cleanId], job)) {
@@ -464,55 +490,80 @@ class YouTubeMusicService {
     }
 
     await _initialize();
-    // Bot-verification and unplayable responses cannot be fixed by immediately
-    // issuing a second player request, so stop instead of doubling latency.
-    try {
-      final manifest = await _streamResolver.videos.streams.getManifest(
-        videoId,
-        ytClients: [
-          YoutubeApiClient.ios,
-          YoutubeApiClient.androidVr,
-        ],
-      ).timeout(_streamResolutionTimeout);
-      if (manifest.audioOnly.isNotEmpty) {
-        final stream = manifest.audioOnly.withHighestBitrate();
-        _streamFailureUntil.remove(videoId);
-        _recordStreamSuccess();
-        return stream.url.toString();
-      }
-    } catch (error) {
-      final message = error.toString().toLowerCase();
-      final botVerification = message.contains('sign in to confirm') ||
-          message.contains('not a bot');
-      final unplayable = message.contains('videounplayableexception') ||
-          message.contains('unplayable');
-      if (botVerification || unplayable || error is TimeoutException) {
+
+    // BlackHole requests the extractor's default client set first. Keep
+    // Loopin's known iOS/Android VR clients as a fallback, splitting the
+    // existing timeout budget across both attempts.
+    final manifestAttemptTimeout = Duration(
+      milliseconds: (_streamResolutionTimeout.inMilliseconds / 2).ceil(),
+    );
+    dynamic manifest;
+    Object? manifestError;
+    var manifestTimedOut = false;
+
+    for (final useDefaultClients in [true, false]) {
+      try {
+        final resolvedManifest = await (useDefaultClients
+                ? _streamResolver.videos.streams.getManifest(videoId)
+                : _streamResolver.videos.streams.getManifest(
+                    videoId,
+                    ytClients: [
+                      YoutubeApiClient.ios,
+                      YoutubeApiClient.androidVr,
+                    ],
+                  ))
+            .timeout(manifestAttemptTimeout);
+        if (resolvedManifest.audioOnly.isNotEmpty) {
+          manifest = resolvedManifest;
+          break;
+        }
+      } catch (error) {
+        manifestError = error;
+        final message = error.toString().toLowerCase();
+        final botVerification = message.contains('sign in to confirm') ||
+            message.contains('not a bot');
+        final unplayable = message.contains('videounplayableexception') ||
+            message.contains('unplayable');
         if (botVerification) {
           _botVerificationCooldownUntil =
               DateTime.now().add(const Duration(minutes: 2));
           _consecutiveStreamTimeouts = 0;
-        } else if (unplayable) {
+          _log.warning(
+            'YouTube requires bot verification; pausing stream requests temporarily.',
+          );
+          return null;
+        }
+        if (unplayable) {
           _consecutiveStreamTimeouts = 0;
           _rememberStreamFailure(videoId, const Duration(minutes: 5));
-        } else {
-          _recordStreamTimeout(videoId);
+          _log.warning(
+            'YouTube marked ' + videoId + ' unplayable; skipping fallback request.',
+          );
+          return null;
         }
-        _log.warning(
-          botVerification
-              ? 'YouTube requires bot verification; pausing stream requests temporarily.'
-              : unplayable
-                  ? 'YouTube marked ' + videoId + ' unplayable; skipping fallback request.'
-                  : 'YouTube stream manifest timed out for ' + videoId + '; retry will be delayed.',
-        );
-        return null;
+        if (error is TimeoutException) manifestTimedOut = true;
       }
-      _log.warning(
-        'YouTube stream manifest resolution failed for ' +
-            videoId +
-            ': ' +
-            error.toString(),
-      );
     }
+
+    if (manifest != null) {
+      final stream = manifest.audioOnly.withHighestBitrate();
+      _streamFailureUntil.remove(videoId);
+      _recordStreamSuccess();
+      return stream.url.toString();
+    }
+
+    if (manifestTimedOut) {
+      _recordStreamTimeout(videoId);
+      if (isStreamProviderCoolingDown) return null;
+    } else {
+      _consecutiveStreamTimeouts = 0;
+      _rememberStreamFailure(videoId, const Duration(seconds: 20));
+    }
+    _log.warning(
+      'YouTube stream manifest resolution failed for ' +
+          videoId +
+          (manifestError == null ? ': no audio-only formats.' : ': $manifestError'),
+    );
 
     try {
       final response = await _request(
@@ -583,6 +634,28 @@ class YouTubeMusicService {
         'YouTube player fallback failed for ' + videoId + ': ' + error.toString(),
       );
       return null;
+    }
+  }
+
+  void _cacheResolvedStream(String videoId, String url) {
+    final now = DateTime.now();
+    final uri = Uri.tryParse(url);
+    final expirySeconds = int.tryParse(uri?.queryParameters['expire'] ?? '');
+    final expiresAt = expirySeconds == null
+        ? now.add(_streamUrlFallbackTtl)
+        : DateTime.fromMillisecondsSinceEpoch(expirySeconds * 1000);
+
+    if (!expiresAt.isAfter(now.add(_streamUrlExpirySafetyWindow))) return;
+
+    _resolvedStreamUrls[videoId] = _CachedStreamUrl(url, expiresAt);
+    if (_resolvedStreamUrls.length > _streamUrlCacheLimit) {
+      final oldest = _resolvedStreamUrls.entries.toList()
+        ..sort((a, b) => a.value.expiresAt.compareTo(b.value.expiresAt));
+      for (final entry in oldest.take(
+        _resolvedStreamUrls.length - _streamUrlCacheLimit,
+      )) {
+        _resolvedStreamUrls.remove(entry.key);
+      }
     }
   }
 

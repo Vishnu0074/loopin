@@ -104,6 +104,65 @@ void main() {
     expect(await second, 'https://cdn.example/audio');
   });
 
+  test('reuses a resolved stream URL while its signed expiry is valid', () async {
+    var calls = 0;
+    final expiry =
+        DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch ~/ 1000;
+    final url = 'https://cdn.example/audio?expire=$expiry';
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolver: (_) async {
+        calls++;
+        return url;
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), url);
+    expect(await service.resolveStream('abcdefghijk'), url);
+    expect(calls, 1);
+  });
+
+  test('does not cache a stream URL that is close to or past expiry', () async {
+    var calls = 0;
+    final expiry =
+        DateTime.now().subtract(const Duration(minutes: 1)).millisecondsSinceEpoch ~/ 1000;
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolver: (_) async {
+        calls++;
+        return 'https://cdn.example/audio?expire=$expiry';
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), isNotNull);
+    expect(await service.resolveStream('abcdefghijk'), isNotNull);
+    expect(calls, 2);
+  });
+
+  test('reuses a valid cached URL while the provider circuit is open', () async {
+    var calls = 0;
+    const cachedId = 'cachedid001';
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolutionTimeout: const Duration(milliseconds: 5),
+      providerTimeoutThreshold: 2,
+      streamResolver: (videoId) {
+        calls++;
+        if (videoId == cachedId) {
+          return Future<String?>.value('https://cdn.example/audio');
+        }
+        return Completer<String?>().future;
+      },
+    );
+
+    expect(await service.resolveStream(cachedId), 'https://cdn.example/audio');
+    expect(await service.resolveStream('timeoutid01'), isNull);
+    expect(await service.resolveStream('timeoutid02'), isNull);
+    expect(service.isStreamProviderCoolingDown, isTrue);
+    expect(await service.resolveStream(cachedId), 'https://cdn.example/audio');
+    expect(calls, 3);
+  });
+
   test('cools down a failed stream instead of resolving it repeatedly', () async {
     var calls = 0;
     final service = YouTubeMusicService.forTesting(

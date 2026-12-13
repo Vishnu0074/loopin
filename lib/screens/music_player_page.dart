@@ -4004,6 +4004,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       return;
     }
     final song = queue[index];
+    if (await LocalMusicStore().hasDownloadedSong(song.id)) {
+      LoopinSnackBar.show(context, 'This track is already in Downloads.');
+      return;
+    }
     if (song.id.startsWith('ytm:')) {
       LoopinSnackBar.show(
         context,

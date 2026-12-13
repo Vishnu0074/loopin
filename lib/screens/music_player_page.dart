@@ -88,7 +88,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       _librarySub = context.read<LibraryBloc>().stream.listen((state) {
         if (!mounted) return;
         final likedIds = state.likedSongs.map((song) => song.id).toSet();
-        if (!setEquals(_likedIds, likedIds)) {
+        if (_likedIds.length != likedIds.length || !_likedIds.containsAll(likedIds)) {
           setState(() => _likedIds = likedIds);
         }
         unawaited(_refreshCurrentSongPlaylistState(_current));

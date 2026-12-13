@@ -958,6 +958,12 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
 
     for (var index = 0; index < candidates.length && index < 12; index++) {
+      if (YouTubeMusicCatalog().isStreamProviderCoolingDown) {
+        _audioLog.warning(
+          'AUDIO recovery stopped because the YouTube stream provider is cooling down.',
+        );
+        break;
+      }
       if (!_realtime.isPlaybackOwner ||
           selectionGeneration != _playSelectionGeneration) {
         return false;

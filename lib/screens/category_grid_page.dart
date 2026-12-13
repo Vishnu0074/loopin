@@ -50,6 +50,7 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   bool _hasMore = true;
   int _currentPage = 1;
   String? _error;
+  String? _paginationError;
   String? _openingSongId;
   CategoryLayoutMode _layoutMode = CategoryLayoutMode.mosaic;
 
@@ -69,9 +70,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.extentAfter < 350 &&
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 500 &&
         !_loading &&
         !_loadingMore &&
+        _paginationError == null &&
         _hasMore) {
       _loadMore();
     }
@@ -113,8 +116,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
       _filteredSongs = cachedSongs;
       _loading = cachedSongs.isEmpty;
       _error = null;
+      _paginationError = null;
       _currentPage = 1;
-      _hasMore = cachedSongs.isNotEmpty;
+      _hasMore = false;
     });
 
     try {
@@ -127,26 +131,31 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
       if (mounted) {
         setState(() {
           _songs = visibleSongs;
-          _filteredSongs = visibleSongs;
+          _filteredSongs = _applyCurrentFilter(visibleSongs);
           _loading = false;
-          _hasMore = results.length >= 20;
+          _hasMore = _api.hasMoreSearchResults(widget.query);
           _currentPage = 1;
+          _paginationError = null;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _loading = false;
           _error = _songs.isEmpty
               ? 'Failed to load category tracks. Please try again.'
               : null;
+          _hasMore = _songs.isNotEmpty;
+          _paginationError = _songs.isEmpty
+              ? null
+              : 'Could not load more tracks. Tap to retry.';
         });
       }
     }
   }
 
   Future<void> _loadMore() async {
-    if (_loadingMore || !_hasMore) return;
+    if (_loadingMore || !_hasMore || _paginationError != null) return;
     setState(() => _loadingMore = true);
 
     try {
@@ -156,24 +165,49 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         page: nextPage,
         limit: 30,
       );
-      if (results.isEmpty) {
-        if (mounted) setState(() => _hasMore = false);
-      } else {
-        final combined = _deduplicate([..._songs, ...results]);
-        if (mounted) {
-          setState(() {
-            _songs = combined;
-            _onFilterChanged();
-            _currentPage = nextPage;
-            _hasMore = results.length >= 15;
-          });
-        }
-      }
+      if (!mounted) return;
+
+      final combined = _deduplicate([..._songs, ...results]);
+      setState(() {
+        _songs = combined;
+        _filteredSongs = _applyCurrentFilter(combined);
+        _currentPage = nextPage;
+        _hasMore = _api.hasMoreSearchResults(widget.query);
+        _paginationError = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onScroll();
+      });
     } catch (_) {
-      if (mounted) setState(() => _hasMore = false);
+      if (mounted) {
+        setState(() {
+          // Keep pagination available so a transient network failure can be
+          // retried instead of permanently truncating the category.
+          _paginationError = 'Could not load more tracks. Tap to retry.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
+  }
+
+  Future<void> _retryPagination() async {
+    if (_currentPage <= 1) {
+      await _loadInitial();
+      return;
+    }
+    setState(() => _paginationError = null);
+    await _loadMore();
+  }
+
+  List<Song> _applyCurrentFilter(List<Song> songs) {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return songs;
+    return songs.where((song) {
+      return song.title.toLowerCase().contains(query) ||
+          song.artist.toLowerCase().contains(query) ||
+          (song.album ?? '').toLowerCase().contains(query);
+    }).toList();
   }
 
   List<Song> _deduplicate(List<Song> list) {
@@ -275,11 +309,27 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
                 if (_loadingMore)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
+                      padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Center(
                         child: CircularProgressIndicator(
                           color: AppColors.accent,
                           strokeWidth: 2.5,
+                        ),
+                      ),
+                    ),
+                  )
+                else if (_paginationError != null && _hasMore)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Center(
+                        child: TextButton.icon(
+                          onPressed: _retryPagination,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Retry loading tracks'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.accent,
+                          ),
                         ),
                       ),
                     ),

@@ -10,7 +10,7 @@ class RecommendationEngineService {
 
   static const _storageKey = 'loopin_recommendation_engine';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
-  RecommendationEngine _selected = RecommendationEngine.loopin;
+  RecommendationEngine _selected = RecommendationEngine.v2;
   bool _initialized = false;
 
   RecommendationEngine get selected => _selected;
@@ -20,11 +20,11 @@ class RecommendationEngineService {
     if (_initialized) return;
     try {
       final value = await _storage.read(key: _storageKey);
-      _selected = value == RecommendationEngine.v2.name
-          ? RecommendationEngine.v2
-          : RecommendationEngine.loopin;
+      _selected = value == RecommendationEngine.loopin.name
+          ? RecommendationEngine.loopin
+          : RecommendationEngine.v2;
     } catch (_) {
-      _selected = RecommendationEngine.loopin;
+      _selected = RecommendationEngine.v2;
     }
     _initialized = true;
   }

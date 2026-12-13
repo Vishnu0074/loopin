@@ -20,6 +20,7 @@ class LocalMusicStore {
   static const _playlistsKey = 'playlists_v1';
   static const _homeSectionsKey = 'homepage_sections_v1';
   static const _historyKey = 'listening_history_v1';
+  static const _remoteImportKey = 'remote_library_imported_v1';
   static const int historyLimit = 40;
 
   Map<String, dynamic> _songToLocalJson(Song song) => {
@@ -217,6 +218,57 @@ class LocalMusicStore {
       'play_count': (previous['play_count'] as num? ?? 0).toInt() +
           (eventType == 'played' || eventType == 'complete' ? 1 : 0),
     });
+    if (rows.length > historyLimit) rows.removeRange(historyLimit, rows.length);
+    await _database.write(_historyKey, jsonEncode(rows));
+  }
+
+  Future<bool> hasImportedRemoteLibrary() async =>
+      (await _database.read(_remoteImportKey)) == '1';
+
+  Future<void> markRemoteLibraryImported() =>
+      _database.write(_remoteImportKey, '1');
+
+  Future<void> importHistoryRows(List<Map<String, dynamic>> imported) async {
+    final existing = await listeningHistory();
+    final byId = <String, Map<String, dynamic>>{};
+    for (final row in [...imported, ...existing]) {
+      final id = row['song_id']?.toString() ?? row['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final normalized = <String, dynamic>{
+        'id': id,
+        'song_id': id,
+        'title': row['title']?.toString() ?? '',
+        'subtitle': row['subtitle']?.toString() ??
+            row['album']?.toString() ?? row['artist']?.toString() ?? '',
+        'artist': row['artist']?.toString() ?? 'Unknown Artist',
+        'album': row['album']?.toString(),
+        'cover_image': row['cover_image']?.toString() ??
+            row['image_url']?.toString() ?? '',
+        'duration_seconds': (row['duration_seconds'] as num?)?.toInt(),
+        'language': row['language']?.toString(),
+        'genre': row['genre']?.toString(),
+        'played_at': row['played_at']?.toString() ??
+            row['last_played_at']?.toString() ??
+            DateTime.fromMillisecondsSinceEpoch(0).toUtc().toIso8601String(),
+        'listened_seconds': (row['listened_seconds'] as num?)?.toInt() ?? 0,
+        'play_count': (row['play_count'] as num?)?.toInt() ?? 0,
+      };
+      final previous = byId[id];
+      if (previous == null) {
+        byId[id] = normalized;
+      } else {
+        final oldTime = DateTime.tryParse(previous['played_at'].toString());
+        final newTime = DateTime.tryParse(normalized['played_at'].toString());
+        if (newTime != null && (oldTime == null || newTime.isAfter(oldTime))) {
+          byId[id] = normalized;
+        }
+      }
+    }
+    final rows = byId.values.toList()
+      ..sort((a, b) => (DateTime.tryParse(b['played_at'].toString()) ??
+              DateTime.fromMillisecondsSinceEpoch(0))
+          .compareTo(DateTime.tryParse(a['played_at'].toString()) ??
+              DateTime.fromMillisecondsSinceEpoch(0)));
     if (rows.length > historyLimit) rows.removeRange(historyLimit, rows.length);
     await _database.write(_historyKey, jsonEncode(rows));
   }

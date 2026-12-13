@@ -3965,6 +3965,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     final song = _current;
     if (song == null) return;
     final api = PlaylistService();
+    final libraryBloc = context.read<LibraryBloc>();
     try {
       final playlists = await api.list();
       final containingIds = await api.playlistIdsContainingSong(song.id);
@@ -4033,9 +4034,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                     };
                                   });
                                   try {
-                                    context.read<LibraryBloc>().add(
-                                      const LibraryRefreshed(),
-                                    );
+                                    libraryBloc.add(const LibraryRefreshed());
                                   } catch (_) {}
                                 }
                                 LoopinSnackBar.show(

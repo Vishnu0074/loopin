@@ -68,8 +68,8 @@ class RecommendationEngineTests(TestCase):
                 "musicThumbnailRenderer": {
                     "thumbnail": {
                         "thumbnails": [
-                            {"url": "https://example.com/small.jpg"},
-                            {"url": "https://example.com/large.jpg"},
+                            {"url": "https://example.com/large.jpg", "width": 544, "height": 544},
+                            {"url": "https://example.com/small.jpg", "width": 120, "height": 120},
                         ]
                     }
                 }

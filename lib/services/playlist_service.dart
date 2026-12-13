@@ -216,30 +216,30 @@ class PlaylistService {
     ));
   }
 
-  Future<void> addSong(int id, Song song) async {
-    final songs = await _local.playlistSongs(id);
-    if (songs.any((item) => item.id == song.id)) return;
-    await _local.savePlaylistSongs(id, [...songs, song]);
-  }
+  Future<void> addSong(int id, Song song) =>
+      _local.updatePlaylistSongs(id, (songs) {
+        if (songs.any((item) => item.id == song.id)) return songs;
+        return [...songs, song];
+      });
 
-  Future<void> removeSong(int id, String songId) async {
-    final songs = await _local.playlistSongs(id);
-    await _local.savePlaylistSongs(
-      id,
-      songs.where((song) => song.id != songId).toList(),
-    );
-  }
+  Future<void> removeSong(int id, String songId) =>
+      _local.updatePlaylistSongs(id, (songs) =>
+          songs.where((song) => song.id != songId).toList());
 
-  Future<void> reorder(int id, List<String> ids) async {
-    final songs = await _local.playlistSongs(id);
-    final byId = {for (final song in songs) song.id: song};
-    final ordered = <Song>[
-      for (final songId in ids)
-        if (byId.containsKey(songId)) byId.remove(songId)!,
-      ...byId.values,
-    ];
-    await _local.savePlaylistSongs(id, ordered);
-  }
+  Future<void> reorder(int id, List<String> ids) =>
+      _local.updatePlaylistSongs(id, (songs) {
+        final byId = {for (final song in songs) song.id: song};
+        return <Song>[
+          for (final songId in ids)
+            if (byId.containsKey(songId)) byId.remove(songId)!,
+          ...byId.values,
+        ];
+      });
+
+  Future<void> rename(int id, String name) =>
+      _local.renamePlaylist(id, name);
+
+  Future<void> delete(int id) => _local.deletePlaylist(id);
 
   Future<Map<String, dynamic>> sources() async => {
     'sources': const [],

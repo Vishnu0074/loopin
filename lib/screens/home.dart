@@ -2830,7 +2830,7 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
         height: double.infinity,
         fit: BoxFit.cover,
         alignment: Alignment.center,
-        filterQuality: FilterQuality.medium,
+        filterQuality: FilterQuality.high,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return _placeholder();

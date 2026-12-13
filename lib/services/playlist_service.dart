@@ -151,32 +151,9 @@ class PlaylistService {
     if (matches.isEmpty) throw StateError('Playlist not found locally.');
     final playlist = matches.first;
     var songs = await _local.playlistSongs(id);
-    if (songs.isEmpty && id > 0) {
-      try {
-        final remote = await _api.get('/playlists/$id/');
-        songs = (remote['songs'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) {
-              final metadata = item['metadata'] is Map
-                  ? Map<String, dynamic>.from(item['metadata'] as Map)
-                  : <String, dynamic>{};
-              return Song(
-                id: item['song_id']?.toString() ?? item['id']?.toString() ?? '',
-                title: item['title']?.toString() ?? '',
-                artist: item['artist']?.toString() ?? 'Unknown Artist',
-                album: item['album']?.toString(),
-                imageUrl: item['image_url']?.toString() ?? '',
-                mediaUrl: '',
-                durationSeconds: (metadata['duration_seconds'] as num?)?.toInt(),
-                language: metadata['language']?.toString(),
-                genre: metadata['genre']?.toString(),
-              );
-            })
-            .where((song) => song.id.isNotEmpty)
-            .toList();
-        await _local.savePlaylistSongs(id, songs);
-      } catch (_) {}
-    }
+    // Playlist contents are always read from the local store. The one-time
+    // account migration is responsible for importing legacy remote playlists;
+    // opening a playlist must never wait for a network timeout while offline.
     return {
       'id': playlist.id,
       'name': playlist.name,
@@ -216,30 +193,30 @@ class PlaylistService {
     ));
   }
 
-  Future<void> addSong(int id, Song song) async {
-    final songs = await _local.playlistSongs(id);
-    if (songs.any((item) => item.id == song.id)) return;
-    await _local.savePlaylistSongs(id, [...songs, song]);
-  }
+  Future<void> addSong(int id, Song song) =>
+      _local.updatePlaylistSongs(id, (songs) {
+        if (songs.any((item) => item.id == song.id)) return songs;
+        return [...songs, song];
+      });
 
-  Future<void> removeSong(int id, String songId) async {
-    final songs = await _local.playlistSongs(id);
-    await _local.savePlaylistSongs(
-      id,
-      songs.where((song) => song.id != songId).toList(),
-    );
-  }
+  Future<void> removeSong(int id, String songId) =>
+      _local.updatePlaylistSongs(id, (songs) =>
+          songs.where((song) => song.id != songId).toList());
 
-  Future<void> reorder(int id, List<String> ids) async {
-    final songs = await _local.playlistSongs(id);
-    final byId = {for (final song in songs) song.id: song};
-    final ordered = <Song>[
-      for (final songId in ids)
-        if (byId.containsKey(songId)) byId.remove(songId)!,
-      ...byId.values,
-    ];
-    await _local.savePlaylistSongs(id, ordered);
-  }
+  Future<void> reorder(int id, List<String> ids) =>
+      _local.updatePlaylistSongs(id, (songs) {
+        final byId = {for (final song in songs) song.id: song};
+        return <Song>[
+          for (final songId in ids)
+            if (byId.containsKey(songId)) byId.remove(songId)!,
+          ...byId.values,
+        ];
+      });
+
+  Future<void> rename(int id, String name) =>
+      _local.renamePlaylist(id, name);
+
+  Future<void> delete(int id) => _local.deletePlaylist(id);
 
   Future<Map<String, dynamic>> sources() async => {
     'sources': const [],

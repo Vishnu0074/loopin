@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'app_storage.dart';
 
@@ -16,6 +17,22 @@ class LocalMusicStore {
   LocalMusicStore._();
 
   final LocalMusicDatabase _database = LocalMusicDatabase();
+  Future<void> _writeTail = Future<void>.value();
+
+  /// Serialize read-modify-write operations. SQLite writes are individually
+  /// atomic, but a like toggle or playlist edit spans multiple reads/writes.
+  /// Without this queue two fast taps can overwrite one another.
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final result = Completer<T>();
+    _writeTail = _writeTail.then((_) async {
+      try {
+        result.complete(await operation());
+      } catch (error, stackTrace) {
+        result.completeError(error, stackTrace);
+      }
+    });
+    return result.future;
+  }
 
   static const _likedKey = 'liked_songs_v1';
   static const _playlistsKey = 'playlists_v1';
@@ -75,7 +92,7 @@ class LocalMusicStore {
     );
   }
 
-  Future<bool> toggleLike(Song song) async {
+  Future<bool> toggleLike(Song song) => _serialize(() async {
     final current = await likedSongs();
     final liked = current.any((item) => item.id == song.id);
     final next = liked
@@ -83,14 +100,14 @@ class LocalMusicStore {
         : [song, ...current];
     await saveLikedSongs(next);
     return !liked;
-  }
+  });
 
-  Future<void> setLiked(Song song, bool liked) async {
+  Future<void> setLiked(Song song, bool liked) => _serialize(() async {
     final current = await likedSongs();
     final next = current.where((item) => item.id != song.id).toList();
     if (liked) next.insert(0, song);
     await saveLikedSongs(next);
-  }
+  });
 
   Future<List<Playlist>> playlists() async {
     final raw = await _database.read(_playlistsKey);
@@ -124,50 +141,93 @@ class LocalMusicStore {
     }).toList()));
   }
 
-  Future<Playlist> createPlaylist(String name, {bool isPublic = false}) async {
-    final current = await playlists();
-    final playlist = Playlist(
-      id: -DateTime.now().microsecondsSinceEpoch,
-      name: name.trim(),
-      songCount: 0,
-      isPublic: isPublic,
-    );
-    await savePlaylists([playlist, ...current]);
-    await savePlaylistSongs(playlist.id, const []);
-    return playlist;
-  }
+  Future<Playlist> createPlaylist(String name, {bool isPublic = false}) =>
+      _serialize(() async {
+        final normalizedName = name.trim();
+        if (normalizedName.isEmpty) {
+          throw ArgumentError.value(name, 'name', 'Playlist name cannot be empty.');
+        }
+        final current = await playlists();
+        final id = -DateTime.now().microsecondsSinceEpoch;
+        final playlist = Playlist(
+          id: id,
+          name: normalizedName,
+          songCount: 0,
+          isPublic: isPublic,
+        );
+        await savePlaylists([playlist, ...current]);
+        await _database.write(_playlistSongsKey(id), '[]');
+        return playlist;
+      });
 
-  Future<void> upsertPlaylist(Playlist playlist) async {
+  Future<void> upsertPlaylist(Playlist playlist) => _serialize(() async {
     final current = await playlists();
     await savePlaylists([
       playlist,
       ...current.where((item) => item.id != playlist.id),
     ]);
-  }
+  });
+
+  Future<void> renamePlaylist(int id, String name) => _serialize(() async {
+    final normalizedName = name.trim();
+    if (normalizedName.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'Playlist name cannot be empty.');
+    }
+    final current = await playlists();
+    final index = current.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Playlist not found.');
+    final old = current[index];
+    current[index] = Playlist(
+      id: old.id, name: normalizedName, imageUrl: old.imageUrl,
+      owner: old.owner, songCount: old.songCount,
+      isPublic: old.isPublic, canEdit: old.canEdit,
+    );
+    await savePlaylists(current);
+  });
+
+  Future<void> deletePlaylist(int id) => _serialize(() async {
+    final current = await playlists();
+    await savePlaylists(current.where((item) => item.id != id).toList());
+    await _database.delete(_playlistSongsKey(id));
+  });
 
   String _playlistSongsKey(int playlistId) => 'playlist_songs_$playlistId';
 
   Future<List<Song>> playlistSongs(int playlistId) async =>
       _decodeSongs(await _database.read(_playlistSongsKey(playlistId)));
 
-  Future<void> savePlaylistSongs(int playlistId, List<Song> songs) async {
+  Future<void> savePlaylistSongs(int playlistId, List<Song> songs) =>
+      _serialize(() => _writePlaylistSongs(playlistId, songs));
+
+  Future<void> updatePlaylistSongs(
+    int playlistId,
+    List<Song> Function(List<Song> current) update,
+  ) => _serialize(() async {
+    final current = await playlistSongs(playlistId);
+    await _writePlaylistSongs(playlistId, update(current));
+  });
+
+  Future<void> _writePlaylistSongs(int playlistId, List<Song> songs) async {
+    final unique = <String, Song>{};
+    for (final song in songs) {
+      if (song.id.isNotEmpty) unique.putIfAbsent(song.id, () => song);
+    }
+    final normalized = unique.values.toList(growable: false);
     await _database.write(
       _playlistSongsKey(playlistId),
-      jsonEncode(songs.map(_songToLocalJson).toList()),
+      jsonEncode(normalized.map(_songToLocalJson).toList()),
     );
     final current = await playlists();
     final index = current.indexWhere((item) => item.id == playlistId);
     if (index >= 0) {
       final existing = current[index];
-      await upsertPlaylist(Playlist(
-        id: existing.id,
-        name: existing.name,
-        imageUrl: existing.imageUrl,
-        owner: existing.owner,
-        songCount: songs.length,
-        isPublic: existing.isPublic,
-        canEdit: existing.canEdit,
-      ));
+      await savePlaylists(current.map((item) => item.id == playlistId
+        ? Playlist(
+            id: existing.id, name: existing.name, imageUrl: existing.imageUrl,
+            owner: existing.owner, songCount: normalized.length,
+            isPublic: existing.isPublic, canEdit: existing.canEdit,
+          )
+        : item).toList());
     }
   }
 

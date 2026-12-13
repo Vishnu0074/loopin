@@ -216,7 +216,7 @@ class LocalMusicStore {
       'played_at': now.toIso8601String(),
       'listened_seconds': ((previous['listened_seconds'] as num?)?.toInt() ?? 0) + listenedSeconds,
       'play_count': (previous['play_count'] as num? ?? 0).toInt() +
-          (eventType == 'played' || eventType == 'complete' ? 1 : 0),
+          (eventType == 'played' ? 1 : 0),
     });
     if (rows.length > historyLimit) rows.removeRange(historyLimit, rows.length);
     await _database.write(_historyKey, jsonEncode(rows));

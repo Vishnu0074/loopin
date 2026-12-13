@@ -119,6 +119,9 @@ class RecommendationService {
     }
 
     final discovered = <Song>[...candidates];
+    // Consume the local metadata pool first so queue refills remain immediate
+    // and useful when the device has no network connection.
+    discovered.addAll(await _cachedDiscoveryPool());
     if (current.id.isNotEmpty && discovered.length < limit) {
       try {
         discovered.addAll(await _youtube.recommendationsFor(
@@ -127,13 +130,9 @@ class RecommendationService {
         ));
       } catch (error) {
         _recommendationLog.warning(
-          'YouTube Music radio unavailable; using cached local candidates: $error',
+          'YouTube Music radio unavailable; retaining cached local candidates: $error',
         );
       }
-    }
-
-    if (discovered.length < limit) {
-      discovered.addAll(await _cachedDiscoveryPool());
     }
     if (discovered.isEmpty && current.id.isNotEmpty) {
       try {

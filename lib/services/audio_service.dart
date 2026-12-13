@@ -796,7 +796,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     for (var i = 0; i < ordered.length; i++) {
       final candidate = ordered[i];
       try {
-        final mediaUrl = candidate.mediaUrl.isNotEmpty
+        final mediaUrl = _isLocalMediaUrl(candidate.mediaUrl)
             ? candidate.mediaUrl
             : await _resolvePlaybackUrl(
                 candidate,
@@ -947,7 +947,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     Song streamSong = song;
     String? directMediaUrl;
     try {
-      if (song.id.startsWith('ytm:')) {
+      if (_isLocalMediaUrl(song.mediaUrl)) {
+        directMediaUrl = song.mediaUrl;
+      } else if (song.id.startsWith('ytm:')) {
         directMediaUrl = await YouTubeMusicCatalog().resolveStream(
           song,
           quality: quality,
@@ -1136,10 +1138,19 @@ class GlobalAudioService with WidgetsBindingObserver {
     return best;
   }
 
+  bool _isLocalMediaUrl(String? value) {
+    final raw = value?.trim() ?? '';
+    if (raw.isEmpty) return false;
+    final uri = Uri.tryParse(raw);
+    return uri != null &&
+        (uri.scheme.isEmpty || uri.scheme == 'file' || uri.scheme == 'content');
+  }
+
   Future<String?> _resolvePlaybackUrl(
     Song song, {
     required String quality,
   }) async {
+    if (_isLocalMediaUrl(song.mediaUrl)) return song.mediaUrl;
     final direct = await YouTubeMusicCatalog().resolveStream(
       song,
       quality: quality,
@@ -2184,10 +2195,18 @@ class GlobalAudioService with WidgetsBindingObserver {
     artUri: Uri.tryParse(song.imageUrl),
   );
 
-  AudioSource _networkSourceFor(Song song) => AudioSource.uri(
-    Uri.parse(song.mediaUrl),
-    tag: _mediaItemFor(song),
-  );
+  AudioSource _networkSourceFor(Song song) {
+    final uri = Uri.tryParse(song.mediaUrl);
+    if (_isLocalMediaUrl(song.mediaUrl) &&
+        uri?.scheme != 'file' &&
+        uri?.scheme != 'content') {
+      return AudioSource.file(song.mediaUrl, tag: _mediaItemFor(song));
+    }
+    return AudioSource.uri(
+      uri ?? Uri.file(song.mediaUrl),
+      tag: _mediaItemFor(song),
+    );
+  }
 
   AudioSource _audioSourceFor(Song song) {
     final cached = _playbackCache.readyPath(song.id);

@@ -9,6 +9,7 @@ import 'stats_service.dart';
 class PlaylistService {
   final AuthService _api = AuthService();
   final LocalMusicStore _local = LocalMusicStore();
+  Future<void>? _remoteImportJob;
 
   Future<List<Playlist>> list() => _local.playlists();
 
@@ -16,6 +17,21 @@ class PlaylistService {
   /// The UI loads local data first; this migration runs afterward and is never
   /// required for offline startup.
   Future<void> importRemoteLibraryOnce() async {
+    final active = _remoteImportJob;
+    if (active != null) {
+      await active;
+      return;
+    }
+    final job = _importRemoteLibraryOnce();
+    _remoteImportJob = job;
+    try {
+      await job;
+    } finally {
+      _remoteImportJob = null;
+    }
+  }
+
+  Future<void> _importRemoteLibraryOnce() async {
     if (await _local.hasImportedRemoteLibrary()) return;
     final token = await _api.accessToken();
     if (token == null || token.isEmpty) return;
@@ -129,7 +145,33 @@ class PlaylistService {
         .toList();
     if (matches.isEmpty) throw StateError('Playlist not found locally.');
     final playlist = matches.first;
-    final songs = await _local.playlistSongs(id);
+    var songs = await _local.playlistSongs(id);
+    if (songs.isEmpty && id > 0) {
+      try {
+        final remote = await _api.get('/playlists/$id/');
+        songs = (remote['songs'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) {
+              final metadata = item['metadata'] is Map
+                  ? Map<String, dynamic>.from(item['metadata'] as Map)
+                  : <String, dynamic>{};
+              return Song(
+                id: item['song_id']?.toString() ?? item['id']?.toString() ?? '',
+                title: item['title']?.toString() ?? '',
+                artist: item['artist']?.toString() ?? 'Unknown Artist',
+                album: item['album']?.toString(),
+                imageUrl: item['image_url']?.toString() ?? '',
+                mediaUrl: '',
+                durationSeconds: (metadata['duration_seconds'] as num?)?.toInt(),
+                language: metadata['language']?.toString(),
+                genre: metadata['genre']?.toString(),
+              );
+            })
+            .where((song) => song.id.isNotEmpty)
+            .toList();
+        await _local.savePlaylistSongs(id, songs);
+      } catch (_) {}
+    }
     return {
       'id': playlist.id,
       'name': playlist.name,

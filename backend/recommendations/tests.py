@@ -7,8 +7,15 @@ from django.utils import timezone
 
 from accounts.models import UserProfile
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
-from .engine import build_recommendations
-from catalog.music_api import _song as catalog_song
+from .engine import (
+    _artist_tokens,
+    _duration_seconds,
+    _find_video_id,
+    _normalize,
+    _thumbnail_url,
+    build_recommendations,
+)
+from catalog.policy import is_blocked_album
 
 
 class RecommendationEngineTests(TestCase):
@@ -46,12 +53,31 @@ class RecommendationEngineTests(TestCase):
                 self.user, self.current, [], [], limit
             )
 
-    def test_catalog_rejects_unplayable_album(self):
-        raw = {
-            'id': 'blocked-1', 'song': 'Unavailable Love Song',
-            'album': 'Top Trending Love Songs',
+    def test_blocked_album_policy_rejects_unplayable_album(self):
+        self.assertTrue(is_blocked_album("Top Trending Love Songs"))
+        self.assertFalse(is_blocked_album("Malayalam Film Songs"))
+
+    def test_unicode_artist_matching_preserves_indian_scripts(self):
+        self.assertEqual(_normalize("മോഹൻലാൽ"), "മോഹൻലാൽ")
+        self.assertIn("മോഹൻലാൽ", _artist_tokens("മോഹൻലാൽ, Featured Artist"))
+
+    def test_youtube_renderer_helpers_extract_video_metadata(self):
+        renderer = {
+            "playlistItemData": {"videoId": "abcdefghijk"},
+            "thumbnail": {
+                "musicThumbnailRenderer": {
+                    "thumbnail": {
+                        "thumbnails": [
+                            {"url": "https://example.com/small.jpg"},
+                            {"url": "https://example.com/large.jpg"},
+                        ]
+                    }
+                }
+            },
         }
-        self.assertIsNone(catalog_song(raw))
+        self.assertEqual(_find_video_id(renderer), "abcdefghijk")
+        self.assertEqual(_thumbnail_url(renderer), "https://example.com/large.jpg")
+        self.assertEqual(_duration_seconds("3:12"), 192)
 
     def test_non_devotional_seed_never_returns_devotional_candidates(self):
         candidates = [
@@ -263,16 +289,14 @@ class RecommendationEngineTests(TestCase):
 
     @patch("recommendations.engine._fetch_candidates", return_value=[])
     @patch("recommendations.engine._taste_queries", return_value=["Current Artist", "Pop music"])
-    def test_discovery_rotates_provider_pages_between_queue_generations(self, _taste, fetch):
+    def test_discovery_uses_unpaged_youtube_music_search(self, _taste, fetch):
         from .engine import _discover
 
-        ListeningEvent.objects.create(
-            user=self.user, song_id="played-before", title="Played",
-            artist="Current Artist", event_type="queue_generate",
-        )
         _discover(self.user, self.current, [])
-        pages = [call.args[1] for call in fetch.call_args_list]
-        self.assertEqual(pages, [2, 3])
+        self.assertEqual(
+            [call.args for call in fetch.call_args_list],
+            [("Current Artist",), ("Pop music",)],
+        )
 
     def test_old_generated_queue_event_does_not_block_candidate(self):
         event = ListeningEvent.objects.create(

@@ -390,7 +390,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                             )
                           : ReorderableListView.builder(
                               itemCount: _songs.length,
-                              onReorderItem: _reorder,
+                              onReorder: _reorder,
                               itemBuilder: (c, i) {
                                 final s = _songs[i];
                                 return Card(

@@ -197,35 +197,37 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: selected.surface,
                 borderRadius: BorderRadius.circular(20),
                 clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    for (final palette in AppPalette.all)
-                      RadioListTile<LoopinThemeId>(
-                        value: palette.id,
-                        groupValue: selected.id,
-                        activeColor: selected.accent,
-                        onChanged: (value) {
-                          if (value != null) themeController.select(value);
-                        },
-                        title: Row(
-                          children: [
-                            Expanded(child: Text(palette.name, style: TextStyle(color: selected.text, fontWeight: FontWeight.w600))),
-                            Container(
-                              width: 54,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: palette.background,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: palette.divider),
+                child: RadioGroup<LoopinThemeId>(
+                  groupValue: selected.id,
+                  onChanged: (value) {
+                    if (value != null) themeController.select(value);
+                  },
+                  child: Column(
+                    children: [
+                      for (final palette in AppPalette.all)
+                        RadioListTile<LoopinThemeId>(
+                          value: palette.id,
+                          activeColor: selected.accent,
+                          title: Row(
+                            children: [
+                              Expanded(child: Text(palette.name, style: TextStyle(color: selected.text, fontWeight: FontWeight.w600))),
+                              Container(
+                                width: 54,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: palette.background,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: palette.divider),
+                                ),
+                                alignment: Alignment.center,
+                                child: Container(width: 28, height: 5, decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(8))),
                               ),
-                              alignment: Alignment.center,
-                              child: Container(width: 28, height: 5, decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(8))),
-                            ),
-                          ],
+                            ],
+                          ),
+                          subtitle: Text(palette.description, style: TextStyle(color: selected.muted, fontSize: 12)),
                         ),
-                        subtitle: Text(palette.description, style: TextStyle(color: selected.muted, fontSize: 12)),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],

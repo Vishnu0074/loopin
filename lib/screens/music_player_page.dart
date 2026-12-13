@@ -91,8 +91,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Song? get _current {
     final index = _audio.currentIndex;
     final queue = _audio.queue;
-    if (index == null || index < 0 || index >= queue.length)
+    if (index == null || index < 0 || index >= queue.length) {
       return widget.initialSong;
+    }
     return queue[index];
   }
 
@@ -103,11 +104,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   Widget build(BuildContext context) {
     final song = _current;
     final player = _player;
-    if (song == null)
+    if (song == null) {
       return const Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: Text('Nothing is playing')),
       );
+    }
     return Scaffold(
       backgroundColor: Colors.black,
       body: StreamBuilder<SequenceState?>(
@@ -729,8 +731,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
           final progress = (position.inMilliseconds / maxMs).clamp(0.0, 1.0);
 
           void seekToLocalX(double dx, double width) {
-            if (player == null || width <= 0 || duration.inMilliseconds <= 0)
+            if (player == null || width <= 0 || duration.inMilliseconds <= 0) {
               return;
+            }
             final fraction = (dx / width).clamp(0.0, 1.0);
             _audio.seek(
               Duration(
@@ -1004,7 +1007,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       itemCount: queue.length,
-      onReorderItem: (oldIndex, newIndex) =>
+      onReorder: (oldIndex, newIndex) =>
           unawaited(_audio.reorderQueue(oldIndex, newIndex)),
       itemBuilder: (context, index) {
         final song = queue[index];
@@ -1875,7 +1878,7 @@ class _QueueSheet extends StatelessWidget {
                     buildDefaultDragHandles: false,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemCount: songs.length,
-                    onReorderItem: (oldIndex, newIndex) =>
+                    onReorder: (oldIndex, newIndex) =>
                         unawaited(audio.reorderQueue(oldIndex, newIndex)),
                     itemBuilder: (context, index) {
                       final song = songs[index];

@@ -27,15 +27,6 @@
     <div class="web-player-actions">
       <button id="liveLike" class="live-like" type="button" onclick="toggleLike()">♡ Like</button>
     </div>
-    <section class="web-equalizer" aria-label="Audio equalizer">
-      <div class="web-equalizer-heading"><div><span class="overline">SOUND STUDIO</span><strong>Equalizer</strong></div><label class="web-eq-switch"><input id="webEqEnabled" type="checkbox"><span></span> Enable</label></div>
-      <select id="webEqPreset" aria-label="Equalizer preset">
-        <option value="Custom">Custom</option><option value="Flat">Flat</option><option value="Bass Mood">Bass Mood</option><option value="Lo-fi Glow">Lo-fi Glow</option><option value="Night Drive">Night Drive</option><option value="Dream Haze">Dream Haze</option><option value="Vocal Air">Vocal Air</option><option value="Deep Focus">Deep Focus</option><option value="Cinematic Pulse">Cinematic Pulse</option><option value="Acoustic Glow">Acoustic Glow</option>
-      </select>
-      <details class="web-eq-adjustments"><summary>Adjust frequency bands <span>＋</span></summary><div class="web-eq-bands"><label><span>60 Hz <output data-eq-value="60">0 dB</output></span><input data-eq-band="60" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>230 Hz <output data-eq-value="230">0 dB</output></span><input data-eq-band="230" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>910 Hz <output data-eq-value="910">0 dB</output></span><input data-eq-band="910" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>3.6 kHz <output data-eq-value="3600">0 dB</output></span><input data-eq-band="3600" type="range" min="-12" max="12" step=".5" value="0"></label><label><span>14 kHz <output data-eq-value="14000">0 dB</output></span><input data-eq-band="14000" type="range" min="-12" max="12" step=".5" value="0"></label></div></details>
-      <p id="webEqDescription">Studio flat response with no colorization</p>
-      <small class="web-eq-note">Applies to audio played in this browser. Your app's native equalizer remains separate.</small>
-    </section>
   </div>
 </section>
 
@@ -65,7 +56,7 @@
     <p id="musicSearchStatus" class="music-search-status">Search for a song to start listening.</p>
     <div id="musicResults" class="music-results music-grid"></div>
   </div>
-  <div id="youtubeEmbedPlayer" class="youtube-embed-player" aria-label="YouTube video player"></div>
+  <div id="youtubeEmbedPlayer" class="youtube-embed-player" style="width:100%;aspect-ratio:16/9;min-height:180px" aria-label="YouTube video player"></div>
 </section>
 
 <section class="web-live-lyrics">
@@ -123,7 +114,7 @@ function youtubeVideoId(song){
   if(id.startsWith('ytm:'))return id.slice(4);
   return /^[A-Za-z0-9_-]{11}$/.test(id)?id:'';
 }
-let musicSearchBusy=false,musicSearchRequest=0,webAudioBroadcast=0,webAudioTrackId=null,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
+let musicSearchBusy=false,musicSearchRequest=0,appSyncEnabled=readAppSyncPreference(),musicSearchResults=[];
 let webRecommendationQueue=[],webRecommendationBusy=false,webRecommendationRequest=0,webSeekBusy=false;
 function readAppSyncPreference(){
   try{
@@ -203,26 +194,8 @@ function initWebEqualizer(){
   applyWebEq();
 }
 function connectWebEqualizer(){
-  if(!webEqEnabled||!webAudio||webEqSource)return;
-  try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error('Web Audio API is not supported in this browser');
-    webEqContext=new Ctx();
-    webEqSource=webEqContext.createMediaElementSource(webAudio);
-    const bands=[{frequency:60,type:'lowshelf'},{frequency:230,type:'peaking'},{frequency:910,type:'peaking'},{frequency:3600,type:'peaking'},{frequency:14000,type:'highshelf'}];
-    let previous=webEqSource;
-    bands.forEach(({frequency,type})=>{
-      const filter=webEqContext.createBiquadFilter();
-      filter.type=type;filter.frequency.value=frequency;
-      if(type==='peaking')filter.Q.value=1;
-      previous.connect(filter);previous=filter;webEqFilters.push(filter);
-    });
-    previous.connect(webEqContext.destination);
-    applyWebEq();
-  }catch(e){
-    console.error('Loopin web equalizer unavailable. Check browser support and stream CORS headers.',e);
-    const description=document.getElementById('webEqDescription');
-    if(description)description.textContent='Equalizer unavailable for this stream/browser. Check stream CORS support.';
-  }
+  const description=document.getElementById('webEqDescription');
+  if(description)description.textContent='Browser equalizer is unavailable for YouTube embedded playback. Use Loopin on Android for audio effects.';
 }
 async function activateWebEqualizer(){
   connectWebEqualizer();
@@ -295,7 +268,7 @@ function updateMediaSession(){
     const d=Number(ytPlayer?.getDuration?.()||current?.duration_ms/1000||0);
     const p=Number(ytPlayer?.getCurrentTime?.()||0);
     if(Number.isFinite(d)&&d>0&&p>=0&&p<=d&&navigator.mediaSession.setPositionState){
-      navigator.mediaSession.setPositionState({duration:d,playbackRate:webAudio.playbackRate||1,position:p});
+      navigator.mediaSession.setPositionState({duration:d,playbackRate:1,position:p});
     }
   }catch(e){console.warn('Loopin media session update failed',e)}
 }
@@ -362,7 +335,7 @@ function toggle(){
     setPlayButton(shouldPlay);
     // The browser mirrors the authoritative app stream. Update it locally too
     // so the listener hears the response without waiting for the round trip.
-    if(webAudioTrackId){
+    if(ytPlayerTrackId){
       if(shouldPlay)ytPlayer?.playVideo?.();
       else ytPlayer?.pauseVideo?.();
     }

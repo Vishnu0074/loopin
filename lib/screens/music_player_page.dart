@@ -55,6 +55,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
+  final Set<String> _pendingLikeIds = <String>{};
   bool _v2EngineEnabled = false;
   bool _engineLoading = true;
   bool _engineUpdating = false;
@@ -2877,27 +2878,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       color: liked ? accent : Colors.white38,
                       size: 20,
                     ),
-                    onPressed: () async {
-                      final nextLiked = !liked;
-                      _recommendations.setLikeLocally(track.id, nextLiked);
-                      if (mounted) {
-                        setState(() {
-                          if (nextLiked) {
-                            _likedIds.add(track.id);
-                          } else {
-                            _likedIds.remove(track.id);
-                          }
-                        });
-                      }
-                      try {
-                        await _recommendations.syncLike(track, nextLiked);
-                        if (mounted) {
-                          try {
-                            context.read<LibraryBloc>().add(const LibraryRefreshed());
-                          } catch (_) {}
-                        }
-                      } catch (_) {}
-                    },
+                    onPressed: _pendingLikeIds.contains(track.id)
+                        ? null
+                        : () => _toggleSongLike(track),
                   ),
                   handle,
                 ],
@@ -3415,12 +3398,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         icon: Icon(icon, color: active ? AppColors.accent : Colors.white70),
       );
 
-  Future<void> _toggleCurrentSongLike() async {
-    final song = _current;
-    if (song == null) return;
+  Future<void> _toggleSongLike(Song song) async {
+    if (!_pendingLikeIds.add(song.id)) return;
     final liked = !_likedIds.contains(song.id);
 
-    // Optimistic UI: update the player immediately and persist the like locally.
     _recommendations.setLikeLocally(song.id, liked);
     if (mounted) {
       setState(() {
@@ -3430,36 +3411,39 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           _likedIds.remove(song.id);
         }
       });
-      LoopinSnackBar.show(
-        context,
-        liked ? 'Saved to liked songs.' : 'Removed from liked songs.',
-        type: LoopinSnackBarType.success,
-      );
     }
 
     try {
       await _recommendations.syncLike(song, liked);
-      if (mounted) {
-        try {
-          context.read<LibraryBloc>().add(const LibraryRefreshed());
-        } catch (_) {}
-      }
+      if (!mounted) return;
+      try {
+        context.read<LibraryBloc>().add(const LibraryRefreshed());
+      } catch (_) {}
     } catch (error) {
       _recommendations.setLikeLocally(song.id, !liked);
-      if (!mounted) return;
-      setState(() {
-        if (liked) {
-          _likedIds.remove(song.id);
-        } else {
-          _likedIds.add(song.id);
-        }
-      });
-      LoopinSnackBar.show(
-        context,
-        'Could not save like locally: $error',
-        type: LoopinSnackBarType.error,
-      );
+      if (mounted) {
+        setState(() {
+          if (liked) {
+            _likedIds.remove(song.id);
+          } else {
+            _likedIds.add(song.id);
+          }
+        });
+        LoopinSnackBar.show(
+          context,
+          'Could not update your local library: $error',
+          type: LoopinSnackBarType.error,
+        );
+      }
+    } finally {
+      _pendingLikeIds.remove(song.id);
     }
+  }
+
+  Future<void> _toggleCurrentSongLike() async {
+    final song = _current;
+    if (song == null) return;
+    await _toggleSongLike(song);
   }
 
   void _openCurrentLyrics() {

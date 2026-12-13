@@ -7,7 +7,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../bloc/library_bloc.dart';
-import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/app_storage.dart';
 import '../services/app_update_service.dart';
@@ -28,7 +27,6 @@ import 'listening_history_page.dart';
 import 'discover_page.dart';
 import 'category_grid_page.dart';
 import 'library_page.dart';
-import 'playlists_page.dart';
 import 'settings_page.dart';
 import 'sync_page.dart';
 import 'loopin_pool_page.dart';
@@ -63,9 +61,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
   Map<String, List<Song>> _homepageSections = const {};
-  List<Playlist> _publicPlaylists = const [];
-  bool _publicPlaylistsLoading = false;
-  bool _publicPlaylistsLoaded = false;
   String? _loadingHeroCard;
 
   bool _isSearchOpen = false;
@@ -93,47 +88,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final initial = widget.initialPreferences;
     if (initial != null) _applyPreferences(initial);
     await _refreshHomepageIfDue(skipPreferences: skipPreferences);
-  }
-
-  Future<void> _loadPublicPlaylists() async {
-    if (_publicPlaylistsLoading) return;
-    if (mounted) {
-      setState(() => _publicPlaylistsLoading = true);
-    } else {
-      _publicPlaylistsLoading = true;
-    }
-    try {
-      final list = await _playlistService.publicList();
-      if (mounted) {
-        setState(() {
-          _publicPlaylists = list.take(3).toList();
-          _publicPlaylistsLoaded = true;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _publicPlaylistsLoaded = true);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _publicPlaylistsLoading = false);
-      } else {
-        _publicPlaylistsLoading = false;
-      }
-    }
-  }
-
-  void _openPublicPlaylist(Playlist playlist) {
-    final libraryBloc = context.read<LibraryBloc>();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BlocProvider.value(
-          value: libraryBloc,
-          child: PlaylistDetailPage(playlist: playlist),
-        ),
-      ),
-    );
   }
 
   Future<void> _restoreHomepageCache() async {
@@ -2707,15 +2661,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const LibraryPage()),
-    );
-  }
-
-  Widget _publicPlaylistFallback(dynamic palette) {
-    return Container(
-      width: 52,
-      height: 52,
-      color: palette.surfaceElevated,
-      child: Icon(Icons.public_rounded, color: palette.accent, size: 22),
     );
   }
 

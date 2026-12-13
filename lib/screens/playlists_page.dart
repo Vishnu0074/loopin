@@ -653,6 +653,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                         ? IconButton(
                                             icon: const Icon(Icons.remove_circle_outline),
                                             onPressed: () async {
+                                              final pageContext = context;
+                                              final libraryBloc = pageContext.read<LibraryBloc>();
                                               final previous = List<PlaylistSong>.of(_songs);
                                               setState(() {
                                                 _songs = _songs
@@ -664,16 +666,14 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                                   widget.playlist.id,
                                                   s.songId,
                                                 );
-                                                if (mounted) {
-                                                  context.read<LibraryBloc>().add(
-                                                    const LibraryRefreshed(),
-                                                  );
+                                                if (pageContext.mounted) {
+                                                  libraryBloc.add(const LibraryRefreshed());
                                                 }
                                               } catch (error) {
-                                                if (mounted) {
+                                                if (pageContext.mounted) {
                                                   setState(() => _songs = previous);
                                                   LoopinSnackBar.show(
-                                                    context,
+                                                    pageContext,
                                                     'Could not remove song: $error',
                                                   );
                                                 }

@@ -4006,7 +4006,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     title: Text(playlist.name),
                     subtitle: Text('${playlist.songCount} songs'),
                     trailing: containingIds.contains(playlist.id)
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_circle_rounded,
                             color: AppColors.accent,
                           )
@@ -4081,7 +4081,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       return;
     }
     final song = queue[index];
-    if (await LocalMusicStore().hasDownloadedSong(song.id)) {
+    final alreadyDownloaded = await LocalMusicStore().hasDownloadedSong(song.id);
+    if (!mounted) return;
+    if (alreadyDownloaded) {
       LoopinSnackBar.show(context, 'This track is already in Downloads.');
       return;
     }

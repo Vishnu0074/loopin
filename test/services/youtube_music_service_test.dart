@@ -133,4 +133,20 @@ void main() {
     expect(lyricsRequests, 1);
   });
 
+
+  test('bot verification cools down all YouTube stream requests', () async {
+    var calls = 0;
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolver: (_) async {
+        calls++;
+        throw StateError("Sign in to confirm you're not a bot");
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(await service.resolveStream('lmnopqrstuv'), isNull);
+    expect(calls, 1);
+  });
+
 }

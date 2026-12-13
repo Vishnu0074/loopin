@@ -62,13 +62,42 @@ class LibraryBloc extends Bloc<LibraryEvent,LibraryState> {
     final hasContent = state.playlists.isNotEmpty || state.likedSongs.isNotEmpty;
     emit(state.copyWith(loading:!hasContent,clearError:true));
     try {
-      final results=await Future.wait([repository.list(),repository.likedSongs()]);
+      final results = await Future.wait([
+        repository.list(),
+        repository.likedSongs(),
+      ]);
       if (isClosed) return;
-      // Don't let a background refresh overwrite optimistic state during a write.
+      // Render SQLite/localStorage immediately. Remote migration is a one-time
+      // background import and never blocks the first usable library state.
       if (_activeMutations == 0) {
-        emit(state.copyWith(playlists:results[0] as List<Playlist>,likedSongs:results[1] as List<Song>,loading:false,clearError:true));
+        emit(state.copyWith(
+          playlists: results[0] as List<Playlist>,
+          likedSongs: results[1] as List<Song>,
+          loading: false,
+          clearError: true,
+        ));
       } else {
-        emit(state.copyWith(loading:false));
+        emit(state.copyWith(loading: false));
+        return;
+      }
+
+      try {
+        await repository.importRemoteLibraryOnce();
+        if (isClosed || _activeMutations > 0) return;
+        final refreshed = await Future.wait([
+          repository.list(),
+          repository.likedSongs(),
+        ]);
+        if (!isClosed && _activeMutations == 0) {
+          emit(state.copyWith(
+            playlists: refreshed[0] as List<Playlist>,
+            likedSongs: refreshed[1] as List<Song>,
+            loading: false,
+            clearError: true,
+          ));
+        }
+      } catch (_) {
+        // Local data remains authoritative and usable when migration is offline.
       }
     } catch(error) {
       if (!isClosed) emit(state.copyWith(loading:false,error:error.toString()));

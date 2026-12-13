@@ -15,12 +15,10 @@ import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
 import 'recommendation_engine_service.dart';
-import 'youtube_music_service.dart';
 import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
 import 'audio_effects_service.dart';
 import 'native_audio_engine_service.dart';
-import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
 import 'auth_service.dart';
@@ -114,11 +112,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _realtimeSyncForcePending = false;
   bool? _lastObservedPlaying;
   Timer? _backgroundSyncTimer;
-  Timer? _listeningHeartbeatTimer;
   Timer? _listeningEventsTimer;
 
   // Maintain a substantial rolling queue without resolving every stream URL
-  // up front. Django returns a ranked candidate batch; Flutter keeps the
+  // up front. YouTube Music discovery and local metadata supply candidate batches.
   // unprocessed candidates locally and resolves only the next small group.
   static const int _recommendationRefillThreshold = 12;
   static const int _recommendationTargetAhead = 50;
@@ -177,28 +174,13 @@ class GlobalAudioService with WidgetsBindingObserver {
     );
   }
 
-  void _startListeningHeartbeat() {
-    if (_realtime.standaloneMode || _listeningHeartbeatTimer != null) return;
-    // Poll listening stats every ten minutes during active playback.
-    // Avoid an additional request immediately when playback starts.
-    _listeningHeartbeatTimer = Timer.periodic(
-      const Duration(minutes: 30),
-      (_) => unawaited(_sendListeningHeartbeat()),
-    );
-  }
-
-  void _stopListeningHeartbeat() {
-    _listeningHeartbeatTimer?.cancel();
-    _listeningHeartbeatTimer = null;
-  }
-
   void _startListeningEventsTimer() {
     if (_listeningEventsTimer != null) return;
-    // Upload accumulated track events once per three-minute listening window.
+    // Flush local listening progress periodically; no API upload occurs.
     _listeningEventsTimer = Timer.periodic(
       const Duration(minutes: 15),
       (_) => unawaited(
-        StatsService().flushPendingProgress(sync: !_realtime.standaloneMode),
+        StatsService().flushPendingProgress(),
       ),
     );
   }
@@ -208,41 +190,22 @@ class GlobalAudioService with WidgetsBindingObserver {
     _listeningEventsTimer = null;
   }
 
-  Future<void> _sendListeningHeartbeat() async {
-    if (_realtime.standaloneMode ||
-        _player?.playing != true ||
-        !_realtime.isPlaybackOwner) return;
-    try {
-      await StatsService().sendHeartbeat();
-      _audioLog.info('STATS background listening heartbeat sent');
-    } catch (error) {
-      // Listening events remain in the persisted outbox for the next
-      // three-minute batch; heartbeat failures must never interrupt audio.
-      _audioLog.warning('STATS background heartbeat failed: $error');
-    }
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      // Android playback is hosted by the media foreground service. Keep the
-      // three-minute event timer alive while that playback remains active;
-      // lifecycle visibility must not cancel listening uploads.
+      // Android playback is hosted by the media foreground service. Persist
+      // the final local listening segment while background playback continues.
       unawaited(StatsService().flushPendingProgress());
       unawaited(_persistPlaybackSnapshot());
     }
     if (state == AppLifecycleState.resumed) {
-      if (!_realtime.standaloneMode &&
-          defaultTargetPlatform == TargetPlatform.android &&
+      if (defaultTargetPlatform == TargetPlatform.android &&
           _player?.playing == true &&
           _realtime.isPlaybackOwner) {
-        _startListeningHeartbeat();
         _startListeningEventsTimer();
-        // Catch up immediately after suspension/reconnection instead of
-        // waiting for the next periodic tick. Failed uploads remain in outbox.
-        unawaited(StatsService().flushPendingProgress(sync: true));
+        unawaited(StatsService().flushPendingProgress());
       }
       // Reconnect and reconcile remote playback state when the UI returns.
       if (!_realtime.standaloneMode) {
@@ -263,7 +226,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       );
     }
     // Construct the native player before any remote settings request. The
-    // previous ordering made AudioPlayer readiness depend on a Django round-trip
+    // previous ordering made AudioPlayer readiness depend on a remote round-trip
     // (and its 20s HTTP timeout), even when a song already had a direct URL.
     _player = AudioPlayer();
     unawaited(_playbackCache.ensureReady());
@@ -332,7 +295,6 @@ class GlobalAudioService with WidgetsBindingObserver {
         _startListeningHeartbeat();
         _startListeningEventsTimer();
       } else if (!state.playing) {
-        _stopListeningHeartbeat();
         _stopListeningEventsTimer();
         unawaited(_persistPlaybackSnapshot());
         if (_realtime.isPlaybackOwner) {
@@ -436,13 +398,11 @@ class GlobalAudioService with WidgetsBindingObserver {
     _audioLog.info(
       'AUDIO repeat-one completed: ${song.id}; recording another play',
     );
-    if (!song.id.startsWith('ytm:')) {
-      _recommendations.recordPlay(song);
-      _recommendations.recordCompletion(
-        song,
-        sessionId: StatsService().activeSessionId,
-      );
-    }
+    _recommendations.recordPlay(song);
+    _recommendations.recordCompletion(
+      song,
+      sessionId: StatsService().activeSessionId,
+    );
     unawaited(StatsService().recordSongPlayed(song));
 
     // Listen Together uses this event to restart listener playback at the same
@@ -715,11 +675,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       final selectedSong = _queue[safeIndex];
       _syncWebMediaSession(song: selectedSong);
       if (_realtime.isPlaybackOwner && recordSelection) {
-        // Keep YouTube-only IDs out of the Django/Monochrome recommendation
-        // history; general playback statistics can still record the track.
-        if (!selectedSong.id.startsWith('ytm:')) {
-          _recommendations.recordPlay(selectedSong);
-        }
+        _recommendations.recordPlay(selectedSong);
         unawaited(StatsService().recordSongPlayed(selectedSong));
       }
       unawaited(_fetchLyricsForWidget(selectedSong));
@@ -928,20 +884,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final selectionGeneration = ++_playSelectionGeneration;
     final startupTimer = Stopwatch()..start();
     _audioLog.info('AUDIO start requested: ${song.id}');
-    final services = ServiceConfigService();
-    // Never put a network round-trip on the tap-to-play path. Use the last
-    // known service configuration (fail open before the first response) and
-    // refresh it in the background for the next selection.
-    final streamingEnabled = services.enabledCached('streaming');
-    final highQualityEnabled = services.enabledCached('high_quality_audio');
-    unawaited(services.refresh());
-    if (!streamingEnabled) {
-      throw StateError('Music streaming is temporarily unavailable.');
-    }
-    if (!highQualityEnabled && _audioSettings.quality == '320') {
-      _audioSettings = _audioSettings.copyWith(quality: 'auto');
-    }
-    final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
+    // Playback is independent of the retired Django service-config endpoint.
+    // The YouTube resolver selects an available audio-only format at runtime.
+    const quality = 'auto';
     // Resolve a fresh YouTube stream for this selection. Provider URLs are
     // ephemeral and must not be persisted as durable catalogue identifiers.
     Song streamSong = song;
@@ -1264,12 +1209,10 @@ class GlobalAudioService with WidgetsBindingObserver {
         completedIndex >= 0 &&
         completedIndex < _queue.length) {
       final completedSong = _queue[completedIndex];
-      if (!completedSong.id.startsWith('ytm:')) {
-        _recommendations.recordCompletion(
-          completedSong,
-          sessionId: StatsService().activeSessionId,
-        );
-      }
+      _recommendations.recordCompletion(
+        completedSong,
+        sessionId: StatsService().activeSessionId,
+      );
     }
 
     // just_audio normally advances while a next source is loaded. If the queue
@@ -1337,7 +1280,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     final queueGeneration = _queueGeneration;
 
     // This is a rolling queue, not a one-shot playlist. Whenever the listener
-    // gets close to the end, ask Django for another page and keep doing that
+    // gets close to the end, ask YouTube Music for another batch and keep doing that
     // until there is a healthy amount of music ahead. If stream resolution
     // rejects some candidates, later candidates are still attempted.
     var attempts = 0;
@@ -1366,7 +1309,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
       List<Song> recommendations;
       try {
-        // Consume the previous ranked batch before asking Django to discover
+        // Consume the previous ranked batch before asking YouTube Music to discover
         // more candidates. This avoids repeating the same provider searches
         // for every +12 refill and keeps recommendation generation off the
         // playback-critical path.
@@ -1390,15 +1333,16 @@ class GlobalAudioService with WidgetsBindingObserver {
           final engine = RecommendationEngineService();
           await engine.initialize();
           if (engine.isV2Enabled) {
-            // Re-seed from the last queued YouTube track on later refills so
-            // each radio request can move forward instead of repeating the
-            // original seed's first batch.
+            // Re-seed from the last queued YouTube track on later refills.
+            // RecommendationService uses YouTube Music directly and falls
+            // back to locally cached homepage/library candidates when offline.
             final seed = _queue.isNotEmpty && _queue.last.id.startsWith('ytm:')
                 ? _queue.last
                 : current;
-            recommendations = await YouTubeMusicService().recommendationsFor(
+            recommendations = await _recommendations.buildRecommendations(
               seed,
               limit: 50,
+              currentQueue: _queue,
             );
           } else {
             recommendations = await _recommendations.buildRecommendations(
@@ -3433,7 +3377,6 @@ class GlobalAudioService with WidgetsBindingObserver {
     unawaited(_persistPlaybackSnapshot());
     _playbackCache.dispose();
     _backgroundSyncTimer?.cancel();
-    _stopListeningHeartbeat();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_realtime.dispose());
     _indexSubscription?.cancel();

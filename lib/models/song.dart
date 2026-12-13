@@ -2,6 +2,7 @@ class Song {
   final String id;
   final String title;
   final String artist;
+  final String? subtitle;
   final String imageUrl;
   final String mediaUrl;
   final String? album;
@@ -21,6 +22,7 @@ class Song {
     required this.id,
     required this.title,
     required this.artist,
+    this.subtitle,
     required this.imageUrl,
     required this.mediaUrl,
     this.album,
@@ -36,6 +38,7 @@ class Song {
     'id': id,
     'title': title,
     'artist': artist,
+    if (subtitle != null) 'subtitle': subtitle,
     'image_url': imageUrl,
     'media_url': mediaUrl,
     if (album != null) 'album': album,
@@ -53,6 +56,7 @@ class Song {
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? 'Unknown Title',
       artist: json['artist']?.toString() ?? 'Unknown Artist',
+      subtitle: json['subtitle']?.toString(),
       imageUrl: json['image_url']?.toString() ?? '',
       mediaUrl: rawMedia.contains('/catalog/music/stream/') ? '' : rawMedia,
       album: json['album']?.toString(),

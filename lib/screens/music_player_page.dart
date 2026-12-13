@@ -4,9 +4,11 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
+import '../bloc/library_bloc.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
@@ -2887,6 +2889,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       }
                       try {
                         await _recommendations.syncLike(track, nextLiked);
+                        if (mounted) {
+                          try {
+                            context.read<LibraryBloc>().add(const LibraryRefreshed());
+                          } catch (_) {}
+                        }
                       } catch (_) {}
                     },
                   ),
@@ -3411,8 +3418,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     if (song == null) return;
     final liked = !_likedIds.contains(song.id);
 
-    // Optimistic UI: update the player immediately and let the backend sync
-    // happen in the background. Roll back only if that request fails.
+    // Optimistic UI: update the player immediately and persist the like locally.
     _recommendations.setLikeLocally(song.id, liked);
     if (mounted) {
       setState(() {
@@ -3431,6 +3437,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
     try {
       await _recommendations.syncLike(song, liked);
+      if (mounted) {
+        try {
+          context.read<LibraryBloc>().add(const LibraryRefreshed());
+        } catch (_) {}
+      }
     } catch (error) {
       _recommendations.setLikeLocally(song.id, !liked);
       if (!mounted) return;
@@ -3443,7 +3454,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       });
       LoopinSnackBar.show(
         context,
-        'Could not sync like: $error',
+        'Could not save like locally: $error',
         type: LoopinSnackBarType.error,
       );
     }

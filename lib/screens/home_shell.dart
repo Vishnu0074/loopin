@@ -32,6 +32,8 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _libraryBloc = LibraryBloc(PlaylistService());
+    _libraryLoaded = true;
+    _libraryBloc.add(const LibraryRequested());
   }
 
   @override

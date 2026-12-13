@@ -338,11 +338,182 @@ class YouTubeMusicService {
 
   /// Resolves a fresh stream once per video ID. Concurrent callers share the
   /// same request, and provider failures are briefly cooled down to prevent
-  /// repeated 10+ second manifest attempts for the same unavailable track.
+  /// repeated manifest attempts for the same unavailable track.
   Future<String?> resolveStream(String videoId) {
     final cleanId = videoId.trim();
-    if (!RegExp(r'^[A-Za-z0-9_-]{11}
+    if (cleanId.length != 11 ||
+        cleanId.contains(RegExp(r'[^A-Za-z0-9_-]'))) {
+      _log.warning('YouTube stream resolution skipped: invalid video ID.');
+      return Future<String?>.value(null);
+    }
 
+    // Bot verification is provider/session-wide, not specific to one song.
+    // Stop retrying every queue item while the provider blocks this client.
+    final providerCooldown = _botVerificationCooldownUntil;
+    if (providerCooldown != null) {
+      if (DateTime.now().isBefore(providerCooldown)) {
+        return Future<String?>.value(null);
+      }
+      _botVerificationCooldownUntil = null;
+    }
+
+    final failureUntil = _streamFailureUntil[cleanId];
+    if (failureUntil != null) {
+      if (DateTime.now().isBefore(failureUntil)) {
+        return Future<String?>.value(null);
+      }
+      _streamFailureUntil.remove(cleanId);
+    }
+
+    final active = _streamResolutionJobs[cleanId];
+    if (active != null) return active;
+
+    final job = _resolveStreamOnce(cleanId);
+    _streamResolutionJobs[cleanId] = job;
+    return job.whenComplete(() {
+      if (identical(_streamResolutionJobs[cleanId], job)) {
+        _streamResolutionJobs.remove(cleanId);
+      }
+    });
+  }
+
+  Future<String?> _resolveStreamOnce(String videoId) async {
+    final injectedResolver = _streamResolverOverride;
+    if (injectedResolver != null) {
+      try {
+        final url = await injectedResolver(videoId)
+            .timeout(const Duration(seconds: 8));
+        if (url == null || url.isEmpty) {
+          _rememberStreamFailure(videoId, const Duration(seconds: 20));
+        }
+        return url;
+      } catch (error) {
+        final message = error.toString().toLowerCase();
+        final botVerification = message.contains('sign in to confirm') ||
+            message.contains('not a bot');
+        if (botVerification) {
+          _botVerificationCooldownUntil =
+              DateTime.now().add(const Duration(minutes: 2));
+        }
+        _rememberStreamFailure(
+          videoId,
+          botVerification
+              ? const Duration(minutes: 2)
+              : const Duration(seconds: 20),
+        );
+        return null;
+      }
+    }
+
+    await _initialize();
+    // Bot-verification and unplayable responses cannot be fixed by immediately
+    // issuing a second player request, so stop instead of doubling latency.
+    try {
+      final manifest = await _streamResolver.videos.streams.getManifest(
+        videoId,
+        ytClients: [
+          YoutubeApiClient.ios,
+          YoutubeApiClient.androidVr,
+        ],
+      ).timeout(const Duration(seconds: 8));
+      if (manifest.audioOnly.isNotEmpty) {
+        final stream = manifest.audioOnly.withHighestBitrate();
+        _streamFailureUntil.remove(videoId);
+        return stream.url.toString();
+      }
+    } catch (error) {
+      final message = error.toString().toLowerCase();
+      final botVerification = message.contains('sign in to confirm') ||
+          message.contains('not a bot');
+      final unplayable = message.contains('videounplayableexception') ||
+          message.contains('unplayable');
+      if (botVerification || unplayable || error is TimeoutException) {
+        if (botVerification) {
+          _botVerificationCooldownUntil =
+              DateTime.now().add(const Duration(minutes: 2));
+        }
+        final cooldown = botVerification
+            ? const Duration(minutes: 2)
+            : unplayable
+                ? const Duration(minutes: 5)
+                : const Duration(seconds: 20);
+        _rememberStreamFailure(videoId, cooldown);
+        _log.warning(
+          botVerification
+              ? 'YouTube requires bot verification; pausing stream requests temporarily.'
+              : unplayable
+                  ? 'YouTube marked ' + videoId + ' unplayable; skipping fallback request.'
+                  : 'YouTube stream manifest timed out for ' + videoId + '; retry will be delayed.',
+        );
+        return null;
+      }
+      _log.warning('YouTube stream manifest resolution failed for ' + videoId + ': ' + error.toString());
+    }
+
+    try {
+      final response = await _request(
+        'player',
+        {
+          ..._contextBody(),
+          'videoId': videoId,
+          'contentCheckOk': true,
+          'racyCheckOk': true,
+        },
+        timeout: const Duration(seconds: 8),
+      );
+      final playability = response['playabilityStatus'];
+      if (playability is Map &&
+          playability['status'] != null &&
+          playability['status'] != 'OK') {
+        _rememberStreamFailure(videoId, const Duration(minutes: 2));
+        _log.warning(
+          'YouTube Music cannot play ' + videoId + ': ' +
+              playability['status'].toString(),
+        );
+        return null;
+      }
+      final streamingData = response['streamingData'];
+      if (streamingData is! Map) {
+        _rememberStreamFailure(videoId, const Duration(seconds: 20));
+        return null;
+      }
+
+      final formats = <Map<String, dynamic>>[];
+      for (final key in ['adaptiveFormats', 'formats']) {
+        final raw = streamingData[key];
+        if (raw is List) {
+          formats.addAll(raw.whereType<Map>().map(
+            (item) => Map<String, dynamic>.from(item),
+          ));
+        }
+      }
+      formats.removeWhere((format) =>
+          !_string(format['mimeType']).toLowerCase().startsWith('audio/'));
+      formats.sort((a, b) =>
+          (_int(b['bitrate']) ?? 0).compareTo(_int(a['bitrate']) ?? 0));
+
+      for (final format in formats) {
+        final direct = _directFormatUrl(format);
+        if (direct != null) {
+          _streamFailureUntil.remove(videoId);
+          return direct;
+        }
+      }
+      _rememberStreamFailure(videoId, const Duration(seconds: 20));
+      _log.warning(
+        'YouTube Music stream for ' + videoId + ' has no directly playable audio URL.',
+      );
+      return null;
+    } catch (error) {
+      _rememberStreamFailure(videoId, const Duration(seconds: 20));
+      _log.warning('YouTube player fallback failed for ' + videoId + ': ' + error.toString());
+      return null;
+    }
+  }
+
+  void _rememberStreamFailure(String videoId, Duration cooldown) {
+    _streamFailureUntil[videoId] = DateTime.now().add(cooldown);
+  }
   List<Map<String, String>> _searchSongs(Map<String, dynamic> response) {
     final results = <Map<String, String>>[];
     for (final track in _parseSearchTracks(response)) {

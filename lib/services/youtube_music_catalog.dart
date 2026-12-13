@@ -77,6 +77,8 @@ class YouTubeMusicCatalog {
     }
     if (videoId == null) return null;
     _canonicalIds.putIfAbsent(song.id, () => 'ytm:$videoId');
+    // The resolver selects the highest bitrate currently exposed by YouTube.
+    // A user quality preference cannot force a format YouTube does not offer.
     return _service.resolveStream(videoId);
   }
 

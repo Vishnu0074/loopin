@@ -26,8 +26,9 @@ Song _historySong(Map row) {
     title: row['title']?.toString() ?? 'Unknown track',
     artist: row['artist']?.toString() ?? 'Unknown artist',
     album: row['album']?.toString(),
-    imageUrl:
-        row['image_url']?.toString() ?? metadata['image_url']?.toString() ?? '',
+    imageUrl: Song.highQualityArtworkUrl(
+      row['image_url']?.toString() ?? metadata['image_url']?.toString(),
+    ),
     mediaUrl: mediaUrl,
   );
 }

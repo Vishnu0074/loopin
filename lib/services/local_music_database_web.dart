@@ -1,6 +1,6 @@
 import 'app_storage.dart';
 
-/// Web storage adapter. IndexedDB/localStorage stores only compact JSON
+/// Web storage adapter. Browser localStorage stores only compact JSON
 /// metadata; remote artwork remains referenced by URL and audio is not cached.
 class LocalMusicDatabase {
   static final LocalMusicDatabase _instance = LocalMusicDatabase._();

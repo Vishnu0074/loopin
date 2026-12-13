@@ -251,6 +251,11 @@ class LocalMusicStore {
         song.mediaUrl.startsWith('file://')).toList(growable: false);
   }
 
+  Future<bool> hasDownloadedSong(String sourceSongId) async {
+    final songs = await downloadedSongs();
+    return songs.any((song) => song.id == 'local:$sourceSongId');
+  }
+
   Future<void> saveDownloadedSong(Song source, String localUri) async {
     if (!localUri.startsWith('content://') && !localUri.startsWith('file://')) {
       throw const FormatException('The downloaded file location is invalid.');

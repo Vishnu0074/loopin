@@ -63,11 +63,13 @@ class PlaylistService {
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
-    final existing = await _local.playlists();
     final imported = [...ownRows, ...publicRows]
         .map(Playlist.fromJson)
         .toList();
-    await _local.savePlaylists([...existing, ...imported]);
+    await _serializePlaylistMutation(() async {
+      final existing = await _local.playlists();
+      await _local.savePlaylists([...existing, ...imported]);
+    });
 
     for (final row in ownRows) {
       final id = (row['id'] as num?)?.toInt();
@@ -98,7 +100,12 @@ class PlaylistService {
             })
             .where((song) => song.id.isNotEmpty)
             .toList();
-        await _local.savePlaylistSongs(id, songs);
+        await _serializePlaylistMutation(() async {
+          final existingSongs = await _local.playlistSongs(id);
+          if (existingSongs.isEmpty) {
+            await _local.savePlaylistSongs(id, songs);
+          }
+        });
       } catch (_) {
         // Keep the playlist metadata; details can be fetched when opened.
       }
@@ -117,10 +124,7 @@ class PlaylistService {
         ))
         .where((song) => song.id.isNotEmpty)
         .toList();
-    await _local.saveLikedSongs([
-      ...importedLikes,
-      ...await _local.likedSongs(),
-    ]);
+    await _local.mergeLikedSongs(importedLikes);
 
     try {
       final remoteStats = await _api.get('/listening/stats/');
@@ -160,7 +164,9 @@ class PlaylistService {
   }
 
   Future<Playlist> create(String name, {bool isPublic = false}) =>
-      _local.createPlaylist(name, isPublic: isPublic);
+      _serializePlaylistMutation(
+        () => _local.createPlaylist(name, isPublic: isPublic),
+      );
 
   Future<Map<String, dynamic>> detail(int id) async {
     final matches = (await _local.playlists())

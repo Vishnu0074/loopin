@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -80,5 +81,70 @@ void main() {
     expect(requestedPaths, contains('/youtubei/v1/next'));
     expect(recommendations, hasLength(1));
     expect(recommendations.single.id, 'ytm:recommended-video');
+  });
+
+  test('coalesces concurrent stream resolutions for the same video', () async {
+    var calls = 0;
+    final resolver = Completer<String?>();
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolver: (_) {
+        calls++;
+        return resolver.future;
+      },
+    );
+
+    final first = service.resolveStream('abcdefghijk');
+    final second = service.resolveStream('abcdefghijk');
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 1);
+
+    resolver.complete('https://cdn.example/audio');
+    expect(await first, 'https://cdn.example/audio');
+    expect(await second, 'https://cdn.example/audio');
+  });
+
+  test('cools down a failed stream instead of resolving it repeatedly', () async {
+    var calls = 0;
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolver: (_) async {
+        calls++;
+        return null;
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(calls, 1);
+  });
+
+  test('treats YouTube lyrics 404 as a cached miss', () async {
+    var lyricsRequests = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') return http.Response('<html></html>', 200);
+      lyricsRequests++;
+      return http.Response('{}', 404);
+    });
+    final service = YouTubeMusicService.forTesting(client);
+
+    expect(await service.fetchLyrics('abcdefghijk'), isNull);
+    expect(await service.fetchLyrics('abcdefghijk'), isNull);
+    expect(lyricsRequests, 1);
+  });
+
+  test('bot verification cools down all YouTube stream requests', () async {
+    var calls = 0;
+    final service = YouTubeMusicService.forTesting(
+      MockClient((_) async => http.Response('{}', 200)),
+      streamResolver: (_) async {
+        calls++;
+        throw StateError("Sign in to confirm you're not a bot");
+      },
+    );
+
+    expect(await service.resolveStream('abcdefghijk'), isNull);
+    expect(await service.resolveStream('lmnopqrstuv'), isNull);
+    expect(calls, 1);
   });
 }

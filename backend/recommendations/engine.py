@@ -18,11 +18,12 @@ import requests
 from django.utils import timezone
 
 from accounts.models import UserProfile
-from catalog.music_api import _song as catalog_song, is_blocked_album
+from catalog.music_api import is_blocked_album
 from listening.models import LikedSong, ListeningEvent, ListeningHistory
 
 
-JIOSAAVN_URL = "https://www.jiosaavn.com/api.php"
+YOUTUBE_MUSIC_URL = "https://music.youtube.com/youtubei/v1/search"
+YOUTUBE_MUSIC_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
 REQUEST_TIMEOUT = 8
 MAX_DISCOVERY_QUERIES = 10
 RESULTS_PER_QUERY = 40
@@ -78,56 +79,142 @@ def _number(value):
         return 0.0
 
 
-def _song_from_raw(raw):
-    if not isinstance(raw, dict):
-        return None
-    song = catalog_song(raw)
-    if not song:
-        return None
-    more = raw.get("more_info") if isinstance(raw.get("more_info"), dict) else {}
-    song.update({
-        "language": _text(raw.get("language") or more.get("language")),
-        "genre": _text(
-            raw.get("genre") or raw.get("genres") or raw.get("category")
-            or more.get("genre") or more.get("genres") or more.get("category")
-        ),
-        "category": _text(
-            raw.get("genre") or raw.get("genres") or raw.get("category")
-            or more.get("genre") or more.get("genres") or more.get("category")
-        ),
-        "tempo": _number(raw.get("tempo") or more.get("tempo") or more.get("bpm")),
-        "popularity": _number(raw.get("play_count") or raw.get("playcount")),
-    })
-    return song
+def _walk(value, key):
+    if isinstance(value, dict):
+        if key in value and isinstance(value[key], dict):
+            yield value[key]
+        for child in value.values():
+            yield from _walk(child, key)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _walk(child, key)
+
+
+def _renderer_text(value):
+    if not isinstance(value, dict):
+        return _text(value)
+    runs = value.get("runs")
+    if isinstance(runs, list):
+        return "".join(_text(run.get("text")) for run in runs if isinstance(run, dict))
+    return _text(value.get("simpleText"))
+
+
+def _column_text(column):
+    if not isinstance(column, dict):
+        return ""
+    renderer = column.get("musicResponsiveListItemFlexColumnRenderer")
+    return _renderer_text(renderer.get("text")) if isinstance(renderer, dict) else ""
+
+
+def _find_video_id(item):
+    playlist = item.get("playlistItemData")
+    if isinstance(playlist, dict) and playlist.get("videoId"):
+        return _text(playlist.get("videoId"))
+    for endpoint in _walk(item, "watchEndpoint"):
+        video_id = _text(endpoint.get("videoId"))
+        if video_id:
+            return video_id
+    return ""
+
+
+def _thumbnail_url(value):
+    for thumbnail in _walk(value, "thumbnails"):
+        if isinstance(thumbnail, list):
+            urls = [_text(row.get("url")) for row in thumbnail if isinstance(row, dict)]
+            urls = [url for url in urls if url]
+            if urls:
+                return urls[-1]
+    return ""
+
+
+def _duration_seconds(value):
+    parts = _text(value).split(":")
+    try:
+        numbers = [int(part) for part in parts]
+        if len(numbers) == 2:
+            return numbers[0] * 60 + numbers[1]
+        if len(numbers) == 3:
+            return numbers[0] * 3600 + numbers[1] * 60 + numbers[2]
+    except (TypeError, ValueError):
+        pass
+    return 0
 
 
 def _fetch_candidates(query, page=1):
+    """Search YouTube Music WEB_REMIX and normalize song result renderers.
+
+    This endpoint is undocumented and may change. It returns metadata only;
+    audio stream resolution remains a client-side playback concern.
+    """
     if not query:
         return []
     try:
-        response = requests.get(
-            JIOSAAVN_URL,
-            params={
-                "__call": "search.getResults",
-                "q": query,
-                "n": RESULTS_PER_QUERY,
-                "p": max(1, int(page)),
-                "_format": "json",
-                "_marker": "0",
-                "cc": "in",
-                "ctx": "web6dot0",
-                "api_version": "4",
+        from datetime import datetime
+
+        date = datetime.now().strftime("%Y%m%d")
+        response = requests.post(
+            YOUTUBE_MUSIC_URL,
+            params={"alt": "json", "key": YOUTUBE_MUSIC_API_KEY},
+            json={
+                "context": {
+                    "client": {
+                        "clientName": "WEB_REMIX",
+                        "clientVersion": f"1.{date}.01.00",
+                        "hl": "en",
+                        "gl": "IN",
+                    },
+                    "user": {},
+                },
+                "query": query,
+                "params": "EgWKAQIIAWoMEA4QChADEAQQCRAF",
             },
-            headers={"User-Agent": "Mozilla/5.0"},
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Origin": "https://music.youtube.com",
+                "Content-Type": "application/json",
+                "Accept": "*/*",
+            },
             timeout=REQUEST_TIMEOUT,
         )
         response.raise_for_status()
         data = response.json()
-        rows = data.get("results", []) if isinstance(data, dict) else []
-        if not isinstance(rows, list) and isinstance(data.get("songs"), dict):
-            rows = data["songs"].get("data", [])
-        return [song for raw in rows if (song := _song_from_raw(raw))]
-    except (requests.RequestException, ValueError, TypeError):
+        results = []
+        seen = set()
+        for item in _walk(data, "musicResponsiveListItemRenderer"):
+            video_id = _find_video_id(item)
+            if not video_id or video_id in seen:
+                continue
+            columns = item.get("flexColumns") or []
+            title = _column_text(columns[0]) if columns else ""
+            subtitle = _column_text(columns[1]) if len(columns) > 1 else ""
+            if not title:
+                continue
+            parts = [part.strip() for part in subtitle.split("•") if part.strip()]
+            artist = parts[0] if parts else "Unknown Artist"
+            album = parts[1] if len(parts) > 1 else ""
+            fixed = item.get("fixedColumns") or []
+            duration = _column_text(fixed[0]) if fixed else ""
+            song = {
+                "id": f"ytm:{video_id}",
+                "title": title,
+                "artist": artist,
+                "album": album,
+                "image_url": _thumbnail_url(item),
+                "media_url": "",
+                "language": "",
+                "genre": "YouTube Music",
+                "category": "YouTube Music",
+                "tempo": 0,
+                "popularity": 0,
+            }
+            song["_duration_seconds"] = _duration_seconds(duration)
+            results.append(song)
+            seen.add(video_id)
+            if len(results) >= RESULTS_PER_QUERY:
+                break
+        return results
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        logger.exception("YouTube Music discovery failed for query: %s", query)
         return []
 
 

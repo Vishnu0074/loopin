@@ -175,6 +175,9 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
         _hasMore = _api.hasMoreSearchResults(widget.query);
         _paginationError = null;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onScroll();
+      });
     } catch (_) {
       if (mounted) {
         setState(() {

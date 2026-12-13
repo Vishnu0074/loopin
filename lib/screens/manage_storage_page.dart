@@ -5,6 +5,7 @@ import '../bloc/library_bloc.dart';
 
 import '../services/device_storage_service.dart';
 import '../services/local_music_store.dart';
+import 'downloaded_songs_page.dart';
 import '../theme/app_theme.dart';
 
 class ManageStoragePage extends StatefulWidget {
@@ -244,6 +245,18 @@ class _ManageStoragePageState extends State<ManageStoragePage> {
                         _storageTile(palette, Icons.download_for_offline_outlined,
                             'Audio downloads', _downloadBytes,
                             subtitle: '$_downloadCount files in Music/Loopin'),
+                        ListTile(
+                          contentPadding: const EdgeInsets.only(left: 16, right: 12),
+                          title: const Text('Open downloaded tracks'),
+                          subtitle: const Text('Play saved audio without an internet connection'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DownloadedSongsPage(),
+                            ),
+                          ).then((_) => _load()),
+                        ),
                         _divider(palette),
                         ListTile(
                           leading: Icon(Icons.settings_applications_outlined, color: palette.text),

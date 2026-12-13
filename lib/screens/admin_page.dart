@@ -123,11 +123,12 @@ class _AdminPageState extends State<AdminPage>
       final response = await _api.patch('/auth/admin/user-limit/', {
         'max_users': value,
       });
-      if (mounted)
+      if (mounted) {
         setState(() {
           maxUsers = response['max_users'] ?? value;
           totalUsers = response['total_users'] ?? totalUsers;
         });
+      }
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
     }

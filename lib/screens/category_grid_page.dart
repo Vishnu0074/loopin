@@ -116,13 +116,14 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
     try {
       final results = await _api.searchPage(widget.query, page: 1, limit: 30);
       final deduplicated = _deduplicate(results);
+      final visibleSongs = deduplicated.isNotEmpty ? deduplicated : _songs;
       if (deduplicated.isNotEmpty) {
         await LocalMusicStore().saveHomepageSection(widget.query, deduplicated);
       }
       if (mounted) {
         setState(() {
-          _songs = deduplicated;
-          _filteredSongs = deduplicated;
+          _songs = visibleSongs;
+          _filteredSongs = visibleSongs;
           _loading = false;
           _hasMore = results.length >= 20;
           _currentPage = 1;

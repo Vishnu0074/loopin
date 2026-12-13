@@ -4,7 +4,7 @@ import '../bloc/library_bloc.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/playlist_service.dart';
-import '../services/monochrome_api.dart';
+import '../services/youtube_music_catalog.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
@@ -550,7 +550,7 @@ class _AddSongsSheet extends StatefulWidget {
 
 class _AddSongsSheetState extends State<_AddSongsSheet> {
   final _search = TextEditingController();
-  final _searchApi = MonochromeApi();
+  final _searchApi = YouTubeMusicCatalog();
   final Set<String> _addedIds = {};
   Map<String, dynamic> _sources = {};
   List<Song> _results = [];

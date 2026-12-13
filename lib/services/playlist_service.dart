@@ -217,25 +217,49 @@ class PlaylistService {
     };
   }
 
-  Future<void> setVisibility(int id, {required bool isPublic}) async {
-    final matches = (await _local.playlists())
-        .where((item) => item.id == id)
-        .toList();
-    if (matches.isEmpty) return;
-    final current = matches.first;
-    await _local.upsertPlaylist(Playlist(
-      id: current.id,
-      name: current.name,
-      imageUrl: current.imageUrl,
-      owner: current.owner,
-      songCount: current.songCount,
-      isPublic: isPublic,
-      canEdit: current.canEdit,
-    ));
+  Future<void> setVisibility(int id, {required bool isPublic}) =>
+      _serializePlaylistMutation(() async {
+        final matches = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (matches.isEmpty) return;
+        final current = matches.first;
+        if (!current.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
+        await _local.upsertPlaylist(Playlist(
+          id: current.id,
+          name: current.name,
+          imageUrl: current.imageUrl,
+          owner: current.owner,
+          songCount: current.songCount,
+          isPublic: isPublic,
+          canEdit: current.canEdit,
+        ));
+      });
+
+  Future<Set<int>> playlistIdsContainingSong(String songId) async {
+    if (songId.isEmpty) return <int>{};
+    final playlists = await _local.playlists();
+    final matches = <int>{};
+    for (final playlist in playlists) {
+      final songs = await _local.playlistSongs(playlist.id);
+      if (songs.any((song) => song.id == songId)) {
+        matches.add(playlist.id);
+      }
+    }
+    return matches;
   }
 
   Future<bool> addSongIfAbsent(int id, Song song) =>
       _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty) throw StateError('Playlist not found.');
+        if (!playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
         final songs = await _local.playlistSongs(id);
         if (songs.any((item) => item.id == song.id)) return false;
         await _local.savePlaylistSongs(id, [...songs, song]);
@@ -248,6 +272,12 @@ class PlaylistService {
 
   Future<void> removeSong(int id, String songId) =>
       _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
         final songs = await _local.playlistSongs(id);
         await _local.savePlaylistSongs(
           id,
@@ -257,6 +287,12 @@ class PlaylistService {
 
   Future<void> reorder(int id, List<String> ids) =>
       _serializePlaylistMutation(() async {
+        final playlist = (await _local.playlists())
+            .where((item) => item.id == id)
+            .toList();
+        if (playlist.isEmpty || !playlist.first.canEdit) {
+          throw StateError('This playlist cannot be edited on this device.');
+        }
         final songs = await _local.playlistSongs(id);
         final byId = {for (final song in songs) song.id: song};
         final ordered = <Song>[

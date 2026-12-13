@@ -22,7 +22,6 @@ import 'native_audio_engine_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
 import 'auth_service.dart';
-import 'playback_cache_plan.dart';
 import 'playback_cache_service.dart';
 import 'local_music_store.dart';
 import 'realtime_player_service.dart';
@@ -935,8 +934,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // YouTube stream URLs are short-lived provider URLs. Use them directly;
     // never route media bytes through the Loopin API.
     if (!_realtime.isPlaybackOwner ||
-        selectionGeneration != _playSelectionGeneration)
+        selectionGeneration != _playSelectionGeneration) {
       return;
+    }
     final playableSong = Song(
       id: streamSong.id,
       title: TrackNormalizer.unescapeHtml(streamSong.title),

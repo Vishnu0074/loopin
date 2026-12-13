@@ -3,6 +3,12 @@ package com.example.loopin
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.os.Environment
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.content.Intent
@@ -33,6 +39,12 @@ class MainActivity : AudioServiceActivity() {
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private val externalLinksChannel = "com.example.loopin/external_links"
     private val notificationsChannel = "com.example.loopin/notifications"
+    private val deviceStorageChannel = "com.example.loopin/device_storage"
+    private val backupExportRequestCode = 4301
+    private val backupImportRequestCode = 4302
+    private var pendingBackupResult: MethodChannel.Result? = null
+    private var pendingBackupJson: String? = null
+    private val storageExecutor = Executors.newSingleThreadExecutor()
     private val comebackPermissionCode = 4103
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var syncMulticastLock: WifiManager.MulticastLock? = null
@@ -78,6 +90,89 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, deviceStorageChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "exportBackup" -> {
+                    if (pendingBackupResult != null) {
+                        result.error("BUSY", "A backup operation is already active.", null)
+                    } else {
+                        val json = call.argument<String>("json")
+                        if (json.isNullOrBlank()) {
+                            result.error("BACKUP_EMPTY", "There is no backup data to export.", null)
+                        } else {
+                            pendingBackupJson = json
+                            pendingBackupResult = result
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_TITLE, "Loopin_Backup.json")
+                            }
+                            startActivityForResult(intent, backupExportRequestCode)
+                        }
+                    }
+                }
+                "importBackup" -> {
+                    if (pendingBackupResult != null) {
+                        result.error("BUSY", "A backup operation is already active.", null)
+                    } else {
+                        pendingBackupResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                        }
+                        startActivityForResult(intent, backupImportRequestCode)
+                    }
+                }
+                "getDownloadStorageUsage" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            result.success(mapOf("bytes" to 0L, "count" to 0))
+                        } else {
+                            val projection = arrayOf(MediaStore.Audio.Media.SIZE)
+                            val selection = "${MediaStore.Audio.Media.RELATIVE_PATH} = ?"
+                            val args = arrayOf(Environment.DIRECTORY_MUSIC + "/Loopin/")
+                            var totalBytes = 0L
+                            var count = 0
+                            contentResolver.query(
+                                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                projection,
+                                selection,
+                                args,
+                                null
+                            )?.use { cursor ->
+                                val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                                while (cursor.moveToNext()) {
+                                    totalBytes += cursor.getLong(sizeColumn)
+                                    count++
+                                }
+                            }
+                            result.success(mapOf("bytes" to totalBytes, "count" to count))
+                        }
+                    } catch (error: Exception) {
+                        result.error("STORAGE_USAGE", error.message, null)
+                    }
+                }
+                "downloadAuthorizedAudio" -> {
+                    val rawUrl = call.argument<String>("url").orEmpty()
+                    val rawName = call.argument<String>("fileName").orEmpty()
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        result.error("UNSUPPORTED", "Shared Music folder downloads require Android 10 or later.", null)
+                    } else {
+                        storageExecutor.execute {
+                            try {
+                                val savedUri = saveAuthorizedAudio(rawUrl, rawName)
+                                runOnUiThread { result.success(savedUri.toString()) }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    result.error("DOWNLOAD_FAILED", error.message ?: "Audio download failed.", null)
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, systemAudioChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "startCapture" -> {
@@ -372,6 +467,88 @@ class MainActivity : AudioServiceActivity() {
     }
 
 
+
+    private fun saveAuthorizedAudio(rawUrl: String, rawName: String): android.net.Uri {
+        val parsed = android.net.Uri.parse(rawUrl)
+        require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) {
+            "Only secure HTTPS audio URLs are supported."
+        }
+        val host = parsed.host!!.lowercase()
+        val blocked = listOf("youtube.com", "youtube-nocookie.com", "googlevideo.com", "ytimg.com")
+        require(blocked.none { host == it || host.endsWith(".$it") }) {
+            "YouTube streams cannot be saved as offline files."
+        }
+
+        val safeName = rawName
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .trim()
+            .take(100)
+            .ifBlank { "Loopin_Audio" }
+            .let { if (it.contains('.')) it else "$it.mp3" }
+
+        val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 60000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        var destination: android.net.Uri? = null
+        try {
+            connection.connect()
+            val finalHost = URL(connection.url.toString()).host.lowercase()
+            require(blocked.none { finalHost == it || finalHost.endsWith(".$it") }) {
+                "Redirected YouTube media URLs are not supported."
+            }
+            require(connection.responseCode in 200..299) {
+                "The audio server returned HTTP ${connection.responseCode}."
+            }
+            val mime = connection.contentType?.substringBefore(';')?.lowercase() ?: "audio/mpeg"
+            require(mime.startsWith("audio/") || mime == "application/octet-stream") {
+                "The selected URL did not return an audio file."
+            }
+            val declaredLength = connection.contentLengthLong
+            require(declaredLength <= 100L * 1024 * 1024) {
+                "Audio files larger than 100 MB are not supported."
+            }
+
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, safeName)
+                put(MediaStore.Audio.Media.MIME_TYPE, mime)
+                put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Loopin")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            destination = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create the audio file in Music/Loopin.")
+
+            contentResolver.openOutputStream(destination!!, "w")?.use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= 100L * 1024 * 1024) {
+                            "Audio file exceeded the 100 MB download limit."
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: throw IllegalStateException("Could not write the downloaded audio file.")
+
+            val complete = ContentValues().apply {
+                put(MediaStore.Audio.Media.IS_PENDING, 0)
+            }
+            contentResolver.update(destination!!, complete, null, null)
+            return destination!!
+        } catch (error: Exception) {
+            destination?.let { contentResolver.delete(it, null, null) }
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun requestSystemAudioProjection() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(manager.createScreenCaptureIntent(), systemAudioRequestCode)
@@ -379,6 +556,45 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == backupExportRequestCode) {
+            val callback = pendingBackupResult
+            pendingBackupResult = null
+            val json = pendingBackupJson
+            pendingBackupJson = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null || json == null) {
+                callback?.success(false)
+                return
+            }
+            try {
+                contentResolver.openOutputStream(data.data!!, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(json)
+                } ?: throw IllegalStateException("Could not open the selected backup destination.")
+                callback?.success(true)
+            } catch (error: Exception) {
+                callback?.error("BACKUP_EXPORT", error.message, null)
+            }
+            return
+        }
+        if (requestCode == backupImportRequestCode) {
+            val callback = pendingBackupResult
+            pendingBackupResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                callback?.success(null)
+                return
+            }
+            try {
+                val json = contentResolver.openInputStream(data.data!!)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                } ?: throw IllegalStateException("Could not read the selected backup file.")
+                if (json.length > 10 * 1024 * 1024) {
+                    throw IllegalArgumentException("Backup file is larger than the 10 MB safety limit.")
+                }
+                callback?.success(json)
+            } catch (error: Exception) {
+                callback?.error("BACKUP_IMPORT", error.message, null)
+            }
+            return
+        }
         if (requestCode != systemAudioRequestCode) return
         val callback = pendingSystemAudioResult
         pendingSystemAudioResult = null

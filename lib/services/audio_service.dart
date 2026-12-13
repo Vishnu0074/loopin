@@ -942,9 +942,8 @@ class GlobalAudioService with WidgetsBindingObserver {
       _audioSettings = _audioSettings.copyWith(quality: 'auto');
     }
     final quality = highQualityEnabled ? _audioSettings.quality : 'auto';
-    // Start fetching the web auth token alongside stream resolution. Both
-    // operations are needed for the authenticated browser proxy, but neither
-    // should unnecessarily wait for the other to begin.
+    // Resolve a fresh YouTube stream for this selection. Provider URLs are
+    // ephemeral and must not be persisted as durable catalogue identifiers.
     Song streamSong = song;
     String? directMediaUrl;
     try {
@@ -985,20 +984,20 @@ class GlobalAudioService with WidgetsBindingObserver {
         selectionGeneration != _playSelectionGeneration)
       return;
     final playableSong = Song(
-      id: song.id,
-      title: TrackNormalizer.unescapeHtml(song.title),
-      artist: TrackNormalizer.unescapeHtml(song.artist),
-      album: song.album != null
-          ? TrackNormalizer.unescapeHtml(song.album!)
+      id: streamSong.id,
+      title: TrackNormalizer.unescapeHtml(streamSong.title),
+      artist: TrackNormalizer.unescapeHtml(streamSong.artist),
+      album: streamSong.album != null
+          ? TrackNormalizer.unescapeHtml(streamSong.album!)
           : null,
-      imageUrl: song.imageUrl,
+      imageUrl: streamSong.imageUrl,
       mediaUrl: directMediaUrl,
-      isrc: song.isrc,
-      language: song.language,
-      durationSeconds: song.durationSeconds,
-      tempo: song.tempo,
-      genre: song.genre,
-      lyricsId: song.lyricsId,
+      isrc: streamSong.isrc,
+      language: streamSong.language,
+      durationSeconds: streamSong.durationSeconds,
+      tempo: streamSong.tempo,
+      genre: streamSong.genre,
+      lyricsId: streamSong.lyricsId,
     );
 
     final remainingContext = <Song>[];
@@ -2168,12 +2167,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       album: song.album,
       imageUrl: song.imageUrl,
       mediaUrl: mediaUrl,
-      isrc: song.isrc,
-      language: song.language,
-      durationSeconds: song.durationSeconds,
-      tempo: song.tempo,
-      genre: song.genre,
-      lyricsId: song.lyricsId,
+      isrc: streamSong.isrc,
+      language: streamSong.language,
+      durationSeconds: streamSong.durationSeconds,
+      tempo: streamSong.tempo,
+      genre: streamSong.genre,
+      lyricsId: streamSong.lyricsId,
     );
   }
 

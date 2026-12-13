@@ -114,3 +114,15 @@ YouTube Music IDs (`ytm:<videoId>`) are deliberately rejected by the download ac
 ### Play Protect and storage permissions
 
 The implementation does not add `MANAGE_EXTERNAL_STORAGE`, legacy broad external-storage permissions, or accessibility permissions. Backup uses the system document picker and audio writes use MediaStore's app-scoped shared-media access. This follows Android's scoped-storage model, but no implementation can guarantee that Play Protect will never flag an app; sideloaded apps may still be scanned. Distribution outside Play Store does not waive copyright or YouTube service restrictions.
+
+
+## Offline playback and library interaction hardening
+
+- The playback look-ahead window is three upcoming queue entries. Before those entries are attached or advanced, Loopin checks the local download index and uses an existing MediaStore `content://` or local `file://` URI when the matching track has already been downloaded.
+- Restoring the current track and preparing queued tracks also check the local download index before attempting online stream resolution. This allows already-downloaded tracks in a playlist to play without a network connection.
+- This look-ahead does **not** automatically download YouTube Music streams. YouTube-hosted audio remains stream-only; local metadata and artwork URLs are not playable audio.
+- Player likes use immediate optimistic state, duplicate-tap protection and serialized local writes. Library BLoC refreshes cannot overwrite an in-flight like mutation.
+- Playlist create/add/remove/reorder/visibility operations use the local store. Playlist mutations are serialized to avoid concurrent read-modify-write loss. Duplicate additions are detected, song counts are derived from saved song lists, and the player shows which playlists already contain the current track.
+- The Add Songs sheet now reads Liked and Recent directly from local storage. It does not require a backend source endpoint.
+- The first-run legacy account import is moved out of the library event handler; it cannot hold the local library UI waiting on a network request.
+- Playlist search still needs internet because it queries YouTube Music. Existing playlist contents and local library sources remain available offline.

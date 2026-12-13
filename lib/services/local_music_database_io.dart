@@ -1,15 +1,21 @@
 import 'package:sqflite/sqflite.dart';
 
-/// Small SQLite document store for local music metadata and user library data.
-/// Audiovisual media bytes and temporary stream URLs are never stored here.
+import 'app_storage.dart';
+
+/// SQLite-backed compact document store on native platforms. The secure
+/// key-value store is only a fallback if the SQLite plugin is unavailable.
 class LocalMusicDatabase {
   static final LocalMusicDatabase _instance = LocalMusicDatabase._();
   factory LocalMusicDatabase() => _instance;
   LocalMusicDatabase._();
 
-  Future<Database>? _database;
+  Future<Database?>? _database;
+  final AppStorage _fallback = AppStorage();
 
-  Future<Database> get database => _database ??= _open();
+  Future<Database?> get database =>
+      _database ??= _open().then<Database?>((value) => value).catchError(
+        (Object _) => null,
+      );
 
   Future<Database> _open() async {
     final directory = await getDatabasesPath();
@@ -30,6 +36,7 @@ class LocalMusicDatabase {
 
   Future<String?> read(String key) async {
     final db = await database;
+    if (db == null) return _fallback.read(key: 'music_db_$key');
     final rows = await db.query(
       'local_documents',
       columns: ['document_value'],
@@ -42,6 +49,10 @@ class LocalMusicDatabase {
 
   Future<void> write(String key, String value) async {
     final db = await database;
+    if (db == null) {
+      await _fallback.write(key: 'music_db_$key', value: value);
+      return;
+    }
     await db.insert(
       'local_documents',
       {
@@ -55,6 +66,10 @@ class LocalMusicDatabase {
 
   Future<void> delete(String key) async {
     final db = await database;
+    if (db == null) {
+      await _fallback.delete(key: 'music_db_$key');
+      return;
+    }
     await db.delete(
       'local_documents',
       where: 'document_key = ?',

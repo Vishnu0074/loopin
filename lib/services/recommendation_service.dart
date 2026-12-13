@@ -4,7 +4,6 @@ import '../models/song.dart';
 import 'debug_log_service.dart';
 import 'local_music_store.dart';
 import 'stats_service.dart';
-import 'track_normalizer.dart';
 import 'youtube_music_catalog.dart';
 
 final _recommendationLog = LoopinDebugLogService.instance;
@@ -80,7 +79,7 @@ class RecommendationService {
     final pool = _deduplicate([
       ...liked,
       ...history,
-      ...await _cachedDiscoveryPool(),
+      ...(await _cachedDiscoveryPool()),
     ]);
     return pool.take(limit).toList();
   }
@@ -210,7 +209,13 @@ class RecommendationService {
     return result;
   }
 
-  String _trackKey(Song song) => TrackNormalizer.trackFamilyKey(song);
+  String _trackKey(Song song) {
+    String clean(String value) => value
+        .toLowerCase()
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    return '${clean(song.title)}|${clean(song.artist)}';
+  }
 
   bool isLiked(String songId) => _likedIds.contains(songId);
 

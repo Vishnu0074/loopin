@@ -17,6 +17,7 @@ import '../services/external_link_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/youtube_music_catalog.dart';
 import '../services/playlist_service.dart';
+import '../services/local_music_store.dart';
 import '../services/recommendation_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
@@ -61,6 +62,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
+  Map<String, List<Song>> _homepageSections = const {};
   List<Playlist> _publicPlaylists = const [];
   bool _publicPlaylistsLoading = false;
   bool _publicPlaylistsLoaded = false;
@@ -149,6 +151,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _restoreHomepageCache() async {
     try {
+      final sections = await LocalMusicStore().homepageSections();
+      if (mounted && sections.isNotEmpty) {
+        setState(() => _homepageSections = sections);
+        for (final entry in sections.entries) {
+          if (entry.value.isNotEmpty && entry.value.first.imageUrl.isNotEmpty) {
+            _CategoryThumbnail._cache[entry.key] = entry.value.first.imageUrl;
+          }
+        }
+      }
+    } catch (_) {}
+    try {
       final rawStats = await _storage.read(key: _homeStatsCacheKey);
       if (rawStats != null && rawStats.isNotEmpty) {
         final cached = Map<String, dynamic>.from(jsonDecode(rawStats) as Map);
@@ -205,10 +218,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     await Future.wait([
       _loadStats(force: true),
-      _loadPublicPlaylists(),
       if (!skipPreferences && widget.initialPreferences == null)
         _loadPreferredArtists(),
     ]);
+    await _loadHomepageSections();
   }
 
   Future<void> _maybeShowAppUpdateModal() async {
@@ -652,11 +665,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   return false;
                 },
                 child: RefreshIndicator(
-                  onRefresh: () => Future.wait([
-                    _loadStats(force: true),
-                    _loadPreferredArtists(),
-                    _loadPublicPlaylists(),
-                  ]),
+                  onRefresh: () async {
+                    await _loadStats(force: true);
+                    await _loadPreferredArtists();
+                    await _loadHomepageSections();
+                  },
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
@@ -2630,9 +2643,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           subtitle: subtitle,
           bannerImageUrl:
               bannerImageUrl ?? _CategoryThumbnail.thumbnailFor(query),
+          initialSongs: _homepageSections[query] ?? const [],
         ),
       ),
     );
+  }
+
+  Future<void> _loadHomepageSections() async {
+    final queries = <String>{
+      ..._featuredCards.map((card) => card.$3),
+      ..._languages.map((language) => language.$2),
+      ..._displayedArtists.map((artist) => artist.$2),
+    }.where((query) => query.trim().isNotEmpty).toList();
+
+    final cached = await LocalMusicStore().homepageSections();
+    if (cached.isNotEmpty && mounted) {
+      setState(() => _homepageSections = {..._homepageSections, ...cached});
+    }
+
+    final results = await Future.wait(queries.map((query) async {
+      try {
+        final songs = await YouTubeMusicCatalog().searchPage(query, limit: 8);
+        if (songs.isNotEmpty) return MapEntry(query, songs);
+      } catch (_) {}
+      return null;
+    }));
+
+    final updated = <String, List<Song>>{...cached, ..._homepageSections};
+    for (final result in results) {
+      if (result != null && result.value.isNotEmpty) {
+        updated[result.key] = result.value;
+        if (result.value.first.imageUrl.isNotEmpty) {
+          _CategoryThumbnail._cache[result.key] = result.value.first.imageUrl;
+        }
+      }
+    }
+    if (updated.isNotEmpty) {
+      await LocalMusicStore().saveHomepageSections(updated);
+      if (mounted) setState(() => _homepageSections = updated);
+    }
   }
 
   void _openDiscover(String query) {
@@ -2938,49 +2987,7 @@ class _CategoryThumbnail extends StatefulWidget {
   final String query;
   const _CategoryThumbnail({required this.query});
 
-  static final Map<String, String> _cache = {
-    // Featured / Made for you
-    'Malayalam hits':
-        'https://c.saavncdn.com/475/KALYANI-Remix-Malayalam-2026-20260622131127-500x500.jpg',
-    'night drive music':
-        'https://c.saavncdn.com/236/Night-Drive-Chill-Hindi-2026-20260911200550-500x500.jpg',
-    'lofi music':
-        'https://c.saavncdn.com/570/Kishor-Avastha-Lofi-Haryanvi-2026-20260930203926-500x500.jpg',
-
-    // Languages
-    'Malayalam music':
-        'https://c.saavncdn.com/475/KALYANI-Remix-Malayalam-2026-20260622131127-500x500.jpg',
-    'Hindi music':
-        'https://c.saavncdn.com/320/Tu-Mil-Jaaye-From-KING-Hindi-2026-20261031131042-500x500.jpg',
-    'Tamil music':
-        'https://c.saavncdn.com/696/Veezha-Veera-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Tamil-Tamil-2026-20261019161818-500x500.jpg',
-    'Telugu music':
-        'https://c.saavncdn.com/993/Veera-Veera-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Telugu-Telugu-2026-20261019161819-500x500.jpg',
-    'English music':
-        'https://c.saavncdn.com/950/8-Parche-English-2020-20260401031217-500x500.jpg',
-
-    // Moods
-    'chill music':
-        'https://c.saavncdn.com/114/Chill-Unknown-2026-20260529123318-500x500.jpg',
-    'romantic songs':
-        'https://c.saavncdn.com/424/Romantic-Mashup-Hindi-2018-20230608012356-500x500.jpg',
-    'workout music':
-        'https://c.saavncdn.com/014/Workout-Punjabi-2015-500x500.jpg',
-    'trending music':
-        'https://c.saavncdn.com/400/Trending-Punjabi-2024-20241114144017-500x500.jpg',
-
-    // Featured artists
-    'A. R. Rahman':
-        'https://c.saavncdn.com/316/Mangal-Rang-From-Ramayana-Hindi-2026-20261024141033-500x500.jpg',
-    'Anirudh Ravichander':
-        'https://c.saavncdn.com/557/Ala-Bolelo-From-Jailer-2-Tamil-2026-20260821084843-500x500.jpg',
-    'Sushin Shyam':
-        'https://c.saavncdn.com/015/Aeroplane-From-Scene-Tamil-2026-20261019143000-500x500.jpg',
-    'Vineeth Sreenivasan':
-        'https://c.saavncdn.com/205/Velipadinte-Pusthakam-Malayalam-2024-20250425150549-500x500.jpg',
-    'Shaan Rahman':
-        'https://c.saavncdn.com/625/Onam-Special-Hits-Malayalam-2026-20260814183123-500x500.jpg',
-  };
+  static final Map<String, String> _cache = {};
 
   static final Set<String> _pending = {};
 
@@ -3013,19 +3020,25 @@ class _CategoryThumbnailState extends State<_CategoryThumbnail> {
       return;
     }
     _CategoryThumbnail._pending.add(query);
-    YouTubeMusicCatalog()
-        .searchPage(query, limit: 1)
-        .then((songs) {
-          _CategoryThumbnail._pending.remove(query);
-          if (mounted && songs.isNotEmpty && songs.first.imageUrl.isNotEmpty) {
-            setState(() {
-              _CategoryThumbnail._cache[query] = songs.first.imageUrl;
-            });
+    () async {
+      try {
+        var songs = (await LocalMusicStore().homepageSections())[query] ?? const <Song>[];
+        if (songs.isEmpty) {
+          songs = await YouTubeMusicCatalog().searchPage(query, limit: 8);
+          if (songs.isNotEmpty) {
+            await LocalMusicStore().saveHomepageSection(query, songs);
           }
-        })
-        .catchError((_) {
-          _CategoryThumbnail._pending.remove(query);
-        });
+        }
+        _CategoryThumbnail._pending.remove(query);
+        if (mounted && songs.isNotEmpty && songs.first.imageUrl.isNotEmpty) {
+          setState(() {
+            _CategoryThumbnail._cache[query] = songs.first.imageUrl;
+          });
+        }
+      } catch (_) {
+        _CategoryThumbnail._pending.remove(query);
+      }
+    }();
   }
 
   @override

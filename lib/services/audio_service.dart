@@ -1425,6 +1425,13 @@ class GlobalAudioService with WidgetsBindingObserver {
         final resolved = await Future.wait(
           batch.map((candidate) async {
             try {
+              final localCopy = await LocalMusicStore()
+                  .downloadedSongFor(candidate.id)
+                  .catchError((Object _) => null);
+              if (localCopy != null &&
+                  _isLocalMediaUrl(localCopy.mediaUrl)) {
+                return localCopy;
+              }
               if (_playbackCache.readyPath(candidate.id) != null) {
                 return Song(
                   id: candidate.id,

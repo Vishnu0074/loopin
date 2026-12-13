@@ -124,5 +124,5 @@ The implementation does not add `MANAGE_EXTERNAL_STORAGE`, legacy broad external
 - Player likes use immediate optimistic state, duplicate-tap protection and serialized local writes. Library BLoC refreshes cannot overwrite an in-flight like mutation.
 - Playlist create/add/remove/reorder/rename/delete/visibility operations use the local store. Playlist mutations are serialized to avoid concurrent read-modify-write loss. Duplicate additions are detected, song counts are derived from saved song lists, and the player shows which playlists already contain the current track.
 - The Add Songs sheet now reads Liked and Recent directly from local storage. It does not require a backend source endpoint.
-- The first-run legacy account import is moved out of the library event handler; it cannot hold the local library UI waiting on a network request.
+- The first-run legacy account import is moved out of the library event handler; it cannot hold the local library UI waiting on a network request. If no session exists yet, a later library refresh can retry the import after sign-in.
 - Playlist search still needs internet because it queries YouTube Music. Existing playlist contents and local library sources remain available offline.

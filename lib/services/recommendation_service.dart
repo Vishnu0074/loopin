@@ -212,7 +212,7 @@ class RecommendationService {
   String _trackKey(Song song) {
     String clean(String value) => value
         .toLowerCase()
-        .replaceAll(RegExp(r'\\s+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return '${clean(song.title)}|${clean(song.artist)}';
   }

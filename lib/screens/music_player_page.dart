@@ -21,6 +21,7 @@ import 'lyrics_page.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/custom_bottom_sheet.dart';
 import '../services/app_storage.dart';
+import '../services/device_storage_service.dart';
 
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve, cinematic }
 
@@ -3994,6 +3995,74 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     }
   }
 
+  Future<void> _downloadCurrentSong() async {
+    final index = _audio.currentIndex;
+    final queue = _audio.queue;
+    if (index == null || index < 0 || index >= queue.length) {
+      LoopinSnackBar.show(context, 'No track is currently selected.');
+      return;
+    }
+    final song = queue[index];
+    if (song.id.startsWith('ytm:')) {
+      LoopinSnackBar.show(
+        context,
+        'YouTube tracks cannot be downloaded by Loopin. Use an audio file you own or are licensed to save.',
+      );
+      return;
+    }
+    final source = song.mediaUrl.trim();
+    if (source.isEmpty || source.startsWith('file:')) {
+      LoopinSnackBar.show(
+        context,
+        source.startsWith('file:')
+            ? 'This track is already stored on your device.'
+            : 'This track has no direct downloadable audio file.',
+      );
+      return;
+    }
+    final uri = Uri.tryParse(source);
+    if (uri == null || uri.scheme != 'https') {
+      LoopinSnackBar.show(context, 'Only direct HTTPS audio files can be saved.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Download audio file?'),
+        content: Text(
+          'Save "${song.title}" to the shared Music/Loopin folder? Confirm that you own this audio or have permission to download and keep a local copy.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('I have permission'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await DeviceStorageService().downloadAuthorizedAudio(
+        url: source,
+        fileName: '${song.title} - ${song.artist}.mp3',
+      );
+      if (mounted) {
+        LoopinSnackBar.show(
+          context,
+          'Saved to Music/Loopin. The file remains after uninstall.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        LoopinSnackBar.show(context, 'Download failed: $error');
+      }
+    }
+  }
+
   void _showSongActions() {
     showModalBottomSheet<void>(
       context: context,
@@ -4004,6 +4073,15 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                leading: const Icon(Icons.download_for_offline_outlined),
+                title: const Text('Download'),
+                subtitle: const Text('Save an audio file you are allowed to keep'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(_downloadCurrentSong());
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.queue_music_rounded),
                 title: const Text('Open queue'),

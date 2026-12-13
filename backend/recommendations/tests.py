@@ -418,7 +418,7 @@ class RecommendationEngineTests(TestCase):
 
     def test_catalog_song_extracts_artist_from_artist_map_and_unescapes_html(self):
         raw = {
-            "id": "saavn-1",
+            "id": "legacy-provider-1",
             "title": "Tu Mil Jaaye (From &quot;KING&quot;)",
             "subtitle": "Sachin-Jigar, Arijit Singh - Tu Mil Jaaye (From &quot;KING&quot;)",
             "more_info": {

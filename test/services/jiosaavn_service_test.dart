@@ -112,4 +112,31 @@ void main() {
 
     expect(await service.resolveStream(target), isNull);
   });
+  test('uses the currently documented public API host by default', () async {
+    final client = MockClient((request) async {
+      expect(request.url.host, 'saavn.bycomsolutions.com');
+      expect(request.url.path, '/api/search/songs');
+      return http.Response(jsonEncode({'data': {'results': []}}), 200);
+    });
+    final service = JioSaavnService(client: client);
+
+    expect(await service.resolveStream(target), isNull);
+  });
+
+  test('cools down the provider after a DNS failure', () async {
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      throw http.ClientException('SocketException: Failed host lookup');
+    });
+    final service = JioSaavnService(
+      client: client,
+      baseUri: Uri.parse('https://saavn.test'),
+    );
+
+    await expectLater(service.resolveStream(target), throwsA(isA<http.ClientException>()));
+    expect(await service.resolveStream(target), isNull);
+    expect(requests, 1);
+  });
+
 }

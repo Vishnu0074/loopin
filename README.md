@@ -4,7 +4,7 @@
 
 Loopin is a local-first music player built with Flutter. It brings music discovery, a flexible playback experience, personal playlists, listening history and recommendations into one focused app — while keeping the user's library and listening statistics on their device by default.
 
-> Loopin currently uses an unofficial YouTube Music integration for music discovery and stream resolution. It is not an official YouTube or YouTube Music client, and this integration may change or stop working without notice.
+> Loopin uses YouTube Music for music discovery and primary stream resolution, with an unofficial JioSaavn resolver as a secondary playback fallback when a matching recording is found. Neither integration is an official developer API contract, and either provider may change or stop working without notice.
 
 ## What Loopin does
 
@@ -66,7 +66,7 @@ Listening history and statistics are calculated locally. The current client does
 ### What may be sent to services
 
 Some features need network requests:
-- **Music discovery and playback:** Search terms, provider IDs and playback-resolution requests are sent to YouTube Music-related services. Those services may receive normal request metadata such as your IP address and browser/client information under their own policies.
+- **Music discovery and playback:** Search terms, provider IDs and playback-resolution requests are sent to YouTube Music-related services. If primary YouTube stream resolution fails, Loopin may send the track title and artist to the JioSaavn API to find a matching recording; the selected media URL is then requested directly from its CDN. These third-party services may receive normal request metadata such as your IP address and browser/client information under their own policies.
 - **Optional account features:** If you register or sign in, your email address and phone number are sent to Loopin's backend for account functionality. Session tokens are stored by the app and sent with authenticated requests.
 - **Legacy library migration:** An authenticated one-time import can retrieve an older server-backed library into local storage. Normal likes, playlist edits and listening statistics are local-first after migration.
 - **Listen Together:** If you turn off Standalone mode and connect realtime features, Loopin sends playback state and synchronization data — such as the current track, queue, playback position and, when used, lyrics — to the realtime service so your connected clients can stay in sync.
@@ -105,7 +105,8 @@ The Android app declares permissions for internet access, playback/background op
 - Flutter and Dart.
 - just_audio for audio playback and platform audio integrations.
 - Local SQLite-backed storage on native platforms, with browser local storage on Web.
-- YouTube Music WEB_REMIX / InnerTube-based discovery and stream-resolution integration (unofficial and unsupported).
+- YouTube Music WEB_REMIX / InnerTube-based discovery and primary stream-resolution integration (unofficial and unsupported).
+- JioSaavn API-based secondary stream resolution (unofficial; used only when the primary stream cannot be resolved).
 - Optional Django-backed account and realtime services.
 
 ## Run locally

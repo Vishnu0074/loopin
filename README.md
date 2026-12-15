@@ -2,11 +2,11 @@
 
 **Because one play is never enough.**
 
-Loopin is a local-first music player built with Flutter. It brings music discovery, a flexible playback experience, personal playlists, listening history and recommendations into one focused app — while keeping the user's library and listening statistics on their device by default.
+Loopin is a local-first music player built with Flutter. The project is currently under active development, and features and service integrations may change as development continues.
 
-> Loopin uses YouTube Music for music discovery and primary stream resolution, with an unofficial JioSaavn resolver as a secondary playback fallback when a matching recording is found. Neither integration is an official developer API contract, and either provider may change or stop working without notice.
+> **Development status:** Music streaming is currently unavailable in this repository's current development state. The streaming integration is being worked on and should not be considered functional at this time. For music streaming, use the updated pre-release builds available on the [Loopin_Dir releases page](https://github.com/Vishnu0074/Loopin_Dir/releases).
 
-## What Loopin does
+## What Loopin is working towards
 
 ### Music discovery
 - Search for songs and explore artists, albums, playlists and music categories.
@@ -14,11 +14,16 @@ Loopin is a local-first music player built with Flutter. It brings music discove
 - Get related tracks and radio-style recommendations.
 - Reopen recently viewed discovery sections from the on-device cache.
 
+Music discovery and streaming depend on third-party services and are subject to ongoing development. **Streaming is currently unavailable in this repository's development build.**
+
 ### Playback
-- Play music with a queue you can manage and reorder.
-- Use background playback and system media controls on supported platforms.
-- Access track information and lyrics where the provider makes them available.
-- Keep playback state and queue handling inside Loopin rather than relying on a remote library service.
+The app's playback experience is under development. Planned and existing player capabilities include:
+- A manageable, reorderable playback queue.
+- Background playback and system media controls on supported platforms.
+- Track information and lyrics where providers make them available.
+- Local audio-file playback on supported devices.
+
+These capabilities do not mean online music streaming is currently working. For the latest pre-release with music streaming, visit the [Loopin_Dir releases](https://github.com/Vishnu0074/Loopin_Dir/releases).
 
 ### Your library, on your device
 - Like and unlike songs.
@@ -35,7 +40,7 @@ Likes, playlists, listening history and listening aggregates are stored locally 
 - Check the next three queue entries for an existing local download and use that file when available.
 - Export and restore a portable library backup using Android's system document picker.
 
-Loopin does **not** download or cache YouTube-hosted audio for offline playback. YouTube Music tracks need an internet connection and a fresh stream resolution. Cached song details and artwork links are metadata, not offline audio.
+Loopin does **not** download or cache YouTube-hosted audio for offline playback. Cached song details and artwork links are metadata, not offline audio.
 
 ### Personal recommendations
 - Use your liked songs, recent listening and cached discovery results as local recommendation signals.
@@ -66,7 +71,7 @@ Listening history and statistics are calculated locally. The current client does
 ### What may be sent to services
 
 Some features need network requests:
-- **Music discovery and playback:** Search terms, provider IDs and playback-resolution requests are sent to YouTube Music-related services. If primary YouTube stream resolution fails, Loopin may send the track title and artist to the JioSaavn API to find a matching recording; the selected media URL is then requested directly from its CDN. These third-party services may receive normal request metadata such as your IP address and browser/client information under their own policies.
+- **Music discovery and playback:** When available, search terms, provider IDs and playback-resolution requests are sent to third-party music services. Music streaming is currently unavailable in this repository's development state. Third-party services may receive normal request metadata such as your IP address and browser/client information under their own policies.
 - **Optional account features:** If you register or sign in, your email address and phone number are sent to Loopin's backend for account functionality. Session tokens are stored by the app and sent with authenticated requests.
 - **Legacy library migration:** An authenticated one-time import can retrieve an older server-backed library into local storage. Normal likes, playlist edits and listening statistics are local-first after migration.
 - **Listen Together:** If you turn off Standalone mode and connect realtime features, Loopin sends playback state and synchronization data — such as the current track, queue, playback position and, when used, lyrics — to the realtime service so your connected clients can stay in sync.
@@ -91,7 +96,7 @@ The Android app declares permissions for internet access, playback/background op
 - Keep your device and operating system updated and use a device screen lock.
 - Treat exported backup files as personal data: anyone with access to the file can read its contents. Store it somewhere you trust.
 - Signing out removes the app's active session from the client; it does not delete an account or records held by a backend provider.
-- Local-first storage does not mean every feature is offline: online discovery, stream resolution, account services and Listen Together need a network.
+- Local-first storage does not mean every feature is offline: online discovery, account services and Listen Together need a network.
 - This README is a description of the current codebase, not a guarantee that third-party services retain no request data. Review the policies of the services you choose to use.
 
 ## Platforms
@@ -105,8 +110,7 @@ The Android app declares permissions for internet access, playback/background op
 - Flutter and Dart.
 - just_audio for audio playback and platform audio integrations.
 - Local SQLite-backed storage on native platforms, with browser local storage on Web.
-- YouTube Music WEB_REMIX / InnerTube-based discovery and primary stream-resolution integration (unofficial and unsupported).
-- JioSaavn API-based secondary stream resolution (unofficial; used only when the primary stream cannot be resolved).
+- YouTube Music WEB_REMIX / InnerTube-based discovery and stream-resolution integration (unofficial, unsupported and currently unavailable for streaming in this development state).
 - Optional Django-backed account and realtime services.
 
 ## Run locally
@@ -134,7 +138,7 @@ flutter build apk --release
 flutter build web --release
 ```
 
-Some account and realtime functionality depends on the configured backend. Music discovery and playback depend on third-party service availability.
+Some account and realtime functionality depends on the configured backend. Music discovery and playback depend on third-party service availability; online music streaming is currently unavailable in this repository's development state. For a pre-release build with music streaming, use the [Loopin_Dir releases page](https://github.com/Vishnu0074/Loopin_Dir/releases).
 
 ## Project documentation
 
@@ -143,7 +147,7 @@ Some account and realtime functionality depends on the configured backend. Music
 
 ## Important integration notice
 
-Loopin's current YouTube Music discovery and stream-resolution path uses unofficial, reverse-engineered interfaces. These are not stable public APIs and are not an official YouTube playback SDK. Their behavior and availability can change, and use may be subject to third-party terms and policies. Do not assume that this integration is approved, supported or policy-cleared by YouTube.
+Loopin's YouTube Music discovery and stream-resolution path uses unofficial, reverse-engineered interfaces. These are not stable public APIs and are not an official YouTube playback SDK. Their behavior and availability can change, and use may be subject to third-party terms and policies. Do not assume that this integration is approved, supported or policy-cleared by YouTube.
 
 ---
 

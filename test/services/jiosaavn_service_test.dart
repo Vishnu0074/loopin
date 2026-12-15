@@ -134,9 +134,11 @@ void main() {
       baseUri: Uri.parse('https://saavn.test'),
     );
 
-    await expectLater(service.resolveStream(target), throwsA(isA<http.ClientException>()));
+    await expectLater(
+      service.resolveStream(target),
+      throwsA(isA<http.ClientException>()),
+    );
     expect(await service.resolveStream(target), isNull);
     expect(requests, 1);
   });
-
 }

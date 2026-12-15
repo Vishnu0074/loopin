@@ -1191,13 +1191,13 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _audioLog.warning('Primary audio source failed: $error');
-      if (_isJioSaavnMediaUrl(directMediaUrl)) rethrow;
+      if (_isJioSaavnMediaUrl(directMediaUrl ?? '')) rethrow;
       try {
         final fallbackUrl = await _jiosaavn.resolveStream(streamSong);
         if (fallbackUrl == null ||
             fallbackUrl.isEmpty ||
             selectionGeneration != _playSelectionGeneration) {
-          rethrow;
+          throw error;
         }
         playableSong = _songWithMediaUrl(playableSong, fallbackUrl);
         await setQueue(

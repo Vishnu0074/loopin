@@ -14,7 +14,7 @@ class JioSaavnService {
     http.Client? client,
     Uri? baseUri,
   })  : _client = client ?? _sharedClient,
-        _baseUri = baseUri ?? Uri.parse('https://saavn.dev');
+        _baseUri = baseUri ?? Uri.parse('https://saavn.bycomsolutions.com');
 
   static final http.Client _sharedClient = http.Client();
 
@@ -23,8 +23,31 @@ class JioSaavnService {
 
   static const Duration _requestTimeout = Duration(seconds: 8);
   static const int _searchLimit = 10;
+  static const Duration _providerDnsCooldown = Duration(seconds: 45);
+  DateTime? _providerUnavailableUntil;
 
   Future<String?> resolveStream(Song target) async {
+    final unavailableUntil = _providerUnavailableUntil;
+    if (unavailableUntil != null) {
+      if (DateTime.now().isBefore(unavailableUntil)) return null;
+      _providerUnavailableUntil = null;
+    }
+
+    try {
+      return await _resolveStream(target);
+    } catch (error) {
+      final message = error.toString().toLowerCase();
+      if (message.contains('failed host lookup') ||
+          message.contains('socketexception') ||
+          error is TimeoutException) {
+        _providerUnavailableUntil =
+            DateTime.now().add(_providerDnsCooldown);
+      }
+      rethrow;
+    }
+  }
+
+  Future<String?> _resolveStream(Song target) async {
     final title = target.title.trim();
     final artist = target.artist.trim();
     if (title.isEmpty || artist.isEmpty) return null;

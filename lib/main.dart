@@ -12,6 +12,7 @@ import 'services/app_activity_service.dart';
 import 'services/app_storage.dart';
 import 'services/auth_service.dart';
 import 'services/debug_log_service.dart';
+import 'services/supabase_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 import 'bloc/auth_bloc.dart';
@@ -179,6 +180,7 @@ void main() {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
     await diagnostics.initialize();
+    await SupabaseService.initialize();
     await themeController.load();
     await MusicPlayerPage.preloadMode();
     AppActivityService().initialize();
@@ -197,6 +199,7 @@ void main() {
     diagnostics.record('app.start', {
       'platform': defaultTargetPlatform.name,
       'is_web': kIsWeb,
+      'supabase_configured': SupabaseService.isInitialized,
     });
     runApp(const LoopinApp());
   }, (error, stack) {

@@ -613,9 +613,7 @@ class YouTubeMusicService {
       }
       _rememberStreamFailure(videoId, const Duration(seconds: 20));
       _log.warning(
-        'YouTube Music stream for ' +
-            videoId +
-            ' has no directly playable audio URL.',
+        'YouTube Music stream for $videoId has no directly playable audio URL.',
       );
       return null;
     } catch (error) {

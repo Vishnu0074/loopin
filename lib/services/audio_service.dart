@@ -1413,6 +1413,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       final playableBatch = await Future.wait(
         batch.map((song) async {
           try {
+            final localCopy = await LocalMusicStore()
+                .downloadedSongFor(song.id)
+                .catchError((Object _) => null);
+            if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+              return localCopy;
+            }
             final mediaUrl = await _resolvePlaybackUrl(
               song,
               quality: _audioSettings.quality,
@@ -1434,7 +1440,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
           } catch (error) {
             _audioLog.warning(
-              'Remote queue stream resolution failed for ${song.id}: $error',
+              'Remote queue stream resolution failed for ' + song.id + ': ' + error.toString(),
             );
             return song;
           }
@@ -2565,7 +2571,29 @@ class GlobalAudioService with WidgetsBindingObserver {
         );
         return;
       }
-      queue[0] = currentSong;
+      final remainingQueue = queue.skip(1).toList();
+      // Refresh only the next three tracks for a normal radio queue. The rest
+      // stay as metadata candidates and are resolved lazily during queue refill.
+      // Loopin Pool is a finite user-curated queue, so restore its full sequence.
+      final restoreAheadCount = snapshot.poolMode
+          ? remainingQueue.length
+          : remainingQueue.length.clamp(0, 3);
+      final restoreCandidates = remainingQueue.take(restoreAheadCount).toList();
+      final resolvedUpcoming = restoreCandidates.isEmpty
+          ? <Song>[]
+          : await _resolveRemoteQueue(restoreCandidates);
+      final playableUpcoming = resolvedUpcoming
+          .where((song) => song.mediaUrl.trim().isNotEmpty)
+          .toList();
+      final unresolvedUpcoming = resolvedUpcoming
+          .where((song) => song.mediaUrl.trim().isEmpty)
+          .toList();
+      final pendingRestoreCandidates = [
+        ...unresolvedUpcoming,
+        ...remainingQueue.skip(restoreAheadCount),
+        ...snapshot.pendingCandidates,
+      ];
+      final restoredQueue = [currentSong, ...playableUpcoming];
       var position = snapshot.position;
       final durationSeconds = currentSong.durationSeconds;
       if (durationSeconds != null &&
@@ -2576,14 +2604,14 @@ class GlobalAudioService with WidgetsBindingObserver {
       _restoringPlaybackSnapshot = true;
       try {
         await setQueue(
-          queue,
+          restoredQueue,
           initialIndex: 0,
           initialPosition: position,
           generateRecommendations: false,
           recordSelection: false,
           poolMode: snapshot.poolMode,
         );
-        _pendingRecommendationCandidates = snapshot.pendingCandidates;
+        _pendingRecommendationCandidates = pendingRestoreCandidates;
       } finally {
         _restoringPlaybackSnapshot = false;
       }

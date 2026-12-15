@@ -558,7 +558,7 @@ class YouTubeMusicService {
       _rememberStreamFailure(videoId, const Duration(seconds: 20));
     }
     _log.warning(
-      'YouTube stream manifest resolution failed for $videoId${manifestError == null ? ': no audio-only formats.' : ': $manifestError'},
+      'YouTube stream manifest resolution failed for $videoId: ${manifestError ?? "no audio-only formats"}.',
     );
 
     try {

@@ -1,4 +1,4 @@
-package com.example.loopin.audio
+package vishnu.origin.loopin.audio
 
 /**
  * Immutable DSP configuration snapshot shared safely across per-player Media3

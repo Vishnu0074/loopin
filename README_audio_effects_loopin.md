@@ -241,9 +241,9 @@ The following files were inspected in the Loopin repository (`Vishnu0074/loopin`
 
 | Loopin file | Current responsibility | Recommended change |
 |---|---|---|
-| [`LoopinNativeAudioEngine.kt`](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/com/example/loopin/audio/LoopinNativeAudioEngine.kt) | Creates Media3 ExoPlayer instances, native queue, crossfade and current reverb updates | Make it own an immutable DSP snapshot; create a fresh processor set for every ExoPlayer instance |
-| [`LoopinRenderersFactory.kt`](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/com/example/loopin/audio/LoopinRenderersFactory.kt) | Currently installs only `LoopinReverbAudioProcessor` | Install the complete ordered DSP processor chain |
-| [`LoopinReverbAudioProcessor.kt`](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/com/example/loopin/audio/LoopinReverbAudioProcessor.kt) | Current four-line Schroeder-style reverb | Retain as lightweight mode or replace/augment with a convolution implementation |
+| [`LoopinNativeAudioEngine.kt`](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/vishnu/origin/loopin/audio/LoopinNativeAudioEngine.kt) | Creates Media3 ExoPlayer instances, native queue, crossfade and current reverb updates | Make it own an immutable DSP snapshot; create a fresh processor set for every ExoPlayer instance |
+| [`LoopinRenderersFactory.kt`](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/vishnu/origin/loopin/audio/LoopinRenderersFactory.kt) | Currently installs only `LoopinReverbAudioProcessor` | Install the complete ordered DSP processor chain |
+| [`LoopinReverbAudioProcessor.kt`](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/vishnu/origin/loopin/audio/LoopinReverbAudioProcessor.kt) | Current four-line Schroeder-style reverb | Retain as lightweight mode or replace/augment with a convolution implementation |
 | [`audio_effects_service.dart`](https://github.com/Vishnu0074/loopin/blob/master/lib/services/audio_effects_service.dart) | MethodChannel bridge for session effects and native reverb settings | Extend the bridge with typed EQ/delay/reverb/8D configuration; surface errors to diagnostics rather than silently hiding every failure |
 | [`native_audio_engine_service.dart`](https://github.com/Vishnu0074/loopin/blob/master/lib/services/native_audio_engine_service.dart) | Dart bridge to `com.example.loopin/native_audio` | Add `setEqualizer`, `setAudioEffects`, and `setEightD` (or one atomic `setDspConfig`) |
 | [`audio_settings.dart`](https://github.com/Vishnu0074/loopin/blob/master/lib/models/audio_settings.dart) | Current persisted five-band EQ and general audio settings | Add typed preamp, EQ bands, delay, reverb preset/mix and spatial-orbit settings |
@@ -578,9 +578,9 @@ Then add delay, preset reverb, convolution reverb and binaural 8D in separate PR
 
 ### Loopin current integration points
 
-- [Native Media3 engine](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/com/example/loopin/audio/LoopinNativeAudioEngine.kt)
-- [Native renderer factory](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/com/example/loopin/audio/LoopinRenderersFactory.kt)
-- [Current Schroeder reverb processor](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/com/example/loopin/audio/LoopinReverbAudioProcessor.kt)
+- [Native Media3 engine](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/vishnu/origin/loopin/audio/LoopinNativeAudioEngine.kt)
+- [Native renderer factory](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/vishnu/origin/loopin/audio/LoopinRenderersFactory.kt)
+- [Current Schroeder reverb processor](https://github.com/Vishnu0074/loopin/blob/master/android/app/src/main/kotlin/vishnu/origin/loopin/audio/LoopinReverbAudioProcessor.kt)
 - [Flutter effects bridge](https://github.com/Vishnu0074/loopin/blob/master/lib/services/audio_effects_service.dart)
 - [Native engine bridge](https://github.com/Vishnu0074/loopin/blob/master/lib/services/native_audio_engine_service.dart)
 - [Flutter audio settings model](https://github.com/Vishnu0074/loopin/blob/master/lib/models/audio_settings.dart)

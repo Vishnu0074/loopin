@@ -32,7 +32,7 @@ void main() {
   });
 
   test('preserves user-owned local media URLs in snapshots', () {
-    const localUrl = 'file:///data/user/0/com.example.loopin/song.mp3';
+    const localUrl = 'file:///data/user/0/vishnu.origin.loopin/song.mp3';
     final snapshot = PlaybackQueueSnapshot(
       queue: [song(localUrl)],
       pendingCandidates: const [],

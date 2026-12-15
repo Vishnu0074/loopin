@@ -1,4 +1,4 @@
-package com.example.loopin
+package vishnu.origin.loopin
 
 import android.app.AlarmManager
 import android.app.NotificationChannel

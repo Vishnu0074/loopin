@@ -1,4 +1,4 @@
-package com.example.loopin
+package vishnu.origin.loopin
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -25,8 +25,8 @@ import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import com.example.loopin.audio.LoopinDspConfig
-import com.example.loopin.audio.LoopinNativeAudioEngine
+import vishnu.origin.loopin.audio.LoopinDspConfig
+import vishnu.origin.loopin.audio.LoopinNativeAudioEngine
 import com.ryanheise.audioservice.AudioServiceActivity
 
 @androidx.media3.common.util.UnstableApi

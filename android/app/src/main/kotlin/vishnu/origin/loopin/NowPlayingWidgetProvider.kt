@@ -1,17 +1,17 @@
-package com.example.loopin
+package vishnu.origin.loopin
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 
-class StatsWidgetProvider : AppWidgetProvider() {
+class NowPlayingWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
         for (appWidgetId in appWidgetIds) {
-            LoopinWidgetManager.updateStatsWidget(context, appWidgetManager, appWidgetId)
+            LoopinWidgetManager.updateNowPlayingWidget(context, appWidgetManager, appWidgetId)
         }
     }
 }

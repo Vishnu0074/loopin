@@ -12,6 +12,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/youtube_music_catalog.dart';
+import '../services/jiosaavn_service.dart';
 import '../services/track_normalizer.dart';
 import '../services/youtube_music_service.dart';
 import '../theme/app_theme.dart';
@@ -546,66 +547,77 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<String?> _resolveDirectStream(Song song) async {
-    final direct = await _api.resolveStream(song);
-    if (direct != null && direct.isNotEmpty) return direct;
+    try {
+      final direct = await _api.resolveStream(song);
+      if (direct != null && direct.isNotEmpty) return direct;
 
-    // Match by normalized title + artist so we don't pick an unrelated track.
-    final rawTitle = TrackNormalizer.unescapeHtml(song.title);
-    final cleanTitle = TrackNormalizer.normalizeTitle(rawTitle);
-    final titleQuery = cleanTitle.isNotEmpty ? cleanTitle : rawTitle;
-    final rawArtist = TrackNormalizer.unescapeHtml(
-      song.artist,
-    ).split('•').first.trim();
-    final cleanArtist = TrackNormalizer.primaryArtist(rawArtist);
-    final artistTokens = TrackNormalizer.extractArtistTokens(rawArtist).toSet();
+      // Match by normalized title + artist so we don't pick an unrelated track.
+      final rawTitle = TrackNormalizer.unescapeHtml(song.title);
+      final cleanTitle = TrackNormalizer.normalizeTitle(rawTitle);
+      final titleQuery = cleanTitle.isNotEmpty ? cleanTitle : rawTitle;
+      final rawArtist = TrackNormalizer.unescapeHtml(
+        song.artist,
+      ).split('•').first.trim();
+      final cleanArtist = TrackNormalizer.primaryArtist(rawArtist);
+      final artistTokens =
+          TrackNormalizer.extractArtistTokens(rawArtist).toSet();
 
-    if (titleQuery.isNotEmpty) {
-      var candidates = await _api.search(
-        '$titleQuery $cleanArtist'.trim(),
-        pages: 1,
-        limit: 5,
-      );
-      if (candidates.isEmpty && cleanArtist.isNotEmpty) {
-        candidates = await _api.search(titleQuery, pages: 1, limit: 5);
-      }
-      Song? best;
-      var bestScore = 0;
-      for (final candidate in candidates) {
-        final cTitle = TrackNormalizer.normalizeTitle(candidate.title);
-        var score = 0;
-        if (cleanTitle.isNotEmpty && cTitle == cleanTitle) {
-          score += 3;
-        } else if (cleanTitle.isNotEmpty &&
-            (cTitle.contains(cleanTitle) || cleanTitle.contains(cTitle))) {
-          score += 1;
+      if (titleQuery.isNotEmpty) {
+        var candidates = await _api.search(
+          (titleQuery + ' ' + cleanArtist).trim(),
+          pages: 1,
+          limit: 5,
+        );
+        if (candidates.isEmpty && cleanArtist.isNotEmpty) {
+          candidates = await _api.search(titleQuery, pages: 1, limit: 5);
         }
-        final cArtists = TrackNormalizer.extractArtistTokens(
-          candidate.artist,
-        ).toSet();
-        if (artistTokens.isNotEmpty &&
-            cArtists.intersection(artistTokens).isNotEmpty) {
-          score += 2;
+        Song? best;
+        var bestScore = 0;
+        for (final candidate in candidates) {
+          final cTitle = TrackNormalizer.normalizeTitle(candidate.title);
+          var score = 0;
+          if (cleanTitle.isNotEmpty && cTitle == cleanTitle) {
+            score += 3;
+          } else if (cleanTitle.isNotEmpty &&
+              (cTitle.contains(cleanTitle) || cleanTitle.contains(cTitle))) {
+            score += 1;
+          }
+          final cArtists = TrackNormalizer.extractArtistTokens(
+            candidate.artist,
+          ).toSet();
+          if (artistTokens.isNotEmpty &&
+              cArtists.intersection(artistTokens).isNotEmpty) {
+            score += 2;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            best = candidate;
+          }
         }
-        if (score > bestScore) {
-          bestScore = score;
-          best = candidate;
+        if (best != null) {
+          final resolved = await _api.resolveStream(best);
+          if (resolved != null && resolved.isNotEmpty) return resolved;
         }
       }
-      if (best != null) {
-        final resolved = await _api.resolveStream(best);
-        if (resolved != null && resolved.isNotEmpty) return resolved;
+
+      // Retain the direct video-ID attempt for YouTube Music-only tracks.
+      if (song.id.startsWith('ytm:')) {
+        final videoId = song.id.substring(4).trim();
+        if (videoId.isNotEmpty) {
+          final ytUrl = await YouTubeMusicService().resolveStream(videoId);
+          if (ytUrl != null && ytUrl.isNotEmpty) return ytUrl;
+        }
       }
+    } catch (error) {
+      debugPrint('Listen Together YouTube resolution failed: ' + error.toString());
     }
 
-    // For YouTube Music tracks without a matching catalog entry, resolve directly.
-    if (song.id.startsWith('ytm:')) {
-      final videoId = song.id.substring(4).trim();
-      if (videoId.isNotEmpty) {
-        final ytUrl = await YouTubeMusicService().resolveStream(videoId);
-        if (ytUrl != null && ytUrl.isNotEmpty) return ytUrl;
-      }
+    try {
+      return await JioSaavnService().resolveStream(song);
+    } catch (error) {
+      debugPrint('Listen Together JioSaavn fallback failed: ' + error.toString());
+      return null;
     }
-    return null;
   }
 
   Future<String?> _resolveListenerStreamUrl(Song song) async {

@@ -297,9 +297,7 @@ class YouTubeMusicService {
         _lyricsMissUntil[cleanId] =
             DateTime.now().add(const Duration(minutes: 30));
         _log.info(
-          'YouTube Music lyrics unavailable for ' +
-              cleanId +
-              '; using fallback providers.',
+          'YouTube Music lyrics unavailable for $cleanId; using fallback providers.',
         );
         return null;
       }
@@ -537,7 +535,7 @@ class YouTubeMusicService {
           _consecutiveStreamTimeouts = 0;
           _rememberStreamFailure(videoId, const Duration(minutes: 5));
           _log.warning(
-            'YouTube marked ' + videoId + ' unplayable; skipping fallback request.',
+            'YouTube marked $videoId unplayable; skipping fallback request.',
           );
           return null;
         }
@@ -560,9 +558,7 @@ class YouTubeMusicService {
       _rememberStreamFailure(videoId, const Duration(seconds: 20));
     }
     _log.warning(
-      'YouTube stream manifest resolution failed for ' +
-          videoId +
-          (manifestError == null ? ': no audio-only formats.' : ': $manifestError'),
+      'YouTube stream manifest resolution failed for $videoId${manifestError == null ? ': no audio-only formats.' : ': $manifestError'},
     );
 
     try {
@@ -583,8 +579,7 @@ class YouTubeMusicService {
         _consecutiveStreamTimeouts = 0;
         _rememberStreamFailure(videoId, const Duration(minutes: 2));
         _log.warning(
-          'YouTube Music cannot play ' + videoId + ': ' +
-              playability['status'].toString(),
+          'YouTube Music cannot play $videoId: ${playability['status']}',
         );
         return null;
       }
@@ -631,7 +626,7 @@ class YouTubeMusicService {
         _rememberStreamFailure(videoId, const Duration(seconds: 20));
       }
       _log.warning(
-        'YouTube player fallback failed for ' + videoId + ': ' + error.toString(),
+        'YouTube player fallback failed for $videoId: $error',
       );
       return null;
     }

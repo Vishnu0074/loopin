@@ -112,6 +112,7 @@ void main() {
 
     expect(await service.resolveStream(target), isNull);
   });
+
   test('uses the currently documented public API host by default', () async {
     final client = MockClient((request) async {
       expect(request.url.host, 'saavn.bycomsolutions.com');

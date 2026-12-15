@@ -497,7 +497,7 @@ class YouTubeMusicService {
     // Loopin's known iOS/Android VR clients as a fallback, splitting the
     // existing timeout budget across both attempts.
     // Give each client a little more time than the previous 4-second split,
-    // while keeping the overall resolver bounded by two attempts.
+    // while keeping each manifest attempt bounded.
     final manifestAttemptTimeout = Duration(
       milliseconds: (_streamResolutionTimeout.inMilliseconds * 3 / 4).ceil(),
     );

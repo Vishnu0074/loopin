@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -7,7 +8,7 @@ import '../models/song.dart';
 /// Resolves a matching JioSaavn recording when the primary YouTube stream
 /// provider cannot supply a playable URL.
 ///
-/// This uses the public saavn.dev API surface. It is an unofficial provider;
+/// This uses the documented saavn.bycomsolutions.com API host. It is an unofficial provider;
 /// returned media URLs are short-lived and are never persisted by this service.
 class JioSaavnService {
   JioSaavnService({

@@ -11,6 +11,7 @@ import 'app_storage.dart';
 import 'home_widget_service.dart';
 import 'lyrics_service.dart';
 import 'youtube_music_catalog.dart';
+import 'jiosaavn_service.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
@@ -52,6 +53,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _nativeTransitioningMode = false;
   final _recommendations = RecommendationService();
   final _lyricsService = LyricsService();
+  final _jiosaavn = JioSaavnService();
   LyricsData? _currentLyricsData;
   String? _currentLyricsSongId;
   int? _lastWidgetLyricIndex;
@@ -1079,7 +1081,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       } else if (_isLocalMediaUrl(song.mediaUrl)) {
         directMediaUrl = song.mediaUrl;
       } else if (song.id.startsWith('ytm:')) {
-        directMediaUrl = await YouTubeMusicCatalog().resolveStream(
+        directMediaUrl = await _resolvePlaybackUrl(
           song,
           quality: quality,
         );
@@ -1087,10 +1089,13 @@ class GlobalAudioService with WidgetsBindingObserver {
         final matched = await _matchCatalogSongFromMetadata(song);
         if (matched != null) {
           streamSong = matched;
-          directMediaUrl = await YouTubeMusicCatalog().resolveStream(
+          directMediaUrl = await _resolvePlaybackUrl(
             matched,
             quality: quality,
           );
+        }
+        if (directMediaUrl == null) {
+          directMediaUrl = await _jiosaavn.resolveStream(song);
         }
       }
       _audioLog.info(
@@ -1208,6 +1213,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         _audioLog.error(
           stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
         );
+        unawaited(_retryWithJioSaavn(playableSong, selectionGeneration));
       }),
     );
     // Position progress is the first reliable client-side signal that decoded
@@ -1299,14 +1305,84 @@ class GlobalAudioService with WidgetsBindingObserver {
     required String quality,
   }) async {
     if (_isLocalMediaUrl(song.mediaUrl)) return song.mediaUrl;
-    final direct = await YouTubeMusicCatalog().resolveStream(
-      song,
-      quality: quality,
-    );
-    // The browser may reject a direct CDN stream because of CORS. Do not proxy
-    // the audio through Django; the Web player integration must handle that
-    // platform limitation explicitly.
-    return direct;
+
+    try {
+      final direct = await YouTubeMusicCatalog().resolveStream(
+        song,
+        quality: quality,
+      );
+      if (direct != null && direct.trim().isNotEmpty) return direct.trim();
+    } catch (error) {
+      _audioLog.warning(
+        'YouTube stream resolution failed; trying JioSaavn fallback: ' + error.toString(),
+      );
+    }
+
+    try {
+      final fallback = await _jiosaavn.resolveStream(song);
+      if (fallback != null && fallback.trim().isNotEmpty) {
+        _audioLog.success(
+          'JioSaavn fallback resolved a matching track: ' + song.id,
+        );
+        return fallback.trim();
+      }
+    } catch (error) {
+      _audioLog.warning(
+        'JioSaavn fallback resolution failed for ' + song.id + ': ' + error.toString(),
+      );
+    }
+    return null;
+  }
+
+  bool _isJioSaavnMediaUrl(String value) {
+    final host = Uri.tryParse(value)?.host.toLowerCase() ?? '';
+    return host.endsWith('saavncdn.com') ||
+        host.endsWith('jiotunepreview.jio.com');
+  }
+
+  Future<void> _retryWithJioSaavn(
+    Song song,
+    int selectionGeneration,
+  ) async {
+    if (selectionGeneration != _playSelectionGeneration ||
+        !song.id.startsWith('ytm:') ||
+        _isJioSaavnMediaUrl(song.mediaUrl)) {
+      return;
+    }
+
+    try {
+      final fallbackUrl = await _jiosaavn.resolveStream(song);
+      if (fallbackUrl == null ||
+          fallbackUrl.isEmpty ||
+          selectionGeneration != _playSelectionGeneration) {
+        return;
+      }
+
+      final fallbackSong = _songWithMediaUrl(song, fallbackUrl);
+      await setQueue(
+        [fallbackSong],
+        selectionGeneration: selectionGeneration,
+        generateRecommendations: false,
+      );
+      if (selectionGeneration != _playSelectionGeneration) return;
+
+      final activePlayer = await player;
+      unawaited(
+        activePlayer.play().catchError((Object retryError, StackTrace stack) {
+          _audioLog.error(
+            'JioSaavn fallback playback also failed: ' + retryError.toString(),
+          );
+        }),
+      );
+      _audioLog.success(
+        'Playback recovered through JioSaavn after primary stream failure: ' +
+            song.id,
+      );
+    } catch (error) {
+      _audioLog.warning(
+        'JioSaavn playback retry failed for ' + song.id + ': ' + error.toString(),
+      );
+    }
   }
 
   Future<List<Song>> _resolveRemoteQueue(List<Song> songs) async {

@@ -493,11 +493,9 @@ class YouTubeMusicService {
 
     await _initialize();
 
-    // BlackHole requests the extractor's default client set first. Keep
-    // Loopin's known iOS/Android VR clients as a fallback, splitting the
-    // existing timeout budget across both attempts.
-    // Give each client a little more time than the previous 4-second split,
-    // while keeping each manifest attempt bounded.
+    // Try the extractor's default clients first, then Loopin's known
+    // iOS/Android VR clients. Each manifest attempt gets 75% of the configured
+    // resolver timeout, improving on the previous 4-second per-client limit.
     final manifestAttemptTimeout = Duration(
       milliseconds: (_streamResolutionTimeout.inMilliseconds * 3 / 4).ceil(),
     );

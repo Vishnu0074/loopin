@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../lib/models/song.dart';
+import 'package:loopin/models/song.dart';
 
 void main() {
   group('Song.highQualityArtworkUrl', () {

@@ -1090,9 +1090,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             quality: quality,
           );
         }
-        if (directMediaUrl == null) {
-          directMediaUrl = await _jiosaavn.resolveStream(song);
-        }
+        directMediaUrl ??= await _jiosaavn.resolveStream(song);
       }
       _audioLog.info(
         'AUDIO stream resolution completed in ${startupTimer.elapsedMilliseconds}ms: ${song.id}',
@@ -1191,13 +1189,13 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _audioLog.warning('Primary audio source failed: $error');
-      if (_isJioSaavnMediaUrl(directMediaUrl ?? '')) rethrow;
+      if (_isJioSaavnMediaUrl(directMediaUrl)) rethrow;
       try {
         final fallbackUrl = await _jiosaavn.resolveStream(streamSong);
         if (fallbackUrl == null ||
             fallbackUrl.isEmpty ||
             selectionGeneration != _playSelectionGeneration) {
-          throw error;
+          rethrow;
         }
         playableSong = _songWithMediaUrl(playableSong, fallbackUrl);
         await setQueue(
@@ -1206,12 +1204,11 @@ class GlobalAudioService with WidgetsBindingObserver {
           generateRecommendations: false,
         );
         _audioLog.success(
-          'Primary source attachment recovered through JioSaavn: ' + song.id,
+          'Primary source attachment recovered through JioSaavn: ${song.id}',
         );
       } catch (fallbackError) {
         _audioLog.warning(
-          'JioSaavn source attachment fallback failed: ' +
-              fallbackError.toString(),
+          'JioSaavn source attachment fallback failed: $fallbackError',
         );
         rethrow;
       }
@@ -1333,7 +1330,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       if (direct != null && direct.trim().isNotEmpty) return direct.trim();
     } catch (error) {
       _audioLog.warning(
-        'YouTube stream resolution failed; trying JioSaavn fallback: ' + error.toString(),
+        'YouTube stream resolution failed; trying JioSaavn fallback: $error',
       );
     }
 
@@ -1341,13 +1338,13 @@ class GlobalAudioService with WidgetsBindingObserver {
       final fallback = await _jiosaavn.resolveStream(song);
       if (fallback != null && fallback.trim().isNotEmpty) {
         _audioLog.success(
-          'JioSaavn fallback resolved a matching track: ' + song.id,
+          'JioSaavn fallback resolved a matching track: ${song.id}',
         );
         return fallback.trim();
       }
     } catch (error) {
       _audioLog.warning(
-        'JioSaavn fallback resolution failed for ' + song.id + ': ' + error.toString(),
+        'JioSaavn fallback resolution failed for ${song.id}: $error',
       );
     }
     return null;
@@ -1389,17 +1386,16 @@ class GlobalAudioService with WidgetsBindingObserver {
       unawaited(
         activePlayer.play().catchError((Object retryError, StackTrace stack) {
           _audioLog.error(
-            'JioSaavn fallback playback also failed: ' + retryError.toString(),
+            'JioSaavn fallback playback also failed: $retryError',
           );
         }),
       );
       _audioLog.success(
-        'Playback recovered through JioSaavn after primary stream failure: ' +
-            song.id,
+        'Playback recovered through JioSaavn after primary stream failure: ${song.id}',
       );
     } catch (error) {
       _audioLog.warning(
-        'JioSaavn playback retry failed for ' + song.id + ': ' + error.toString(),
+        'JioSaavn playback retry failed for ${song.id}: $error',
       );
     }
   }
@@ -1440,7 +1436,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
           } catch (error) {
             _audioLog.warning(
-              'Remote queue stream resolution failed for ' + song.id + ': ' + error.toString(),
+              'Remote queue stream resolution failed for ${song.id}: $error',
             );
             return song;
           }

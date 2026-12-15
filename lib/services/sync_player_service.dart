@@ -1209,7 +1209,7 @@ class SyncPlayerService {
 
       if (song.title.trim().isNotEmpty) {
         final candidates = await api.search(
-          (song.title + ' ' + song.artist).trim(),
+          '${song.title} ${song.artist}'.trim(),
           pages: 1,
           limit: 5,
         );
@@ -1227,7 +1227,7 @@ class SyncPlayerService {
     try {
       return await JioSaavnService().resolveStream(song);
     } catch (error) {
-      debugPrint('Loopin Sync JioSaavn fallback failed: ' + error.toString());
+      debugPrint('Loopin Sync JioSaavn fallback failed: $error');
       return null;
     }
   }

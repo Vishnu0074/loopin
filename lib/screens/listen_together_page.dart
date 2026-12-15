@@ -564,7 +564,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
 
       if (titleQuery.isNotEmpty) {
         var candidates = await _api.search(
-          (titleQuery + ' ' + cleanArtist).trim(),
+          '$titleQuery $cleanArtist'.trim(),
           pages: 1,
           limit: 5,
         );
@@ -609,13 +609,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         }
       }
     } catch (error) {
-      debugPrint('Listen Together YouTube resolution failed: ' + error.toString());
+      debugPrint('Listen Together YouTube resolution failed: $error');
     }
 
     try {
       return await JioSaavnService().resolveStream(song);
     } catch (error) {
-      debugPrint('Listen Together JioSaavn fallback failed: ' + error.toString());
+      debugPrint('Listen Together JioSaavn fallback failed: $error');
       return null;
     }
   }

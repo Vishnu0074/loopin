@@ -29,7 +29,7 @@ class JioSaavnService {
     final artist = target.artist.trim();
     if (title.isEmpty || artist.isEmpty) return null;
 
-    final query = (title + ' ' + artist).trim();
+    final query = '$title $artist'.trim();
     final searchUri = _baseUri.resolve('/api/search/songs').replace(
       queryParameters: {
         'query': query,
@@ -49,7 +49,7 @@ class JioSaavnService {
 
     if (response.statusCode != 200) {
       throw StateError(
-        'JioSaavn search returned HTTP ' + response.statusCode.toString(),
+        'JioSaavn search returned HTTP ${response.statusCode}',
       );
     }
 
@@ -68,7 +68,7 @@ class JioSaavnService {
     if (id.isEmpty) return null;
 
     final detailsUri = _baseUri.resolve(
-      '/api/songs/' + Uri.encodeComponent(id),
+      '/api/songs/${Uri.encodeComponent(id)}',
     );
     final detailsResponse = await _client
         .get(

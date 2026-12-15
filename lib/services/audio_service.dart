@@ -973,12 +973,8 @@ class GlobalAudioService with WidgetsBindingObserver {
         if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
           playable = localCopy;
         } else {
-          if (YouTubeMusicCatalog().isStreamProviderCoolingDown) {
-            _audioLog.warning(
-              'AUDIO recovery stopped because the YouTube stream provider is cooling down.',
-            );
-            break;
-          }
+          // Even if YouTube is cooling down, _resolvePlaybackUrl still
+          // tries the independent JioSaavn fallback provider.
           final mediaUrl = _isLocalMediaUrl(candidate.mediaUrl)
               ? candidate.mediaUrl
               : await _resolvePlaybackUrl(

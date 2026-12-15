@@ -125,7 +125,7 @@ class JioSaavnService {
     List<Map<String, dynamic>> candidates,
   ) {
     final targetTitle = _normalize(target.title);
-    final targetArtists = _artistTokens(target.artist);
+    final targetArtists = _artistNames(target.artist);
     if (targetTitle.isEmpty || targetArtists.isEmpty) return null;
 
     Map<String, dynamic>? best;
@@ -139,11 +139,20 @@ class JioSaavnService {
       );
       if (candidateTitle.isEmpty) continue;
 
-      final candidateArtists = _artistTokensFromResult(candidate);
+      final candidateArtists = _artistNamesFromResult(candidate);
       if (candidateArtists.isEmpty) continue;
 
-      final sharedArtists = targetArtists.intersection(candidateArtists);
-      if (sharedArtists.isEmpty) continue;
+      final artistMatch = targetArtists.any(
+        (targetArtist) => candidateArtists.any(
+          (candidateArtist) =>
+              targetArtist == candidateArtist ||
+              (targetArtist.length >= 4 &&
+                  candidateArtist.contains(targetArtist)) ||
+              (candidateArtist.length >= 4 &&
+                  targetArtist.contains(candidateArtist)),
+        ),
+      );
+      if (!artistMatch) continue;
 
       final titleScore = _titleScore(targetTitle, candidateTitle);
       if (titleScore == 0) continue;
@@ -160,13 +169,7 @@ class JioSaavnService {
         durationScore = 5;
       }
 
-      var score = titleScore + durationScore;
-      if (sharedArtists.length >= targetArtists.length) {
-        score += 30;
-      } else {
-        score += 20;
-      }
-
+      var score = titleScore + durationScore + 30;
       final targetIsrc = (target.isrc ?? '').trim().toLowerCase();
       final candidateIsrc = (
         candidate['isrc'] ??
@@ -189,8 +192,8 @@ class JioSaavnService {
       }
     }
 
-    // Exact title + at least one matching artist is required. This avoids
-    // playing a similarly named cover or a different song by the same artist.
+    // Require a strong title match, a matching credited artist and a
+    // compatible duration whenever both providers supply one.
     return bestScore >= 75 ? best : null;
   }
 
@@ -217,7 +220,7 @@ class JioSaavnService {
     return ratio >= 0.85 ? 45 : 0;
   }
 
-  Set<String> _artistTokensFromResult(Map<String, dynamic> result) {
+  Set<String> _artistNamesFromResult(Map<String, dynamic> result) {
     final names = <String>[];
     final artists = result['artists'];
     if (artists is Map && artists['primary'] is List) {
@@ -249,19 +252,18 @@ class JioSaavnService {
             '',
       );
     }
-    return _artistTokens(names.join(' '));
+    return _artistNames(names.join(' | '));
   }
 
-  Set<String> _artistTokens(String value) {
-    final normalized = _normalize(
-      value.replaceAll(
-        RegExp(r'\b(feat\.?|featuring|with|and)\b', caseSensitive: false),
-        ',',
-      ),
+  Set<String> _artistNames(String value) {
+    final separated = value.replaceAll(
+      RegExp(r'\b(feat\.?|featuring|with|and)\b', caseSensitive: false),
+      '|',
     );
-    return normalized
-        .split(' ')
-        .where((token) => token.length > 1)
+    return separated
+        .split(RegExp(r'[,|/&+]'))
+        .map(_normalize)
+        .where((name) => name.length > 1)
         .toSet();
   }
 

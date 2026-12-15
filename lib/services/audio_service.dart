@@ -959,11 +959,20 @@ class GlobalAudioService with WidgetsBindingObserver {
       return false;
     }
 
+    var attemptedCandidates = 0;
     for (var index = 0; index < candidates.length && index < 12; index++) {
       if (!_realtime.isPlaybackOwner ||
           selectionGeneration != _playSelectionGeneration) {
         return false;
       }
+      if (YouTubeMusicCatalog().isStreamProviderCoolingDown &&
+          _jiosaavn.isProviderCoolingDown) {
+        _audioLog.warning(
+          'AUDIO recovery stopped: YouTube and JioSaavn providers are cooling down.',
+        );
+        break;
+      }
+      attemptedCandidates++;
       final candidate = candidates[index];
       try {
         Song playable = candidate;
@@ -1033,7 +1042,8 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
 
     _audioLog.warning(
-      'AUDIO recovery exhausted ${candidates.length} alternatives.',
+      'AUDIO recovery stopped after $attemptedCandidates candidates; '
+      '${candidates.length - attemptedCandidates} alternatives were not attempted.',
     );
     return false;
   }

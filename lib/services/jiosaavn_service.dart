@@ -13,12 +13,12 @@ class JioSaavnService {
   JioSaavnService({
     http.Client? client,
     Uri? baseUri,
-  })  : _client = client ?? http.Client(),
-        _ownsClient = client == null,
+  })  : _client = client ?? _sharedClient,
         _baseUri = baseUri ?? Uri.parse('https://saavn.dev');
 
+  static final http.Client _sharedClient = http.Client();
+
   final http.Client _client;
-  final bool _ownsClient;
   final Uri _baseUri;
 
   static const Duration _requestTimeout = Duration(seconds: 8);
@@ -325,9 +325,5 @@ class JioSaavnService {
     final match = RegExp(r'(\d{2,3})\s*kbps', caseSensitive: false)
         .firstMatch(quality);
     return int.tryParse(match?.group(1) ?? '') ?? 0;
-  }
-
-  void dispose() {
-    if (_ownsClient) _client.close();
   }
 }

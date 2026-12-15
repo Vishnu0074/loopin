@@ -2577,7 +2577,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       // Loopin Pool is a finite user-curated queue, so restore its full sequence.
       final restoreAheadCount = snapshot.poolMode
           ? remainingQueue.length
-          : remainingQueue.length.clamp(0, 3);
+          : remainingQueue.length.clamp(0, 3).toInt();
       final restoreCandidates = remainingQueue.take(restoreAheadCount).toList();
       final resolvedUpcoming = restoreCandidates.isEmpty
           ? <Song>[]

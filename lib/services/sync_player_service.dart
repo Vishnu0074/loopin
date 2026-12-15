@@ -11,6 +11,7 @@ import '../models/song.dart';
 import '../models/sync_models.dart';
 import 'audio_service.dart';
 import 'youtube_music_catalog.dart';
+import 'jiosaavn_service.dart';
 import 'app_storage.dart';
 
 class SyncPlayerService {
@@ -1202,23 +1203,33 @@ class SyncPlayerService {
 
   Future<String?> _resolvePlayableStream(Song song) async {
     final api = YouTubeMusicCatalog();
-    final direct = await api.resolveStream(song);
-    if (direct != null && direct.trim().isNotEmpty) return direct.trim();
+    try {
+      final direct = await api.resolveStream(song);
+      if (direct != null && direct.trim().isNotEmpty) return direct.trim();
 
-    if (song.title.trim().isNotEmpty) {
-      final candidates = await api.search(
-        '${song.title} ${song.artist}'.trim(),
-        pages: 1,
-        limit: 5,
-      );
-      for (final candidate in candidates) {
-        final resolved = await api.resolveStream(candidate);
-        if (resolved != null && resolved.trim().isNotEmpty) {
-          return resolved.trim();
+      if (song.title.trim().isNotEmpty) {
+        final candidates = await api.search(
+          (song.title + ' ' + song.artist).trim(),
+          pages: 1,
+          limit: 5,
+        );
+        for (final candidate in candidates) {
+          final resolved = await api.resolveStream(candidate);
+          if (resolved != null && resolved.trim().isNotEmpty) {
+            return resolved.trim();
+          }
         }
       }
+    } catch (_) {
+      // The independent JioSaavn provider below gets a chance to resolve it.
     }
-    return null;
+
+    try {
+      return await JioSaavnService().resolveStream(song);
+    } catch (error) {
+      debugPrint('Loopin Sync JioSaavn fallback failed: ' + error.toString());
+      return null;
+    }
   }
 
   Future<void> _prepareTrackOnPlayer(AudioPlayer player, Song song) async {

@@ -1131,7 +1131,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         selectionGeneration != _playSelectionGeneration) {
       return;
     }
-    final playableSong = Song(
+    var playableSong = Song(
       id: streamSong.id,
       title: TrackNormalizer.unescapeHtml(streamSong.title),
       artist: TrackNormalizer.unescapeHtml(streamSong.artist),
@@ -1191,7 +1191,30 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _audioLog.warning('Primary audio source failed: $error');
-      rethrow;
+      if (_isJioSaavnMediaUrl(directMediaUrl)) rethrow;
+      try {
+        final fallbackUrl = await _jiosaavn.resolveStream(streamSong);
+        if (fallbackUrl == null ||
+            fallbackUrl.isEmpty ||
+            selectionGeneration != _playSelectionGeneration) {
+          rethrow;
+        }
+        playableSong = _songWithMediaUrl(playableSong, fallbackUrl);
+        await setQueue(
+          [playableSong],
+          selectionGeneration: selectionGeneration,
+          generateRecommendations: false,
+        );
+        _audioLog.success(
+          'Primary source attachment recovered through JioSaavn: ' + song.id,
+        );
+      } catch (fallbackError) {
+        _audioLog.warning(
+          'JioSaavn source attachment fallback failed: ' +
+              fallbackError.toString(),
+        );
+        rethrow;
+      }
     }
     if (!_realtime.isPlaybackOwner ||
         selectionGeneration != _playSelectionGeneration) {

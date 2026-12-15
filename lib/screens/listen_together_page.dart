@@ -615,7 +615,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     try {
       return await JioSaavnService().resolveStream(song);
     } catch (error) {
-      debugPrint('Listen Together JioSaavn fallback failed: ' + error.toString());
+      debugPrint('Listen Together JioSaavn fallback failed: $error');
       return null;
     }
   }

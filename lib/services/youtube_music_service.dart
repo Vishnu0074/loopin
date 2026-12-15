@@ -286,10 +286,14 @@ class YouTubeMusicService {
     await _initialize();
     late final Map<String, dynamic> response;
     try {
-      response = await _request('lyrics', {
-        ..._contextBody(),
-        'videoId': cleanId,
-      });
+      response = await _request(
+        'lyrics',
+        {
+          ..._contextBody(),
+          'videoId': cleanId,
+        },
+        timeout: const Duration(seconds: 6),
+      );
     } catch (error) {
       // A missing lyrics resource is normal for many tracks. Let LRCLIB and
       // other independent providers run without surfacing an HTTP 404 error.
@@ -489,15 +493,16 @@ class YouTubeMusicService {
 
     await _initialize();
 
-    // BlackHole requests the extractor's default client set first. Keep
-    // Loopin's known iOS/Android VR clients as a fallback, splitting the
-    // existing timeout budget across both attempts.
+    // Try the extractor's default clients first, then Loopin's known
+    // iOS/Android VR clients. Each manifest attempt gets 75% of the configured
+    // resolver timeout, improving on the previous 4-second per-client limit.
     final manifestAttemptTimeout = Duration(
-      milliseconds: (_streamResolutionTimeout.inMilliseconds / 2).ceil(),
+      milliseconds: (_streamResolutionTimeout.inMilliseconds * 3 / 4).ceil(),
     );
     dynamic manifest;
     Object? manifestError;
     var manifestTimedOut = false;
+    var manifestUnplayable = false;
 
     for (final useDefaultClients in [true, false]) {
       try {
@@ -532,12 +537,11 @@ class YouTubeMusicService {
           return null;
         }
         if (unplayable) {
-          _consecutiveStreamTimeouts = 0;
-          _rememberStreamFailure(videoId, const Duration(minutes: 5));
-          _log.warning(
-            'YouTube marked $videoId unplayable; skipping fallback request.',
+          manifestUnplayable = true;
+          _log.info(
+            'YouTube client marked $videoId unplayable; trying the alternate client.',
           );
-          return null;
+          continue;
         }
         if (error is TimeoutException) manifestTimedOut = true;
       }
@@ -555,7 +559,12 @@ class YouTubeMusicService {
       if (isStreamProviderCoolingDown) return null;
     } else {
       _consecutiveStreamTimeouts = 0;
-      _rememberStreamFailure(videoId, const Duration(seconds: 20));
+      _rememberStreamFailure(
+        videoId,
+        manifestUnplayable
+            ? const Duration(minutes: 5)
+            : const Duration(seconds: 20),
+      );
     }
     _log.warning(
       'YouTube stream manifest resolution failed for $videoId: ${manifestError ?? "no audio-only formats"}.',
@@ -577,7 +586,12 @@ class YouTubeMusicService {
           playability['status'] != null &&
           playability['status'] != 'OK') {
         _consecutiveStreamTimeouts = 0;
-        _rememberStreamFailure(videoId, const Duration(minutes: 2));
+        _rememberStreamFailure(
+          videoId,
+          playability['status'] == 'UNPLAYABLE'
+              ? const Duration(minutes: 5)
+              : const Duration(minutes: 2),
+        );
         _log.warning(
           'YouTube Music cannot play $videoId: ${playability['status']}',
         );

@@ -8,6 +8,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/app_storage.dart';
 import '../services/youtube_music_catalog.dart';
+import '../services/jiosaavn_service.dart';
 import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
@@ -283,7 +284,15 @@ class _HistorySongCardState extends State<_HistorySongCard> {
     try {
       final player = AudioPlayer();
       _preview = player;
-      final url = await _resolver.resolveStream(widget.song);
+      String? url;
+      try {
+        url = await _resolver.resolveStream(widget.song);
+      } catch (_) {}
+      if (url == null || url.isEmpty) {
+        try {
+          url = await JioSaavnService().resolveStream(widget.song);
+        } catch (_) {}
+      }
       if (url == null || url.isEmpty) throw Exception('Preview unavailable');
       if (!mounted || !identical(_preview, player)) {
         await player.dispose();
@@ -530,7 +539,15 @@ class _RecentPlayedCardState extends State<_RecentPlayedCard> {
     try {
       final player = AudioPlayer();
       _preview = player;
-      final url = await _resolver.resolveStream(widget.song);
+      String? url;
+      try {
+        url = await _resolver.resolveStream(widget.song);
+      } catch (_) {}
+      if (url == null || url.isEmpty) {
+        try {
+          url = await JioSaavnService().resolveStream(widget.song);
+        } catch (_) {}
+      }
       if (url == null || url.isEmpty) throw Exception('Preview unavailable');
       if (!mounted || !identical(_preview, player)) {
         await player.dispose();

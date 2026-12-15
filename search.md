@@ -42,7 +42,7 @@ Flutter Search / Discover / Playlists / Pool
 
 A video ID is not a playable media URL. Search returns metadata; Android resolves a fresh stream URL separately. The browser player uses the YouTube IFrame Player API instead of the Django stream proxy.
 
-WEB_REMIX is undocumented and unstable. Do not add a JioSaavn fallback. If YouTube Music is unavailable, show an error/empty state and preserve the local library and queue.
+WEB_REMIX is undocumented and unstable. If YouTube stream resolution fails, the Android playback resolver may search JioSaavn for a strict title/artist/duration match and use its direct stream URL as a secondary fallback. If both providers fail, show an error and preserve the local library and queue.
 
 Offline YouTube media caching is disabled. Store metadata and provider IDs, not copies of audiovisual content.
 

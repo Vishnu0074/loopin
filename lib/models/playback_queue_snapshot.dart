@@ -77,6 +77,11 @@ class PlaybackQueueSnapshot {
       final query = Map<String, String>.from(uri.queryParameters)
         ..remove('token');
       data['media_url'] = uri.replace(queryParameters: query).toString();
+    } else if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https')) {
+      // Provider stream URLs are temporary credentials. Keep provider IDs and
+      // metadata in the snapshot, then resolve a fresh URL during restoration.
+      data['media_url'] = '';
     }
     return data;
   }

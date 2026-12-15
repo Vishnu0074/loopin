@@ -11,6 +11,7 @@ import 'app_storage.dart';
 import 'home_widget_service.dart';
 import 'lyrics_service.dart';
 import 'youtube_music_catalog.dart';
+import 'jiosaavn_service.dart';
 import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
@@ -52,6 +53,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   bool _nativeTransitioningMode = false;
   final _recommendations = RecommendationService();
   final _lyricsService = LyricsService();
+  final _jiosaavn = JioSaavnService();
   LyricsData? _currentLyricsData;
   String? _currentLyricsSongId;
   int? _lastWidgetLyricIndex;
@@ -971,12 +973,8 @@ class GlobalAudioService with WidgetsBindingObserver {
         if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
           playable = localCopy;
         } else {
-          if (YouTubeMusicCatalog().isStreamProviderCoolingDown) {
-            _audioLog.warning(
-              'AUDIO recovery stopped because the YouTube stream provider is cooling down.',
-            );
-            break;
-          }
+          // Even if YouTube is cooling down, _resolvePlaybackUrl still
+          // tries the independent JioSaavn fallback provider.
           final mediaUrl = _isLocalMediaUrl(candidate.mediaUrl)
               ? candidate.mediaUrl
               : await _resolvePlaybackUrl(
@@ -1079,7 +1077,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       } else if (_isLocalMediaUrl(song.mediaUrl)) {
         directMediaUrl = song.mediaUrl;
       } else if (song.id.startsWith('ytm:')) {
-        directMediaUrl = await YouTubeMusicCatalog().resolveStream(
+        directMediaUrl = await _resolvePlaybackUrl(
           song,
           quality: quality,
         );
@@ -1087,10 +1085,13 @@ class GlobalAudioService with WidgetsBindingObserver {
         final matched = await _matchCatalogSongFromMetadata(song);
         if (matched != null) {
           streamSong = matched;
-          directMediaUrl = await YouTubeMusicCatalog().resolveStream(
+          directMediaUrl = await _resolvePlaybackUrl(
             matched,
             quality: quality,
           );
+        }
+        if (directMediaUrl == null) {
+          directMediaUrl = await _jiosaavn.resolveStream(song);
         }
       }
       _audioLog.info(
@@ -1130,7 +1131,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         selectionGeneration != _playSelectionGeneration) {
       return;
     }
-    final playableSong = Song(
+    var playableSong = Song(
       id: streamSong.id,
       title: TrackNormalizer.unescapeHtml(streamSong.title),
       artist: TrackNormalizer.unescapeHtml(streamSong.artist),
@@ -1190,7 +1191,30 @@ class GlobalAudioService with WidgetsBindingObserver {
         return;
       }
       _audioLog.warning('Primary audio source failed: $error');
-      rethrow;
+      if (_isJioSaavnMediaUrl(directMediaUrl ?? '')) rethrow;
+      try {
+        final fallbackUrl = await _jiosaavn.resolveStream(streamSong);
+        if (fallbackUrl == null ||
+            fallbackUrl.isEmpty ||
+            selectionGeneration != _playSelectionGeneration) {
+          throw error;
+        }
+        playableSong = _songWithMediaUrl(playableSong, fallbackUrl);
+        await setQueue(
+          [playableSong],
+          selectionGeneration: selectionGeneration,
+          generateRecommendations: false,
+        );
+        _audioLog.success(
+          'Primary source attachment recovered through JioSaavn: ' + song.id,
+        );
+      } catch (fallbackError) {
+        _audioLog.warning(
+          'JioSaavn source attachment fallback failed: ' +
+              fallbackError.toString(),
+        );
+        rethrow;
+      }
     }
     if (!_realtime.isPlaybackOwner ||
         selectionGeneration != _playSelectionGeneration) {
@@ -1208,6 +1232,7 @@ class GlobalAudioService with WidgetsBindingObserver {
         _audioLog.error(
           stack.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
         );
+        unawaited(_retryWithJioSaavn(playableSong, selectionGeneration));
       }),
     );
     // Position progress is the first reliable client-side signal that decoded
@@ -1299,14 +1324,84 @@ class GlobalAudioService with WidgetsBindingObserver {
     required String quality,
   }) async {
     if (_isLocalMediaUrl(song.mediaUrl)) return song.mediaUrl;
-    final direct = await YouTubeMusicCatalog().resolveStream(
-      song,
-      quality: quality,
-    );
-    // The browser may reject a direct CDN stream because of CORS. Do not proxy
-    // the audio through Django; the Web player integration must handle that
-    // platform limitation explicitly.
-    return direct;
+
+    try {
+      final direct = await YouTubeMusicCatalog().resolveStream(
+        song,
+        quality: quality,
+      );
+      if (direct != null && direct.trim().isNotEmpty) return direct.trim();
+    } catch (error) {
+      _audioLog.warning(
+        'YouTube stream resolution failed; trying JioSaavn fallback: ' + error.toString(),
+      );
+    }
+
+    try {
+      final fallback = await _jiosaavn.resolveStream(song);
+      if (fallback != null && fallback.trim().isNotEmpty) {
+        _audioLog.success(
+          'JioSaavn fallback resolved a matching track: ' + song.id,
+        );
+        return fallback.trim();
+      }
+    } catch (error) {
+      _audioLog.warning(
+        'JioSaavn fallback resolution failed for ' + song.id + ': ' + error.toString(),
+      );
+    }
+    return null;
+  }
+
+  bool _isJioSaavnMediaUrl(String value) {
+    final host = Uri.tryParse(value)?.host.toLowerCase() ?? '';
+    return host.endsWith('saavncdn.com') ||
+        host.endsWith('jiotunepreview.jio.com');
+  }
+
+  Future<void> _retryWithJioSaavn(
+    Song song,
+    int selectionGeneration,
+  ) async {
+    if (selectionGeneration != _playSelectionGeneration ||
+        !song.id.startsWith('ytm:') ||
+        _isJioSaavnMediaUrl(song.mediaUrl)) {
+      return;
+    }
+
+    try {
+      final fallbackUrl = await _jiosaavn.resolveStream(song);
+      if (fallbackUrl == null ||
+          fallbackUrl.isEmpty ||
+          selectionGeneration != _playSelectionGeneration) {
+        return;
+      }
+
+      final fallbackSong = _songWithMediaUrl(song, fallbackUrl);
+      await setQueue(
+        [fallbackSong],
+        selectionGeneration: selectionGeneration,
+        generateRecommendations: false,
+      );
+      if (selectionGeneration != _playSelectionGeneration) return;
+
+      final activePlayer = await player;
+      unawaited(
+        activePlayer.play().catchError((Object retryError, StackTrace stack) {
+          _audioLog.error(
+            'JioSaavn fallback playback also failed: ' + retryError.toString(),
+          );
+        }),
+      );
+      _audioLog.success(
+        'Playback recovered through JioSaavn after primary stream failure: ' +
+            song.id,
+      );
+    } catch (error) {
+      _audioLog.warning(
+        'JioSaavn playback retry failed for ' + song.id + ': ' + error.toString(),
+      );
+    }
   }
 
   Future<List<Song>> _resolveRemoteQueue(List<Song> songs) async {
@@ -1318,6 +1413,12 @@ class GlobalAudioService with WidgetsBindingObserver {
       final playableBatch = await Future.wait(
         batch.map((song) async {
           try {
+            final localCopy = await LocalMusicStore()
+                .downloadedSongFor(song.id)
+                .catchError((Object _) => null);
+            if (localCopy != null && _isLocalMediaUrl(localCopy.mediaUrl)) {
+              return localCopy;
+            }
             final mediaUrl = await _resolvePlaybackUrl(
               song,
               quality: _audioSettings.quality,
@@ -1339,7 +1440,7 @@ class GlobalAudioService with WidgetsBindingObserver {
             );
           } catch (error) {
             _audioLog.warning(
-              'Remote queue stream resolution failed for ${song.id}: $error',
+              'Remote queue stream resolution failed for ' + song.id + ': ' + error.toString(),
             );
             return song;
           }
@@ -2470,7 +2571,29 @@ class GlobalAudioService with WidgetsBindingObserver {
         );
         return;
       }
-      queue[0] = currentSong;
+      final remainingQueue = queue.skip(1).toList();
+      // Refresh only the next three tracks for a normal radio queue. The rest
+      // stay as metadata candidates and are resolved lazily during queue refill.
+      // Loopin Pool is a finite user-curated queue, so restore its full sequence.
+      final restoreAheadCount = snapshot.poolMode
+          ? remainingQueue.length
+          : remainingQueue.length.clamp(0, 3).toInt();
+      final restoreCandidates = remainingQueue.take(restoreAheadCount).toList();
+      final resolvedUpcoming = restoreCandidates.isEmpty
+          ? <Song>[]
+          : await _resolveRemoteQueue(restoreCandidates);
+      final playableUpcoming = resolvedUpcoming
+          .where((song) => song.mediaUrl.trim().isNotEmpty)
+          .toList();
+      final unresolvedUpcoming = resolvedUpcoming
+          .where((song) => song.mediaUrl.trim().isEmpty)
+          .toList();
+      final pendingRestoreCandidates = [
+        ...unresolvedUpcoming,
+        ...remainingQueue.skip(restoreAheadCount),
+        ...snapshot.pendingCandidates,
+      ];
+      final restoredQueue = [currentSong, ...playableUpcoming];
       var position = snapshot.position;
       final durationSeconds = currentSong.durationSeconds;
       if (durationSeconds != null &&
@@ -2481,14 +2604,14 @@ class GlobalAudioService with WidgetsBindingObserver {
       _restoringPlaybackSnapshot = true;
       try {
         await setQueue(
-          queue,
+          restoredQueue,
           initialIndex: 0,
           initialPosition: position,
           generateRecommendations: false,
           recordSelection: false,
           poolMode: snapshot.poolMode,
         );
-        _pendingRecommendationCandidates = snapshot.pendingCandidates;
+        _pendingRecommendationCandidates = pendingRestoreCandidates;
       } finally {
         _restoringPlaybackSnapshot = false;
       }

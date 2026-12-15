@@ -402,3 +402,25 @@ The local-first storage, compact song metadata model, homepage section cache, 40
 ## Production policy status
 
 The SimpMusic-style WEB_REMIX/direct-stream approach is unofficial. The current implementation uses reverse-engineered web requests and stream extraction rather than a supported YouTube Music SDK. YouTube's published Developer Policies prohibit scraping YouTube applications, obtaining API Data through non-API technology, and background playback through YouTube API clients. They also prohibit storing copies of audiovisual content and offline playback without prior written approval. The current Option A path therefore has material policy risk and is not an officially supported or policy-cleared production integration. Keep the provider migration draft until this is explicitly reviewed. [Official policy](https://developers.google.com/youtube/terms/developer-policies).
+
+## 14. Secondary JioSaavn playback fallback
+
+The Flutter client retains YouTube Music as its primary discovery and playback provider while using JioSaavn only as a secondary stream resolver when YouTube cannot provide a playable URL.
+
+Implementation:
+- lib/services/jiosaavn_service.dart queries the saavn.dev search API and reads returned song metadata and available stream URLs.
+- A candidate must have a strong normalized title match, at least one matching credited artist, and a compatible duration when both durations are available. This avoids falling back to a same-title cover or unrelated recording.
+- The resolver chooses the highest-quality stream URL exposed by the provider. If the search result does not contain a stream URL, it requests the matching song details once.
+- GlobalAudioService uses the fallback for direct playback, recommendation queue resolution, recovery during YouTube provider cooldown, and one retry if an initially resolved YouTube URL fails when playback starts.
+- Loopin Sync, Listen Together and listening-history previews also use the secondary resolver.
+- The JioSaavn stream URL is used directly by the player. Audio bytes are not proxied through Loopin's Django backend.
+- Temporary HTTP(S) provider stream URLs are removed from persisted playback snapshots. Provider IDs, track metadata, queue state and user-owned local file URLs remain intact. A fresh stream is resolved when restoring playback.
+
+Scope boundaries:
+- JioSaavn is not restored as the discovery catalogue, recommendation source, or default provider.
+- Search, artist/album browsing, homepage sections and recommendations remain YouTube Music-based.
+- This does not enable automatic downloads or offline caching of provider audio.
+- The current Flutter Web path may still be affected by browser CORS restrictions on the JioSaavn API or media CDN. Android is the primary target for validating this fallback.
+- The implementation uses an unofficial third-party API surface. Availability, response shape, rate limits, stream expiry and applicable rights/terms can change. Do not treat it as a guaranteed or licensed content source.
+
+Reference API documentation: https://saavn.dev (unofficial API surface). Community API implementation and response examples: https://github.com/cyberboysumanjay/JioSaavnAPI.

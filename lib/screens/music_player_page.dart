@@ -13,6 +13,7 @@ import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/playlist_service.dart';
+import '../services/song_download_service.dart';
 import '../widgets/animated_morphing_eq.dart';
 import 'playlists_page.dart';
 import '../theme/app_theme.dart';
@@ -3726,6 +3727,28 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     }
   }
 
+  Future<void> _downloadCurrentSong() async {
+    final song = _current;
+    if (song == null) return;
+    LoopinSnackBar.show(context, 'Downloading "${song.title}"...');
+    try {
+      final savedName = await SongDownloadService().downloadSong(song);
+      if (!mounted) return;
+      LoopinSnackBar.show(
+        context,
+        'Saved to Downloads: $savedName',
+        type: LoopinSnackBarType.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      LoopinSnackBar.show(
+        context,
+        'Download failed: $error',
+        type: LoopinSnackBarType.error,
+      );
+    }
+  }
+
   void _showSongActions() {
     showModalBottomSheet<void>(
       context: context,
@@ -3748,6 +3771,14 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
               ),
               const SizedBox(height: 8),
               ListTile(
+                leading: const Icon(Icons.download_rounded),
+                title: const Text('Download Song'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(_downloadCurrentSong());
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.queue_music_rounded),
                 title: const Text('Open queue'),
                 onTap: () {
@@ -3755,6 +3786,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   _showQueue();
                 },
               ),
+
               ListTile(
                 leading: const Icon(Icons.share_outlined),
                 title: const Text('Share'),

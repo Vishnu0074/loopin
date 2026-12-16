@@ -436,10 +436,10 @@ packages:
     dependency: "direct main"
     description:
       name: marqflow
-      sha256: "220f8e415833a9ddc66fa295ea2108399dca1701814d4aace1396500e40cd0f4"
+      sha256: b6c1282e7dae3b1be2db46536e0a02ba8b4ce5bcb5372ac58f42799124762118
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.4"
+    version: "0.1.5"
   matcher:
     dependency: transitive
     description:

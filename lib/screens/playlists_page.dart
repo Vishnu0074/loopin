@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
@@ -6,6 +7,7 @@ import '../models/song.dart';
 import '../services/playlist_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/audio_service.dart';
+import '../services/song_download_service.dart';
 import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import '../widgets/loopin_snackbar.dart';
@@ -18,14 +20,86 @@ class PlaylistsPage extends StatefulWidget {
 }
 
 class _PlaylistsPageState extends State<PlaylistsPage> {
+  final _downloads = SongDownloadService();
+  OfflineMusicLibrary _offline = const OfflineMusicLibrary(
+    loopinDownloads: [],
+    otherAudioFiles: [],
+    hasAudioPermission: false,
+  );
+  bool _loadingOffline = true;
+
   @override
   void initState() {
     super.initState();
     context.read<LibraryBloc>().add(const LibraryRefreshed());
+    unawaited(_loadOffline());
   }
 
   Future<void> _load() async {
     context.read<LibraryBloc>().add(const LibraryRefreshed());
+    await _loadOffline();
+  }
+
+  Future<void> _loadOffline() async {
+    try {
+      final result = await _downloads.loadOfflineMusic();
+      if (!mounted) return;
+      setState(() {
+        _offline = result;
+        _loadingOffline = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingOffline = false);
+    }
+  }
+
+  Future<void> _playOffline(
+    List<Song> songs, {
+    required bool shuffle,
+    bool checkPermission = false,
+  }) async {
+    var tracks = songs;
+    if (checkPermission && !_offline.hasAudioPermission) {
+      try {
+        final granted = await _downloads.requestAudioPermission();
+        await _loadOffline();
+        if (!granted || !mounted) {
+          if (mounted) {
+            LoopinSnackBar.show(
+              context,
+              'Allow audio access to scan other audio files on this device.',
+            );
+          }
+          return;
+        }
+        tracks = _offline.otherAudioFiles;
+      } catch (error) {
+        if (mounted) {
+          LoopinSnackBar.show(context, error.toString());
+        }
+        return;
+      }
+    }
+    if (tracks.isEmpty) {
+      if (mounted) {
+        LoopinSnackBar.show(context, 'No offline tracks found in this group.');
+      }
+      return;
+    }
+    final queue = List<Song>.from(tracks);
+    if (shuffle) queue.shuffle();
+    try {
+      await GlobalAudioService().playPool(queue);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+      );
+    } catch (error) {
+      if (mounted) {
+        LoopinSnackBar.show(context, error.toString());
+      }
+    }
   }
 
   Future<void> _openPlaylist(Playlist playlist) async {
@@ -157,9 +231,6 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
           final own = libraryState.playlists
               .where((p) => p.owner == null || p.isPublic == false)
               .toList();
-          final publicItems = libraryState.playlists
-              .where((p) => p.isPublic && p.owner != null)
-              .toList();
           final loading =
               libraryState.loading && libraryState.playlists.isEmpty;
           return Scaffold(
@@ -219,31 +290,56 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                                 (p) => _playlistTile(p, showOwner: false),
                               ),
                             const SizedBox(height: 28),
-                            const Text(
-                              'Public playlists',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Offline music',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                if (_loadingOffline)
+                                  const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                else
+                                  IconButton(
+                                    tooltip: 'Refresh offline music',
+                                    onPressed: _loadOffline,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                  ),
+                              ],
                             ),
                             const SizedBox(height: 10),
-                            if (publicItems.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 28),
-                                child: Center(
-                                  child: Text('No public playlists yet'),
-                                ),
-                              )
-                            else if (columns > 1)
-                              _playlistGrid(
-                                publicItems,
-                                columns,
-                                showOwner: true,
-                              )
-                            else
-                              ...publicItems.map(
-                                (p) => _playlistTile(p, showOwner: true),
-                              ),
+                            _offlinePlaylistTile(
+                              icon: Icons.download_done_rounded,
+                              title: 'Play Loopin downloads',
+                              subtitle:
+                                  '${_offline.loopinDownloads.length} tracks',
+                              songs: _offline.loopinDownloads,
+                            ),
+                            _offlinePlaylistTile(
+                              icon: Icons.audio_file_rounded,
+                              title: 'Play other audio files',
+                              subtitle: _offline.hasAudioPermission
+                                  ? '${_offline.otherAudioFiles.length} tracks'
+                                  : 'Tap to allow audio access',
+                              songs: _offline.otherAudioFiles,
+                              checkPermission: true,
+                            ),
+                            _offlinePlaylistTile(
+                              icon: Icons.library_music_rounded,
+                              title: 'Play combined',
+                              subtitle: '${_offline.combined.length} tracks',
+                              songs: _offline.combined,
+                            ),
                           ],
                         );
                       },
@@ -254,6 +350,68 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       ),
     );
   }
+
+  Widget _offlinePlaylistTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required List<Song> songs,
+    bool checkPermission = false,
+  }) => Card(
+    color: AppColors.surface,
+    margin: const EdgeInsets.only(bottom: 10),
+    child: ListTile(
+      leading: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: AppColors.accent.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, color: AppColors.accent),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle, style: TextStyle(color: AppColors.muted)),
+      trailing: PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert_rounded),
+        onSelected: (value) {
+          _playOffline(
+            songs,
+            shuffle: value == 'shuffled',
+            checkPermission: checkPermission,
+          );
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 'sequential',
+            child: Row(
+              children: [
+                Icon(Icons.play_arrow_rounded, size: 20),
+                SizedBox(width: 10),
+                Text('Play sequential'),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: 'shuffled',
+            child: Row(
+              children: [
+                Icon(Icons.shuffle_rounded, size: 20),
+                SizedBox(width: 10),
+                Text('Play shuffled'),
+              ],
+            ),
+          ),
+        ],
+      ),
+      onTap: () => _playOffline(
+        songs,
+        shuffle: false,
+        checkPermission: checkPermission,
+      ),
+    ),
+  );
 
   Widget _playlistGrid(
     List<Playlist> items,

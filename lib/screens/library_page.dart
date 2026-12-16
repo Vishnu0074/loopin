@@ -103,11 +103,8 @@ class _LibraryPageState extends State<LibraryPage> {
             children: [
               Text(
                 'Your Library',
-                style: TextStyle(
-                  color: palette.text,
-                  fontSize: 28,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6,
                 ),
               ),
               const SizedBox(height: 4),
@@ -127,18 +124,12 @@ class _LibraryPageState extends State<LibraryPage> {
           decoration: BoxDecoration(
             color: palette.accent.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: palette.accent.withValues(alpha: 0.30),
-            ),
+            border: Border.all(color: palette.accent.withValues(alpha: 0.30)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.favorite_rounded,
-                size: 14,
-                color: palette.accent,
-              ),
+              Icon(Icons.favorite_rounded, size: 14, color: palette.accent),
               const SizedBox(width: 6),
               Text(
                 '${_liked.length} liked',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:loopin/screens/music_preferences_page.dart';
 
 import '../services/auth_service.dart';
+import '../services/local_data_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
 import '../theme/app_palette.dart';
@@ -14,6 +15,7 @@ import 'audio_settings_page.dart';
 import 'debug_console_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
+import 'storage_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -28,6 +30,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _standaloneMode = true;
   bool _modeLoading = true;
   bool _modeUpdating = false;
+  int? _occupiedBytes;
 
   Future<void> _checkAuth() async {
     final user = await AuthService().restore();
@@ -42,6 +45,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _checkAuth();
+    _loadStorageUsage();
     Future.wait([
       RealtimePlayerService().initializeMode(),
       SyncPlayerService().initializeMode(),
@@ -71,6 +75,13 @@ class _SettingsPageState extends State<SettingsPage> {
     } finally {
       if (mounted) setState(() => _modeUpdating = false);
     }
+  }
+
+  Future<void> _loadStorageUsage() async {
+    try {
+      final summary = await LocalDataService().getStorageUsage();
+      if (mounted) setState(() => _occupiedBytes = summary.totalBytes);
+    } catch (_) {}
   }
 
   @override
@@ -179,6 +190,25 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: _modeLoading || _modeUpdating
                         ? null
                         : _setStandaloneMode,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'STORAGE'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.storage_rounded,
+                    title: 'Storage & local data',
+                    subtitle: _occupiedBytes == null
+                        ? 'View occupied space & clear cached data'
+                        : '${LocalDataService.formatBytes(_occupiedBytes!)} occupied · Cache, history & playlists',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const StoragePage()),
+                    ).then((_) => _loadStorageUsage()),
                   ),
                 ],
               ),

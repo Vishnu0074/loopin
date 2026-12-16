@@ -11,7 +11,12 @@ import 'music_player_page.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/custom_bottom_sheet.dart';
 
-class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
+class PlaylistsPage extends StatefulWidget {
+  const PlaylistsPage({super.key});
+  @override
+  State<PlaylistsPage> createState() => _PlaylistsPageState();
+}
+
 class _PlaylistsPageState extends State<PlaylistsPage> {
   @override
   void initState() {
@@ -19,20 +24,24 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     context.read<LibraryBloc>().add(const LibraryRefreshed());
   }
 
-  Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
- Future<void> _openPlaylist(Playlist playlist) async {
-   final libraryBloc = context.read<LibraryBloc>();
-   await Navigator.push<void>(
-     context,
-     MaterialPageRoute<void>(
-       builder: (_) => BlocProvider.value(
-         value: libraryBloc,
-         child: PlaylistDetailPage(playlist: playlist),
-       ),
-     ),
-   );
-   if (mounted) await _load();
- }
+  Future<void> _load() async {
+    context.read<LibraryBloc>().add(const LibraryRefreshed());
+  }
+
+  Future<void> _openPlaylist(Playlist playlist) async {
+    final libraryBloc = context.read<LibraryBloc>();
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider.value(
+          value: libraryBloc,
+          child: PlaylistDetailPage(playlist: playlist),
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
   Future<void> _create() async {
     String playlistName = '';
     final result = await showCustomBottomSheet<String>(
@@ -42,87 +51,84 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       avoidKeyboard: true,
       builder: (dialogContext) => SingleChildScrollView(
         child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.16),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.queue_music_rounded,
-                    size: 36,
-                    color: AppColors.accent,
-                  ),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.queue_music_rounded,
+                  size: 36,
+                  color: AppColors.accent,
                 ),
               ),
-              const SizedBox(height: 18),
-              const Text(
-                'Create playlist',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Create playlist',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Create it, then open the playlist to add songs.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 13.5,
-                  height: 1.45,
-                ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Create it, then open the playlist to add songs.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.muted,
+                fontSize: 13.5,
+                height: 1.45,
               ),
-              const SizedBox(height: 22),
-              TextField(
-                autofocus: true,
-                maxLength: 120,
-                onChanged: (value) => playlistName = value,
-                decoration: const InputDecoration(
-                  labelText: 'Playlist name',
-                  hintText: 'e.g. Late Night Malayalam',
-                ),
+            ),
+            const SizedBox(height: 22),
+            TextField(
+              autofocus: true,
+              maxLength: 120,
+              onChanged: (value) => playlistName = value,
+              decoration: const InputDecoration(
+                labelText: 'Playlist name',
+                hintText: 'e.g. Late Night Malayalam',
               ),
-              const SizedBox(height: 22),
-              SizedBox(
-                height: 48,
-                child: FilledButton(
-                  onPressed: () =>
-                      Navigator.of(dialogContext).pop(playlistName.trim()),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accent,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Text(
-                    'Create playlist',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(playlistName.trim()),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.muted,
-                  minimumSize: const Size(0, 38),
+                child: const Text(
+                  'Create playlist',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                 ),
-                child: const Text('Cancel'),
               ),
-            ],
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.muted,
+                minimumSize: const Size(0, 38),
+              ),
+              child: const Text('Cancel'),
+            ),
+          ],
         ),
       ),
     );
@@ -135,7 +141,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
   @override
   Widget build(BuildContext context) {
     return BlocListener<LibraryBloc, LibraryState>(
-      listenWhen: (previous, current) => (previous.createdPlaylist != current.createdPlaylist && current.createdPlaylist != null) || (previous.error != current.error && current.error != null),
+      listenWhen: (previous, current) =>
+          (previous.createdPlaylist != current.createdPlaylist &&
+              current.createdPlaylist != null) ||
+          (previous.error != current.error && current.error != null),
       listener: (context, state) {
         if (state.error != null) {
           LoopinSnackBar.show(context, state.error!);
@@ -144,81 +153,113 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         context.read<LibraryBloc>().add(const PlaylistCreationAcknowledged());
       },
       child: BlocBuilder<LibraryBloc, LibraryState>(
-      builder: (context, libraryState) {
-        final own = libraryState.playlists.where((p) => p.owner == null || p.isPublic == false).toList();
-        final publicItems = libraryState.playlists.where((p) => p.isPublic && p.owner != null).toList();
-        final loading = libraryState.loading && libraryState.playlists.isEmpty;
-        return Scaffold(
-      appBar: AppBar(
-        title: const Text('Playlists'),
-        actions: [
-          IconButton(onPressed: _create, icon: const Icon(Icons.add_rounded)),
-        ],
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final isDesktop = constraints.maxWidth >= 900;
-                  final columns = constraints.maxWidth >= 1250 ? 3 : (constraints.maxWidth >= 720 ? 2 : 1);
-                  final padding = isDesktop ? 28.0 : 16.0;
-
-                  return ListView(
-                    padding: EdgeInsets.all(padding),
-                    children: [
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Your playlists',
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: _create,
-                            icon: const Icon(Icons.add_circle_outline),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (own.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 28),
-                          child: Center(child: Text('Create your first playlist')),
-                        )
-                      else if (columns > 1)
-                        _playlistGrid(own, columns, showOwner: false)
-                      else
-                        ...own.map((p) => _playlistTile(p, showOwner: false)),
-                      const SizedBox(height: 28),
-                      const Text(
-                        'Public playlists',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 10),
-                      if (publicItems.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 28),
-                          child: Center(child: Text('No public playlists yet')),
-                        )
-                      else if (columns > 1)
-                        _playlistGrid(publicItems, columns, showOwner: true)
-                      else
-                        ...publicItems.map((p) => _playlistTile(p, showOwner: true)),
-                    ],
-                  );
-                },
-              ),
+        builder: (context, libraryState) {
+          final own = libraryState.playlists
+              .where((p) => p.owner == null || p.isPublic == false)
+              .toList();
+          final publicItems = libraryState.playlists
+              .where((p) => p.isPublic && p.owner != null)
+              .toList();
+          final loading =
+              libraryState.loading && libraryState.playlists.isEmpty;
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Playlists'),
+              actions: [
+                IconButton(
+                  onPressed: _create,
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              ],
             ),
-        );
-      },
-    ),
+            body: loading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isDesktop = constraints.maxWidth >= 900;
+                        final columns = constraints.maxWidth >= 1250
+                            ? 3
+                            : (constraints.maxWidth >= 720 ? 2 : 1);
+                        final padding = isDesktop ? 28.0 : 16.0;
+
+                        return ListView(
+                          padding: EdgeInsets.all(padding),
+                          children: [
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Your playlists',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: _create,
+                                  icon: const Icon(Icons.add_circle_outline),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            if (own.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 28),
+                                child: Center(
+                                  child: Text('Create your first playlist'),
+                                ),
+                              )
+                            else if (columns > 1)
+                              _playlistGrid(own, columns, showOwner: false)
+                            else
+                              ...own.map(
+                                (p) => _playlistTile(p, showOwner: false),
+                              ),
+                            const SizedBox(height: 28),
+                            const Text(
+                              'Public playlists',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            if (publicItems.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 28),
+                                child: Center(
+                                  child: Text('No public playlists yet'),
+                                ),
+                              )
+                            else if (columns > 1)
+                              _playlistGrid(
+                                publicItems,
+                                columns,
+                                showOwner: true,
+                              )
+                            else
+                              ...publicItems.map(
+                                (p) => _playlistTile(p, showOwner: true),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+          );
+        },
+      ),
     );
   }
 
-  Widget _playlistGrid(List<Playlist> items, int columns, {required bool showOwner}) {
+  Widget _playlistGrid(
+    List<Playlist> items,
+    int columns, {
+    required bool showOwner,
+  }) {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -229,7 +270,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
         mainAxisSpacing: 10,
       ),
       itemCount: items.length,
-      itemBuilder: (context, i) => _playlistGridCard(items[i], showOwner: showOwner),
+      itemBuilder: (context, i) =>
+          _playlistGridCard(items[i], showOwner: showOwner),
     );
   }
 
@@ -274,13 +316,14 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                       p.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      showOwner
-                          ? ' songs · '
-                          : ' songs · ',
+                      showOwner ? ' songs · ' : ' songs · ',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: AppColors.muted, fontSize: 13),
@@ -300,8 +343,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
     color: AppColors.surface,
     child: ListTile(
       leading: CircleAvatar(
-        backgroundImage: p.imageUrl != null && p.imageUrl!.isNotEmpty ? NetworkImage(p.imageUrl!) : null,
-        child: p.imageUrl == null || p.imageUrl!.isEmpty ? Icon(p.isPublic ? Icons.public : Icons.lock_outline) : null,
+        backgroundImage: p.imageUrl != null && p.imageUrl!.isNotEmpty
+            ? NetworkImage(p.imageUrl!)
+            : null,
+        child: p.imageUrl == null || p.imageUrl!.isEmpty
+            ? Icon(p.isPublic ? Icons.public : Icons.lock_outline)
+            : null,
       ),
       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(showOwner ? ' songs · ' : ' songs · '),
@@ -337,7 +384,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Future<void> _load() async {
     try {
       final d = await _api.detail(widget.playlist.id);
-      final rows = (d['songs'] as List? ?? const []).whereType<Map>().map((x) => PlaylistSong.fromJson(Map<String, dynamic>.from(x))).toList();
+      final rows = (d['songs'] as List? ?? const [])
+          .whereType<Map>()
+          .map((x) => PlaylistSong.fromJson(Map<String, dynamic>.from(x)))
+          .toList();
       if (mounted) {
         setState(() {
           _songs = rows;
@@ -376,7 +426,12 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     _songs.insert(newIndex, x);
     setState(() {});
     try {
-      context.read<LibraryBloc>().add(PlaylistReordered(widget.playlist.id, _songs.map((x) => x.songId).toList()));
+      context.read<LibraryBloc>().add(
+        PlaylistReordered(
+          widget.playlist.id,
+          _songs.map((x) => x.songId).toList(),
+        ),
+      );
     } catch (_) {
       _load();
     }
@@ -385,9 +440,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Future<void> _play() async {
     if (_songs.isEmpty) return;
     final audio = GlobalAudioService();
-    final playlistQueue = _songs.map((song) => song.toSong()).toList(
-      growable: false,
-    );
+    final playlistQueue = _songs
+        .map((song) => song.toSong())
+        .toList(growable: false);
     try {
       // Preserve playlist order before AudioService appends recommendations.
       await audio.playSong(playlistQueue.first, context: playlistQueue);
@@ -435,7 +490,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       appBar: AppBar(
         title: Text(widget.playlist.name),
         actions: [
-          if (_canEdit) IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
+          if (_canEdit)
+            IconButton(onPressed: _add, icon: const Icon(Icons.add_rounded)),
         ],
       ),
       body: _loading
@@ -507,8 +563,14 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                       child: _songs.isEmpty
                           ? Center(
                               child: _canEdit
-                                  ? OutlinedButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Add songs'))
-                                  : const Text('This playlist has no songs yet'),
+                                  ? OutlinedButton.icon(
+                                      onPressed: _add,
+                                      icon: const Icon(Icons.add),
+                                      label: const Text('Add songs'),
+                                    )
+                                  : const Text(
+                                      'This playlist has no songs yet',
+                                    ),
                             )
                           : ReorderableListView.builder(
                               itemCount: _songs.length,
@@ -518,18 +580,91 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                 return Card(
                                   key: ValueKey(s.id),
                                   color: AppColors.surface,
-                                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 4,
+                                  ),
                                   child: ListTile(
-                                    leading: Icon(_canEdit ? Icons.drag_handle : Icons.music_note),
-                                    title: Text(s.title),
-                                    subtitle: Text(s.artist),
+                                    leading: ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: (s.imageUrl != null &&
+                                              s.imageUrl!.isNotEmpty)
+                                          ? Image.network(
+                                              s.imageUrl!,
+                                              width: 46,
+                                              height: 46,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) =>
+                                                  Container(
+                                                    width: 46,
+                                                    height: 46,
+                                                    color: AppColors.background,
+                                                    alignment: Alignment.center,
+                                                    child: const Icon(
+                                                      Icons.music_note_rounded,
+                                                      size: 20,
+                                                    ),
+                                                  ),
+                                            )
+                                          : Container(
+                                              width: 46,
+                                              height: 46,
+                                              color: AppColors.background,
+                                              alignment: Alignment.center,
+                                              child: const Icon(
+                                                Icons.music_note_rounded,
+                                                size: 20,
+                                              ),
+                                            ),
+                                    ),
+                                    title: Text(
+                                      s.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      s.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                     trailing: _canEdit
-                                        ? IconButton(
-                                            icon: const Icon(Icons.remove_circle_outline),
-                                            onPressed: () async {
-                                              context.read<LibraryBloc>().add(PlaylistSongRemoved(widget.playlist.id, s.songId));
-                                              setState(() => _songs.removeWhere((item) => item.songId == s.songId));
-                                            },
+                                        ? Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.remove_circle_outline,
+                                                ),
+                                                onPressed: () async {
+                                                  context
+                                                      .read<LibraryBloc>()
+                                                      .add(
+                                                        PlaylistSongRemoved(
+                                                          widget.playlist.id,
+                                                          s.songId,
+                                                        ),
+                                                      );
+                                                  setState(
+                                                    () => _songs.removeWhere(
+                                                      (item) =>
+                                                          item.songId ==
+                                                          s.songId,
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                              ReorderableDragStartListener(
+                                                index: i,
+                                                child: const Padding(
+                                                  padding: EdgeInsets.only(
+                                                    left: 4,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.drag_handle_rounded,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           )
                                         : null,
                                   ),
@@ -585,13 +720,13 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
   }
 
   Song _song(Map row) => Song(
-        id: row['song_id']?.toString() ?? '',
-        title: row['title']?.toString() ?? '',
-        artist: row['artist']?.toString() ?? 'Unknown Artist',
-        album: row['album']?.toString(),
-        imageUrl: row['image_url']?.toString() ?? '',
-        mediaUrl: '',
-      );
+    id: row['song_id']?.toString() ?? '',
+    title: row['title']?.toString() ?? '',
+    artist: row['artist']?.toString() ?? 'Unknown Artist',
+    album: row['album']?.toString(),
+    imageUrl: row['image_url']?.toString() ?? '',
+    mediaUrl: '',
+  );
 
   Future<void> _searchSongs() async {
     final query = _search.text.trim();
@@ -647,7 +782,9 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
     if (song.id.isEmpty || _addedIds.contains(song.id)) return;
     setState(() => _addedIds.add(song.id));
     try {
-      context.read<LibraryBloc>().add(PlaylistSongAdded(widget.playlistId, song));
+      context.read<LibraryBloc>().add(
+        PlaylistSongAdded(widget.playlistId, song),
+      );
       _changed = true;
       if (mounted) LoopinSnackBar.show(context, 'Adding to playlist…');
     } catch (e) {
@@ -677,9 +814,9 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
   }
 
   Widget _coverPlaceholder() => ColoredBox(
-        color: AppColors.surfaceElevated,
-        child: Icon(Icons.music_note_rounded, color: AppColors.muted),
-      );
+    color: AppColors.surfaceElevated,
+    child: Icon(Icons.music_note_rounded, color: AppColors.muted),
+  );
 
   @override
   void dispose() {
@@ -787,89 +924,82 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
             child: _loadingSources || _loadingSearch
                 ? const Center(child: CircularProgressIndicator())
                 : songs.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _searchActive
-                                    ? Icons.search_off_rounded
-                                    : Icons.library_music_outlined,
-                                size: 36,
-                                color: AppColors.muted,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _searchActive
-                                    ? 'No songs found'
-                                    : _tab == 'Liked'
-                                        ? 'No liked songs yet'
-                                        : 'No recent songs yet',
-                                style: TextStyle(color: AppColors.muted),
-                              ),
-                            ],
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _searchActive
+                                ? Icons.search_off_rounded
+                                : Icons.library_music_outlined,
+                            size: 36,
+                            color: AppColors.muted,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _searchActive
+                                ? 'No songs found'
+                                : _tab == 'Liked'
+                                ? 'No liked songs yet'
+                                : 'No recent songs yet',
+                            style: TextStyle(color: AppColors.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                    itemCount: songs.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final song = songs[index];
+                      final added = _addedIds.contains(song.id);
+                      return Card(
+                        key: ValueKey('add-song-${song.id}'),
+                        color: AppColors.surface,
+                        margin: EdgeInsets.zero,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          leading: _cover(song),
+                          title: Text(
+                            song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: AppColors.muted),
+                          ),
+                          trailing: IconButton(
+                            tooltip: added ? 'Added' : 'Add to playlist',
+                            style: IconButton.styleFrom(
+                              backgroundColor: added
+                                  ? AppColors.accent.withValues(alpha: 0.14)
+                                  : AppColors.surfaceElevated,
+                              foregroundColor: added
+                                  ? AppColors.accent
+                                  : AppColors.text,
+                            ),
+                            icon: Icon(
+                              added ? Icons.check_rounded : Icons.add_rounded,
+                            ),
+                            onPressed: added ? null : () => _add(song),
                           ),
                         ),
-                      )
-                    : ListView.separated(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                        itemCount: songs.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(height: 6),
-                        itemBuilder: (context, index) {
-                          final song = songs[index];
-                          final added = _addedIds.contains(song.id);
-                          return Card(
-                            key: ValueKey('add-song-${song.id}'),
-                            color: AppColors.surface,
-                            margin: EdgeInsets.zero,
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 4,
-                              ),
-                              leading: _cover(song),
-                              title: Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: AppColors.muted),
-                              ),
-                              trailing: IconButton(
-                                tooltip:
-                                    added ? 'Added' : 'Add to playlist',
-                                style: IconButton.styleFrom(
-                                  backgroundColor: added
-                                      ? AppColors.accent.withValues(alpha: 0.14)
-                                      : AppColors.surfaceElevated,
-                                  foregroundColor: added
-                                      ? AppColors.accent
-                                      : AppColors.text,
-                                ),
-                                icon: Icon(
-                                  added
-                                      ? Icons.check_rounded
-                                      : Icons.add_rounded,
-                                ),
-                                onPressed:
-                                    added ? null : () => _add(song),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

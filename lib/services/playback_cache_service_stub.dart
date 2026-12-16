@@ -16,5 +16,9 @@ class PlaybackCacheService {
     return PlaybackCacheRun.completed;
   }
 
+  Future<int> cachedBytes() async => 0;
+
+  Future<void> clearAll() async {}
+
   void dispose() {}
 }

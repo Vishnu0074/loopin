@@ -3,6 +3,7 @@ import 'app_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
 import 'debug_log_service.dart';
+import 'realtime_player_service.dart';
 
 class AuthException implements Exception { final String message; final int? statusCode; const AuthException(this.message, {this.statusCode}); @override String toString()=>message; }
 
@@ -11,7 +12,16 @@ class AuthService {
   static final _storage=AppStorage();
   static final http.Client _defaultClient = http.Client();
   final http.Client _client;
-  AuthService({http.Client? client}) : _client = client ?? _defaultClient;
+  final bool _respectStandaloneMode;
+  AuthService({http.Client? client, bool? respectStandaloneMode})
+      : _client = client ?? _defaultClient,
+        _respectStandaloneMode = respectStandaloneMode ?? (client == null);
+
+  Future<bool> _isStandaloneBlocked() async {
+    if (!_respectStandaloneMode) return false;
+    await RealtimePlayerService().initializeMode();
+    return RealtimePlayerService().standaloneMode;
+  }
   static Future<void> Function()? onSessionExpired;
   static bool _expirationHandled = false;
   static final Map<String, Future<Map<String, dynamic>>> _inFlightGets = {};
@@ -41,6 +51,11 @@ class AuthService {
   }
 
   Future<Map<String,dynamic>> _request(String method,String path,{Map<String,dynamic>? body,bool authenticated=true,bool retry=true}) async {
+    if (await _isStandaloneBlocked()) {
+      throw const AuthException(
+        'Standalone mode is enabled. Disable it in Settings to connect to Loopin.',
+      );
+    }
     // Public authentication endpoints must never depend on Android secure
     // storage. A failing keystore read used to prevent login and registration
     // from reaching the API at all.
@@ -152,7 +167,7 @@ class AuthService {
   }
   Future<String?> accessToken()=>_storage.read(key:_access);
   Future<String?> _refreshToken()=>_storage.read(key:_refresh);
-  Future<bool> refreshAccessToken() async {final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await _client.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await _expireSession();return false;}return false;}catch(_){return false;}}
+  Future<bool> refreshAccessToken() async {if (await _isStandaloneBlocked()) return false;final refresh=await _refreshToken();if(refresh==null)return false;try{final r=await _client.post(Uri.parse('$baseUrl/auth/token/refresh/'),headers:{'Content-Type':'application/json'},body:jsonEncode({'refresh':refresh})).timeout(const Duration(seconds:15));if(r.statusCode==200){final d=_decode(r);await _storage.write(key:_access,value:d['access']?.toString());if(d['refresh']!=null)await _storage.write(key:_refresh,value:d['refresh']?.toString());return true;}if(r.statusCode==400||r.statusCode==401){await _expireSession();return false;}return false;}catch(_){return false;}}
   Future<AuthUser?> restore() async {
     final token = await accessToken();
     final refresh = await _refreshToken();

@@ -25,6 +25,7 @@ class _HomeShellState extends State<HomeShell> {
   bool _isNavCollapsed = false;
   bool _isMiniPlayerExpanded = false;
   late final LibraryBloc _libraryBloc;
+  late final PageController _pageController;
   bool _libraryLoaded = false;
   DateTime? _lastBackPressAt;
 
@@ -32,10 +33,12 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _libraryBloc = LibraryBloc(PlaylistService());
+    _pageController = PageController(initialPage: _index);
   }
 
   @override
   void dispose() {
+    _pageController.dispose();
     _libraryBloc.close();
     super.dispose();
   }
@@ -47,7 +50,7 @@ class _HomeShellState extends State<HomeShell> {
     const LibraryPage(),
   ];
 
-  void _selectTab(int value) {
+  void _onTabChanged(int value) {
     if (value == 3 && !_libraryLoaded) {
       _libraryLoaded = true;
       _libraryBloc.add(const LibraryRequested());
@@ -56,6 +59,17 @@ class _HomeShellState extends State<HomeShell> {
       _index = value;
       _isNavCollapsed = false;
     });
+  }
+
+  void _selectTab(int value) {
+    _onTabChanged(value);
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        value,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
@@ -102,7 +116,16 @@ class _HomeShellState extends State<HomeShell> {
           builder: (context, constraints) {
             final desktop = constraints.maxWidth >= 900;
             final isWide = constraints.maxWidth >= 1150;
-            final content = IndexedStack(index: _index, children: _pages);
+            final content = PageView(
+              controller: _pageController,
+              physics: desktop
+                  ? const NeverScrollableScrollPhysics()
+                  : const BouncingScrollPhysics(),
+              onPageChanged: _onTabChanged,
+              children: _pages
+                  .map((page) => _KeepAlivePage(child: page))
+                  .toList(),
+            );
             if (desktop) {
               return Scaffold(
                 body: Row(
@@ -225,6 +248,26 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ),
     );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  final Widget child;
+  const _KeepAlivePage({required this.child});
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

@@ -312,6 +312,38 @@ class PlaybackCacheService {
     await temp.rename(manifest.path);
   }
 
+  Future<int> cachedBytes() async {
+    await ensureReady();
+    final directory = _directory;
+    if (directory == null || !await directory.exists()) return 0;
+    var total = 0;
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is File) {
+          total += await entity.length();
+        }
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  Future<void> clearAll() async {
+    _token++;
+    _abortClient();
+    await ensureReady();
+    _entries.clear();
+    final directory = _directory;
+    if (directory != null && await directory.exists()) {
+      try {
+        await for (final entity in directory.list(followLinks: false)) {
+          if (entity is File) {
+            await entity.delete();
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
   void _abortClient() {
     final client = _client;
     _client = null;

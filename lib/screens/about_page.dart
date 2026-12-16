@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../services/external_link_service.dart';
 import '../theme/app_palette.dart';
@@ -8,9 +9,22 @@ import '../widgets/animated_morphing_eq.dart';
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
 
-  static const _version = '1.0.0+1';
+  static const _fallbackVersion = '1.0.4+5';
+  static final Future<String> _versionFuture = _loadAppVersion();
   static const _repositoryUrl = 'https://github.com/Vishnu0074/loopin';
   static const _githubUrl = 'https://github.com/Vishnu0074';
+
+  static Future<String> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final version = info.version.trim();
+      final build = info.buildNumber.trim();
+      if (version.isEmpty) return _fallbackVersion;
+      return build.isNotEmpty ? '$version+$build' : version;
+    } catch (_) {
+      return _fallbackVersion;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,19 +65,23 @@ class AboutPage extends StatelessWidget {
                         Icons.chevron_right_rounded,
                         color: palette.muted,
                       ),
-                      onTap: () => showLicensePage(
-                        context: context,
-                        applicationName: 'Loopin',
-                        applicationVersion: _version,
-                        applicationIcon: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Image.asset(
-                            'assets/loopin.png',
-                            width: 48,
-                            height: 48,
+                      onTap: () async {
+                        final version = await _versionFuture;
+                        if (!context.mounted) return;
+                        showLicensePage(
+                          context: context,
+                          applicationName: 'Loopin',
+                          applicationVersion: version,
+                          applicationIcon: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Image.asset(
+                              'assets/loopin.png',
+                              width: 48,
+                              height: 48,
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                     Divider(height: 1, color: palette.divider),
                     ListTile(
@@ -101,7 +119,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(height: 32),
               Center(
                 child: Text(
-                  'LOOPIN  •  HIGH ON MUSIC',
+                  'LOOPIN  •  HIGH ON MUSIC ♬ˎˊ˗',
                   style: TextStyle(
                     color: palette.muted.withValues(alpha: 0.55),
                     fontSize: 10.5,
@@ -155,7 +173,6 @@ class AboutPage extends StatelessWidget {
                         letterSpacing: 1.6,
                       ),
                     ),
-                    const SizedBox(height: 5),
                     Text(
                       'Made for the love of music.',
                       style: TextStyle(color: palette.muted, fontSize: 12),
@@ -163,7 +180,7 @@ class AboutPage extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.graphic_eq_rounded, color: palette.accent, size: 27),
+              AnimatedMorphingEq(size: 27, color: palette.accent),
             ],
           ),
           const SizedBox(height: 22),
@@ -198,7 +215,7 @@ class AboutPage extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'High on Music',
+            'High on Music ♬ˎˊ˗',
             style: TextStyle(
               color: palette.accent,
               fontSize: 13,
@@ -214,9 +231,13 @@ class AboutPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(30),
               border: Border.all(color: palette.divider),
             ),
-            child: Text(
-              'Version $_version',
-              style: TextStyle(color: palette.muted, fontSize: 11.5),
+            child: FutureBuilder<String>(
+              future: _versionFuture,
+              initialData: _fallbackVersion,
+              builder: (context, snapshot) => Text(
+                'Version ${snapshot.data ?? _fallbackVersion}',
+                style: TextStyle(color: palette.muted, fontSize: 11.5),
+              ),
             ),
           ),
         ],

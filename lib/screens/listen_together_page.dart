@@ -13,6 +13,7 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/monochrome_api.dart';
+import '../services/realtime_player_service.dart';
 import '../services/track_normalizer.dart';
 import '../services/youtube_music_service.dart';
 import '../theme/app_theme.dart';
@@ -246,6 +247,12 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
   }
 
   Future<void> _connect(String code) async {
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      throw StateError(
+        'Standalone mode is enabled. Disable it in Settings to use Listen Together.',
+      );
+    }
     var token = await _auth.accessToken();
     if (token == null || token.isEmpty) {
       throw StateError('Please sign in to use Listen Together.');

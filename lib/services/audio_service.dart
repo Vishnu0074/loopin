@@ -195,7 +195,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     // Upload accumulated track events once per three-minute listening window.
     _listeningEventsTimer = Timer.periodic(
       const Duration(minutes: 3),
-      (_) => unawaited(StatsService().flushPendingProgress(sync: true)),
+      (_) => unawaited(
+        StatsService().flushPendingProgress(sync: !_realtime.standaloneMode),
+      ),
     );
   }
 
@@ -205,7 +207,9 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _sendListeningHeartbeat() async {
-    if (_player?.playing != true || !_realtime.isPlaybackOwner) return;
+    if (_realtime.standaloneMode ||
+        _player?.playing != true ||
+        !_realtime.isPlaybackOwner) return;
     try {
       await StatsService().sendHeartbeat();
       _audioLog.info('STATS background listening heartbeat sent');
@@ -984,7 +988,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       return;
     String? redirectMediaUrl;
     String? proxyMediaUrl;
-    if (kIsWeb && !streamSong.id.startsWith('ytm:')) {
+    if (kIsWeb &&
+        !_realtime.standaloneMode &&
+        !streamSong.id.startsWith('ytm:')) {
       redirectMediaUrl = Uri.parse(
         '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(streamSong.id)}/',
       ).replace(queryParameters: {'redirect': '1'}).toString();
@@ -1166,6 +1172,17 @@ class GlobalAudioService with WidgetsBindingObserver {
     return best;
   }
 
+  Future<String?> resolveDownloadSource(Song song) async {
+    await _playbackCache.ensureReady();
+    final cached = _playbackCache.readyPath(song.id);
+    if (cached != null) return cached;
+    if (song.mediaUrl.startsWith('http://') ||
+        song.mediaUrl.startsWith('https://')) {
+      return song.mediaUrl;
+    }
+    return _resolvePlaybackUrl(song, quality: _audioSettings.quality);
+  }
+
   Future<String?> _resolvePlaybackUrl(
     Song song, {
     required String quality,
@@ -1189,7 +1206,12 @@ class GlobalAudioService with WidgetsBindingObserver {
     // mobile players should use the provider URL directly. Proxying every
     // queued track on native platforms can turn a valid stream into a response
     // that the platform audio decoder cannot consume reliably.
-    if (!kIsWeb || token == null || token.isEmpty) return direct;
+    if (!kIsWeb ||
+        _realtime.standaloneMode ||
+        token == null ||
+        token.isEmpty) {
+      return direct;
+    }
 
     return Uri.parse(
       '${AuthService.baseUrl}/catalog/music/stream/${Uri.encodeComponent(target.id)}/',
@@ -2239,6 +2261,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final cached = _playbackCache.readyPath(song.id);
     if (cached != null) {
       return AudioSource.file(cached, tag: _mediaItemFor(song));
+    }
+    if (song.mediaUrl.startsWith('/')) {
+      return AudioSource.file(song.mediaUrl, tag: _mediaItemFor(song));
     }
     return _networkSourceFor(song);
   }

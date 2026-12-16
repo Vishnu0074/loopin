@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:loopin/screens/music_preferences_page.dart';
 
 import '../services/auth_service.dart';
+import '../services/local_data_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
 import '../theme/app_palette.dart';
@@ -14,6 +15,7 @@ import 'audio_settings_page.dart';
 import 'debug_console_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
+import 'storage_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -25,9 +27,10 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool staff = false;
   bool _isLoggedIn = false;
-  bool _standaloneMode = false;
+  bool _standaloneMode = true;
   bool _modeLoading = true;
   bool _modeUpdating = false;
+  int? _occupiedBytes;
 
   Future<void> _checkAuth() async {
     final user = await AuthService().restore();
@@ -42,6 +45,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _checkAuth();
+    _loadStorageUsage();
     Future.wait([
       RealtimePlayerService().initializeMode(),
       SyncPlayerService().initializeMode(),
@@ -71,6 +75,13 @@ class _SettingsPageState extends State<SettingsPage> {
     } finally {
       if (mounted) setState(() => _modeUpdating = false);
     }
+  }
+
+  Future<void> _loadStorageUsage() async {
+    try {
+      final summary = await LocalDataService().getStorageUsage();
+      if (mounted) setState(() => _occupiedBytes = summary.totalBytes);
+    } catch (_) {}
   }
 
   @override
@@ -173,12 +184,31 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: _modeLoading
                         ? 'Checking connection mode…'
                         : _standaloneMode
-                        ? 'WebSockets disabled · Playback stays on this device'
+                        ? 'Offline · Backend, stats, profile & Sync disabled'
                         : 'Connected for remote playback and Sync rooms',
                     value: _standaloneMode,
                     onChanged: _modeLoading || _modeUpdating
                         ? null
                         : _setStandaloneMode,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _sectionLabel(palette, 'STORAGE'),
+              _card(
+                palette,
+                children: [
+                  _navTile(
+                    palette,
+                    icon: Icons.storage_rounded,
+                    title: 'Storage & local data',
+                    subtitle: _occupiedBytes == null
+                        ? 'View occupied space & clear cached data'
+                        : '${LocalDataService.formatBytes(_occupiedBytes!)} occupied · Cache, history & playlists',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const StoragePage()),
+                    ).then((_) => _loadStorageUsage()),
                   ),
                 ],
               ),
@@ -197,6 +227,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           for (var i = 0; i < AppPalette.all.length; i++) ...[
                             if (i > 0) _divider(selected),
                             _themeTile(selected, AppPalette.all[i]),
+                            if (AppPalette.all[i].id == LoopinThemeId.custom &&
+                                selected.id == LoopinThemeId.custom)
+                              _customAccentPicker(selected),
                           ],
                         ],
                       ),
@@ -371,6 +404,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _themeTile(AppPalette selected, AppPalette item) {
     final isSelected = selected.id == item.id;
+    final swatchAccent = item.id == LoopinThemeId.custom
+        ? themeController.customAccent
+        : item.accent;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: Container(
@@ -380,7 +416,7 @@ class _SettingsPageState extends State<SettingsPage> {
           color: item.background,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: isSelected ? item.accent : selected.divider,
+            color: isSelected ? swatchAccent : selected.divider,
             width: isSelected ? 1.6 : 1.0,
           ),
         ),
@@ -388,7 +424,10 @@ class _SettingsPageState extends State<SettingsPage> {
         child: Container(
           width: 12,
           height: 12,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: item.accent),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: swatchAccent,
+          ),
         ),
       ),
       title: Text(
@@ -406,9 +445,171 @@ class _SettingsPageState extends State<SettingsPage> {
       trailing: Icon(
         isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
         size: 20,
-        color: isSelected ? selected.accent : selected.divider,
+        color: isSelected ? swatchAccent : selected.divider,
       ),
       onTap: () => themeController.select(item.id),
     );
   }
+
+  Widget _customAccentPicker(AppPalette selected) {
+    final active = themeController.customAccent;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Divider(height: 1, thickness: 1, color: selected.divider),
+          const SizedBox(height: 12),
+          Text(
+            'Accent colour',
+            style: TextStyle(
+              color: selected.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final color in AppPalette.customAccentPresets)
+                GestureDetector(
+                  onTap: () => themeController.setCustomAccent(color),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: active.toARGB32() == color.toARGB32()
+                            ? Colors.white
+                            : Colors.transparent,
+                        width: 2.2,
+                      ),
+                    ),
+                    child: active.toARGB32() == color.toARGB32()
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
+                ),
+              GestureDetector(
+                onTap: () => _showCustomColorPickerDialog(selected),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: selected.surfaceElevated,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: selected.divider),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.colorize_rounded,
+                    size: 17,
+                    color: selected.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showCustomColorPickerDialog(AppPalette selected) async {
+    var hsv = HSVColor.fromColor(themeController.customAccent);
+    final picked = await showDialog<Color>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final preview = hsv.toColor();
+          return AlertDialog(
+            title: const Text('Pick accent colour'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 48,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: preview,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _hsvSlider(
+                  label: 'Hue',
+                  value: hsv.hue,
+                  max: 360,
+                  accent: preview,
+                  onChanged: (v) => setDialogState(() => hsv = hsv.withHue(v)),
+                ),
+                _hsvSlider(
+                  label: 'Saturation',
+                  value: hsv.saturation,
+                  max: 1,
+                  accent: preview,
+                  onChanged: (v) =>
+                      setDialogState(() => hsv = hsv.withSaturation(v)),
+                ),
+                _hsvSlider(
+                  label: 'Brightness',
+                  value: hsv.value,
+                  max: 1,
+                  accent: preview,
+                  onChanged: (v) =>
+                      setDialogState(() => hsv = hsv.withValue(v)),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: preview,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.pop(dialogContext, preview),
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked != null) {
+      await themeController.setCustomAccent(picked);
+    }
+  }
+
+  Widget _hsvSlider({
+    required String label,
+    required double value,
+    required double max,
+    required Color accent,
+    required ValueChanged<double> onChanged,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(fontSize: 12)),
+      Slider(
+        value: value.clamp(0, max),
+        min: 0,
+        max: max,
+        activeColor: accent,
+        onChanged: onChanged,
+      ),
+    ],
+  );
 }

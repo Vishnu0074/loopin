@@ -2,6 +2,8 @@ import 'dart:async';
 import '../models/song.dart';
 import 'debug_log_service.dart';
 import 'auth_service.dart';
+import 'local_data_service.dart';
+import 'realtime_player_service.dart';
 import 'service_config_service.dart';
 import 'track_normalizer.dart';
 import 'stats_service.dart';
@@ -200,7 +202,10 @@ class RecommendationService {
 
   bool isLiked(String songId) => _likedIds.contains(songId);
 
-  void clearLocalPersonalData() => _likedIds.clear();
+  void clearLocalPersonalData() {
+    _likedIds.clear();
+    unawaited(LocalDataService().saveLikedSongs(const []));
+  }
 
   void setLikeLocally(String songId, bool liked) {
     if (liked) {
@@ -211,6 +216,16 @@ class RecommendationService {
   }
 
   Future<void> syncLike(Song song, bool liked) async {
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      final current = await LocalDataService().loadLikedSongs();
+      final updated = liked
+          ? [song, ...current.where((s) => s.id != song.id)]
+          : current.where((s) => s.id != song.id).toList();
+      await LocalDataService().saveLikedSongs(updated);
+      setLikeLocally(song.id, liked);
+      return;
+    }
     if (!await _services.enabled('listening_sync')) {
       throw StateError(await _services.message('listening_sync'));
     }
@@ -225,12 +240,23 @@ class RecommendationService {
         throw StateError('The server returned an unexpected like state.');
       }
       setLikeLocally(song.id, serverLiked);
+      final current = await LocalDataService().loadLikedSongs();
+      final updated = serverLiked
+          ? [song, ...current.where((s) => s.id != song.id)]
+          : current.where((s) => s.id != song.id).toList();
+      await LocalDataService().saveLikedSongs(updated);
     } catch (error) {
       throw StateError(error.toString());
     }
   }
 
   Future<bool> toggleLike(Song song) async {
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      final liked = await LocalDataService().toggleLike(song);
+      setLikeLocally(song.id, liked);
+      return liked;
+    }
     final liked = !isLiked(song.id);
     setLikeLocally(song.id, liked);
     try {
@@ -243,23 +269,40 @@ class RecommendationService {
   }
 
   Future<Set<String>> loadLikedIds() async {
+    final localIds = await LocalDataService().loadLikedIds();
+    _likedIds
+      ..clear()
+      ..addAll(localIds);
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      return Set<String>.from(_likedIds);
+    }
     try {
-      final response = await _backend.get('/listening/likes/');
-      final ids = (response['likes'] as List? ?? const []).whereType<Map>()
-          .map((item) => item['song_id']?.toString() ?? '')
-          .where((id) => id.isNotEmpty).toSet();
-      _likedIds..clear()..addAll(ids);
+      final songs = await loadLikedSongs();
+      _likedIds
+        ..clear()
+        ..addAll(songs.map((s) => s.id));
     } catch (_) {}
     return Set<String>.from(_likedIds);
   }
 
   Future<List<Song>> loadLikedSongs() async {
-    final response = await _backend.get('/listening/likes/');
-    return (response['likes'] as List? ?? const []).whereType<Map>().map((item) => Song(
-      id: item['song_id']?.toString() ?? '', title: item['title']?.toString() ?? '',
-      artist: item['artist']?.toString() ?? 'Unknown Artist', album: item['album']?.toString(),
-      imageUrl: item['image_url']?.toString() ?? '', mediaUrl: '',
-    )).where((song) => song.id.isNotEmpty).toList();
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      return LocalDataService().loadLikedSongs();
+    }
+    try {
+      final response = await _backend.get('/listening/likes/');
+      final songs = (response['likes'] as List? ?? const []).whereType<Map>().map((item) => Song(
+        id: item['song_id']?.toString() ?? '', title: item['title']?.toString() ?? '',
+        artist: item['artist']?.toString() ?? 'Unknown Artist', album: item['album']?.toString(),
+        imageUrl: item['image_url']?.toString() ?? '', mediaUrl: '',
+      )).where((song) => song.id.isNotEmpty).toList();
+      await LocalDataService().saveLikedSongs(songs);
+      return songs;
+    } catch (_) {
+      return LocalDataService().loadLikedSongs();
+    }
   }
 
   Future<void> recordLike(Song song) => toggleLike(song).then((_) {});

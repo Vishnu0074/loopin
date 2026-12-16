@@ -53,7 +53,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   String? _error;
   String? _openingId;
   int _searchGeneration = 0;
-  bool _v2SearchEnabled = false;
+  final bool _v2SearchEnabled = true;
   bool _smartDiscoverLoaded = false;
   bool _loadingSearchSuggestions = false;
   bool _loadingMore = false;
@@ -130,6 +130,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     if (!mounted) return;
     if (_controller.text.trim().isNotEmpty) {
       await _load(_controller.text);
+    } else if (_v2SearchEnabled) {
+      await _loadSmartDiscover();
     } else {
       await _loadSuggestions();
     }
@@ -274,33 +276,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _loadingSearchSuggestions = false;
       });
     });
-  }
-
-  void _toggleV2Search(bool enabled) {
-    _searchDebounce?.cancel();
-    ++_suggestionGeneration;
-    setState(() {
-      _v2SearchEnabled = enabled;
-      _querySuggestions = const [];
-      _instantSongs = const [];
-      _showSuggestionsPanel = false;
-      _searchEntities = const [];
-      _selectedEntity = null;
-      _continuationToken = null;
-      _hasMore = false;
-      _smartDiscoverLoaded = false;
-    });
-    if (_controller.text.trim().isNotEmpty) {
-      _load(_controller.text);
-    } else if (enabled) {
-      _loadSmartDiscover();
-    } else {
-      setState(() {
-        _suggestedSongs = const [];
-        _suggestionError = null;
-      });
-      _loadSuggestions();
-    }
   }
 
   Future<void> _loadSuggestions() async {
@@ -818,65 +793,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
                                   },
                                   icon: const Icon(Icons.close_rounded),
                                 ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Semantics(
-                      button: true,
-                      toggled: _v2SearchEnabled,
-                      label: 'YouTube Music smart search',
-                      child: Tooltip(
-                        message: _v2SearchEnabled
-                            ? 'Turn off smart search'
-                            : 'Turn on YouTube Music smart search',
-                        child: Material(
-                          color: _v2SearchEnabled
-                              ? AppColors.accent.withValues(alpha: .16)
-                              : Colors.white.withValues(alpha: .06),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            side: BorderSide(
-                              color: _v2SearchEnabled
-                                  ? AppColors.accent.withValues(alpha: .55)
-                                  : Colors.white.withValues(alpha: .14),
-                            ),
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () => _toggleV2Search(!_v2SearchEnabled),
-                            child: SizedBox(
-                              height: 56,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome_rounded,
-                                      size: 17,
-                                      color: _v2SearchEnabled
-                                          ? AppColors.accent
-                                          : Colors.white60,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'V2',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: _v2SearchEnabled
-                                            ? AppColors.accent
-                                            : Colors.white70,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
                         ),
                       ),
                     ),

@@ -10,14 +10,12 @@ import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/recommendation_service.dart';
-import '../services/recommendation_engine_service.dart';
 import '../services/playlist_service.dart';
 import '../widgets/animated_morphing_eq.dart';
 import 'playlists_page.dart';
 import '../theme/app_theme.dart';
 import 'lyrics_page.dart';
 import '../widgets/loopin_snackbar.dart';
-import '../widgets/custom_bottom_sheet.dart';
 import '../services/app_storage.dart';
 
 enum PlayerMode { classic, pulse, vinyl, echo, sleeve, cinematic }
@@ -51,15 +49,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
-  bool _v2EngineEnabled = false;
-  bool _engineLoading = true;
-  bool _engineUpdating = false;
-  bool _engineHintVisible = false;
-  bool _enginePromptDismissed = false;
-  bool _enginePromptShowing = false;
-  int _enginePromptCount = 0;
-  Timer? _engineHintTimer;
-  Timer? _engineHintHideTimer;
   bool _sleeveOptionsOpen = false;
   static const _audioOutputChannel = MethodChannel(
     'com.example.loopin/audio_output',
@@ -71,8 +60,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   int _swipeDirection = 1;
   late final AnimationController _waveController;
   late final AnimationController _shapeController;
-  late final AnimationController _engineGlowController;
-  late final Animation<double> _engineGlowPulse;
   @override
   void initState() {
     super.initState();
@@ -84,42 +71,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       vsync: this,
       duration: const Duration(seconds: 8),
     );
-    _engineGlowController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3000),
-    );
-    _engineGlowPulse = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 0.0,
-          end: 1.0,
-        ).chain(CurveTween(curve: Curves.easeOut)),
-        weight: 9,
-      ),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 1.0,
-          end: 0.0,
-        ).chain(CurveTween(curve: Curves.easeIn)),
-        weight: 13,
-      ),
-      TweenSequenceItem(tween: ConstantTween(0.0), weight: 8),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 0.0,
-          end: 0.5,
-        ).chain(CurveTween(curve: Curves.easeOut)),
-        weight: 8,
-      ),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 0.5,
-          end: 0.0,
-        ).chain(CurveTween(curve: Curves.easeIn)),
-        weight: 14,
-      ),
-      TweenSequenceItem(tween: ConstantTween(0.0), weight: 48),
-    ]).animate(_engineGlowController);
     _syncAnimations();
     _init();
   }
@@ -139,7 +90,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Future<void> _init() async {
     _player = _audio.currentPlayer;
-    unawaited(_loadEnginePromptState());
     unawaited(_loadSystemVolume());
     _preloadLyrics();
     _indexSub = _audio.currentIndexStream.listen((_) async {
@@ -184,171 +134,10 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Future<void> _loadEnginePromptState() async {
-    final engine = RecommendationEngineService();
-    await engine.initialize();
-    final values = await Future.wait([
-      _storage.read(key: 'loopin_v2_prompt_dismissed'),
-      _storage.read(key: 'loopin_v2_prompt_count'),
-    ]);
-    if (!mounted) return;
-    final dismissed = values[0] == 'true';
-    final count = int.tryParse(values[1] ?? '') ?? 0;
-    setState(() {
-      _v2EngineEnabled = engine.isV2Enabled;
-      _engineLoading = false;
-      _enginePromptDismissed = dismissed;
-      _enginePromptCount = count.clamp(0, 2);
-    });
-    if (!dismissed && count < 2) {
-      _engineHintTimer = Timer(const Duration(seconds: 2), _showEngineHint);
-    }
-  }
-
-  Future<void> _setRecommendationEngine(bool useV2) async {
-    if (_engineLoading || _engineUpdating || _v2EngineEnabled == useV2) return;
-    setState(() => _engineUpdating = true);
-    try {
-      await RecommendationEngineService().select(
-        useV2 ? RecommendationEngine.v2 : RecommendationEngine.loopin,
-      );
-      if (mounted) setState(() => _v2EngineEnabled = useV2);
-      await _audio.clearUpcomingRecommendationQueue();
-    } catch (error) {
-      if (mounted) {
-        LoopinSnackBar.show(
-          context,
-          'Could not change recommendation engine: $error',
-          type: LoopinSnackBarType.error,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _engineUpdating = false);
-    }
-  }
-
-  void _showEngineHint() {
-    if (!mounted || _enginePromptDismissed || _enginePromptCount >= 2) return;
-    setState(() => _engineHintVisible = true);
-    if (!_engineGlowController.isAnimating) {
-      _engineGlowController.repeat(reverse: true);
-    }
-    _engineHintHideTimer?.cancel();
-    _engineHintHideTimer = Timer(const Duration(seconds: 7), _hideEngineHint);
-  }
-
-  void _hideEngineHint() {
-    _engineHintHideTimer?.cancel();
-    _engineHintHideTimer = null;
-    _engineGlowController.stop();
-    if (mounted && _engineHintVisible) {
-      setState(() => _engineHintVisible = false);
-    }
-  }
-
-  Future<void> _onRecommendationEngineTap() async {
-    if (_engineLoading || _engineUpdating || _enginePromptShowing) return;
-    if (_enginePromptDismissed || _enginePromptCount >= 2) {
-      await _setRecommendationEngine(!_v2EngineEnabled);
-      return;
-    }
-    _engineHintTimer?.cancel();
-    _hideEngineHint();
-    _enginePromptShowing = true;
-    _enginePromptCount++;
-    await _storage.write(
-      key: 'loopin_v2_prompt_count',
-      value: _enginePromptCount.toString(),
-    );
-    if (!mounted) {
-      _enginePromptShowing = false;
-      return;
-    }
-    try {
-      await showCustomBottomSheet<void>(
-        context: context,
-        barrierLabel: 'Dismiss V2 recommendations dialog',
-        contentPadding: const EdgeInsets.fromLTRB(24, 30, 24, 22),
-        builder: (dialogContext) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.auto_awesome_rounded, size: 52, color: AppColors.accent),
-            const SizedBox(height: 16),
-            const Text(
-              'Try Loopin V2 recommendations',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 21,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Not feeling the songs in your queue? V2 uses YouTube Music recommendations to find a fresher mix. Enable it to rebuild upcoming songs while keeping your current track playing.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 13.5,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  unawaited(_setRecommendationEngine(true));
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  'Enable',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                _enginePromptDismissed = true;
-                _engineHintTimer?.cancel();
-                _hideEngineHint();
-                unawaited(
-                  _storage.write(
-                    key: 'loopin_v2_prompt_dismissed',
-                    value: 'true',
-                  ),
-                );
-                Navigator.of(dialogContext).pop();
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.muted,
-                minimumSize: const Size(0, 40),
-              ),
-              child: const Text('I understood'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      _enginePromptShowing = false;
-    }
-  }
-
   @override
   void dispose() {
-    _engineHintTimer?.cancel();
-    _engineHintHideTimer?.cancel();
     _waveController.dispose();
     _shapeController.dispose();
-    _engineGlowController.dispose();
     _indexSub?.cancel();
     _queueSub?.cancel();
     super.dispose();
@@ -1122,18 +911,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                     color: _audio.is3dAudioEnabled
                                         ? AppColors.accent
                                         : Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Recommendation Engine',
-                                  onPressed: _onRecommendationEngineTap,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(
-                                    Icons.auto_awesome_rounded,
-                                    color: _v2EngineEnabled
-                                        ? AppColors.accent
-                                        : Colors.white70,
                                     size: 20,
                                   ),
                                 ),
@@ -3393,11 +3170,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   );
 
   Future<void> _skipNext() async {
-    final previousIndex = _audio.currentIndex;
     await _audio.next();
     if (!mounted) return;
     _preloadLyrics();
-    if (_audio.currentIndex != previousIndex) _showEngineHint();
   }
 
   Widget _modeButton(IconData icon, bool active, VoidCallback? onTap) =>
@@ -3467,8 +3242,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _likedIds.contains(_current?.id) ? 'Liked' : 'Like',
         _toggleCurrentSongLike,
       ),
-      const SizedBox(width: 10),
-      _recommendationEngineTile(),
       const SizedBox(width: 10),
       _actionTile(Icons.playlist_add_rounded, 'Playlist', _showPlaylistPicker),
       const SizedBox(width: 10),
@@ -3701,37 +3474,6 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
 
   Widget _actionTile(IconData icon, String label, [VoidCallback? onTap]) =>
       Expanded(child: _actionTileContent(icon, label, onTap: onTap));
-
-  Widget _recommendationEngineTile() => Expanded(
-    child: AnimatedBuilder(
-      animation: _engineGlowController,
-      builder: (context, _) {
-        final glow = _engineHintVisible ? _engineGlowPulse.value : 0.0;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: glow <= 0
-                ? const []
-                : [
-                    BoxShadow(
-                      color: AppColors.accent.withValues(alpha: 0.2 * glow),
-                      blurRadius: 3 + 7 * glow,
-                      spreadRadius: 0.2 + 0.8 * glow,
-                    ),
-                  ],
-          ),
-          child: _actionTileContent(
-            _v2EngineEnabled
-                ? Icons.auto_awesome_rounded
-                : Icons.auto_awesome_rounded,
-            _v2EngineEnabled ? 'V2' : 'V2',
-            onTap: _onRecommendationEngineTap,
-            active: _v2EngineEnabled,
-          ),
-        );
-      },
-    ),
-  );
 
   Widget _actionTileContent(
     IconData icon,

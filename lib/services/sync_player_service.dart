@@ -90,7 +90,7 @@ class SyncPlayerService {
   // Dedicated sync audio player (for synchronized local playback)
   AudioPlayer? _syncPlayer;
   String? _loadedTrackId;
-  bool _standaloneMode = false;
+  bool _standaloneMode = true;
   Future<void>? _modeLoadJob;
   bool _modeInitialized = false;
   final AppStorage _storage = AppStorage();
@@ -100,7 +100,12 @@ class SyncPlayerService {
     if (_modeInitialized) return;
     if (_modeLoadJob != null) return _modeLoadJob;
     _modeLoadJob = () async {
-      _standaloneMode = (await _storage.read(key: _standaloneStorageKey)) == 'true';
+      try {
+        _standaloneMode =
+            (await _storage.read(key: _standaloneStorageKey)) != 'false';
+      } catch (_) {
+        _standaloneMode = true;
+      }
       _modeInitialized = true;
       if (!_standaloneMode) await _startDiscoveryListener();
     }();

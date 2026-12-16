@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:loopin/services/auth_service.dart';
+import 'package:loopin/services/realtime_player_service.dart';
 
 void main() {
   group('AuthService mobile API contract', () {
@@ -118,6 +119,31 @@ void main() {
               .having((error) => error.message, 'message', contains('unexpected response')),
         ),
       );
+      client.close();
+    });
+
+    test('standalone mode is enabled by default and blocks backend requests', () async {
+      var requestCount = 0;
+      final client = MockClient((request) async {
+        requestCount++;
+        return http.Response('{}', 200);
+      });
+
+      expect(RealtimePlayerService().standaloneMode, isTrue);
+      await expectLater(
+        AuthService(
+          client: client,
+          respectStandaloneMode: true,
+        ).get('/auth/me/'),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            contains('Standalone mode is enabled'),
+          ),
+        ),
+      );
+      expect(requestCount, 0);
       client.close();
     });
   });

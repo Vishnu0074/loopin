@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
+import '../bloc/library_bloc.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
 import '../services/lyrics_service.dart';
@@ -3708,10 +3710,26 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   leading: const Icon(Icons.add_rounded),
                   title: const Text('Create new playlist'),
                   onTap: () {
+                    LibraryBloc? existingBloc;
+                    try {
+                      existingBloc = context.read<LibraryBloc>();
+                    } catch (_) {}
                     Navigator.pop(sheetContext);
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const PlaylistsPage()),
+                      MaterialPageRoute(
+                        builder: (_) => existingBloc != null
+                            ? BlocProvider.value(
+                                value: existingBloc,
+                                child: const PlaylistsPage(),
+                              )
+                            : BlocProvider(
+                                create: (_) =>
+                                    LibraryBloc(PlaylistService())
+                                      ..add(const LibraryRequested()),
+                                child: const PlaylistsPage(),
+                              ),
+                      ),
                     );
                   },
                 ),

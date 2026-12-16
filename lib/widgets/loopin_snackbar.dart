@@ -84,6 +84,8 @@ class CustomSnackBar {
                           Expanded(
                             child: Text(
                               message,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 shadows: <Shadow>[
                                   Shadow(

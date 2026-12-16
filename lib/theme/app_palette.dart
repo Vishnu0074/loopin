@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum LoopinThemeId { classic, amoled, light, neutral, mood }
+enum LoopinThemeId { classic, amoled, light, neutral, mood, custom }
 
 class AppPalette {
   const AppPalette({
@@ -54,7 +54,60 @@ class AppPalette {
     danger: Color(0xFFFF718B), cardGradientStart: Color(0xFF38265C), cardGradientEnd: Color(0xFF100D19),
   );
 
-  static const all = [classic, amoled, light, neutral, mood];
+  static const Color defaultCustomAccent = Color(0xFF00D2B8);
+
+  static const List<Color> customAccentPresets = [
+    Color(0xFFFF4081),
+    Color(0xFFFF6E40),
+    Color(0xFFFFB300),
+    Color(0xFF66BB6A),
+    Color(0xFF00D2B8),
+    Color(0xFF29B6F6),
+    Color(0xFF448AFF),
+    Color(0xFF7C4DFF),
+    Color(0xFFB69CFF),
+    Color(0xFFEC407A),
+  ];
+
+  static AppPalette customWithAccent(Color accent) => AppPalette(
+    id: LoopinThemeId.custom,
+    name: 'Custom',
+    description: 'Dark theme with your custom accent colour',
+    brightness: Brightness.dark,
+    background: const Color(0xFF0D0D0D),
+    surface: const Color(0xFF151515),
+    surfaceElevated: const Color(0xFF1C1C1C),
+    accent: accent,
+    accentSecondary: Color.lerp(accent, Colors.white, 0.28) ?? accent,
+    text: Colors.white,
+    muted: const Color(0xFFBDBDBD),
+    divider: const Color(0x26FFFFFF),
+    danger: const Color(0xFFEF5350),
+    cardGradientStart:
+        Color.lerp(const Color(0xFF181818), accent, 0.22) ??
+        const Color(0xFF1F1F1F),
+    cardGradientEnd: const Color(0xFF121212),
+  );
+
+  static const custom = AppPalette(
+    id: LoopinThemeId.custom,
+    name: 'Custom',
+    description: 'Dark theme with your custom accent colour',
+    brightness: Brightness.dark,
+    background: Color(0xFF0D0D0D),
+    surface: Color(0xFF151515),
+    surfaceElevated: Color(0xFF1C1C1C),
+    accent: defaultCustomAccent,
+    accentSecondary: Color(0xFF64FFDA),
+    text: Colors.white,
+    muted: Color(0xFFBDBDBD),
+    divider: Color(0x26FFFFFF),
+    danger: Color(0xFFEF5350),
+    cardGradientStart: Color(0xFF132623),
+    cardGradientEnd: Color(0xFF121212),
+  );
+
+  static const all = [classic, amoled, light, neutral, mood, custom];
 
   static AppPalette fromId(String? value) => all.firstWhere(
     (palette) => palette.id.name == value,

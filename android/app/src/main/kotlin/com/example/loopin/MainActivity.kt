@@ -33,8 +33,11 @@ class MainActivity : AudioServiceActivity() {
     private val syncNetworkChannel = "com.example.loopin/sync_network"
     private val externalLinksChannel = "com.example.loopin/external_links"
     private val notificationsChannel = "com.example.loopin/notifications"
+    private val downloadsChannel = "com.example.loopin/downloads"
     private val comebackPermissionCode = 4103
+    private val audioReadPermissionCode = 4104
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var pendingAudioReadPermissionResult: MethodChannel.Result? = null
     private var syncMulticastLock: WifiManager.MulticastLock? = null
     private val notificationRequestCode = 4102
     private val systemAudioChannel = "com.example.loopin/system_audio"
@@ -327,6 +330,141 @@ class MainActivity : AudioServiceActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, downloadsChannel).setMethodCallHandler { call, result ->
+            if (call.method == "saveToDownloads") {
+                val sourcePath = call.argument<String>("sourcePath").orEmpty()
+                val fileName = call.argument<String>("fileName").orEmpty().ifBlank { "loopin_track.m4a" }
+                val mimeType = call.argument<String>("mimeType").orEmpty().ifBlank { "audio/mp4" }
+                if (sourcePath.isEmpty()) {
+                    result.error("INVALID_SOURCE", "Missing source file path.", null)
+                    return@setMethodCallHandler
+                }
+                Thread {
+                    try {
+                        val sourceFile = java.io.File(sourcePath)
+                        if (!sourceFile.exists()) {
+                            runOnUiThread { result.error("MISSING_SOURCE", "Downloaded file not found.", null) }
+                            return@Thread
+                        }
+                        var savedUri: String? = null
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val values = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                                put(android.provider.MediaStore.Downloads.MIME_TYPE, mimeType)
+                                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                            }
+                            val resolver = contentResolver
+                            val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                ?: throw IllegalStateException("Could not create Downloads entry.")
+                            resolver.openOutputStream(uri)?.use { out ->
+                                sourceFile.inputStream().use { input -> input.copyTo(out) }
+                            } ?: throw IllegalStateException("Could not open Downloads output stream.")
+                            values.clear()
+                            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                            resolver.update(uri, values, null, null)
+                            savedUri = uri.toString()
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                            if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                            val target = java.io.File(downloadsDir, fileName)
+                            sourceFile.inputStream().use { input ->
+                                target.outputStream().use { out -> input.copyTo(out) }
+                            }
+                            savedUri = target.absolutePath
+                        }
+                        runOnUiThread { result.success(mapOf("fileName" to fileName, "uri" to savedUri)) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("DOWNLOAD_SAVE_FAILED", e.message, null) }
+                    }
+                }.start()
+            } else if (call.method == "requestAudioPermission") {
+                val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Manifest.permission.READ_MEDIA_AUDIO
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
+                if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
+                    result.success(true)
+                } else if (pendingAudioReadPermissionResult != null) {
+                    result.success(false)
+                } else {
+                    pendingAudioReadPermissionResult = result
+                    requestPermissions(arrayOf(perm), audioReadPermissionCode)
+                }
+            } else if (call.method == "listOfflineAudio") {
+                val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Manifest.permission.READ_MEDIA_AUDIO
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
+                val hasPermission = checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+                if (!hasPermission) {
+                    result.success(mapOf("hasPermission" to false, "items" to emptyList<Map<String, Any?>>()))
+                    return@setMethodCallHandler
+                }
+                Thread {
+                    try {
+                        val items = mutableListOf<Map<String, Any?>>()
+                        val projection = arrayOf(
+                            android.provider.MediaStore.Audio.Media._ID,
+                            android.provider.MediaStore.Audio.Media.TITLE,
+                            android.provider.MediaStore.Audio.Media.ARTIST,
+                            android.provider.MediaStore.Audio.Media.ALBUM,
+                            android.provider.MediaStore.Audio.Media.DURATION,
+                            android.provider.MediaStore.Audio.Media.DISPLAY_NAME
+                        )
+                        val selection = "${android.provider.MediaStore.Audio.Media.MIME_TYPE} LIKE 'audio/%'"
+                        val sortOrder = "${android.provider.MediaStore.Audio.Media.DATE_ADDED} DESC"
+                        contentResolver.query(
+                            android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                            projection,
+                            selection,
+                            null,
+                            sortOrder
+                        )?.use { cursor ->
+                            val idCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media._ID)
+                            val titleCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.TITLE)
+                            val artistCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.ARTIST)
+                            val albumCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.ALBUM)
+                            val durationCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.DURATION)
+                            val displayCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.DISPLAY_NAME)
+                            while (cursor.moveToNext()) {
+                                val id = cursor.getLong(idCol)
+                                val uri = android.content.ContentUris.withAppendedId(
+                                    android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                    id
+                                )
+                                val rawArtist = cursor.getString(artistCol)?.trim()
+                                val cleanArtist = if (rawArtist.isNullOrEmpty() || rawArtist == "<unknown>") "" else rawArtist
+                                val durationMs = cursor.getLong(durationCol)
+                                items.add(
+                                    mapOf(
+                                        "id" to "offline:$id",
+                                        "uri" to uri.toString(),
+                                        "title" to (cursor.getString(titleCol) ?: "Unknown Title"),
+                                        "artist" to cleanArtist,
+                                        "album" to cursor.getString(albumCol),
+                                        "duration" to (durationMs / 1000).toInt(),
+                                        "displayName" to (cursor.getString(displayCol) ?: "")
+                                    )
+                                )
+                            }
+                        }
+                        runOnUiThread {
+                            result.success(mapOf("hasPermission" to true, "items" to items))
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            result.error("LIST_OFFLINE_FAILED", e.message, null)
+                        }
+                    }
+                }.start()
+            } else {
+                result.notImplemented()
+            }
+        }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannel)
         notificationsMethodChannel = channel
         channel.setMethodCallHandler { call, result ->
@@ -414,6 +552,12 @@ class MainActivity : AudioServiceActivity() {
             val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             pendingNotificationPermissionResult?.success(granted)
             pendingNotificationPermissionResult = null
+            return
+        }
+        if (requestCode == audioReadPermissionCode) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            pendingAudioReadPermissionResult?.success(granted)
+            pendingAudioReadPermissionResult = null
         }
     }
 

@@ -1172,6 +1172,17 @@ class GlobalAudioService with WidgetsBindingObserver {
     return best;
   }
 
+  Future<String?> resolveDownloadSource(Song song) async {
+    await _playbackCache.ensureReady();
+    final cached = _playbackCache.readyPath(song.id);
+    if (cached != null) return cached;
+    if (song.mediaUrl.startsWith('http://') ||
+        song.mediaUrl.startsWith('https://')) {
+      return song.mediaUrl;
+    }
+    return _resolvePlaybackUrl(song, quality: _audioSettings.quality);
+  }
+
   Future<String?> _resolvePlaybackUrl(
     Song song, {
     required String quality,
@@ -2250,6 +2261,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     final cached = _playbackCache.readyPath(song.id);
     if (cached != null) {
       return AudioSource.file(cached, tag: _mediaItemFor(song));
+    }
+    if (song.mediaUrl.startsWith('/')) {
+      return AudioSource.file(song.mediaUrl, tag: _mediaItemFor(song));
     }
     return _networkSourceFor(song);
   }

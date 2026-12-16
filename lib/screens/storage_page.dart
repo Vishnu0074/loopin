@@ -44,6 +44,7 @@ class _StoragePageState extends State<StoragePage> {
     required String doneMessage,
   }) async {
     if (_clearing) return;
+    final palette = context.palette;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -56,7 +57,7 @@ class _StoragePageState extends State<StoragePage> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFB3263E),
+              backgroundColor: palette.accent,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -72,9 +73,9 @@ class _StoragePageState extends State<StoragePage> {
       await action();
       await _loadUsage();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(doneMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(doneMessage)));
     } finally {
       if (mounted) setState(() => _clearing = false);
     }
@@ -86,6 +87,7 @@ class _StoragePageState extends State<StoragePage> {
     final summary = _summary;
 
     return Scaffold(
+      backgroundColor: palette.background,
       appBar: AppBar(
         title: const Text(
           'Storage & local data',
@@ -104,7 +106,9 @@ class _StoragePageState extends State<StoragePage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: _loading && summary == null
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                  child: CircularProgressIndicator(color: palette.accent),
+                )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
                   children: [
@@ -116,20 +120,41 @@ class _StoragePageState extends State<StoragePage> {
                       children: [
                         _storageRow(
                           palette,
+                          icon: Icons.download_done_rounded,
+                          title: 'Loopin downloads',
+                          subtitle:
+                              '${summary?.downloadedSongsCount ?? 0} downloaded songs',
+                          bytes: summary?.downloadedSongsBytes ?? 0,
+                          onClear:
+                              _clearing ||
+                                  (summary?.downloadedSongsBytes ?? 0) == 0
+                              ? null
+                              : () => _confirmAndClear(
+                                  title: 'Clear Loopin downloads index?',
+                                  message:
+                                      'This clears the Loopin downloads list from app storage. Saved audio files in your Downloads folder remain on your device.',
+                                  action: _localData.clearDownloadedSongsData,
+                                  doneMessage:
+                                      'Loopin downloads index cleared.',
+                                ),
+                        ),
+                        _divider(palette),
+                        _storageRow(
+                          palette,
                           icon: Icons.music_note_rounded,
                           title: 'Audio playback cache',
                           subtitle: 'Offline cached song files',
                           bytes: summary?.audioCacheBytes ?? 0,
-                          onClear: _clearing ||
-                                  (summary?.audioCacheBytes ?? 0) == 0
+                          onClear:
+                              _clearing || (summary?.audioCacheBytes ?? 0) == 0
                               ? null
                               : () => _confirmAndClear(
-                                    title: 'Clear audio cache?',
-                                    message:
-                                        'This removes offline cached audio files. You can re-cache tracks by playing them again.',
-                                    action: _localData.clearAudioCache,
-                                    doneMessage: 'Audio playback cache cleared.',
-                                  ),
+                                  title: 'Clear audio cache?',
+                                  message:
+                                      'This removes offline cached audio files. You can re-cache tracks by playing them again.',
+                                  action: _localData.clearAudioCache,
+                                  doneMessage: 'Audio playback cache cleared.',
+                                ),
                         ),
                         _divider(palette),
                         _storageRow(
@@ -139,17 +164,17 @@ class _StoragePageState extends State<StoragePage> {
                           subtitle:
                               '${summary?.likedCount ?? 0} liked · ${summary?.playlistCount ?? 0} playlists',
                           bytes: summary?.libraryBytes ?? 0,
-                          onClear: _clearing ||
-                                  (summary?.libraryBytes ?? 0) == 0
+                          onClear:
+                              _clearing || (summary?.libraryBytes ?? 0) == 0
                               ? null
                               : () => _confirmAndClear(
-                                    title: 'Clear liked songs & playlists?',
-                                    message:
-                                        'This deletes your locally saved liked songs and playlists.',
-                                    action: _localData.clearLibraryData,
-                                    doneMessage:
-                                        'Local liked songs and playlists cleared.',
-                                  ),
+                                  title: 'Clear liked songs & playlists?',
+                                  message:
+                                      'This deletes your locally saved liked songs and playlists.',
+                                  action: _localData.clearLibraryData,
+                                  doneMessage:
+                                      'Local liked songs and playlists cleared.',
+                                ),
                         ),
                         _divider(palette),
                         _storageRow(
@@ -159,16 +184,16 @@ class _StoragePageState extends State<StoragePage> {
                           subtitle:
                               '${summary?.historyCount ?? 0} / ${LocalDataService.maxHistoryItems} recent songs',
                           bytes: summary?.historyBytes ?? 0,
-                          onClear: _clearing ||
-                                  (summary?.historyBytes ?? 0) == 0
+                          onClear:
+                              _clearing || (summary?.historyBytes ?? 0) == 0
                               ? null
                               : () => _confirmAndClear(
-                                    title: 'Clear listening history?',
-                                    message:
-                                        'This removes your locally stored 30-song listening history.',
-                                    action: _localData.clearHistoryData,
-                                    doneMessage: 'Listening history cleared.',
-                                  ),
+                                  title: 'Clear listening history?',
+                                  message:
+                                      'This removes your locally stored 30-song listening history.',
+                                  action: _localData.clearHistoryData,
+                                  doneMessage: 'Listening history cleared.',
+                                ),
                         ),
                         _divider(palette),
                         _storageRow(
@@ -178,16 +203,17 @@ class _StoragePageState extends State<StoragePage> {
                           subtitle:
                               'Cached stats, preferences & search history',
                           bytes: summary?.homeAndStatsBytes ?? 0,
-                          onClear: _clearing ||
+                          onClear:
+                              _clearing ||
                                   (summary?.homeAndStatsBytes ?? 0) == 0
                               ? null
                               : () => _confirmAndClear(
-                                    title: 'Clear home & stats cache?',
-                                    message:
-                                        'This clears cached homepage stats, preferences, and search history.',
-                                    action: _localData.clearHomeAndStatsData,
-                                    doneMessage: 'Home and stats cache cleared.',
-                                  ),
+                                  title: 'Clear home & stats cache?',
+                                  message:
+                                      'This clears cached homepage stats, preferences, and search history.',
+                                  action: _localData.clearHomeAndStatsData,
+                                  doneMessage: 'Home and stats cache cleared.',
+                                ),
                         ),
                       ],
                     ),
@@ -196,7 +222,7 @@ class _StoragePageState extends State<StoragePage> {
                       height: 50,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFB3263E),
+                          backgroundColor: palette.accent,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
@@ -204,15 +230,14 @@ class _StoragePageState extends State<StoragePage> {
                         ),
                         onPressed:
                             _clearing || (summary?.totalBytes ?? 0) == 0
-                                ? null
-                                : () => _confirmAndClear(
-                                      title: 'Clear all local data?',
-                                      message:
-                                          'This permanently clears cached audio, liked songs, playlists, listening history, and homepage cache from this device.',
-                                      action: _localData.clearAllData,
-                                      doneMessage:
-                                          'All local storage data cleared.',
-                                    ),
+                            ? null
+                            : () => _confirmAndClear(
+                                title: 'Clear all local data?',
+                                message:
+                                    'This permanently clears cached audio, downloads index, liked songs, playlists, listening history, and homepage cache from this device.',
+                                action: _localData.clearAllData,
+                                doneMessage: 'All local storage data cleared.',
+                              ),
                         icon: _clearing
                             ? const SizedBox(
                                 width: 18,
@@ -334,11 +359,11 @@ class _StoragePageState extends State<StoragePage> {
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: palette.background,
+        color: palette.accent.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(11),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, size: 19, color: palette.text),
+      child: Icon(icon, size: 19, color: palette.accent),
     ),
     title: Text(
       title,
@@ -367,7 +392,7 @@ class _StoragePageState extends State<StoragePage> {
         TextButton(
           onPressed: onClear,
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFFB3263E),
+            foregroundColor: palette.accent,
             minimumSize: const Size(0, 34),
             padding: const EdgeInsets.symmetric(horizontal: 10),
           ),

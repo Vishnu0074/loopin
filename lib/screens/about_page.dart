@@ -101,7 +101,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(height: 32),
               Center(
                 child: Text(
-                  'LOOPIN  •  HIGH ON MUSIC',
+                  'LOOPIN  •  HIGH ON MUSIC ♬ˎˊ˗',
                   style: TextStyle(
                     color: palette.muted.withValues(alpha: 0.55),
                     fontSize: 10.5,
@@ -155,7 +155,6 @@ class AboutPage extends StatelessWidget {
                         letterSpacing: 1.6,
                       ),
                     ),
-                    const SizedBox(height: 5),
                     Text(
                       'Made for the love of music.',
                       style: TextStyle(color: palette.muted, fontSize: 12),
@@ -198,7 +197,7 @@ class AboutPage extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'High on Music',
+            'High on Music ♬ˎˊ˗',
             style: TextStyle(
               color: palette.accent,
               fontSize: 13,

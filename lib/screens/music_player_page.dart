@@ -3742,9 +3742,16 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   Future<void> _downloadCurrentSong() async {
     final song = _current;
     if (song == null) return;
+    final downloads = SongDownloadService();
+    if (await downloads.isDownloaded(song)) {
+      if (!mounted) return;
+      LoopinSnackBar.show(context, 'Already downloaded');
+      return;
+    }
+    if (!mounted) return;
     LoopinSnackBar.show(context, 'Downloading "${song.title}"...');
     try {
-      final savedName = await SongDownloadService().downloadSong(song);
+      final savedName = await downloads.downloadSong(song);
       if (!mounted) return;
       LoopinSnackBar.show(
         context,

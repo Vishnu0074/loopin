@@ -45,6 +45,30 @@ class SongDownloadService {
   };
 
   final AppStorage _storage = AppStorage();
+  final Set<String> _inFlightSongIds = {};
+
+  Future<bool> isDownloaded(Song song) async {
+    final existing = await _readDownloadedIndex();
+    final baseName = _sanitizeFileName(
+      song.artist.trim().isNotEmpty
+          ? '${song.artist} - ${song.title}'
+          : song.title,
+    ).toLowerCase();
+    for (final row in existing) {
+      final matchesId =
+          song.id.isNotEmpty && row['id']?.toString() == song.id;
+      final fileName = row['file_name']?.toString().toLowerCase() ?? '';
+      final matchesName =
+          fileName.isNotEmpty && _stem(fileName) == baseName;
+      if (!matchesId && !matchesName) continue;
+      final localPath = row['local_path']?.toString() ?? '';
+      if (localPath.isNotEmpty) {
+        return File(localPath).exists();
+      }
+      return true;
+    }
+    return false;
+  }
 
   Future<String> downloadSong(Song song) async {
     if (kIsWeb) {
@@ -52,6 +76,14 @@ class SongDownloadService {
         'Direct Downloads folder saving is not supported on web.',
       );
     }
+    if (await isDownloaded(song)) {
+      throw StateError('Already downloaded');
+    }
+    if (_inFlightSongIds.contains(song.id)) {
+      throw StateError('Download already in progress');
+    }
+    _inFlightSongIds.add(song.id);
+    try {
 
     final source = await GlobalAudioService().resolveDownloadSource(song);
     if (source == null || source.isEmpty) {
@@ -112,6 +144,9 @@ class SongDownloadService {
       bytes: bytes.length,
     );
     return saved.$1;
+    } finally {
+      _inFlightSongIds.remove(song.id);
+    }
   }
 
   Future<bool> requestAudioPermission() async {

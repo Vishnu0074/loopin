@@ -84,7 +84,12 @@ class SongDownloadService {
         fileName: fileName,
         mimeType: extInfo.$2,
       );
-      await _recordDownloadedSong(song, fileName: saved.$1, localPath: saved.$2);
+      await _recordDownloadedSong(
+        song,
+        fileName: saved.$1,
+        localPath: saved.$2,
+        bytes: response.bodyBytes.length,
+      );
       return saved.$1;
     }
 
@@ -100,7 +105,12 @@ class SongDownloadService {
       fileName: fileName,
       mimeType: extInfo.$2,
     );
-    await _recordDownloadedSong(song, fileName: saved.$1, localPath: saved.$2);
+    await _recordDownloadedSong(
+      song,
+      fileName: saved.$1,
+      localPath: saved.$2,
+      bytes: bytes.length,
+    );
     return saved.$1;
   }
 
@@ -343,6 +353,7 @@ class SongDownloadService {
     Song song, {
     required String fileName,
     String? localPath,
+    int bytes = 0,
   }) async {
     final existing = await _readDownloadedIndex();
     final isContentUri =
@@ -355,6 +366,7 @@ class SongDownloadService {
         if (song.album != null && song.album!.isNotEmpty) 'album': song.album,
         'image_url': song.imageUrl,
         'file_name': fileName,
+        if (bytes > 0) 'bytes': bytes,
         if (isContentUri) 'content_uri': localPath,
         if (!isContentUri && localPath != null && localPath.isNotEmpty)
           'local_path': localPath,

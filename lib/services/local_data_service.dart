@@ -7,6 +7,8 @@ import 'playback_cache_service.dart';
 
 class StorageUsageSummary {
   final int audioCacheBytes;
+  final int downloadedSongsBytes;
+  final int downloadedSongsCount;
   final int libraryBytes;
   final int historyBytes;
   final int historyCount;
@@ -16,6 +18,8 @@ class StorageUsageSummary {
 
   const StorageUsageSummary({
     required this.audioCacheBytes,
+    required this.downloadedSongsBytes,
+    required this.downloadedSongsCount,
     required this.libraryBytes,
     required this.historyBytes,
     required this.historyCount,
@@ -25,7 +29,11 @@ class StorageUsageSummary {
   });
 
   int get totalBytes =>
-      audioCacheBytes + libraryBytes + historyBytes + homeAndStatsBytes;
+      audioCacheBytes +
+      downloadedSongsBytes +
+      libraryBytes +
+      historyBytes +
+      homeAndStatsBytes;
 }
 
 /// Manages local persistence for liked songs, playlists, 30-song listening
@@ -40,6 +48,7 @@ class LocalDataService {
   static const String playlistsKey = 'loopin_local_playlists_v1';
   static const String publicPlaylistsKey = 'loopin_local_public_playlists_v1';
   static const String listeningHistoryKey = 'loopin_local_listening_history_v1';
+  static const String downloadedSongsKey = 'loopin_downloaded_songs_v1';
 
   // Existing cache keys used by Home, RecentListeningSection, and StatsService.
   static const String homeRecentHistoryKey = 'home_recent_history_v1';
@@ -534,9 +543,29 @@ class LocalDataService {
     return total;
   }
 
+  Future<(int, int)> _downloadedSongsStats() async {
+    try {
+      final raw = await _storage.read(key: downloadedSongsKey);
+      if (raw == null || raw.isEmpty) return (0, 0);
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return (0, 0);
+      var bytes = utf8.encode(raw).length;
+      var count = 0;
+      for (final row in decoded.whereType<Map>()) {
+        count++;
+        final b = row['bytes'];
+        if (b is num) bytes += b.toInt();
+      }
+      return (bytes, count);
+    } catch (_) {
+      return (0, 0);
+    }
+  }
+
   Future<StorageUsageSummary> getStorageUsage() async {
     final results = await Future.wait([
       _playbackCache.cachedBytes(),
+      _downloadedSongsStats(),
       _sumKeyBytes([likedSongsKey, playlistsKey, publicPlaylistsKey]),
       _sumKeyBytes([listeningHistoryKey, homeRecentHistoryKey]),
       _sumKeyBytes([
@@ -551,18 +580,25 @@ class LocalDataService {
       loadPlaylists(),
     ]);
 
+    final downloadStats = results[1] as (int, int);
+
     return StorageUsageSummary(
       audioCacheBytes: results[0] as int,
-      libraryBytes: results[1] as int,
-      historyBytes: results[2] as int,
-      homeAndStatsBytes: results[3] as int,
-      historyCount: (results[4] as List).length,
-      likedCount: (results[5] as List).length,
-      playlistCount: (results[6] as List).length,
+      downloadedSongsBytes: downloadStats.$1,
+      downloadedSongsCount: downloadStats.$2,
+      libraryBytes: results[2] as int,
+      historyBytes: results[3] as int,
+      homeAndStatsBytes: results[4] as int,
+      historyCount: (results[5] as List).length,
+      likedCount: (results[6] as List).length,
+      playlistCount: (results[7] as List).length,
     );
   }
 
   Future<void> clearAudioCache() => _playbackCache.clearAll();
+
+  Future<void> clearDownloadedSongsData() =>
+      _storage.delete(key: downloadedSongsKey);
 
   Future<void> clearLibraryData() async {
     await Future.wait([
@@ -592,6 +628,7 @@ class LocalDataService {
   Future<void> clearAllData() async {
     await Future.wait([
       clearAudioCache(),
+      clearDownloadedSongsData(),
       clearLibraryData(),
       clearHistoryData(),
       clearHomeAndStatsData(),

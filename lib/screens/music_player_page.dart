@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:marqflow/marqflow.dart';
 import '../bloc/library_bloc.dart';
 import '../models/song.dart';
 import '../services/audio_service.dart';
@@ -243,167 +244,172 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                     top:
                         _mode != PlayerMode.vinyl &&
                         _mode != PlayerMode.cinematic,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (_mode != PlayerMode.classic) {
-                          return _alternateLayout(
-                            activeSong,
-                            player,
-                            constraints,
-                          );
-                        }
-                        final isDesktop = constraints.maxWidth >= 900;
-                        if (isDesktop) {
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(
+                        context,
+                      ).copyWith(overscroll: false),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          if (_mode != PlayerMode.classic) {
+                            return _alternateLayout(
+                              activeSong,
+                              player,
+                              constraints,
+                            );
+                          }
+                          final isDesktop = constraints.maxWidth >= 900;
+                          if (isDesktop) {
+                            return Column(
+                              children: [
+                                _header(),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      40,
+                                      10,
+                                      40,
+                                      30,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        // Left: Player controls and Artwork
+                                        Expanded(
+                                          flex: 5,
+                                          child: Center(
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxWidth: 440,
+                                              ),
+                                              child: SingleChildScrollView(
+                                                physics:
+                                                    const BouncingScrollPhysics(
+                                                      parent:
+                                                          AlwaysScrollableScrollPhysics(),
+                                                    ),
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    _artwork(_current ?? song),
+                                                    const SizedBox(height: 20),
+                                                    _metadata(_current ?? song),
+                                                    const SizedBox(height: 16),
+                                                    _progress(player),
+                                                    const SizedBox(height: 8),
+                                                    _mainControls(player),
+                                                    const SizedBox(height: 14),
+                                                    _secondaryActions(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 40),
+                                        // Right: Queue & Lyrics side panel
+                                        Expanded(
+                                          flex: 5,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.35,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(24),
+                                              border: Border.all(
+                                                color: Colors.white10,
+                                              ),
+                                            ),
+                                            padding: const EdgeInsets.all(20),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Icon(
+                                                      Icons.queue_music_rounded,
+                                                      color: AppColors.accent,
+                                                      size: 20,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    const Text(
+                                                      'UPCOMING QUEUE',
+                                                      style: TextStyle(
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        letterSpacing: 1.5,
+                                                      ),
+                                                    ),
+                                                    const Spacer(),
+                                                    Text(
+                                                      '${_audio.queue.length} songs',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: AppColors.muted,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 12),
+                                                const Divider(
+                                                  height: 1,
+                                                  color: Colors.white10,
+                                                ),
+                                                const SizedBox(height: 12),
+                                                Expanded(
+                                                  child: _desktopQueueList(),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
                           return Column(
                             children: [
                               _header(),
                               Expanded(
-                                child: Padding(
+                                child: SingleChildScrollView(
+                                  physics: const BouncingScrollPhysics(
+                                    parent: AlwaysScrollableScrollPhysics(),
+                                  ),
                                   padding: const EdgeInsets.fromLTRB(
-                                    40,
-                                    10,
-                                    40,
+                                    22,
+                                    12,
+                                    22,
                                     30,
                                   ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
+                                  child: Column(
                                     children: [
-                                      // Left: Player controls and Artwork
-                                      Expanded(
-                                        flex: 5,
-                                        child: Center(
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              maxWidth: 440,
-                                            ),
-                                            child: SingleChildScrollView(
-                                              physics:
-                                                  const AlwaysScrollableScrollPhysics(
-                                                    parent:
-                                                        BouncingScrollPhysics(),
-                                                  ),
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  _artwork(_current ?? song),
-                                                  const SizedBox(height: 20),
-                                                  _metadata(_current ?? song),
-                                                  const SizedBox(height: 16),
-                                                  _progress(player),
-                                                  const SizedBox(height: 8),
-                                                  _mainControls(player),
-                                                  const SizedBox(height: 14),
-                                                  _secondaryActions(),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 40),
-                                      // Right: Queue & Lyrics side panel
-                                      Expanded(
-                                        flex: 5,
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.35,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              24,
-                                            ),
-                                            border: Border.all(
-                                              color: Colors.white10,
-                                            ),
-                                          ),
-                                          padding: const EdgeInsets.all(20),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.queue_music_rounded,
-                                                    color: AppColors.accent,
-                                                    size: 20,
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  const Text(
-                                                    'UPCOMING QUEUE',
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      letterSpacing: 1.5,
-                                                    ),
-                                                  ),
-                                                  const Spacer(),
-                                                  Text(
-                                                    '${_audio.queue.length} songs',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: AppColors.muted,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 12),
-                                              const Divider(
-                                                height: 1,
-                                                color: Colors.white10,
-                                              ),
-                                              const SizedBox(height: 12),
-                                              Expanded(
-                                                child: _desktopQueueList(),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
+                                      _artwork(_current ?? song),
+                                      const SizedBox(height: 24),
+                                      _metadata(_current ?? song),
+                                      const SizedBox(height: 20),
+                                      _progress(player),
+                                      const SizedBox(height: 8),
+                                      _mainControls(player),
+                                      const SizedBox(height: 18),
+                                      _secondaryActions(),
+                                      const SizedBox(height: 22),
+                                      _upNext(),
                                     ],
                                   ),
                                 ),
                               ),
                             ],
                           );
-                        }
-
-                        return Column(
-                          children: [
-                            _header(),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                physics: const AlwaysScrollableScrollPhysics(
-                                  parent: BouncingScrollPhysics(),
-                                ),
-                                padding: const EdgeInsets.fromLTRB(
-                                  22,
-                                  12,
-                                  22,
-                                  30,
-                                ),
-                                child: Column(
-                                  children: [
-                                    _artwork(_current ?? song),
-                                    const SizedBox(height: 24),
-                                    _metadata(_current ?? song),
-                                    const SizedBox(height: 20),
-                                    _progress(player),
-                                    const SizedBox(height: 8),
-                                    _mainControls(player),
-                                    const SizedBox(height: 18),
-                                    _secondaryActions(),
-                                    const SizedBox(height: 22),
-                                    _upNext(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -592,8 +598,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       return Stack(
         children: [
           SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
             ),
             padding: EdgeInsets.fromLTRB(wide ? 36 : 22, 0, wide ? 36 : 22, 32),
             child: Center(
@@ -628,8 +634,8 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
         _header(),
         Expanded(
           child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
             ),
             padding: EdgeInsets.fromLTRB(
               wide ? 36 : 22,
@@ -649,30 +655,32 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
     );
   }
 
-  Widget _cinematicBackground(Song song) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Image.network(
-          song.imageUrl,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
-        ),
-      ),
-      ColoredBox(color: Colors.black.withValues(alpha: .48)),
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x22000000), Color(0x44000000), Color(0xD9000000)],
-            stops: [0, .48, 1],
+  Widget _cinematicBackground(Song song) => RepaintBoundary(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Image.network(
+            song.imageUrl,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
           ),
         ),
-      ),
-    ],
+        ColoredBox(color: Colors.black.withValues(alpha: .48)),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x22000000), Color(0x44000000), Color(0xD9000000)],
+              stops: [0, .48, 1],
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 
   Widget _cinematicLayout(
@@ -797,14 +805,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                   ),
                                 ),
                                 const SizedBox(height: 3),
-                                Text(
-                                  song.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.72),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
+                                Marqflow(
+                                  child: Text(
+                                    song.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -945,7 +957,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Loopin Audio',
+                        'Made with love ‹𝟹',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.45),
                           fontSize: 11,

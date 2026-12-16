@@ -13,7 +13,13 @@ import '../widgets/custom_bottom_sheet.dart';
 
 class PlaylistsPage extends StatefulWidget { const PlaylistsPage({super.key}); @override State<PlaylistsPage> createState()=>_PlaylistsPageState(); }
 class _PlaylistsPageState extends State<PlaylistsPage> {
- Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
+  @override
+  void initState() {
+    super.initState();
+    context.read<LibraryBloc>().add(const LibraryRefreshed());
+  }
+
+  Future<void> _load() async { context.read<LibraryBloc>().add(const LibraryRefreshed()); }
  Future<void> _openPlaylist(Playlist playlist) async {
    final libraryBloc = context.read<LibraryBloc>();
    await Navigator.push<void>(

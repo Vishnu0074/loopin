@@ -3724,9 +3724,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                                 child: const PlaylistsPage(),
                               )
                             : BlocProvider(
-                                create: (_) =>
-                                    LibraryBloc(PlaylistService())
-                                      ..add(const LibraryRequested()),
+                                create: (_) => LibraryBloc(PlaylistService()),
                                 child: const PlaylistsPage(),
                               ),
                       ),

@@ -432,12 +432,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
     _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
       try {
-        final responses = await Future.wait([
-          _smartSearch.search(query),
-          _smartSearch.suggestions(query),
-        ]);
-        final searchPage = responses[0] as SmartSearchPage;
-        final remoteSuggestions = responses[1] as List<String>;
+        final searchPage = await _smartSearch.search(query);
         final songs = searchPage.songs.take(6).toList();
         if (!mounted || requestId != _searchRequestId) return;
 
@@ -445,23 +440,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           for (final history in historyMatches) history.toLowerCase(),
         };
         final derived = <String>[...historyMatches];
-        for (final suggestion in remoteSuggestions) {
-          final value = suggestion.trim();
-          if (value.isNotEmpty && seen.add(value.toLowerCase())) {
-            derived.add(value);
-            if (derived.length >= 4) break;
-          }
-        }
-        if (remoteSuggestions.isEmpty) {
-          for (final song in songs) {
-            for (final candidate in [song.title.trim(), song.artist.trim()]) {
-              if (candidate.isNotEmpty && seen.add(candidate.toLowerCase())) {
-                derived.add(candidate);
-                if (derived.length >= 4) break;
-              }
+        for (final song in songs) {
+          for (final candidate in [song.title.trim(), song.artist.trim()]) {
+            if (candidate.isNotEmpty && seen.add(candidate.toLowerCase())) {
+              derived.add(candidate);
+              if (derived.length >= 4) break;
             }
-            if (derived.length >= 4) break;
           }
+          if (derived.length >= 4) break;
         }
         setState(() {
           _suggestions = songs;

@@ -68,6 +68,39 @@ void main() {
       expect((afterRemove['songs'] as List).length, 1);
     });
 
+    test('persists recommendation exposure independently of listening history', () async {
+      const first = Song(
+        id: 'ytm:recommendation-1',
+        title: 'Recommended One',
+        artist: 'Artist One',
+        album: 'Album One',
+        imageUrl: 'https://example.com/one.jpg',
+        mediaUrl: 'https://example.com/one.mp3',
+      );
+      const second = Song(
+        id: 'ytm:recommendation-2',
+        title: 'Recommended Two',
+        artist: 'Artist Two',
+        imageUrl: 'https://example.com/two.jpg',
+        mediaUrl: '',
+      );
+
+      await service.recordRecommendationExposure([first, second]);
+      var exposure = await service.loadRecommendationHistory();
+      expect(exposure.map((entry) => entry['song_id']),
+          ['ytm:recommendation-1', 'ytm:recommendation-2']);
+      expect(exposure.first.containsKey('recommended_at'), isTrue);
+      expect(exposure.first.containsKey('media_url'), isFalse);
+
+      await service.recordRecommendationExposure([second]);
+      exposure = await service.loadRecommendationHistory();
+      expect(exposure.length, 2);
+      expect(exposure.first['song_id'], 'ytm:recommendation-2');
+
+      await service.clearHistoryData();
+      expect(await service.loadRecommendationHistory(), isEmpty);
+    });
+
     test('caps listening history at 30 songs with only required fields', () async {
       for (var i = 1; i <= 35; i++) {
         await service.recordListeningHistory(

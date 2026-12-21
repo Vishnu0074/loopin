@@ -236,11 +236,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 _log.warning('Smart search suggestions failed: $error');
                 return const <String>[];
               }),
-        _api
-            .searchPage(clean, limit: 6)
-            .then((value) => instantSongs = value)
+        _smartSearch
+            .search(clean)
+            .then((page) => instantSongs = page.songs.take(6).toList())
             .catchError((error) {
-              _log.warning('Instant search suggestions failed: $error');
+              _log.warning('Unified instant search failed: $error');
               return const <Song>[];
             }),
       ]);

@@ -15,6 +15,7 @@ import 'origin_island_service.dart';
 import 'debug_log_service.dart';
 import 'recommendation_service.dart';
 import 'recommendation_engine_service.dart';
+import 'local_data_service.dart';
 import 'youtube_music_service.dart';
 import '../models/audio_settings.dart';
 import 'audio_settings_service.dart';
@@ -1274,6 +1275,94 @@ class GlobalAudioService with WidgetsBindingObserver {
       _dismissedRecommendationIds.contains(song.id) ||
       _dismissedRecommendationKeys.contains(_recommendationDismissalKey(song));
 
+  String _recommendationArtistKey(String artist) =>
+      TrackNormalizer.unescapeHtml(artist)
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
+          .replaceAll(RegExp(r'\\s+'), ' ')
+          .trim();
+
+  List<Song> _buildV2RecommendationSeeds(
+    Song current,
+    List<Map<String, dynamic>> listeningHistory,
+    List<Song> likedSongs,
+  ) {
+    final seeds = <Song>[current];
+    final seenIds = <String>{current.id};
+    final seenArtists = <String>{_recommendationArtistKey(current.artist)};
+
+    final candidates = <Song>[
+      for (final entry in listeningHistory)
+        Song(
+          id: entry['song_id']?.toString() ?? '',
+          title: entry['title']?.toString() ?? '',
+          artist: entry['artist']?.toString() ?? '',
+          album: entry['album']?.toString(),
+          imageUrl: entry['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        ),
+      ...likedSongs,
+    ];
+
+    for (final candidate in candidates) {
+      if (!candidate.id.startsWith('ytm:') ||
+          candidate.id == current.id ||
+          !seenIds.add(candidate.id)) {
+        continue;
+      }
+      final artist = _recommendationArtistKey(candidate.artist);
+      if (artist.isNotEmpty && !seenArtists.add(artist)) continue;
+      seeds.add(candidate);
+      if (seeds.length >= 3) break;
+    }
+    return seeds;
+  }
+
+  List<Song> _diversifyV2Recommendations(
+    List<Song> candidates, {
+    int limit = 50,
+  }) {
+    final selected = <Song>[];
+    final deferred = <Song>[];
+    final seenIds = <String>{};
+    final seenKeys = <String>{};
+    final artistCounts = <String, int>{};
+    final albumCounts = <String, int>{};
+
+    for (final song in candidates) {
+      if (song.id.isEmpty || !seenIds.add(song.id)) continue;
+      final key = _recommendationDismissalKey(song);
+      if (!seenKeys.add(key)) continue;
+      final artist = _recommendationArtistKey(song.artist);
+      final album = _recommendationArtistKey(song.album ?? '');
+      final artistLimit = (selected.length ~/ 10 + 1) * 2;
+      final artistCrowded =
+          artist.isNotEmpty && (artistCounts[artist] ?? 0) >= artistLimit;
+      final albumCrowded =
+          album.isNotEmpty && (albumCounts[album] ?? 0) >= 2;
+      if (artistCrowded || albumCrowded) {
+        deferred.add(song);
+        continue;
+      }
+      selected.add(song);
+      if (artist.isNotEmpty) {
+        artistCounts[artist] = (artistCounts[artist] ?? 0) + 1;
+      }
+      if (album.isNotEmpty) {
+        albumCounts[album] = (albumCounts[album] ?? 0) + 1;
+      }
+      if (selected.length >= limit) break;
+    }
+
+    if (selected.length < limit) {
+      for (final song in deferred) {
+        if (selected.length >= limit) break;
+        selected.add(song);
+      }
+    }
+    return selected;
+  }
+
   int get _remainingAhead {
     final index = _currentIndex;
     if (index == null || index < 0 || index >= _queue.length) return 0;
@@ -1447,14 +1536,60 @@ class GlobalAudioService with WidgetsBindingObserver {
           final engine = RecommendationEngineService();
           await engine.initialize();
           if (engine.isV2Enabled) {
-            // Re-seed from the last queued YouTube track on later refills so
-            // each radio request can move forward instead of repeating the
-            // original seed's first batch.
-            final seed = _queue.isNotEmpty && _queue.last.id.startsWith('ytm:')
-                ? _queue.last
-                : current;
-            recommendations = await YouTubeMusicService().recommendationsFor(
-              seed,
+            final localData = LocalDataService();
+            final exposureHistory =
+                await localData.loadRecommendationHistory();
+            final listeningHistory = await localData.loadListeningHistory();
+            final likedSongs = await localData.loadLikedSongs();
+            final seeds = _buildV2RecommendationSeeds(
+              current,
+              listeningHistory,
+              likedSongs,
+            );
+            recommendations = await YouTubeMusicService()
+                .recommendationsForSeeds(seeds, limit: 50);
+
+            if (queueGeneration != _queueGeneration ||
+                !identical(_playlist, playlist)) {
+              return;
+            }
+
+            // Keep the 30-song listening history separate from the longer
+            // recommendation cooldown. Relax the exposure window when a
+            // provider returns a small pool so the queue can still recover.
+            final playedIds = listeningHistory
+                .take(20)
+                .map((entry) => entry['song_id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toSet();
+            final exposedIds = exposureHistory
+                .take(120)
+                .map((entry) => entry['song_id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toSet();
+            final activeQueueIds = _queue.map((song) => song.id).toSet();
+            bool eligible(Song song, Set<String> blockedExposure) =>
+                !playedIds.contains(song.id) &&
+                !blockedExposure.contains(song.id) &&
+                !activeQueueIds.contains(song.id) &&
+                !_wasRecommendationDismissed(song) &&
+                !TrackNormalizer.isDuplicate(song, current);
+
+            var fresh = recommendations
+                .where((song) => eligible(song, exposedIds))
+                .toList();
+            if (fresh.length < _recommendationResolvePerRequest) {
+              final relaxedExposureIds = exposureHistory
+                  .take(40)
+                  .map((entry) => entry['song_id']?.toString() ?? '')
+                  .where((id) => id.isNotEmpty)
+                  .toSet();
+              fresh = recommendations
+                  .where((song) => eligible(song, relaxedExposureIds))
+                  .toList();
+            }
+            recommendations = _diversifyV2Recommendations(
+              fresh,
               limit: 50,
             );
           } else {
@@ -1634,6 +1769,9 @@ class GlobalAudioService with WidgetsBindingObserver {
             'queue_length_after_append': _queue.length,
             'remaining_ahead_after_append': _remainingAhead,
           });
+          // Persist exposure only after a candidate has actually entered the
+          // queue. This survives app restarts without marking rejected streams.
+          await LocalDataService().recordRecommendationExposure(newlyAdded);
           if (newlyAdded.any((song) => !song.id.startsWith('ytm:'))) {
             _recommendations.recordQueueGenerated(
               newlyAdded.where((song) => !song.id.startsWith('ytm:')).toList(),

@@ -13,6 +13,7 @@ import '../services/auth_service.dart';
 import '../services/external_link_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
+import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/smart_search_service.dart';
 import '../theme/app_theme.dart';
@@ -39,6 +40,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  final _playlistService = PlaylistService();
   final _audio = GlobalAudioService();
   final _auth = AuthService();
   final _storage = AppStorage();

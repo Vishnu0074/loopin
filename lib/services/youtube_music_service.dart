@@ -258,64 +258,64 @@ class YouTubeMusicService {
       if (!usedSeeds.add(seedKey)) continue;
 
       try {
-      String seedId;
-      if (seed.id.startsWith('ytm:')) {
-        seedId = seed.id.substring('ytm:'.length);
-      } else {
-        final query = '${seed.title} ${seed.artist}'.trim();
-        if (query.isEmpty) continue;
-        final searchResponse = await _request('search', {
+        String seedId;
+        if (seed.id.startsWith('ytm:')) {
+          seedId = seed.id.substring('ytm:'.length);
+        } else {
+          final query = '${seed.title} ${seed.artist}'.trim();
+          if (query.isEmpty) continue;
+          final searchResponse = await _request('search', {
+            ..._contextBody(),
+            'query': query,
+            'params': 'EgWKAQIIAWoMEA4QChADEAQQCRAF',
+          });
+          final searchItems = _searchSongs(searchResponse);
+          if (searchItems.isEmpty) continue;
+          seedId = _bestSeed(searchItems, seed)['videoId']!;
+        }
+        if (seedId.isEmpty) continue;
+
+        final nextResponse = await _request('next', {
           ..._contextBody(),
-          'query': query,
-          'params': 'EgWKAQIIAWoMEA4QChADEAQQCRAF',
+          'videoId': seedId,
+          'playlistId': 'RDAMVM$seedId',
+          'enablePersistentPlaylistPanel': true,
+          'isAudioOnly': true,
+          'tunerSettingValue': 'AUTOMIX_SETTING_NORMAL',
+          'params': 'wAEB',
         });
-        final searchItems = _searchSongs(searchResponse);
-        if (searchItems.isEmpty) continue;
-        seedId = _bestSeed(searchItems, seed)['videoId']!;
-      }
-      if (seedId.isEmpty) continue;
 
-      final nextResponse = await _request('next', {
-        ..._contextBody(),
-        'videoId': seedId,
-        'playlistId': 'RDAMVM$seedId',
-        'enablePersistentPlaylistPanel': true,
-        'isAudioOnly': true,
-        'tunerSettingValue': 'AUTOMIX_SETTING_NORMAL',
-        'params': 'wAEB',
-      });
-
-      final seen = <String>{seedId};
-      final songs = <Song>[];
-      for (final wrapper in _mapsWithKey(
-        nextResponse,
-        'playlistPanelVideoRenderer',
-      )) {
-        final rawRenderer = wrapper['playlistPanelVideoRenderer'];
-        if (rawRenderer is! Map) continue;
-        final renderer = Map<String, dynamic>.from(rawRenderer);
-        final videoId = _string(renderer['videoId']);
-        if (videoId.isEmpty || !seen.add(videoId)) continue;
-        final title = _rendererText(renderer['title']);
-        if (title.isEmpty) continue;
-        final artist = _runsText(renderer['longBylineText']).isNotEmpty
-            ? _runsText(renderer['longBylineText'])
-            : _runsText(renderer['shortBylineText']);
-        songs.add(Song(
-          id: 'ytm:$videoId',
-          title: title,
-          artist: artist.isEmpty ? 'Unknown Artist' : artist,
-          album: null,
-          imageUrl: _thumbnailUrl(renderer['thumbnail']),
-          mediaUrl: '',
-          durationSeconds: _parseDuration(
-            _rendererText(renderer['lengthText']),
-          ),
-          language: null,
-          genre: 'YouTube Music',
-        ));
-      }
-      if (songs.isNotEmpty) radioBatches.add(songs);
+        final seen = <String>{seedId};
+        final songs = <Song>[];
+        for (final wrapper in _mapsWithKey(
+          nextResponse,
+          'playlistPanelVideoRenderer',
+        )) {
+          final rawRenderer = wrapper['playlistPanelVideoRenderer'];
+          if (rawRenderer is! Map) continue;
+          final renderer = Map<String, dynamic>.from(rawRenderer);
+          final videoId = _string(renderer['videoId']);
+          if (videoId.isEmpty || !seen.add(videoId)) continue;
+          final title = _rendererText(renderer['title']);
+          if (title.isEmpty) continue;
+          final artist = _runsText(renderer['longBylineText']).isNotEmpty
+              ? _runsText(renderer['longBylineText'])
+              : _runsText(renderer['shortBylineText']);
+          songs.add(Song(
+            id: 'ytm:$videoId',
+            title: title,
+            artist: artist.isEmpty ? 'Unknown Artist' : artist,
+            album: null,
+            imageUrl: _thumbnailUrl(renderer['thumbnail']),
+            mediaUrl: '',
+            durationSeconds: _parseDuration(
+              _rendererText(renderer['lengthText']),
+            ),
+            language: null,
+            genre: 'YouTube Music',
+          ));
+        }
+        if (songs.isNotEmpty) radioBatches.add(songs);
       } catch (error) {
         _log.warning('YouTube Music radio seed failed for ${seed.title}: $error');
       }
@@ -337,7 +337,8 @@ class YouTubeMusicService {
           if (combined.length >= limit) break;
         }
       }
-      if (!addedAtOffset && radioBatches.every((batch) => offset >= batch.length)) {
+      if (!addedAtOffset &&
+          radioBatches.every((batch) => offset >= batch.length)) {
         break;
       }
       offset++;

@@ -18,6 +18,7 @@ import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
 import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
+import '../services/smart_search_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
@@ -48,6 +49,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _storage = AppStorage();
   final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
+  final MusicSearchProvider _smartSearch = SmartSearchService();
   static const _searchHistoryKey = 'home_search_history';
   static const _homeStatsCacheKey = 'home_cached_stats_v1';
   static const _homePreferencesCacheKey = 'home_cached_preferences_v1';
@@ -430,20 +432,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
     _searchDebounce = Timer(const Duration(milliseconds: 280), () async {
       try {
-        final songs = await MonochromeApi().searchPage(query, limit: 6);
+        final responses = await Future.wait([
+          _smartSearch.search(query),
+          _smartSearch.suggestions(query),
+        ]);
+        final searchPage = responses[0] as SmartSearchPage;
+        final remoteSuggestions = responses[1] as List<String>;
+        final songs = searchPage.songs.take(6).toList();
         if (!mounted || requestId != _searchRequestId) return;
-        final seen = <String>{for (final h in historyMatches) h.toLowerCase()};
+
+        final seen = <String>{
+          for (final history in historyMatches) history.toLowerCase(),
+        };
         final derived = <String>[...historyMatches];
-        for (final song in songs) {
-          for (final candidate in [song.title.trim(), song.artist.trim()]) {
-            if (candidate.isEmpty) continue;
-            final key = candidate.toLowerCase();
-            if (seen.add(key)) {
-              derived.add(candidate);
-              if (derived.length >= 4) break;
-            }
+        for (final suggestion in remoteSuggestions) {
+          final value = suggestion.trim();
+          if (value.isNotEmpty && seen.add(value.toLowerCase())) {
+            derived.add(value);
+            if (derived.length >= 4) break;
           }
-          if (derived.length >= 4) break;
+        }
+        if (remoteSuggestions.isEmpty) {
+          for (final song in songs) {
+            for (final candidate in [song.title.trim(), song.artist.trim()]) {
+              if (candidate.isNotEmpty && seen.add(candidate.toLowerCase())) {
+                derived.add(candidate);
+                if (derived.length >= 4) break;
+              }
+            }
+            if (derived.length >= 4) break;
+          }
         }
         setState(() {
           _suggestions = songs;

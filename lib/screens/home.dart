@@ -3,11 +3,8 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 
-import '../bloc/library_bloc.dart';
-import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/app_storage.dart';
 import '../services/app_update_service.dart';
@@ -16,7 +13,6 @@ import '../services/auth_service.dart';
 import '../services/external_link_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/monochrome_api.dart';
-import '../services/playlist_service.dart';
 import '../services/recommendation_service.dart';
 import '../services/smart_search_service.dart';
 import '../theme/app_theme.dart';
@@ -28,7 +24,6 @@ import 'listening_history_page.dart';
 import 'discover_page.dart';
 import 'category_grid_page.dart';
 import 'library_page.dart';
-import 'playlists_page.dart';
 import 'settings_page.dart';
 import 'sync_page.dart';
 import 'loopin_pool_page.dart';
@@ -47,7 +42,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _audio = GlobalAudioService();
   final _auth = AuthService();
   final _storage = AppStorage();
-  final _playlistService = PlaylistService();
   final _recommendations = RecommendationService();
   final MusicSearchProvider _smartSearch = SmartSearchService();
   static const _searchHistoryKey = 'home_search_history';
@@ -61,9 +55,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Map<String, dynamic> _stats = const {};
   bool _statsLoading = false;
   DateTime? _statsLoadedAt;
-  List<Playlist> _publicPlaylists = const [];
-  bool _publicPlaylistsLoading = false;
-  bool _publicPlaylistsLoaded = false;
   String? _loadingHeroCard;
 
   bool _isSearchOpen = false;
@@ -91,62 +82,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final initial = widget.initialPreferences;
     if (initial != null) _applyPreferences(initial);
     unawaited(_loadStats(force: true));
-    unawaited(_loadPublicPlaylists());
     if (!skipPreferences) unawaited(_loadPreferredArtists());
-  }
-
-  Future<void> _loadPublicPlaylists() async {
-    if (_publicPlaylistsLoading) return;
-    if (mounted) {
-      setState(() => _publicPlaylistsLoading = true);
-    } else {
-      _publicPlaylistsLoading = true;
-    }
-    try {
-      final list = await _playlistService.publicList();
-      if (mounted) {
-        setState(() {
-          _publicPlaylists = list.take(3).toList();
-          _publicPlaylistsLoaded = true;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _publicPlaylistsLoaded = true);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _publicPlaylistsLoading = false);
-      } else {
-        _publicPlaylistsLoading = false;
-      }
-    }
-  }
-
-  void _openPlaylistsPage() {
-    final libraryBloc = context.read<LibraryBloc>();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BlocProvider.value(
-          value: libraryBloc,
-          child: const PlaylistsPage(),
-        ),
-      ),
-    );
-  }
-
-  void _openPublicPlaylist(Playlist playlist) {
-    final libraryBloc = context.read<LibraryBloc>();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BlocProvider.value(
-          value: libraryBloc,
-          child: PlaylistDetailPage(playlist: playlist),
-        ),
-      ),
-    );
   }
 
   Future<void> _restoreHomepageCache() async {
@@ -182,7 +118,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Revalidate stale homepage data quietly; cached content stays visible.
       unawaited(_loadStats(force: true));
       unawaited(_loadPreferredArtists());
-      unawaited(_loadPublicPlaylists());
     }
   }
 
@@ -632,7 +567,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   onRefresh: () => Future.wait([
                     _loadStats(force: true),
                     _loadPreferredArtists(),
-                    _loadPublicPlaylists(),
                   ]),
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -685,10 +619,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       //   child: _sectionTitle(
                       //     'Public playlists',
                       //     'See all',
-                      //     _openPlaylistsPage,
                       //   ),
                       // ),
-                      // SliverToBoxAdapter(child: _publicPlaylistsSection()),
                       SliverToBoxAdapter(
                         child: _sectionTitle(
                           _preferredArtists.isNotEmpty
@@ -2623,184 +2555,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const LibraryPage()),
-    );
-  }
-
-  Widget _publicPlaylistsSection() {
-    final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 900;
-    final hPad = isDesktop ? 32.0 : 20.0;
-    final palette = context.palette;
-
-    if (!_publicPlaylistsLoaded && !_publicPlaylistsLoading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_publicPlaylistsLoaded && !_publicPlaylistsLoading) {
-          unawaited(_loadPublicPlaylists());
-        }
-      });
-    }
-
-    if (_publicPlaylistsLoading && _publicPlaylists.isEmpty) {
-      return Padding(
-        padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
-        child: Column(
-          children: List.generate(
-            3,
-            (_) => Container(
-              height: 72,
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: palette.divider),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // if (_publicPlaylists.isEmpty) {
-    //   return Padding(
-    //     padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
-    //     child: Material(
-    //       color: Colors.transparent,
-    //       child: InkWell(
-    //         borderRadius: BorderRadius.circular(16),
-    //         onTap: _openPlaylistsPage,
-    //         child: Ink(
-    //           padding: const EdgeInsets.all(16),
-    //           decoration: BoxDecoration(
-    //             color: palette.surface,
-    //             borderRadius: BorderRadius.circular(16),
-    //             border: Border.all(color: palette.divider),
-    //           ),
-    //           child: Row(
-    //             children: [
-    //               _publicPlaylistFallback(palette),
-    //               const SizedBox(width: 12),
-    //               Expanded(
-    //                 child: Column(
-    //                   crossAxisAlignment: CrossAxisAlignment.start,
-    //                   children: [
-    //                     Text(
-    //                       'No public playlists yet',
-    //                       style: TextStyle(
-    //                         color: palette.text,
-    //                         fontSize: 14.5,
-    //                         fontWeight: FontWeight.w700,
-    //                       ),
-    //                     ),
-    //                     const SizedBox(height: 2),
-    //                     Text(
-    //                       'Explore or share playlists with the community.',
-    //                       style: TextStyle(
-    //                         color: palette.muted,
-    //                         fontSize: 12.5,
-    //                       ),
-    //                     ),
-    //                   ],
-    //                 ),
-    //               ),
-    //               Icon(Icons.chevron_right_rounded, color: palette.muted),
-    //             ],
-    //           ),
-    //         ),
-    //       ),
-    //     ),
-    //   );
-    // }
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 16),
-      child: Column(
-        children: _publicPlaylists.take(3).map((p) {
-          final songLabel = p.songCount == 1
-              ? '1 song'
-              : '${p.songCount} songs';
-          final ownerLabel = (p.owner != null && p.owner!.isNotEmpty)
-              ? ' · by ${p.owner}'
-              : '';
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => _openPublicPlaylist(p),
-                child: Ink(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: palette.divider),
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: p.imageUrl != null && p.imageUrl!.isNotEmpty
-                            ? Image.network(
-                                p.imageUrl!,
-                                width: 52,
-                                height: 52,
-                                cacheWidth: 120,
-                                cacheHeight: 120,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    _publicPlaylistFallback(palette),
-                              )
-                            : _publicPlaylistFallback(palette),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.text,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '$songLabel$ownerLabel',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.muted,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.chevron_right_rounded, color: palette.muted),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _publicPlaylistFallback(dynamic palette) {
-    return Container(
-      width: 52,
-      height: 52,
-      color: palette.surfaceElevated,
-      child: Icon(Icons.public_rounded, color: palette.accent, size: 22),
     );
   }
 

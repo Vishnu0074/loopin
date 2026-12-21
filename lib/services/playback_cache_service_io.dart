@@ -182,9 +182,7 @@ class PlaybackCacheService {
     final directory = _directory;
     if (directory == null) return null;
     var url = _httpUrl(song.mediaUrl);
-    if (url == null) {
-      url = _httpUrl(await refreshUrl(song));
-    }
+    url ??= _httpUrl(await refreshUrl(song));
     if (url == null) return null;
 
     final first = await _writeUrl(token: token, song: song, url: url);

@@ -124,10 +124,12 @@ class _AdminPageState extends State<AdminPage>
         'max_users': value,
       });
       if (mounted)
+        {
         setState(() {
           maxUsers = response['max_users'] ?? value;
           totalUsers = response['total_users'] ?? totalUsers;
         });
+      }
     } catch (e) {
       if (mounted) LoopinSnackBar.show(context, e.toString());
     }

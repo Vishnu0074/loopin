@@ -80,6 +80,7 @@ void main() {
     expect(requestedPaths, contains('/youtubei/v1/next'));
     expect(recommendations, hasLength(1));
     expect(recommendations.single.id, 'ytm:recommended-video');
+  });
 
   test('combines and interleaves radio results from multiple YouTube seeds', () async {
     final requestedSeeds = <String>[];
@@ -133,8 +134,9 @@ void main() {
     );
 
     expect(requestedSeeds, ['seed-one', 'seed-two']);
-    expect(recommendations.map((song) => song.id),
-        ['ytm:from-seed-one', 'ytm:from-seed-two']);
-  });
+    expect(
+      recommendations.map((song) => song.id),
+      ['ytm:from-seed-one', 'ytm:from-seed-two'],
+    );
   });
 }

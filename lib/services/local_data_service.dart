@@ -48,6 +48,9 @@ class LocalDataService {
   static const String playlistsKey = 'loopin_local_playlists_v1';
   static const String publicPlaylistsKey = 'loopin_local_public_playlists_v1';
   static const String listeningHistoryKey = 'loopin_local_listening_history_v1';
+  static const int maxRecommendationHistoryItems = 200;
+  static const String recommendationHistoryKey =
+      'loopin_local_recommendation_history_v1';
   static const String downloadedSongsKey = 'loopin_downloaded_songs_v1';
 
   // Existing cache keys used by Home, RecentListeningSection, and StatsService.
@@ -474,6 +477,54 @@ class LocalDataService {
     );
   }
 
+  /// Recommendation exposure is tracked separately from the visible 30-song
+  /// listening history so a newly generated radio queue does not repeat across
+  /// app launches. Entries contain metadata only; stream URLs are never stored.
+  Future<List<Map<String, dynamic>>> loadRecommendationHistory() async {
+    try {
+      final raw = await _storage.read(key: recommendationHistoryKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .take(maxRecommendationHistoryItems)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> recordRecommendationExposure(Iterable<Song> songs) async {
+    final additions = songs
+        .where((song) => song.id.trim().isNotEmpty)
+        .toList();
+    if (additions.isEmpty) return;
+
+    final current = await loadRecommendationHistory();
+    final addedIds = additions.map((song) => song.id).toSet();
+    final now = DateTime.now().toIso8601String();
+    final updated = <Map<String, dynamic>>[
+      for (final song in additions)
+        {
+          'song_id': song.id,
+          'title': song.title,
+          'artist': song.artist,
+          if (song.album != null && song.album!.isNotEmpty)
+            'album': song.album,
+          'recommended_at': now,
+        },
+      ...current.where(
+        (entry) => !addedIds.contains(entry['song_id']?.toString()),
+      ),
+    ];
+    await _storage.write(
+      key: recommendationHistoryKey,
+      value: jsonEncode(updated.take(maxRecommendationHistoryItems).toList()),
+    );
+  }
+
   Future<void> cacheListeningHistory(List<Map<String, dynamic>> rows) async {
     final seen = <String>{};
     final compact = <Map<String, dynamic>>[];
@@ -567,7 +618,11 @@ class LocalDataService {
       _playbackCache.cachedBytes(),
       _downloadedSongsStats(),
       _sumKeyBytes([likedSongsKey, playlistsKey, publicPlaylistsKey]),
-      _sumKeyBytes([listeningHistoryKey, homeRecentHistoryKey]),
+      _sumKeyBytes([
+        listeningHistoryKey,
+        homeRecentHistoryKey,
+        recommendationHistoryKey,
+      ]),
       _sumKeyBytes([
         homeStatsCacheKey,
         homePreferencesCacheKey,
@@ -612,6 +667,7 @@ class LocalDataService {
     await Future.wait([
       _storage.delete(key: listeningHistoryKey),
       _storage.delete(key: homeRecentHistoryKey),
+      _storage.delete(key: recommendationHistoryKey),
     ]);
   }
 

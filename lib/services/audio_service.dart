@@ -1278,8 +1278,8 @@ class GlobalAudioService with WidgetsBindingObserver {
   String _recommendationArtistKey(String artist) =>
       TrackNormalizer.unescapeHtml(artist)
           .toLowerCase()
-          .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
-          .replaceAll(RegExp(r'\\s+'), ' ')
+          .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
 
   List<Song> _buildV2RecommendationSeeds(
@@ -1562,6 +1562,11 @@ class GlobalAudioService with WidgetsBindingObserver {
                 .map((entry) => entry['song_id']?.toString() ?? '')
                 .where((id) => id.isNotEmpty)
                 .toSet();
+            final relaxedPlayedIds = listeningHistory
+                .take(8)
+                .map((entry) => entry['song_id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toSet();
             final exposedIds = exposureHistory
                 .take(120)
                 .map((entry) => entry['song_id']?.toString() ?? '')
@@ -1587,6 +1592,20 @@ class GlobalAudioService with WidgetsBindingObserver {
               fresh = recommendations
                   .where((song) => eligible(song, relaxedExposureIds))
                   .toList();
+            }
+            if (fresh.length < _recommendationResolvePerRequest) {
+              final lastChanceExposureIds = exposureHistory
+                  .take(10)
+                  .map((entry) => entry['song_id']?.toString() ?? '')
+                  .where((id) => id.isNotEmpty)
+                  .toSet();
+              fresh = recommendations.where((song) {
+                return !relaxedPlayedIds.contains(song.id) &&
+                    !lastChanceExposureIds.contains(song.id) &&
+                    !activeQueueIds.contains(song.id) &&
+                    !_wasRecommendationDismissed(song) &&
+                    !TrackNormalizer.isDuplicate(song, current);
+              }).toList();
             }
             recommendations = _diversifyV2Recommendations(
               fresh,

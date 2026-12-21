@@ -78,7 +78,7 @@ class SmartSearchService implements MusicSearchProvider {
       entities: discovery?.entities ?? const [],
       videoIdsBySongId: ranked.videoIdsBySongId,
       continuationToken: discovery?.continuationToken,
-      usedFallback: usedFallback,
+      usedFallback: usedFallback || ranked.usedFallback,
     );
   }
 
@@ -198,8 +198,15 @@ class SmartSearchService implements MusicSearchProvider {
       songs.add(playable);
       videoIds[playable.id] = track.id.substring('ytm:'.length);
     }
-    songs.addAll(unmatched);
-    return _RankedTracks(songs, videoIds);
+    // Keep YouTube Music's ordering and result set authoritative whenever
+    // at least one discovery track can be mapped to a playable catalog song.
+    // Appending the rest of the catalog here makes a successful YouTube search
+    // look like a catalog (JioSaavn/Monochrome) search again.
+    final usedFallback = songs.isEmpty;
+    if (usedFallback) {
+      songs.addAll(unmatched);
+    }
+    return _RankedTracks(songs, videoIds, usedFallback: usedFallback);
   }
 
   int _matchScore(Song discovery, Song catalog) {
@@ -236,10 +243,15 @@ class SmartSearchService implements MusicSearchProvider {
 }
 
 class _RankedTracks {
-  const _RankedTracks(this.songs, this.videoIdsBySongId);
+  const _RankedTracks(
+    this.songs,
+    this.videoIdsBySongId, {
+    required this.usedFallback,
+  });
 
   final List<Song> songs;
   final Map<String, String> videoIdsBySongId;
+  final bool usedFallback;
 }
 
 extension<T> on Iterable<T> {

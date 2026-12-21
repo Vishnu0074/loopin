@@ -257,6 +257,7 @@ class YouTubeMusicService {
           : '${_normalize(seed.title)}|${_normalize(seed.artist)}';
       if (!usedSeeds.add(seedKey)) continue;
 
+      try {
       String seedId;
       if (seed.id.startsWith('ytm:')) {
         seedId = seed.id.substring('ytm:'.length);
@@ -315,6 +316,9 @@ class YouTubeMusicService {
         ));
       }
       if (songs.isNotEmpty) radioBatches.add(songs);
+      } catch (error) {
+        _log.warning('YouTube Music radio seed failed for ${seed.title}: $error');
+      }
     }
 
     // Interleave the radio batches instead of letting the first seed dominate

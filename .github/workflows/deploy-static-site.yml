@@ -1,4 +1,4 @@
-name: Deploy static website to GitHub Pages
+name: Deploy Loopin landing page to GitHub Pages
 
 on:
   push:
@@ -10,6 +10,11 @@ on:
       - "script.js"
       - "robots.txt"
       - "sitemap.xml"
+      - "assets/2026-10-05_11-29-05.png"
+      - "assets/vinyl.svg"
+      - "assets/music-waves.svg"
+      - "assets/music-tunnel.svg"
+      - "Loopin_Artists/**"
       - ".github/workflows/deploy-static-site.yml"
   workflow_dispatch:
 
@@ -31,8 +36,10 @@ jobs:
 
       - name: Prepare static website
         run: |
-          mkdir -p _site
+          mkdir -p _site/assets _site/Loopin_Artists
           cp index.html styles.css script.js robots.txt sitemap.xml _site/
+          cp assets/2026-10-05_11-29-05.png assets/vinyl.svg assets/music-waves.svg assets/music-tunnel.svg _site/assets/
+          cp Loopin_Artists/* _site/Loopin_Artists/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

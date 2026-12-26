@@ -715,3 +715,24 @@ button:disabled {
 @media(prefers-reduced-motion:reduce){
   .cursor{display:none}
 }
+
+
+/* Loopin first-visit disclaimer */
+body.disclaimer-open{overflow:hidden}
+.disclaimer-overlay{position:fixed;z-index:3000;inset:0;display:grid;place-items:center;padding:22px;background:rgba(2,2,4,.72);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow-y:auto}
+.disclaimer-overlay[hidden]{display:none}
+.disclaimer-card{width:min(100%,560px);max-height:min(88svh,780px);overflow-y:auto;padding:clamp(26px,5vw,46px);border:1px solid #ff07596b;border-radius:24px;background:linear-gradient(145deg,rgba(28,7,16,.88),rgba(8,8,10,.82) 66%);box-shadow:0 28px 100px #000b,inset 0 1px #ff668f20;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.disclaimer-kicker{color:var(--pink-soft);font:9px var(--mono);letter-spacing:2px}
+.disclaimer-card h2{margin:22px 0 24px;color:var(--text);font:400 clamp(48px,9vw,76px)/.83 var(--serif);letter-spacing:0}
+.disclaimer-card h2 em{color:var(--pink);font-style:normal}
+.disclaimer-copy{display:grid;gap:13px;color:#b5aeb2;font-size:12px;line-height:1.8}
+.disclaimer-copy p{margin:0}
+.disclaimer-copy strong{color:#f3eaf0;font-weight:600}
+.disclaimer-download{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:28px;padding:15px 18px;border:1px solid var(--pink);border-radius:999px;background:var(--pink);color:#080608;font:10px var(--mono);letter-spacing:.3px;transition:transform .2s,box-shadow .2s}
+.disclaimer-download:hover{transform:translateY(-2px);box-shadow:0 12px 32px #ff075944}
+.disclaimer-download span{font-size:15px}
+.disclaimer-continue{width:100%;margin-top:11px;padding:14px 18px;border:1px solid #6b4655;border-radius:999px;background:#ffffff08;color:#eee6eb;font:10px var(--mono);cursor:pointer;transition:border-color .2s,background .2s}
+.disclaimer-continue:hover,.disclaimer-continue:focus-visible{border-color:var(--pink-soft);background:#ff075914;outline:none}
+.disclaimer-footnote{margin:19px 0 0;color:#71676d;text-align:center;font:8px var(--mono);letter-spacing:.5px}
+@media(max-width:520px){.disclaimer-overlay{padding:14px}.disclaimer-card{padding:25px 21px;border-radius:20px}.disclaimer-card h2{margin:19px 0 21px}.disclaimer-copy{font-size:11px;line-height:1.75}}
+@media(prefers-reduced-motion:reduce){.disclaimer-download,.disclaimer-continue{transition:none}}

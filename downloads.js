@@ -47,3 +47,25 @@
   }
   load();
 })();
+
+// First-visit product disclaimer.
+(()=>{
+  const modal=document.getElementById('disclaimerModal');
+  const continueButton=document.getElementById('disclaimerContinue');
+  if(!modal||!continueButton)return;
+  const storageKey='loopin_disclaimer_ack_v1';
+  let acknowledged=false;
+  try{acknowledged=localStorage.getItem(storageKey)==='1'}catch{}
+  if(acknowledged)return;
+  modal.hidden=false;
+  document.body.classList.add('disclaimer-open');
+  continueButton.focus({preventScroll:true});
+  const close=()=>{
+    modal.hidden=true;
+    document.body.classList.remove('disclaimer-open');
+    try{localStorage.setItem(storageKey,'1')}catch{}
+  };
+  continueButton.addEventListener('click',close,{once:true});
+  modal.addEventListener('click',event=>{if(event.target===modal)close()});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.hidden)close()});
+})();

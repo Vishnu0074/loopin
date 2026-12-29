@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 import '../models/song.dart';
+import 'app_storage.dart';
 import 'debug_log_service.dart';
 import 'auth_service.dart';
 import 'local_data_service.dart';
@@ -16,9 +19,14 @@ bool _isBlockedRecommendationAlbum(String? album) =>
 
 class RecommendationService {
   static final RecommendationService _instance = RecommendationService._internal();
+  static const _mixPreloadedKey = 'loopin_mix_preloaded_song_v1';
+  static const _mixRecentIdsKey = 'loopin_mix_recent_ids_v1';
+  static const _comebackPoolKey = 'loopin_comeback_song_pool';
   final AuthService _backend = AuthService();
   final ServiceConfigService _services = ServiceConfigService();
+  final AppStorage _storage = AppStorage();
   final Set<String> _likedIds = {};
+  Song? _preloadedMixSong;
 
   factory RecommendationService() => _instance;
   RecommendationService._internal();
@@ -75,11 +83,152 @@ class RecommendationService {
     endpoint: '/recommendations/discover/',
   );
 
-  Future<List<Song>> loadPersonalMix({int limit = 25}) => buildRecommendations(
-    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
-    limit: limit,
-    endpoint: '/recommendations/mix/',
-  );
+  Future<List<Song>> _localMixCandidates() async {
+    final seen = <String>{};
+    final candidates = <Song>[];
+
+    void addCandidate(Song s) {
+      if (s.id.trim().isEmpty ||
+          s.title.trim().isEmpty ||
+          _isBlockedRecommendationAlbum(s.album)) {
+        return;
+      }
+      if (seen.add(s.id)) {
+        candidates.add(s);
+      }
+    }
+
+    try {
+      final raw = await _storage.read(key: _comebackPoolKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded.whereType<Map>()) {
+            addCandidate(Song.fromJson(Map<String, dynamic>.from(item)));
+          }
+        }
+      }
+    } catch (_) {}
+
+    for (final s in await LocalDataService().loadLikedSongs()) {
+      addCandidate(s);
+    }
+    for (final row in await LocalDataService().loadListeningHistory()) {
+      addCandidate(
+        Song(
+          id: row['song_id']?.toString() ?? '',
+          title: row['title']?.toString() ?? '',
+          artist: row['artist']?.toString() ?? 'Unknown Artist',
+          album: row['album']?.toString(),
+          imageUrl: row['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        ),
+      );
+    }
+    return candidates;
+  }
+
+  Future<Song?> preloadLoopinMixSong({bool forceRotate = false}) async {
+    if (!forceRotate && _preloadedMixSong != null) {
+      return _preloadedMixSong;
+    }
+    if (!forceRotate) {
+      try {
+        final raw = await _storage.read(key: _mixPreloadedKey);
+        if (raw != null && raw.isNotEmpty) {
+          final song = Song.fromJson(
+            Map<String, dynamic>.from(jsonDecode(raw) as Map),
+          );
+          if (song.id.isNotEmpty && song.title.isNotEmpty) {
+            _preloadedMixSong = song;
+            return song;
+          }
+        }
+      } catch (_) {}
+    }
+
+    final candidates = await _localMixCandidates();
+    if (candidates.isEmpty) {
+      _preloadedMixSong = null;
+      return null;
+    }
+
+    var recentIds = <String>[];
+    try {
+      final rawRecent = await _storage.read(key: _mixRecentIdsKey);
+      if (rawRecent != null && rawRecent.isNotEmpty) {
+        final decoded = jsonDecode(rawRecent);
+        if (decoded is List) {
+          recentIds = decoded.map((e) => e.toString()).toList();
+        }
+      }
+    } catch (_) {}
+
+    final recentSet = recentIds.toSet();
+    final fresh = candidates.where((s) => !recentSet.contains(s.id)).toList();
+    final pool = fresh.isNotEmpty ? fresh : candidates;
+    final picked = pool[Random().nextInt(pool.length)];
+    _preloadedMixSong = picked;
+    try {
+      await _storage.write(
+        key: _mixPreloadedKey,
+        value: jsonEncode(picked.toJson()),
+      );
+    } catch (_) {}
+    return picked;
+  }
+
+  Future<Song?> consumeAndRotateLoopinMixSong() async {
+    final chosen = await preloadLoopinMixSong();
+    if (chosen == null) return null;
+
+    var recentIds = <String>[];
+    try {
+      final rawRecent = await _storage.read(key: _mixRecentIdsKey);
+      if (rawRecent != null && rawRecent.isNotEmpty) {
+        final decoded = jsonDecode(rawRecent);
+        if (decoded is List) {
+          recentIds = decoded.map((e) => e.toString()).toList();
+        }
+      }
+    } catch (_) {}
+
+    recentIds = [
+      chosen.id,
+      ...recentIds.where((id) => id != chosen.id),
+    ].take(10).toList();
+
+    _preloadedMixSong = null;
+    try {
+      await _storage.write(
+        key: _mixRecentIdsKey,
+        value: jsonEncode(recentIds),
+      );
+      await _storage.delete(key: _mixPreloadedKey);
+    } catch (_) {}
+
+    // Preload the next distinct song for the following Loopin Mix tap.
+    unawaited(preloadLoopinMixSong(forceRotate: true));
+    return chosen;
+  }
+
+  Future<List<Song>> loadPersonalMix({int limit = 25}) async {
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      final song = await consumeAndRotateLoopinMixSong();
+      return song == null ? const [] : [song];
+    }
+    try {
+      return await buildRecommendations(
+        const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
+        limit: limit,
+        endpoint: '/recommendations/mix/',
+      );
+    } catch (_) {
+      final song = await consumeAndRotateLoopinMixSong();
+      return song == null ? const [] : [song];
+    }
+  }
 
   Future<List<Song>> loadRepeatPlaylist({int limit = 25}) => buildRecommendations(
     const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),

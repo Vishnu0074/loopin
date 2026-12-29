@@ -84,6 +84,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final initial = widget.initialPreferences;
     if (initial != null) _applyPreferences(initial);
     unawaited(_loadStats(force: true));
+    unawaited(_recommendations.preloadLoopinMixSong());
     if (!skipPreferences) unawaited(_loadPreferredArtists());
   }
 
@@ -2004,6 +2005,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _playLoopinMix() async {
+    if (_loadingHeroCard != null) return;
+    setState(() => _loadingHeroCard = 'mix');
+    try {
+      final song = await _recommendations.consumeAndRotateLoopinMixSong();
+      if (!mounted) return;
+      if (song == null) {
+        CustomSnackBar.show(
+          context,
+          message: 'Play a few tracks first to build your Loopin Mix.',
+        );
+        return;
+      }
+      await _play(song, [song]);
+    } catch (error) {
+      if (!mounted) return;
+      CustomSnackBar.show(
+        context,
+        message: 'Could not load Loopin Mix: $error',
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _loadingHeroCard = null);
+    }
+  }
+
   Future<void> _playCollectionCard({
     required String cardKey,
     required Future<List<Song>> Function() loader,
@@ -2049,11 +2076,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           AppColors.accent.withValues(alpha: 0.24),
           AppColors.surfaceElevated,
         ],
-        onTap: () => _playCollectionCard(
-          cardKey: 'mix',
-          loader: () => _recommendations.loadPersonalMix(limit: 25),
-          emptyMessage: 'Play a few tracks first to build your Loopin Mix.',
-        ),
+        onTap: () => _playLoopinMix(),
       ),
       _heroActionCard(
         cardKey: 'repeat',

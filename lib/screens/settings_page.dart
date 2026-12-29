@@ -17,6 +17,7 @@ import 'debug_console_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
 import 'storage_page.dart';
+import 'top_supporters_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -297,7 +298,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     palette,
                     icon: Icons.favorite_outline_rounded,
                     accented: true,
-                    title: 'Contribute to the developer',
+                    title: 'Thanks for loopin! 🩷',
                     subtitle: 'Support Loopin via UPI',
                     onTap: () {
                       final upiUri = Uri(
@@ -312,6 +313,19 @@ class _SettingsPageState extends State<SettingsPage> {
                       );
                       ExternalLinkService.open(context, upiUri.toString());
                     },
+                  ),
+                  _divider(palette),
+                  _navTile(
+                    palette,
+                    icon: Icons.volunteer_activism_outlined,
+                    title: 'Top supporters',
+                    subtitle: 'View people supporting Loopin',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TopSupportersPage(),
+                      ),
+                    ),
                   ),
                 ],
               ),

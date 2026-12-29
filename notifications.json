@@ -1,0 +1,18 @@
+{
+  "notifications": [
+    {
+      "id": "loopin-welcome-1",
+      "title": "New music waiting on Loopin",
+      "subtitle": "Tap to start listening",
+      "details": "Your personalized Loopin Mix is ready. Tap to jump right back into your music.",
+      "scheduled_at": "2026-12-30T18:00:00+05:30",
+      "song": {
+        "id": "",
+        "title": "",
+        "artist": "",
+        "album": "",
+        "image_url": ""
+      }
+    }
+  ]
+}

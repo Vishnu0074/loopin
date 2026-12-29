@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:loopin/screens/music_preferences_page.dart';
 
 import '../services/auth_service.dart';
+import '../services/external_link_service.dart';
 import '../services/local_data_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
@@ -290,6 +291,27 @@ class _SettingsPageState extends State<SettingsPage> {
                       context,
                       MaterialPageRoute(builder: (_) => const AboutPage()),
                     ),
+                  ),
+                  _divider(palette),
+                  _navTile(
+                    palette,
+                    icon: Icons.favorite_outline_rounded,
+                    accented: true,
+                    title: 'Contribute to the developer',
+                    subtitle: 'Support Loopin via UPI',
+                    onTap: () {
+                      final upiUri = Uri(
+                        scheme: 'upi',
+                        host: 'pay',
+                        queryParameters: const {
+                          'pa': 'vishnusajan72@oksbi',
+                          'pn': 'Vishnu Sajan',
+                          'tn': 'Thanks for Loopin! 🩷',
+                          'cu': 'INR',
+                        },
+                      );
+                      ExternalLinkService.open(context, upiUri.toString());
+                    },
                   ),
                 ],
               ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:lottie/lottie.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -16,6 +17,7 @@ import '../services/monochrome_api.dart';
 import '../services/realtime_player_service.dart';
 import '../services/track_normalizer.dart';
 import '../services/youtube_music_service.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/loopin_snackbar.dart';
 
@@ -1304,14 +1306,161 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  // Toggle to false when the backend Listen Together service is ready to go live.
+  static final bool _showUnderDevelopmentUi = true;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: _code == null ? _buildEntryView() : _buildRoomView(),
+        child: _showUnderDevelopmentUi
+            ? _buildBackendDevelopmentView()
+            : (_code == null ? _buildEntryView() : _buildRoomView()),
       ),
     );
+  }
+
+  Widget _buildBackendDevelopmentView() {
+    final palette = context.palette;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Lottie.asset(
+                'assets/animations/social_media_network.json',
+                width: 220,
+                height: 220,
+                fit: BoxFit.contain,
+                delegates: palette.brightness == Brightness.light
+                    ? null
+                    : LottieDelegates(
+                        values: [
+                          ValueDelegate.color(
+                            const ['**'],
+                            callback: (frameInfo) => _themeLottieColor(
+                              frameInfo.startValue,
+                              palette,
+                            ),
+                          ),
+                          ValueDelegate.strokeColor(
+                            const ['**'],
+                            callback: (frameInfo) => _themeLottieColor(
+                              frameInfo.startValue,
+                              palette,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                "Loopin's backend service is under development.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.text,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'We are constantly working on it to keep loopin free to use.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.muted,
+                  fontSize: 13.5,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: palette.divider),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.headphones_rounded,
+                          color: palette.accent,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'About Listen Together',
+                          style: TextStyle(
+                            color: palette.text,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Host a live listening room or join with a 6-letter code so you and your friends stay synced on the same track, queue, and playback position in real time.',
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: 12.5,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _buildFeaturesList(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _themeLottieColor(Color? original, AppPalette palette) {
+    if (original == null) return palette.accent;
+    final hsl = HSLColor.fromColor(original);
+    final lum = original.computeLuminance();
+    final a = original.a;
+
+    Color mapped;
+    if (lum > 0.88 && hsl.saturation < 0.2) {
+      // Soften stark white panels/cards for dark themes.
+      mapped = Color.lerp(palette.surfaceElevated, palette.text, 0.72)!;
+    } else if (lum < 0.08) {
+      // Dark navy strokes/shapes -> theme dark surface.
+      mapped = Color.lerp(palette.background, palette.surfaceElevated, 0.7)!;
+    } else if (hsl.saturation > 0.35 && hsl.hue >= 165 && hsl.hue <= 305) {
+      // Blue / purple / cyan network accents -> active theme accent.
+      mapped = Color.lerp(
+        palette.accent,
+        palette.accentSecondary,
+        hsl.lightness.clamp(0.0, 1.0),
+      )!;
+    } else if (hsl.saturation > 0.4) {
+      // Warm accents -> blend into active theme accent.
+      mapped = Color.lerp(original, palette.accentSecondary, 0.72)!;
+    } else {
+      // Mid-tone greys/blues -> elevated surface tinted with accent.
+      mapped = Color.lerp(
+        palette.surfaceElevated,
+        palette.accent,
+        (hsl.lightness * 0.45).clamp(0.08, 0.35),
+      )!;
+    }
+    return mapped.withValues(alpha: a);
   }
 
   // ==========================================

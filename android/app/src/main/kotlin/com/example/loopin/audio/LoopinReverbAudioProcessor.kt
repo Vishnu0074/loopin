@@ -83,7 +83,17 @@ class LoopinReverbAudioProcessor(
 
         if (!cfg.isReverbActive && blockFill == 0) {
             val output = replaceOutputBuffer(frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
-            output.put(input)
+            val bal = cfg.balance.coerceIn(-1f, 1f)
+            if (channelCount == 2 && kotlin.math.abs(bal) > 0.001f) {
+                val leftGain = (1f - max(0f, bal)).coerceIn(0f, 1f)
+                val rightGain = (1f + min(0f, bal)).coerceIn(0f, 1f)
+                for (i in 0 until frameCount) {
+                    writeSample(output, readSample(input) * leftGain)
+                    writeSample(output, readSample(input) * rightGain)
+                }
+            } else {
+                output.put(input)
+            }
             output.flip()
             return
         }
@@ -196,9 +206,14 @@ class LoopinReverbAudioProcessor(
 
         fdlHead = (fdlHead + 1) % numPartitions
 
+        val bal = configProvider().balance.coerceIn(-1f, 1f)
+        val leftGain = if (channelCount == 2) (1f - max(0f, bal)).coerceIn(0f, 1f) else 1f
+        val rightGain = if (channelCount == 2) (1f + min(0f, bal)).coerceIn(0f, 1f) else 1f
+
         for (i in 0 until emitCount) {
             for (ch in 0 until channelCount) {
-                val mixed = dryBlock[ch][i] * dryGain + wetOut[ch][i] * wetGain
+                val panGain = if (ch == 0) leftGain else rightGain
+                val mixed = (dryBlock[ch][i] * dryGain + wetOut[ch][i] * wetGain) * panGain
                 writeSample(output, mixed)
             }
         }

@@ -38,11 +38,17 @@ class AudioEffectsService {
   Future<void> setBalance({
     required int sessionId,
     required double balance,
+    bool usingNativeEngine = false,
   }) async {
+    final clamped = balance.clamp(-1.0, 1.0);
+    if (usingNativeEngine) {
+      await NativeAudioEngineService().setBalance(clamped);
+      return;
+    }
     try {
       await _channel.invokeMethod('setBalance', {
         'sessionId': sessionId,
-        'balance': balance.clamp(-1.0, 1.0),
+        'balance': clamped,
       });
     } catch (_) {
       // Ignore on platforms without native audio balance support.

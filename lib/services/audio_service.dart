@@ -1887,12 +1887,16 @@ class GlobalAudioService with WidgetsBindingObserver {
   }
 
   Future<void> _applyNativeEffects(int sessionId) async {
-    final settings = spatial3dNotifier.value
-        ? _audioSettings.copyWith(
-            balance: (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
-                .clamp(-1.0, 1.0),
-          )
-        : _audioSettings;
+    final pan = spatial3dNotifier.value
+        ? (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
+            .clamp(-1.0, 1.0)
+        : _audioSettings.balance;
+    // When LoopinNativeAudioEngine is active, LoopinReverbAudioProcessor owns
+    // L/R stereo panning in PCM DSP; keep DynamicsProcessing off (balance 0.0)
+    // so it never locks onto a stale channel gain.
+    final settings = _usingNativeEngine
+        ? _audioSettings.copyWith(balance: 0.0)
+        : _audioSettings.copyWith(balance: pan);
     await AudioEffectsService().apply(
       sessionId: sessionId,
       settings: settings,
@@ -1900,6 +1904,9 @@ class GlobalAudioService with WidgetsBindingObserver {
       reverb: spatial3dReverbNotifier.value,
       ambience: spatial3dAmbienceNotifier.value,
     );
+    if (_usingNativeEngine) {
+      await NativeAudioEngineService().setBalance(pan);
+    }
   }
 
   Future<bool> toggle3dAudio() => set3dAudioEnabled(!spatial3dNotifier.value);
@@ -1944,9 +1951,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     if (!NativeAudioEngineService().isSupported || _nativeTransitioningMode) {
       return;
     }
-    final wantNative = spatial3dNotifier.value &&
-        (spatial3dReverbNotifier.value > 0.001 ||
-            spatial3dAmbienceNotifier.value > 0.001);
+    final wantNative = spatial3dNotifier.value;
     if (wantNative == _usingNativeEngine) return;
 
     _nativeTransitioningMode = true;
@@ -2107,6 +2112,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     if (!enabled) {
       _spatial3dPhase = 0.0;
+      unawaited(NativeAudioEngineService().setBalance(0.0));
       unawaited(_syncNativeEngineMode());
       final id = _player?.androidAudioSessionId;
       set3dPlaybackSpeed(1.0);
@@ -2131,12 +2137,20 @@ class GlobalAudioService with WidgetsBindingObserver {
       final cycleSeconds = baseCycleSeconds / spatial3dSpeedNotifier.value;
       final phaseStep = (2 * math.pi) / (cycleSeconds / (tickMs / 1000.0));
       _spatial3dPhase = (_spatial3dPhase + phaseStep) % (2 * math.pi);
-      final id = _usingNativeEngine
-          ? (_nativeSessionId > 0 ? _nativeSessionId : null)
-          : _player?.androidAudioSessionId;
-      if (id == null) return;
       final pan = (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
           .clamp(-1.0, 1.0);
+      if (_usingNativeEngine) {
+        unawaited(
+          AudioEffectsService().setBalance(
+            sessionId: _nativeSessionId,
+            balance: pan,
+            usingNativeEngine: true,
+          ),
+        );
+        return;
+      }
+      final id = _player?.androidAudioSessionId;
+      if (id == null) return;
       unawaited(AudioEffectsService().setBalance(sessionId: id, balance: pan));
     });
 

@@ -10,6 +10,8 @@ data class LoopinDspConfig(
     val bandsDb: Map<Float, Float> = emptyMap(),
     val reverbMix: Float = 0f,
     val ambience: Float = 0f,
+    val balance: Float = 0f,
+    val spatialActive: Boolean = false,
 ) {
     val isEqActive: Boolean
         get() = (equalizerEnabled && bandsDb.values.any { kotlin.math.abs(it) > 0.05f }) ||
@@ -19,5 +21,5 @@ data class LoopinDspConfig(
         get() = reverbMix > 0.001f || ambience > 0.001f
 
     val isAnyDspActive: Boolean
-        get() = isEqActive || isReverbActive
+        get() = isEqActive || isReverbActive || spatialActive || kotlin.math.abs(balance) > 0.001f
 }

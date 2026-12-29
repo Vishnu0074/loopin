@@ -219,6 +219,11 @@ class MainActivity : AudioServiceActivity() {
                     engine.setReverb(wetMix, roomSize, damping, ambience)
                     result.success(null)
                 }
+                "setBalance" -> {
+                    val balance = (call.argument<Number>("balance")?.toFloat() ?: 0f).coerceIn(-1f, 1f)
+                    engine.setBalance(balance)
+                    result.success(null)
+                }
                 "setQueue" -> {
                     val urls = call.argument<List<*>>("urls")?.mapNotNull { it?.toString() }.orEmpty()
                     val startIndex = call.argument<Number>("startIndex")?.toInt() ?: 0
@@ -759,7 +764,13 @@ class MainActivity : AudioServiceActivity() {
                 dynamics = null
             }
             val shouldEnable = keepEnabled || kotlin.math.abs(balance) > 0.01
-            if (shouldEnable && dynamics == null) {
+            if (!shouldEnable) {
+                try { dynamics?.release() } catch (_: Exception) {}
+                dynamics = null
+                dynamicsSessionId = 0
+                return
+            }
+            if (dynamics == null) {
                 val builder = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                     2,

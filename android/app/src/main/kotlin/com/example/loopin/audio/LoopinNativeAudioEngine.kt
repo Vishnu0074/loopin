@@ -92,6 +92,16 @@ class LoopinNativeAudioEngine(private val context: Context) {
         )
     }
 
+    fun setBalance(balance: Float) {
+        val clamped = balance.coerceIn(-1f, 1f)
+        setDspConfig(
+            dspConfig.copy(
+                balance = clamped,
+                spatialActive = kotlin.math.abs(clamped) > 0.001f || dspConfig.spatialActive,
+            ),
+        )
+    }
+
     fun setQueue(
         urls: List<String>,
         startIndex: Int,

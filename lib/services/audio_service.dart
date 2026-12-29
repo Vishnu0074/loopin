@@ -2361,14 +2361,38 @@ class GlobalAudioService with WidgetsBindingObserver {
       await playSong(song);
       return;
     }
-    if (_queue.any((item) => TrackNormalizer.isDuplicate(item, song))) return;
     final activePlayer = await player;
-    final current = activePlayer.currentIndex ?? _currentIndex ?? -1;
+    final current = _usingNativeEngine
+        ? (_currentIndex ?? 0)
+        : (activePlayer.currentIndex ?? _currentIndex ?? -1);
+    final existingIndex = _queue.indexWhere(
+      (item) => TrackNormalizer.isDuplicate(item, song),
+    );
+    if (existingIndex >= 0) {
+      if (existingIndex == current || existingIndex == current + 1) return;
+      if (existingIndex > current + 1) {
+        await reorderQueue(existingIndex, current + 1);
+      } else {
+        final targetIndex = current.clamp(0, _queue.length - 1);
+        final reordered = List<Song>.of(_queue);
+        final moved = reordered.removeAt(existingIndex);
+        reordered.insert(targetIndex, moved);
+        _queue = reordered;
+        _publishQueue();
+        await playlist.move(existingIndex, targetIndex);
+        _currentIndex = activePlayer.currentIndex ?? targetIndex;
+        _currentIndexController.add(_currentIndex);
+        unawaited(_syncRealtime(force: true));
+      }
+      return;
+    }
     final insertAt = (current + 1).clamp(0, _queue.length);
     final playable = await _prepareQueueSong(song);
     await playlist.insert(insertAt, _audioSourceFor(playable));
     _queue = List<Song>.of(_queue)..insert(insertAt, playable);
-    _currentIndex = activePlayer.currentIndex ?? current;
+    _currentIndex = _usingNativeEngine
+        ? current
+        : (activePlayer.currentIndex ?? current);
     _publishQueue();
     _currentIndexController.add(_currentIndex);
     unawaited(_syncRealtime(force: true));
@@ -2408,6 +2432,12 @@ class GlobalAudioService with WidgetsBindingObserver {
   };
 
   Future<Song> _prepareQueueSong(Song song) async {
+    if (song.mediaUrl.startsWith('http://') ||
+        song.mediaUrl.startsWith('https://') ||
+        song.mediaUrl.startsWith('content://') ||
+        song.mediaUrl.startsWith('/')) {
+      return song;
+    }
     final mediaUrl = await _resolvePlaybackUrl(
       song,
       quality: _audioSettings.quality,

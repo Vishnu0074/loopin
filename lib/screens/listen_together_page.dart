@@ -1318,14 +1318,6 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final palette = context.palette;
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: _showUnderDevelopmentUi
-          ? AppBar(
-              title: const Text(
-                'Listen Together',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            )
-          : null,
       body: SafeArea(
         child: _showUnderDevelopmentUi
             ? _buildBackendDevelopmentView()

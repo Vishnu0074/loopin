@@ -2137,13 +2137,7 @@ class GlobalAudioService with WidgetsBindingObserver {
       if (id == null) return;
       final pan = (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
           .clamp(-1.0, 1.0);
-      AudioEffectsService().apply(
-        sessionId: id,
-        settings: _audioSettings.copyWith(balance: pan),
-        eqIntensity: spatial3dEqIntensityNotifier.value,
-        reverb: spatial3dReverbNotifier.value,
-        ambience: spatial3dAmbienceNotifier.value,
-      );
+      unawaited(AudioEffectsService().setBalance(sessionId: id, balance: pan));
     });
 
     await _syncNativeEngineMode();

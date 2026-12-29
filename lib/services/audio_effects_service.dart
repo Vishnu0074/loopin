@@ -34,4 +34,18 @@ class AudioEffectsService {
       // implementation; playback itself must continue uninterrupted.
     }
   }
+
+  Future<void> setBalance({
+    required int sessionId,
+    required double balance,
+  }) async {
+    try {
+      await _channel.invokeMethod('setBalance', {
+        'sessionId': sessionId,
+        'balance': balance.clamp(-1.0, 1.0),
+      });
+    } catch (_) {
+      // Ignore on platforms without native audio balance support.
+    }
+  }
 }

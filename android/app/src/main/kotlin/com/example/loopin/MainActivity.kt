@@ -52,6 +52,7 @@ class MainActivity : AudioServiceActivity() {
     private var presetReverb: PresetReverb? = null
     private var virtualizer: Virtualizer? = null
     private var effectSessionId: Int = 0
+    private var dynamicsSessionId: Int = 0
     private var notificationsMethodChannel: MethodChannel? = null
     private var pendingNotificationSongJson: String? = null
     private var nativeAudioEngine: LoopinNativeAudioEngine? = null
@@ -201,6 +202,7 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioEffectsChannel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "apply" -> applyAudioEffects(call, result)
+                "setBalance" -> applyAudioBalance(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -727,49 +729,74 @@ class MainActivity : AudioServiceActivity() {
                     }
                 } catch (_: Exception) {}
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                try {
-                    val needsBalance = kotlin.math.abs(balance) > 0.01
-                    if (needsBalance && dynamics == null) {
-                        val builder = DynamicsProcessing.Config.Builder(
-                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                            2,
-                            false,
-                            0,
-                            false,
-                            0,
-                            false,
-                            0,
-                            false
-                        )
-                        dynamics = DynamicsProcessing(0, sessionId, builder.build())
-                    }
-                    dynamics?.let { d ->
-                        d.enabled = needsBalance
-                        if (needsBalance) {
-                            val leftDb = when {
-                                balance <= 0.0 -> 0.0f
-                                balance >= 0.98 -> -90.0f
-                                else -> (20.0 * kotlin.math.log10(1.0 - balance)).toFloat().coerceIn(-90.0f, 0.0f)
-                            }
-                            val rightDb = when {
-                                balance >= 0.0 -> 0.0f
-                                balance <= -0.98 -> -90.0f
-                                else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
-                            }
-                            d.setInputGainbyChannel(0, leftDb)
-                            d.setInputGainbyChannel(1, rightDb)
-                        }
-                    }
-                } catch (_: Exception) {
-                    // DynamicsProcessing can throw or destabilize audio HAL on some Android 9+ devices.
-                    try { dynamics?.release() } catch (_: Exception) {}
-                    dynamics = null
-                }
-            }
+            applyBalanceToSession(sessionId, balance, keepEnabled = false)
             result.success(null)
         } catch (e: Exception) {
             result.error("AUDIO_EFFECT", e.message, null)
+        }
+    }
+
+    private fun applyAudioBalance(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
+        try {
+            val sessionId = (call.argument<Number>("sessionId") ?: 0).toInt()
+            if (sessionId <= 0) {
+                result.success(null)
+                return
+            }
+            val balance = ((call.argument<Number>("balance") ?: 0.0).toDouble()).coerceIn(-1.0, 1.0)
+            applyBalanceToSession(sessionId, balance, keepEnabled = true)
+            result.success(null)
+        } catch (e: Exception) {
+            result.error("AUDIO_BALANCE", e.message, null)
+        }
+    }
+
+    private fun applyBalanceToSession(sessionId: Int, balance: Double, keepEnabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        try {
+            if (sessionId != dynamicsSessionId && dynamics != null) {
+                try { dynamics?.release() } catch (_: Exception) {}
+                dynamics = null
+            }
+            val shouldEnable = keepEnabled || kotlin.math.abs(balance) > 0.01
+            if (shouldEnable && dynamics == null) {
+                val builder = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    2,
+                    false,
+                    0,
+                    false,
+                    0,
+                    false,
+                    0,
+                    false
+                )
+                dynamics = DynamicsProcessing(0, sessionId, builder.build())
+                dynamicsSessionId = sessionId
+            }
+            dynamics?.let { d ->
+                if (d.enabled != shouldEnable) {
+                    d.enabled = shouldEnable
+                }
+                if (shouldEnable) {
+                    val leftDb = when {
+                        balance <= 0.0 -> 0.0f
+                        balance >= 0.98 -> -90.0f
+                        else -> (20.0 * kotlin.math.log10(1.0 - balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    }
+                    val rightDb = when {
+                        balance >= 0.0 -> 0.0f
+                        balance <= -0.98 -> -90.0f
+                        else -> (20.0 * kotlin.math.log10(1.0 + balance)).toFloat().coerceIn(-90.0f, 0.0f)
+                    }
+                    d.setInputGainbyChannel(0, leftDb)
+                    d.setInputGainbyChannel(1, rightDb)
+                }
+            }
+        } catch (_: Exception) {
+            // DynamicsProcessing can throw or destabilize audio HAL on some Android 9+ devices.
+            try { dynamics?.release() } catch (_: Exception) {}
+            dynamics = null
         }
     }
 

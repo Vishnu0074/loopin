@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/library_bloc.dart';
@@ -12,6 +13,7 @@ import '../theme/app_theme.dart';
 import 'music_player_page.dart';
 import '../widgets/loopin_snackbar.dart';
 import '../widgets/custom_bottom_sheet.dart';
+import '../widgets/song_queue_menu.dart';
 
 class PlaylistsPage extends StatefulWidget {
   const PlaylistsPage({super.key});
@@ -405,13 +407,50 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
           ),
         ],
       ),
-      onTap: () => _playOffline(
-        songs,
-        shuffle: false,
+      onTap: () => _openOfflineSongs(
+        title: title.replaceFirst('Play ', ''),
+        songs: songs,
         checkPermission: checkPermission,
       ),
     ),
   );
+
+  Future<void> _openOfflineSongs({
+    required String title,
+    required List<Song> songs,
+    bool checkPermission = false,
+  }) async {
+    var tracks = songs;
+    if (checkPermission && !_offline.hasAudioPermission) {
+      try {
+        final granted = await _downloads.requestAudioPermission();
+        await _loadOffline();
+        if (!granted || !mounted) {
+          if (mounted) {
+            LoopinSnackBar.show(
+              context,
+              'Allow audio access to scan other audio files on this device.',
+            );
+          }
+          return;
+        }
+        tracks = _offline.otherAudioFiles;
+      } catch (error) {
+        if (mounted) LoopinSnackBar.show(context, error.toString());
+        return;
+      }
+    }
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => _OfflineMusicDetailPage(
+          title: title[0].toUpperCase() + title.substring(1),
+          songs: tracks,
+        ),
+      ),
+    );
+  }
 
   Widget _playlistGrid(
     List<Playlist> items,
@@ -1163,4 +1202,216 @@ class _AddSongsSheetState extends State<_AddSongsSheet> {
       ),
     );
   }
+}
+
+class _OfflineMusicDetailPage extends StatelessWidget {
+  final String title;
+  final List<Song> songs;
+
+  const _OfflineMusicDetailPage({required this.title, required this.songs});
+
+  Future<void> _play(
+    BuildContext context, {
+    int initialIndex = 0,
+    bool shuffle = false,
+  }) async {
+    if (songs.isEmpty) return;
+    final queue = List<Song>.from(songs);
+    var start = initialIndex;
+    if (shuffle) {
+      queue.shuffle();
+      start = 0;
+    }
+    try {
+      await GlobalAudioService().playPool(queue, initialIndex: start);
+      if (!context.mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
+      );
+    } catch (error) {
+      if (context.mounted) {
+        LoopinSnackBar.show(context, error.toString());
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (songs.isNotEmpty) ...[
+            IconButton(
+              tooltip: 'Play sequential',
+              onPressed: () => _play(context, initialIndex: 0),
+              icon: const Icon(Icons.play_arrow_rounded),
+            ),
+            IconButton(
+              tooltip: 'Play shuffled',
+              onPressed: () => _play(context, shuffle: true),
+              icon: const Icon(Icons.shuffle_rounded),
+            ),
+          ],
+        ],
+      ),
+      body: songs.isEmpty
+          ? Center(
+              child: Text(
+                'No offline tracks found.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final isDesktop = width >= 900;
+                final columns = width >= 1350
+                    ? 4
+                    : (width >= 900 ? 3 : (width >= 560 ? 3 : 2));
+                final horizontalPadding = isDesktop ? 32.0 : 16.0;
+
+                return CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        12,
+                        horizontalPadding,
+                        28,
+                      ),
+                      sliver: SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisSpacing: 14,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 0.78,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) =>
+                              _offlineSongCard(context, songs[index], index),
+                          childCount: songs.length,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _offlineSongCard(BuildContext context, Song song, int index) {
+    final hasImage = song.imageUrl.trim().isNotEmpty;
+    final artwork = hasImage
+        ? Image.network(
+            song.imageUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _artworkPlaceholder(),
+          )
+        : _artworkPlaceholder();
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _play(context, initialIndex: index),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            artwork,
+            if (hasImage)
+              ShaderMask(
+                shaderCallback: (bounds) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.transparent,
+                    Colors.black,
+                  ],
+                  stops: [0.0, 0.42, 0.78],
+                ).createShader(bounds),
+                blendMode: BlendMode.dstIn,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: artwork,
+                ),
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.14),
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.42),
+                    Colors.black.withValues(alpha: 0.78),
+                  ],
+                  stops: const [0.0, 0.35, 0.68, 1.0],
+                ),
+              ),
+            ),
+            Positioned(top: 8, right: 8, child: SongQueueMenu(song: song)),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    song.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.75),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _artworkPlaceholder() => Container(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          AppColors.accent.withValues(alpha: 0.25),
+          AppColors.surfaceElevated,
+        ],
+      ),
+    ),
+    alignment: Alignment.center,
+    child: Icon(
+      Icons.music_note_rounded,
+      size: 42,
+      color: AppColors.accent.withValues(alpha: 0.85),
+    ),
+  );
 }

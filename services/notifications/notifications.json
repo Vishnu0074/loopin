@@ -13,6 +13,34 @@
         "album": "",
         "image_url": ""
       }
+    },
+    {
+      "id": "loopin-thank-you-evening-1",
+      "title": "Thanks for choosing Loopin",
+      "subtitle": "We're glad you're here.",
+      "details": "Thank you for making Loopin part of your music journey. Every play, every discovery, and every moment you spend listening means a lot to us.",
+      "scheduled_at": "2026-12-29T21:00:00+05:30",
+      "song": {
+        "id": "",
+        "title": "",
+        "artist": "",
+        "album": "",
+        "image_url": ""
+      }
+    },
+    {
+      "id": "loopin-thank-you-afternoon-1",
+      "title": "A little thank-you from Loopin",
+      "subtitle": "Thanks for being part of our journey.",
+      "details": "We built Loopin for the love of music, and we're happy you chose to be part of it. Keep discovering, keep listening, and make every play yours.",
+      "scheduled_at": "2026-12-30T15:00:00+05:30",
+      "song": {
+        "id": "",
+        "title": "",
+        "artist": "",
+        "album": "",
+        "image_url": ""
+      }
     }
   ]
 }

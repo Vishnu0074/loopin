@@ -96,6 +96,10 @@ class GlobalAudioService with WidgetsBindingObserver {
   final ValueNotifier<double> spatial3dAmbienceNotifier = ValueNotifier<double>(
     0.0,
   );
+  final ValueNotifier<(Duration?, Duration?)> abLoopNotifier =
+      ValueNotifier<(Duration?, Duration?)>((null, null));
+  String? _abLoopSongId;
+  bool _abLoopFadeInProgress = false;
   Timer? _spatial3dTimer;
   double _spatial3dPhase = 0.0;
   bool get is3dAudioEnabled => spatial3dNotifier.value;
@@ -360,6 +364,7 @@ class GlobalAudioService with WidgetsBindingObserver {
     _positionSubscription = _player!.positionStream.listen((pos) {
       if (!_usingNativeEngine) {
         _positionStreamController.add(pos);
+        _checkAbLoop(pos);
       }
       if (_usingNativeEngine) return;
       if (_replacingQueue) return;
@@ -1923,6 +1928,117 @@ class GlobalAudioService with WidgetsBindingObserver {
     );
   }
 
+  String? get _abActiveSongId {
+    final idx = _currentIndex;
+    if (idx == null || idx < 0 || idx >= _queue.length) return null;
+    return _queue[idx].id;
+  }
+
+  void setLoopPointA([Duration? position]) {
+    final songId = _abActiveSongId;
+    if (songId == null) return;
+    _abLoopSongId = songId;
+    final a = position ?? currentPosition;
+    final currentB = abLoopNotifier.value.$2;
+    final nextB = (currentB != null && currentB > a) ? currentB : null;
+    abLoopNotifier.value = (a, nextB);
+  }
+
+  void setLoopPointB([Duration? position]) {
+    final songId = _abActiveSongId;
+    if (songId == null) return;
+    _abLoopSongId = songId;
+    var b = position ?? currentPosition;
+    var a = abLoopNotifier.value.$1 ?? Duration.zero;
+    if (b <= a) {
+      final swapped = a;
+      a = b;
+      b = swapped;
+      if (b <= a) b = a + const Duration(seconds: 1);
+    }
+    abLoopNotifier.value = (a, b);
+    if (currentPosition >= b) {
+      unawaited(seek(a));
+    }
+  }
+
+  void setAbLoopRange(Duration a, Duration b) {
+    final songId = _abActiveSongId;
+    if (songId == null || b <= a) return;
+    _abLoopSongId = songId;
+    abLoopNotifier.value = (a, b);
+  }
+
+  void clearAbLoop() {
+    _abLoopSongId = null;
+    _abLoopFadeInProgress = false;
+    if (abLoopNotifier.value != (null, null)) {
+      abLoopNotifier.value = (null, null);
+    }
+    unawaited(_setEngineVolume(1.0));
+  }
+
+  Future<void> _setEngineVolume(double volume) async {
+    final v = volume.clamp(0.0, 1.0).toDouble();
+    if (_usingNativeEngine) {
+      await NativeAudioEngineService().setVolume(v);
+      return;
+    }
+    try {
+      await _player?.setVolume(v);
+    } catch (_) {}
+  }
+
+  void _checkAbLoop(Duration pos) {
+    final (a, b) = abLoopNotifier.value;
+    if (a == null || b == null || b <= a) return;
+    final activeId = _abActiveSongId;
+    if (activeId != null && _abLoopSongId != null && activeId != _abLoopSongId) {
+      clearAbLoop();
+      return;
+    }
+    if (_abLoopFadeInProgress) return;
+    final spanMs = (b - a).inMilliseconds;
+    final leadMs = spanMs > 1200 ? 260 : 0;
+    final triggerAt = b - Duration(milliseconds: leadMs);
+    if (pos >= triggerAt) {
+      unawaited(_fadeTransitionToLoopStart(a, activeId));
+    }
+  }
+
+  Future<void> _fadeTransitionToLoopStart(
+    Duration targetA,
+    String? songId,
+  ) async {
+    if (_abLoopFadeInProgress) return;
+    _abLoopFadeInProgress = true;
+    try {
+      const steps = 6;
+      const stepDelay = Duration(milliseconds: 38);
+      for (var i = steps - 1; i >= 0; i--) {
+        if (_abActiveSongId != songId || abLoopNotifier.value.$1 == null) {
+          return;
+        }
+        await _setEngineVolume(i / steps);
+        await Future<void>.delayed(stepDelay);
+      }
+      if (_abActiveSongId != songId || abLoopNotifier.value.$1 == null) {
+        return;
+      }
+      await seek(targetA);
+      for (var i = 1; i <= steps; i++) {
+        if (_abActiveSongId != songId || abLoopNotifier.value.$1 == null) {
+          return;
+        }
+        await _setEngineVolume(i / steps);
+        if (i < steps) await Future<void>.delayed(stepDelay);
+      }
+    } finally {
+      await _setEngineVolume(1.0);
+      _abLoopFadeInProgress = false;
+    }
+  }
+
   Future<bool> toggle3dAudio() => set3dAudioEnabled(!spatial3dNotifier.value);
 
   void set3dAudioSpeed(double speed) {
@@ -2064,6 +2180,7 @@ class GlobalAudioService with WidgetsBindingObserver {
 
         _nativePlaying = playing;
         _nativePosition = Duration(milliseconds: posMs);
+        _checkAbLoop(_nativePosition);
         if (durMs > 0) _nativeDuration = Duration(milliseconds: durMs);
         if (sessionId > 0 && sessionId != _nativeSessionId) {
           _nativeSessionId = sessionId;
@@ -2298,6 +2415,44 @@ class GlobalAudioService with WidgetsBindingObserver {
       if (transitionGen == _transitionGeneration) {
         _manualTransitionInProgress = false;
       }
+    }
+  }
+
+  Future<void> pausePlayback() async {
+    if (!_realtime.isPlaybackOwner) return;
+    if (_usingNativeEngine) {
+      if (_nativePlaying) {
+        await NativeAudioEngineService().pause();
+        _nativePlaying = false;
+        _playerStateStreamController.add(
+          PlayerState(false, ProcessingState.ready),
+        );
+      }
+      return;
+    }
+    final p = await player;
+    if (p.playing) await p.pause();
+  }
+
+  Future<void> resumePlayback() async {
+    if (!_realtime.isPlaybackOwner) return;
+    if (_usingNativeEngine) {
+      if (!_nativePlaying) {
+        await NativeAudioEngineService().play();
+        _nativePlaying = true;
+        _playerStateStreamController.add(
+          PlayerState(true, ProcessingState.ready),
+        );
+      }
+      return;
+    }
+    final p = await player;
+    if (!p.playing) {
+      unawaited(
+        p.play().catchError((Object error, StackTrace stack) {
+          _audioLog.error('AUDIO resume failed: $error');
+        }),
+      );
     }
   }
 

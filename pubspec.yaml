@@ -30,6 +30,7 @@ dependencies:
   package_info_plus: ^9.0.1
   sqflite: ^2.4.2
   marqflow: ^0.1.5
+  lottie: ^3.7.0
 
 dev_dependencies:
   flutter_test:
@@ -47,6 +48,7 @@ flutter:
   assets:
     - assets/
     - assets/images/
+    - assets/animations/
     - assets/fonts/
   fonts:
     - family: Tangerine

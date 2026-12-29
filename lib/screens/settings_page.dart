@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:loopin/screens/music_preferences_page.dart';
 
 import '../services/auth_service.dart';
+import '../services/external_link_service.dart';
 import '../services/local_data_service.dart';
 import '../services/realtime_player_service.dart';
 import '../services/sync_player_service.dart';
@@ -16,6 +17,7 @@ import 'debug_console_page.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
 import 'storage_page.dart';
+import 'top_supporters_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -289,6 +291,40 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const AboutPage()),
+                    ),
+                  ),
+                  _divider(palette),
+                  _navTile(
+                    palette,
+                    icon: Icons.favorite_outline_rounded,
+                    accented: true,
+                    title: 'Thanks for loopin! 🩷',
+                    subtitle: 'Support Loopin via UPI',
+                    onTap: () {
+                      final upiUri = Uri(
+                        scheme: 'upi',
+                        host: 'pay',
+                        queryParameters: const {
+                          'pa': 'vishnusajan72@oksbi',
+                          'pn': 'Vishnu Sajan',
+                          'tn': 'Thanks for Loopin! 🩷',
+                          'cu': 'INR',
+                        },
+                      );
+                      ExternalLinkService.open(context, upiUri.toString());
+                    },
+                  ),
+                  _divider(palette),
+                  _navTile(
+                    palette,
+                    icon: Icons.volunteer_activism_outlined,
+                    title: 'Top supporters',
+                    subtitle: 'View people supporting Loopin',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const TopSupportersPage(),
+                      ),
                     ),
                   ),
                 ],

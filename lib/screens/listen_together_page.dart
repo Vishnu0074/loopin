@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:lottie/lottie.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -16,6 +17,7 @@ import '../services/monochrome_api.dart';
 import '../services/realtime_player_service.dart';
 import '../services/track_normalizer.dart';
 import '../services/youtube_music_service.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/loopin_snackbar.dart';
 
@@ -455,7 +457,7 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             _playing = nextPlaying;
             if (nextQueue.isNotEmpty) _queue = nextQueue;
             _queueIndex = nextQueueIndex;
-        _lastReceivedState = state;
+            _lastReceivedState = state;
           });
         }
         _preloadUpcoming(_queue, _queueIndex);
@@ -490,7 +492,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             .map((item) => Map<String, dynamic>.from(item))
             .toList();
         final selfUsername = _selfUsername;
-        final selfCoHost = data['is_co_host'] == true ||
+        final selfCoHost =
+            data['is_co_host'] == true ||
             data['can_control'] == true ||
             (selfUsername != null &&
                 nextParticipants.any(
@@ -746,7 +749,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     final elapsed = (_hasClockOffset && targetServer > 0)
         ? (now + _serverClockOffsetMs - targetServer).clamp(0, 600000).toInt()
         : (_roundTripMs > 0 ? (_roundTripMs ~/ 2) : 0);
-    return _int(state['position_ms']) + (state['playing'] == true ? elapsed : 0);
+    return _int(state['position_ms']) +
+        (state['playing'] == true ? elapsed : 0);
   }
 
   Future<void> _applyHostRemotePlayback({
@@ -1128,11 +1132,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
         'current_index': nextIndex,
         'target_epoch_ms': targetEpochMs,
       });
-      unawaited(_applyState({
-        'track': nextSong.toJson(),
-        'position_ms': 0,
-        'playing': true,
-      }, targetEpochMs));
+      unawaited(
+        _applyState({
+          'track': nextSong.toJson(),
+          'position_ms': 0,
+          'playing': true,
+        }, targetEpochMs),
+      );
     }
   }
 
@@ -1304,14 +1310,186 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  // Toggle to false when the backend Listen Together service is ready to go live.
+  static final bool _showUnderDevelopmentUi = true;
+
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.background,
       body: SafeArea(
-        child: _code == null ? _buildEntryView() : _buildRoomView(),
+        child: _showUnderDevelopmentUi
+            ? _buildBackendDevelopmentView()
+            : (_code == null ? _buildEntryView() : _buildRoomView()),
       ),
     );
+  }
+
+  Widget _buildBackendDevelopmentView() {
+    final palette = context.palette;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+      children: [
+        Text(
+          'Listen Together',
+          style: AppFonts.display(
+            fontSize: 48,
+            fontWeight: FontWeight.bold,
+            color: palette.text,
+          ),
+        ),
+        Text(
+          'Share music synchronously with friends across devices with sub-second clock alignment.',
+          textAlign: TextAlign.start,
+          style: TextStyle(color: palette.muted, fontSize: 13, height: 1.45),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Lottie.asset(
+                  'assets/animations/social_media_network.json',
+                  width: 220,
+                  height: 220,
+                  fit: BoxFit.contain,
+                  delegates: palette.brightness == Brightness.light
+                      ? null
+                      : LottieDelegates(
+                          values: [
+                            ValueDelegate.color(
+                              const ['**'],
+                              callback: (frameInfo) => _themeLottieColor(
+                                frameInfo.startValue,
+                                palette,
+                              ),
+                            ),
+                            ValueDelegate.strokeColor(
+                              const ['**'],
+                              callback: (frameInfo) => _themeLottieColor(
+                                frameInfo.startValue,
+                                palette,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  "Loopin's backend service is under development.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'We are constantly working on it to keep loopin free to use.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.muted,
+                    fontSize: 13.5,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: palette.divider),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.headphones_rounded,
+                            color: palette.accent,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'About Listen Together',
+                            style: TextStyle(
+                              color: palette.text,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Host a live listening room or join with a 6-letter code so you and your friends stay synced on the same track, queue, and playback position in real time.',
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12.5,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFeaturesList(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Color _themeLottieColor(Color? original, AppPalette palette) {
+    if (original == null) return palette.accent;
+    final hsl = HSLColor.fromColor(original);
+    final lum = original.computeLuminance();
+    final a = original.a;
+
+    Color mapped;
+    if (lum > 0.62 && hsl.saturation < 0.65) {
+      // Light circle backgrounds / soft sky-blue blobs -> dark elevated theme surface
+      // so foreground characters & accent shirts have high contrast.
+      mapped = Color.lerp(
+        palette.surfaceElevated,
+        palette.accent,
+        lum > 0.85 ? 0.10 : 0.16,
+      )!;
+    } else if (hsl.hue >= 170 && hsl.hue <= 205 && hsl.saturation > 0.25) {
+      // Teal/cyan background blobs -> subtle theme-tinted dark surface.
+      mapped = Color.lerp(palette.surface, palette.accent, 0.14)!;
+    } else if (lum < 0.08) {
+      // Hair, phones, dark outlines -> deep charcoal distinct from elevated circles.
+      mapped = Color.lerp(palette.background, palette.text, 0.10)!;
+    } else if (hsl.saturation > 0.30 && hsl.hue > 205 && hsl.hue <= 300) {
+      // Blue / purple shirts, laptop, dotted network lines -> active theme accent.
+      final base = Color.lerp(
+        palette.accent,
+        palette.accentSecondary,
+        hsl.lightness.clamp(0.0, 1.0),
+      )!;
+      final baseHsl = HSLColor.fromColor(base);
+      mapped = baseHsl
+          .withLightness(baseHsl.lightness.clamp(0.54, 0.78))
+          .toColor();
+    } else if (hsl.hue < 65 && hsl.saturation > 0.35) {
+      // Skin tones & warm highlights -> keep natural warmth with subtle theme blend.
+      mapped = Color.lerp(original, palette.accentSecondary, 0.18)!;
+    } else {
+      // Mid-tone greys/slates -> muted foreground for crisp detail.
+      mapped = Color.lerp(palette.muted, palette.accentSecondary, 0.22)!;
+    }
+    return mapped.withValues(alpha: a);
   }
 
   // ==========================================
@@ -2034,8 +2212,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
               isHost
                   ? Icons.star_rounded
                   : isCoHost
-                      ? Icons.admin_panel_settings_rounded
-                      : Icons.headphones_rounded,
+                  ? Icons.admin_panel_settings_rounded
+                  : Icons.headphones_rounded,
               size: 14,
               color: privileged ? AppColors.accent : Colors.white70,
             ),
@@ -2053,8 +2231,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
             isHost
                 ? 'HOST'
                 : isCoHost
-                    ? 'CO-HOST'
-                    : 'LISTENING',
+                ? 'CO-HOST'
+                : 'LISTENING',
             style: TextStyle(
               color: privileged ? AppColors.accent : AppColors.muted,
               fontSize: 9,
@@ -2670,10 +2848,13 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           itemCount: _queue.length,
           onReorderItem: (oldIndex, newIndex) {
             if (!_canControl) return;
-            final currentIdx = _host ? (_audio.currentIndex ?? _queueIndex) : _queueIndex;
+            final currentIdx = _host
+                ? (_audio.currentIndex ?? _queueIndex)
+                : _queueIndex;
             if (oldIndex <= currentIdx || oldIndex >= _queue.length) return;
-            final targetIndex =
-                newIndex.clamp(currentIdx + 1, _queue.length - 1).toInt();
+            final targetIndex = newIndex
+                .clamp(currentIdx + 1, _queue.length - 1)
+                .toInt();
             if (targetIndex == oldIndex) return;
             setState(() {
               final moved = _queue.removeAt(oldIndex);
@@ -2692,9 +2873,14 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
           itemBuilder: (context, index) {
             final song = _queue[index];
             final isPlayingNow = _current?.id == song.id;
-            final currentIdx = _host ? (_audio.currentIndex ?? _queueIndex) : _queueIndex;
+            final currentIdx = _host
+                ? (_audio.currentIndex ?? _queueIndex)
+                : _queueIndex;
             final canMutate =
-                _canControl && !isPlayingNow && index > currentIdx && _queue.length > 1;
+                _canControl &&
+                !isPlayingNow &&
+                index > currentIdx &&
+                _queue.length > 1;
 
             return _QueueSwipeTile(
               key: ValueKey('lt-queue-${song.id}'),
@@ -2757,7 +2943,10 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           alignment: Alignment.center,
-                          child: const _EqualizerBars(isPlaying: true, size: 14),
+                          child: const _EqualizerBars(
+                            isPlaying: true,
+                            size: 14,
+                          ),
                         ),
                     ],
                   ),
@@ -2768,8 +2957,9 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     style: TextStyle(
                       color: isPlayingNow ? AppColors.accent : Colors.white,
                       fontSize: 13,
-                      fontWeight:
-                          isPlayingNow ? FontWeight.bold : FontWeight.w500,
+                      fontWeight: isPlayingNow
+                          ? FontWeight.bold
+                          : FontWeight.w500,
                     ),
                   ),
                   subtitle: Text(
@@ -2965,7 +3155,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                     ),
                     if (_canControl) ...[
                       IconButton.filledTonal(
-                        onPressed: () => _decide(item, accept: true, playNext: true),
+                        onPressed: () =>
+                            _decide(item, accept: true, playNext: true),
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.accent.withValues(
                             alpha: 0.16,
@@ -2979,7 +3170,8 @@ class _ListenTogetherPageState extends State<ListenTogetherPage> {
                       ),
                       const SizedBox(width: 6),
                       IconButton.filledTonal(
-                        onPressed: () => _decide(item, accept: true, playNext: false),
+                        onPressed: () =>
+                            _decide(item, accept: true, playNext: false),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.greenAccent.withValues(
                             alpha: 0.15,

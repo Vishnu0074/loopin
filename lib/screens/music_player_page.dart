@@ -54,6 +54,11 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
   StreamSubscription<List<Song>>? _queueSub;
   Set<String> _likedIds = {};
   bool _sleeveOptionsOpen = false;
+  bool _abEditMode = false;
+  bool _abDraggingA = false;
+  bool _abDraggingB = false;
+  double? _abDragStartA;
+  double? _abDragStartB;
   static const _audioOutputChannel = MethodChannel(
     'com.example.loopin/audio_output',
   );
@@ -984,6 +989,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           Duration(seconds: _current?.durationSeconds ?? 0);
       final position = snapshot.data ?? Duration.zero;
       final maxMs = math.max(total.inMilliseconds, 1);
+      if (_abEditMode) {
+        return _abTimelineSeeker(total, position);
+      }
       final value = position.inMilliseconds.clamp(0, maxMs).toDouble();
       final remaining = total - position;
       return Column(
@@ -3065,6 +3073,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
       builder: (context, durationSnapshot) {
         final position = positionSnapshot.data ?? Duration.zero;
         final duration = durationSnapshot.data ?? Duration.zero;
+        if (_abEditMode) {
+          return _abTimelineSeeker(duration, position);
+        }
         final max = duration.inMilliseconds > 0
             ? duration.inMilliseconds.toDouble()
             : 1.0;
@@ -3797,6 +3808,41 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
                   unawaited(_downloadCurrentSong());
                 },
               ),
+              ValueListenableBuilder<(Duration?, Duration?)>(
+                valueListenable: _audio.abLoopNotifier,
+                builder: (_, ab, __) {
+                  final a = ab.$1;
+                  final b = ab.$2;
+                  final active = a != null || b != null;
+                  final subtitle = (a == null && b == null)
+                      ? 'Repeat a section on the timeline'
+                      : (b == null
+                            ? 'A: ${_duration(a!)} · Tap to set B'
+                            : 'Looping ${_duration(a!)} – ${_duration(b)}');
+                  return ListTile(
+                    leading: Icon(
+                      Icons.repeat_rounded,
+                      color: active ? AppColors.accent : null,
+                    ),
+                    title: const Text('A–B Loop'),
+                    subtitle: Text(
+                      subtitle,
+                      style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    ),
+                    trailing: active
+                        ? Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.accent,
+                            size: 18,
+                          )
+                        : null,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _enterAbLoopMode();
+                    },
+                  );
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.queue_music_rounded),
                 title: const Text('Open queue'),
@@ -3821,6 +3867,178 @@ class _MusicPlayerPageState extends State<MusicPlayerPage>
           ),
         ),
       ),
+    );
+  }
+
+  void _enterAbLoopMode() {
+    unawaited(_audio.pausePlayback());
+    final total =
+        _audio.currentDuration ??
+        Duration(seconds: _current?.durationSeconds ?? 0);
+    final totalMs = total.inMilliseconds;
+    final (existingA, existingB) = _audio.abLoopNotifier.value;
+    if (existingA == null || existingB == null || existingB <= existingA) {
+      if (totalMs > 2000) {
+        final posMs = _audio.currentPosition.inMilliseconds.clamp(
+          0,
+          totalMs - 1500,
+        );
+        final endMs = (posMs + 10000).clamp(posMs + 1000, totalMs);
+        _audio.setAbLoopRange(
+          Duration(milliseconds: posMs),
+          Duration(milliseconds: endMs),
+        );
+      }
+    }
+    setState(() => _abEditMode = true);
+  }
+
+  void _exitAbLoopMode() {
+    _audio.clearAbLoop();
+    setState(() => _abEditMode = false);
+  }
+
+  Widget _abTimelineSeeker(Duration total, Duration position) {
+    final totalMs = total.inMilliseconds > 1000
+        ? total.inMilliseconds.toDouble()
+        : 1000.0;
+    return ValueListenableBuilder<(Duration?, Duration?)>(
+      valueListenable: _audio.abLoopNotifier,
+      builder: (_, ab, __) {
+        final a = ab.$1 ?? Duration.zero;
+        final b = ab.$2 ?? total;
+        final rangeStart = a.inMilliseconds.toDouble().clamp(
+          0.0,
+          totalMs - 1000,
+        );
+        final rangeEnd = b.inMilliseconds.toDouble().clamp(
+          rangeStart + 1000,
+          totalMs,
+        );
+
+        return Column(
+          children: [
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 5,
+                rangeThumbShape: const RoundRangeSliderThumbShape(
+                  enabledThumbRadius: 8,
+                ),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              ),
+              child: RangeSlider(
+                values: RangeValues(rangeStart, rangeEnd),
+                min: 0.0,
+                max: totalMs,
+                activeColor: AppColors.accent,
+                inactiveColor: Colors.white24,
+                onChangeStart: (values) {
+                  _abDragStartA = values.start;
+                  _abDragStartB = values.end;
+                  _abDraggingA = false;
+                  _abDraggingB = false;
+                },
+                onChanged: total.inMilliseconds > 1000
+                    ? (values) {
+                        if (_abDragStartA != null &&
+                            (values.start - _abDragStartA!).abs() >
+                                (values.end - (_abDragStartB ?? values.end))
+                                    .abs()) {
+                          _abDraggingA = true;
+                          _abDraggingB = false;
+                        } else if (_abDragStartB != null &&
+                            (values.end - _abDragStartB!).abs() > 0.5) {
+                          _abDraggingB = true;
+                          _abDraggingA = false;
+                        }
+                        final nextA = Duration(
+                          milliseconds: values.start.round(),
+                        );
+                        final nextB = Duration(
+                          milliseconds: values.end.round(),
+                        );
+                        if (nextB > nextA) {
+                          _audio.setAbLoopRange(nextA, nextB);
+                        }
+                      }
+                    : null,
+                onChangeEnd: total.inMilliseconds > 1000
+                    ? (values) async {
+                        final nextA = Duration(
+                          milliseconds: values.start.round(),
+                        );
+                        final nextB = Duration(
+                          milliseconds: values.end.round(),
+                        );
+                        if (_abDraggingB) {
+                          final threeSecBefore =
+                              nextB - const Duration(seconds: 3);
+                          final previewStart = threeSecBefore < nextA
+                              ? nextA
+                              : threeSecBefore;
+                          await _audio.seek(previewStart);
+                          unawaited(_audio.resumePlayback());
+                        } else if (_abDraggingA) {
+                          await _audio.seek(nextA);
+                          unawaited(_audio.resumePlayback());
+                        }
+                        _abDraggingA = false;
+                        _abDraggingB = false;
+                      }
+                    : null,
+              ),
+            ),
+            Row(
+              children: [
+                Text(
+                  'A ${_duration(Duration(milliseconds: rangeStart.round()))}',
+                  style: TextStyle(
+                    color: AppColors.accent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '· ${_duration(position)} ·',
+                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'B ${_duration(Duration(milliseconds: rangeEnd.round()))}',
+                  style: TextStyle(
+                    color: AppColors.accent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _exitAbLoopMode,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  icon: const Icon(Icons.close_rounded, size: 14),
+                  label: const Text(
+                    'Exit A–B',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

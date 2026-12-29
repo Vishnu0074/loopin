@@ -520,6 +520,31 @@ class MainActivity : AudioServiceActivity() {
                     ComebackNotificationScheduler.schedule(this, slotId, triggerAtMs, title, body, songJson)
                     result.success(true)
                 }
+                "scheduleCustom" -> {
+                    val slotId = call.argument<Number>("slotId")?.toInt() ?: 6000
+                    val triggerAtMs = (call.argument<Number>("triggerAtMs")?.toLong() ?: 0L)
+                    val title = call.argument<String>("title") ?: ComebackNotificationReceiver.DEFAULT_TITLE
+                    val subtitle = call.argument<String>("subtitle")
+                    val details = call.argument<String>("details")
+                    val body = subtitle?.takeIf { it.isNotBlank() } ?: details ?: ""
+                    val songJson = call.argument<String>("songJson")
+                    ComebackNotificationScheduler.schedule(
+                        this,
+                        slotId,
+                        triggerAtMs,
+                        title,
+                        body,
+                        songJson,
+                        subtitle = subtitle,
+                        details = details
+                    )
+                    result.success(true)
+                }
+                "cancelCustom" -> {
+                    val slotId = call.argument<Number>("slotId")?.toInt() ?: 6000
+                    ComebackNotificationScheduler.cancelCustom(this, slotId)
+                    result.success(true)
+                }
                 "consumePendingSong" -> {
                     val songJson = pendingNotificationSongJson
                     pendingNotificationSongJson = null

@@ -92,6 +92,34 @@ class LoopinNativeAudioEngine(private val context: Context) {
         )
     }
 
+    fun setBalance(balance: Float) {
+        val clamped = balance.coerceIn(-1f, 1f)
+        setDspConfig(
+            dspConfig.copy(
+                balance = clamped,
+                spatialActive = kotlin.math.abs(clamped) > 0.001f || dspConfig.spatialActive,
+            ),
+        )
+    }
+
+    fun setEq(
+        equalizerEnabled: Boolean,
+        eqIntensity: Float,
+        bandsDb: Map<Float, Float> = emptyMap(),
+    ) {
+        setDspConfig(
+            dspConfig.copy(
+                equalizerEnabled = equalizerEnabled,
+                eqIntensity = eqIntensity.coerceIn(0f, 1f),
+                bandsDb = bandsDb,
+            ),
+        )
+    }
+
+    fun setSpatialActive(active: Boolean) {
+        setDspConfig(dspConfig.copy(spatialActive = active))
+    }
+
     fun setQueue(
         urls: List<String>,
         startIndex: Int,

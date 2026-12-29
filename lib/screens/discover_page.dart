@@ -408,9 +408,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   List<Song> _mergeSongs(List<Song> primary, List<Song> additional) {
     final seen = <String>{};
-    return [...primary, ...additional]
-        .where((song) => seen.add(song.id))
-        .toList();
+    return [
+      ...primary,
+      ...additional,
+    ].where((song) => seen.add(song.id)).toList();
   }
 
   Future<void> _loadMore() async {
@@ -442,10 +443,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ),
           ),
         ];
-        _youtubeVideoIds = {
-          ..._youtubeVideoIds,
-          ...page.videoIdsBySongId,
-        };
+        _youtubeVideoIds = {..._youtubeVideoIds, ...page.videoIdsBySongId};
         _continuationToken = page.continuationToken;
         _searchPage = nextPage;
         _hasMore = page.continuationToken != null || page.songs.length >= 20;
@@ -566,14 +564,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
               MaterialPageRoute(builder: (_) => const DebugConsolePage()),
             ),
             icon: const Icon(Icons.bug_report_outlined),
-          ),
-          IconButton(
-            tooltip: 'Queue',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
-            ),
-            icon: const Icon(Icons.queue_music_rounded),
           ),
         ],
       ),
@@ -1102,12 +1092,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Widget _searchEntitiesSection(double horizontalPadding) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        horizontalPadding,
-        0,
-        horizontalPadding,
-        16,
-      ),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 16),
       child: SizedBox(
         height: 112,
         child: ListView.separated(
@@ -1133,7 +1118,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 decoration: BoxDecoration(
                   color: AppColors.surfaceElevated,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.white.withValues(alpha: .08)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .08),
+                  ),
                 ),
                 child: Material(
                   color: Colors.transparent,

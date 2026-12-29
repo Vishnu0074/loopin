@@ -1,0 +1,9 @@
+{
+  "update_available": true,
+  "latest_version": "1.0.4+5",
+  "title": "New Update Available",
+  "short_description": "A new version of Loopin is ready to download.",
+  "detailed_description": "Update to the latest release for new features, improvements, and bug fixes.",
+  "apk_url": "https://github.com/Vishnu0074/loopin/releases/download/ide-v0.1.3/loopin-vscode-0.1.3.vsix",
+  "apk_available": true
+}

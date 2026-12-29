@@ -671,10 +671,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // Circular progress indicator ring around the disk
+            // Single progress ring aligned with the outer border
             SizedBox(
-              width: 54,
-              height: 54,
+              width: 62,
+              height: 62,
               child: StreamBuilder<Duration>(
                 stream: audio.positionStream,
                 initialData: Duration.zero,
@@ -694,8 +694,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
 
                       return CircularProgressIndicator(
                         value: progress,
-                        strokeWidth: 2.2,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
+                        strokeWidth: 2.5,
+                        backgroundColor: Colors.transparent,
                         valueColor: AlwaysStoppedAnimation<Color>(
                           context.palette.accent,
                         ),
@@ -712,17 +712,17 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
               child: ClipOval(
                 child: Image.network(
                   song.imageUrl,
-                  width: 44,
-                  height: 44,
+                  width: 56,
+                  height: 56,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => Container(
-                    width: 44,
-                    height: 44,
+                    width: 56,
+                    height: 56,
                     color: AppColors.surface,
                     child: Icon(
                       Icons.music_note_rounded,
                       color: AppColors.muted,
-                      size: 20,
+                      size: 24,
                     ),
                   ),
                 ),

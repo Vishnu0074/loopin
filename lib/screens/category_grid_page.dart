@@ -6,6 +6,7 @@ import '../services/monochrome_api.dart';
 import '../services/service_config_service.dart';
 import '../services/track_normalizer.dart';
 import '../theme/app_theme.dart';
+import 'mini_player.dart';
 import 'music_player_page.dart';
 import '../widgets/animated_morphing_eq.dart';
 import '../widgets/loopin_snackbar.dart';
@@ -244,9 +245,11 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
+      body: Stack(
+        children: [
+          SafeArea(
+            top: false,
+            child: RefreshIndicator(
           onRefresh: _loadInitial,
           color: AppColors.accent,
           backgroundColor: AppColors.surfaceElevated,
@@ -282,7 +285,14 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
           ),
         ),
       ),
-      bottomSheet: _nowPlayingBar(),
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(top: false, child: MiniPlayer()),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1115,111 +1125,6 @@ class _CategoryGridPageState extends State<CategoryGridPage> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget? _nowPlayingBar() {
-    return StreamBuilder<List<Song>>(
-      stream: _audio.queueStream,
-      initialData: _audio.queue,
-      builder: (context, queueSnap) {
-        return StreamBuilder<int?>(
-          stream: _audio.currentIndexStream,
-          initialData: _audio.currentIndex,
-          builder: (context, idxSnap) {
-            final queue = queueSnap.data ?? const <Song>[];
-            final currentIndex = idxSnap.data;
-            if (currentIndex == null ||
-                currentIndex < 0 ||
-                currentIndex >= queue.length) {
-              return const SizedBox.shrink();
-            }
-            final currentSong = queue[currentIndex];
-
-            return Container(
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.white12),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black54,
-                    blurRadius: 16,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: InkWell(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MusicPlayerPage()),
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.network(
-                        currentSong.imageUrl,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 44,
-                          height: 44,
-                          color: AppColors.surface,
-                          child: const Icon(Icons.music_note_rounded, size: 20),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            currentSong.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Text(
-                            currentSong.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        Icons.open_in_full_rounded,
-                        size: 20,
-                        color: AppColors.accent,
-                      ),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const MusicPlayerPage(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

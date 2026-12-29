@@ -41,8 +41,11 @@ class LoopinReverbAudioProcessor(
     private var cachedAmbienceStep = -1
     private var numPartitions = 0
 
-    // Precomputed FFT spectra of IR partitions: [channel][partition][re/im interleaved 2 * FFT_SIZE]
+    @Volatile
     private var irSpectra: Array<Array<FloatArray>> = emptyArray()
+    private val irCache = HashMap<Long, Array<Array<FloatArray>>>()
+    @Volatile
+    private var buildingKey: Long = -1L
 
     // Frequency-domain delay line: [channel][partition][2 * FFT_SIZE]
     private var fdl: Array<Array<FloatArray>> = emptyArray()
@@ -83,7 +86,17 @@ class LoopinReverbAudioProcessor(
 
         if (!cfg.isReverbActive && blockFill == 0) {
             val output = replaceOutputBuffer(frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
-            output.put(input)
+            val bal = cfg.balance.coerceIn(-1f, 1f)
+            if (channelCount == 2 && kotlin.math.abs(bal) > 0.001f) {
+                val leftGain = (1f - max(0f, bal)).coerceIn(0f, 1f)
+                val rightGain = (1f + min(0f, bal)).coerceIn(0f, 1f)
+                for (i in 0 until frameCount) {
+                    writeSample(output, readSample(input) * leftGain)
+                    writeSample(output, readSample(input) * rightGain)
+                }
+            } else {
+                output.put(input)
+            }
             output.flip()
             return
         }
@@ -140,7 +153,9 @@ class LoopinReverbAudioProcessor(
     }
 
     private fun processBlock(output: ByteBuffer, emitCount: Int, mix: Float) {
-        if (numPartitions == 0 || irSpectra.isEmpty()) {
+        val localIr = irSpectra
+        val localPartitions = if (localIr.isNotEmpty()) localIr[0].size else 0
+        if (localPartitions == 0 || fdl.isEmpty()) {
             for (i in 0 until emitCount) {
                 for (ch in 0 until channelCount) {
                     writeSample(output, dryBlock[ch][i])
@@ -165,11 +180,12 @@ class LoopinReverbAudioProcessor(
 
             // Partitioned complex multiply-accumulate
             accumSpectrum.fill(0f)
-            val irCh = irSpectra[ch]
+            val irCh = localIr[ch]
             val fdlCh = fdl[ch]
-            for (p in 0 until numPartitions) {
+            val fdlSize = fdlCh.size
+            for (p in 0 until localPartitions) {
                 var slot = fdlHead - p
-                if (slot < 0) slot += numPartitions
+                if (slot < 0) slot += fdlSize
                 val x = fdlCh[slot]
                 val h = irCh[p]
                 var k = 0
@@ -194,11 +210,16 @@ class LoopinReverbAudioProcessor(
             }
         }
 
-        fdlHead = (fdlHead + 1) % numPartitions
+        fdlHead = (fdlHead + 1) % fdl[0].size
+
+        val bal = configProvider().balance.coerceIn(-1f, 1f)
+        val leftGain = if (channelCount == 2) (1f - max(0f, bal)).coerceIn(0f, 1f) else 1f
+        val rightGain = if (channelCount == 2) (1f + min(0f, bal)).coerceIn(0f, 1f) else 1f
 
         for (i in 0 until emitCount) {
             for (ch in 0 until channelCount) {
-                val mixed = dryBlock[ch][i] * dryGain + wetOut[ch][i] * wetGain
+                val panGain = if (ch == 0) leftGain else rightGain
+                val mixed = (dryBlock[ch][i] * dryGain + wetOut[ch][i] * wetGain) * panGain
                 writeSample(output, mixed)
             }
         }
@@ -231,32 +252,74 @@ class LoopinReverbAudioProcessor(
 
     private fun rebuildImpulseIfNeeded(cfg: LoopinDspConfig, force: Boolean) {
         if (sampleRate <= 0 || channelCount !in 1..2) return
-        val ambienceStep = (cfg.ambience.coerceIn(0f, 1f) * 20f).roundToInt()
+        val ambienceStep = (cfg.ambience.coerceIn(0f, 1f) * 6f).roundToInt()
         if (!force && sampleRate == cachedSampleRate && ambienceStep == cachedAmbienceStep) {
             return
         }
-        cachedSampleRate = sampleRate
-        cachedAmbienceStep = ambienceStep
+        val cacheKey = (sampleRate.toLong() shl 16) or
+            (channelCount.toLong() shl 8) or
+            ambienceStep.toLong()
+        val cached = synchronized(irCache) { irCache[cacheKey] }
+        if (cached != null) {
+            cachedSampleRate = sampleRate
+            cachedAmbienceStep = ambienceStep
+            irSpectra = cached
+            numPartitions = cached[0].size
+            return
+        }
+        if (force && irSpectra.isEmpty()) {
+            val built = buildIrSpectra(sampleRate, channelCount, ambienceStep)
+            synchronized(irCache) { irCache[cacheKey] = built }
+            cachedSampleRate = sampleRate
+            cachedAmbienceStep = ambienceStep
+            irSpectra = built
+            numPartitions = built[0].size
+            return
+        }
+        if (buildingKey == cacheKey) return
+        buildingKey = cacheKey
+        val targetRate = sampleRate
+        val targetChannels = channelCount
+        Thread {
+            try {
+                val built = buildIrSpectra(targetRate, targetChannels, ambienceStep)
+                synchronized(irCache) { irCache[cacheKey] = built }
+                if (sampleRate == targetRate && channelCount == targetChannels) {
+                    cachedSampleRate = targetRate
+                    cachedAmbienceStep = ambienceStep
+                    irSpectra = built
+                    numPartitions = built[0].size
+                }
+            } finally {
+                if (buildingKey == cacheKey) buildingKey = -1L
+            }
+        }.start()
+    }
 
-        val ambience = ambienceStep / 20f
+    private fun buildIrSpectra(
+        targetSampleRate: Int,
+        targetChannels: Int,
+        ambienceStep: Int,
+    ): Array<Array<FloatArray>> {
+        val ambience = ambienceStep / 6f
         val rt60 = 0.55f + ambience * 1.35f
         val maxSamples = MAX_PARTITIONS * BLOCK_SIZE
-        val irLength = min(maxSamples, (rt60 * sampleRate).toInt().coerceAtLeast(BLOCK_SIZE))
+        val irLength = min(maxSamples, (rt60 * targetSampleRate).toInt().coerceAtLeast(BLOCK_SIZE))
         val partitions = ((irLength + BLOCK_SIZE - 1) / BLOCK_SIZE).coerceIn(1, MAX_PARTITIONS)
-        numPartitions = partitions
 
-        val preDelaySamples = ((4f + ambience * 20f) * sampleRate / 1000f).toInt()
+        val preDelaySamples = ((4f + ambience * 20f) * targetSampleRate / 1000f).toInt()
         val initialCutoffHz = 8500f - ambience * 4200f
         val earlyTapsMs = intArrayOf(7, 13, 19, 29)
         val earlyGains = floatArrayOf(0.55f, 0.42f, 0.30f, 0.22f)
+        val localFftWork = FloatArray(FFT_SIZE * 2)
 
-        val newIrSpectra = Array(channelCount) { ch ->
+        return Array(targetChannels) { ch ->
             val ir = FloatArray(partitions * BLOCK_SIZE)
             val rng = Random(0x4C4F4F50494E0001L + ch * 7919L)
             var lp = 0f
 
             for (t in earlyTapsMs.indices) {
-                val idx = preDelaySamples + (earlyTapsMs[t] * sampleRate / 1000) + ch * 5
+                val idx = preDelaySamples + (earlyTapsMs[t] * targetSampleRate / 1000) + ch * 5
                 if (idx in ir.indices) {
                     ir[idx] += earlyGains[t] * (if (t % 2 == 0) 1f else -1f)
                 }
@@ -264,10 +327,10 @@ class LoopinReverbAudioProcessor(
 
             for (n in preDelaySamples until irLength) {
                 val progress = (n - preDelaySamples).toFloat() / max(1, irLength - preDelaySamples)
-                val env = exp(-6.907755f * (n - preDelaySamples).toFloat() / (rt60 * sampleRate))
+                val env = exp(-6.907755f * (n - preDelaySamples).toFloat() / (rt60 * targetSampleRate))
                 val noise = (rng.nextFloat() * 2f - 1f) * env
                 val cutoff = (initialCutoffHz * (1f - 0.65f * progress)).coerceAtLeast(900f)
-                val alpha = (2.0 * PI * cutoff / sampleRate).toFloat().coerceIn(0.02f, 0.95f)
+                val alpha = (2.0 * PI * cutoff / targetSampleRate).toFloat().coerceIn(0.02f, 0.95f)
                 lp += (noise - lp) * alpha
                 ir[n] += lp
             }
@@ -278,17 +341,15 @@ class LoopinReverbAudioProcessor(
             for (i in ir.indices) ir[i] *= norm
 
             Array(partitions) { p ->
-                val spec = FloatArray(FFT_SIZE * 2)
+                localFftWork.fill(0f)
                 val offset = p * BLOCK_SIZE
                 for (i in 0 until BLOCK_SIZE) {
-                    spec[i * 2] = ir[offset + i]
+                    localFftWork[i * 2] = ir[offset + i]
                 }
-                fft(spec, inverse = false)
-                spec
+                fft(localFftWork, inverse = false)
+                localFftWork.copyOf()
             }
         }
-
-        irSpectra = newIrSpectra
     }
 
     /** In-place radix-2 Cooley-Tukey FFT on interleaved [re, im] pairs of length [FFT_SIZE]. */

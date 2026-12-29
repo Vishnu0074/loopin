@@ -313,6 +313,7 @@ class _FloatingPillNavigationBar extends StatelessWidget {
     final bottomMargin = bottomInset > 0 ? bottomInset + 4 : 14.0;
     final palette = context.palette;
     final activeItem = _items[selectedIndex.clamp(0, _items.length - 1)];
+    final isLight = palette.brightness == Brightness.light;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -336,13 +337,15 @@ class _FloatingPillNavigationBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(32),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 24,
+                    color: Colors.black.withValues(alpha: isLight ? 0.12 : 0.45),
+                    blurRadius: isLight ? 20 : 24,
                     spreadRadius: 0,
                     offset: const Offset(0, 8),
                   ),
                   BoxShadow(
-                    color: AppColors.accent.withValues(alpha: 0.12),
+                    color: palette.accent.withValues(
+                      alpha: isLight ? 0.10 : 0.12,
+                    ),
                     blurRadius: 20,
                     spreadRadius: -4,
                     offset: const Offset(0, 4),
@@ -363,13 +366,20 @@ class _FloatingPillNavigationBar extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [
-                          const Color(0xFF222228).withValues(alpha: 0.45),
-                          const Color(0xFF141418).withValues(alpha: 0.30),
-                        ],
+                        colors: isLight
+                            ? [
+                                palette.surface.withValues(alpha: 0.88),
+                                palette.surfaceElevated.withValues(alpha: 0.78),
+                              ]
+                            : [
+                                const Color(0xFF222228).withValues(alpha: 0.45),
+                                const Color(0xFF141418).withValues(alpha: 0.30),
+                              ],
                       ),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.16),
+                        color: isLight
+                            ? palette.divider
+                            : Colors.white.withValues(alpha: 0.16),
                         width: 1.2,
                       ),
                     ),

@@ -65,6 +65,15 @@ class NativeAudioEngineService {
     } catch (_) {}
   }
 
+  Future<void> setVolume(double volume) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setVolume', {
+        'volume': volume.clamp(0.0, 1.0),
+      });
+    } catch (_) {}
+  }
+
   Future<void> setQueue({
     required List<String> urls,
     int startIndex = 0,

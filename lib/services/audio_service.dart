@@ -99,7 +99,7 @@ class GlobalAudioService with WidgetsBindingObserver {
   final ValueNotifier<(Duration?, Duration?)> abLoopNotifier =
       ValueNotifier<(Duration?, Duration?)>((null, null));
   String? _abLoopSongId;
-  DateTime? _lastAbLoopSeekAt;
+  bool _abLoopFadeInProgress = false;
   Timer? _spatial3dTimer;
   double _spatial3dPhase = 0.0;
   bool get is3dAudioEnabled => spatial3dNotifier.value;
@@ -1971,10 +1971,22 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void clearAbLoop() {
     _abLoopSongId = null;
-    _lastAbLoopSeekAt = null;
+    _abLoopFadeInProgress = false;
     if (abLoopNotifier.value != (null, null)) {
       abLoopNotifier.value = (null, null);
     }
+    unawaited(_setEngineVolume(1.0));
+  }
+
+  Future<void> _setEngineVolume(double volume) async {
+    final v = volume.clamp(0.0, 1.0).toDouble();
+    if (_usingNativeEngine) {
+      await NativeAudioEngineService().setVolume(v);
+      return;
+    }
+    try {
+      await _player?.setVolume(v);
+    } catch (_) {}
   }
 
   void _checkAbLoop(Duration pos) {
@@ -1985,15 +1997,45 @@ class GlobalAudioService with WidgetsBindingObserver {
       clearAbLoop();
       return;
     }
-    if (pos >= b) {
-      final now = DateTime.now();
-      if (_lastAbLoopSeekAt != null &&
-          now.difference(_lastAbLoopSeekAt!) <
-              const Duration(milliseconds: 350)) {
+    if (_abLoopFadeInProgress) return;
+    final spanMs = (b - a).inMilliseconds;
+    final leadMs = spanMs > 1200 ? 260 : 0;
+    final triggerAt = b - Duration(milliseconds: leadMs);
+    if (pos >= triggerAt) {
+      unawaited(_fadeTransitionToLoopStart(a, activeId));
+    }
+  }
+
+  Future<void> _fadeTransitionToLoopStart(
+    Duration targetA,
+    String? songId,
+  ) async {
+    if (_abLoopFadeInProgress) return;
+    _abLoopFadeInProgress = true;
+    try {
+      const steps = 6;
+      const stepDelay = Duration(milliseconds: 38);
+      for (var i = steps - 1; i >= 0; i--) {
+        if (_abActiveSongId != songId || abLoopNotifier.value.$1 == null) {
+          return;
+        }
+        await _setEngineVolume(i / steps);
+        await Future<void>.delayed(stepDelay);
+      }
+      if (_abActiveSongId != songId || abLoopNotifier.value.$1 == null) {
         return;
       }
-      _lastAbLoopSeekAt = now;
-      unawaited(seek(a));
+      await seek(targetA);
+      for (var i = 1; i <= steps; i++) {
+        if (_abActiveSongId != songId || abLoopNotifier.value.$1 == null) {
+          return;
+        }
+        await _setEngineVolume(i / steps);
+        if (i < steps) await Future<void>.delayed(stepDelay);
+      }
+    } finally {
+      await _setEngineVolume(1.0);
+      _abLoopFadeInProgress = false;
     }
   }
 

@@ -230,11 +230,70 @@ class RecommendationService {
     }
   }
 
-  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) => buildRecommendations(
-    const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
-    limit: limit,
-    endpoint: '/recommendations/repeat/',
-  );
+  Future<List<Song>> _buildLocalRepeatPlaylist({int limit = 25}) async {
+    final seen = <String>{};
+    final pool = <Song>[];
+
+    void addSong(Song s) {
+      if (s.id.trim().isEmpty ||
+          s.title.trim().isEmpty ||
+          _isBlockedRecommendationAlbum(s.album)) {
+        return;
+      }
+      if (seen.add(s.id)) pool.add(s);
+    }
+
+    for (final s in await LocalDataService().loadLikedSongs()) {
+      addSong(s);
+    }
+    for (final row in await LocalDataService().loadListeningHistory()) {
+      addSong(
+        Song(
+          id: row['song_id']?.toString() ?? '',
+          title: row['title']?.toString() ?? '',
+          artist: row['artist']?.toString() ?? 'Unknown Artist',
+          album: row['album']?.toString(),
+          imageUrl: row['image_url']?.toString() ?? '',
+          mediaUrl: '',
+        ),
+      );
+    }
+    try {
+      final stats = await StatsService().getCombinedStats();
+      final topRows = (stats['top_songs'] as List? ?? const []).whereType<Map>();
+      for (final row in topRows) {
+        addSong(
+          Song(
+            id: row['song_id']?.toString() ?? '',
+            title: row['title']?.toString() ?? '',
+            artist: row['artist']?.toString() ?? 'Unknown Artist',
+            imageUrl: row['image_url']?.toString() ?? '',
+            mediaUrl: '',
+          ),
+        );
+      }
+    } catch (_) {}
+
+    if (pool.isEmpty) return const [];
+    pool.shuffle(Random());
+    return pool.take(limit).toList();
+  }
+
+  Future<List<Song>> loadRepeatPlaylist({int limit = 25}) async {
+    await RealtimePlayerService().initializeMode();
+    if (RealtimePlayerService().standaloneMode) {
+      return _buildLocalRepeatPlaylist(limit: limit);
+    }
+    try {
+      return await buildRecommendations(
+        const Song(id: '', title: '', artist: '', imageUrl: '', mediaUrl: ''),
+        limit: limit,
+        endpoint: '/recommendations/repeat/',
+      );
+    } catch (_) {
+      return _buildLocalRepeatPlaylist(limit: limit);
+    }
+  }
 
   Future<List<Song>> buildRecommendations(
     Song current, {

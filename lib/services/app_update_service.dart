@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
-
-import 'auth_service.dart';
 
 class AppUpdateInfo {
   final bool updateAvailable;
@@ -41,7 +41,12 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
   AppUpdateService._();
 
-  final _api = AuthService();
+  static const _defaultUpdateUrl = String.fromEnvironment(
+    'LOOPIN_UPDATE_URL',
+    defaultValue:
+        'https://raw.githubusercontent.com/Vishnu0074/loopin/master/update.json',
+  );
+
   Future<AppUpdateInfo?>? _inFlight;
   AppUpdateInfo? _pendingUpdate;
   bool _checkedThisLaunch = false;
@@ -101,17 +106,35 @@ class AppUpdateService {
     return false;
   }
 
+  Future<Map<String, dynamic>?> _fetchUpdateJson() async {
+    try {
+      final response = await http
+          .get(Uri.parse(_defaultUpdateUrl))
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<AppUpdateInfo?> _fetch() async {
     try {
       final results = await Future.wait([
-        _api
-            .get('/catalog/app-update/', authenticated: false)
-            .timeout(const Duration(seconds: 6)),
+        _fetchUpdateJson(),
         _installedVersion(),
       ]);
-      final data = results[0] as Map<String, dynamic>;
+      final data = results[0] as Map<String, dynamic>?;
+      if (data == null) {
+        _checkedThisLaunch = true;
+        _pendingUpdate = null;
+        return null;
+      }
       final installed = results[1] as String;
-      final info = AppUpdateInfo.fromJson(Map<String, dynamic>.from(data));
+      final info = AppUpdateInfo.fromJson(data);
       _checkedThisLaunch = true;
 
       final shouldShow = info.updateAvailable &&

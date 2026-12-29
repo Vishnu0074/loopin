@@ -50,6 +50,7 @@ flutter:
     - assets/images/
     - assets/animations/
     - assets/fonts/
+    - services/contributors/contributors.json
   fonts:
     - family: Tangerine
       fonts:

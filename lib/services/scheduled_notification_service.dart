@@ -80,7 +80,7 @@ class ScheduledNotificationService {
   static const _notificationsUrl = String.fromEnvironment(
     'LOOPIN_NOTIFICATIONS_URL',
     defaultValue:
-        'https://raw.githubusercontent.com/Vishnu0074/loopin/master/notifications.json',
+        'https://raw.githubusercontent.com/Vishnu0074/loopin/main/services/notifications/notifications.json',
   );
 
   final AppStorage _storage = AppStorage();

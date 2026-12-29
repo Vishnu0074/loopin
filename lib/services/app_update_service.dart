@@ -44,7 +44,7 @@ class AppUpdateService {
   static const _defaultUpdateUrl = String.fromEnvironment(
     'LOOPIN_UPDATE_URL',
     defaultValue:
-        'https://raw.githubusercontent.com/Vishnu0074/loopin/master/update.json',
+        'https://raw.githubusercontent.com/Vishnu0074/loopin/main/services/update/update.json',
   );
 
   Future<AppUpdateInfo?>? _inFlight;

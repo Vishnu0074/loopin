@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 
 import '../services/app_storage.dart';
@@ -52,7 +53,7 @@ class _TopSupportersPageState extends State<TopSupportersPage> {
   static const _contributorsUrl = String.fromEnvironment(
     'LOOPIN_CONTRIBUTORS_URL',
     defaultValue:
-        'https://raw.githubusercontent.com/Vishnu0074/loopin/main/contributors.json',
+        'https://raw.githubusercontent.com/Vishnu0074/loopin/main/services/contributors/contributors.json',
   );
   static const _cacheKey = 'loopin_top_supporters_v1';
   final _storage = AppStorage();
@@ -86,6 +87,21 @@ class _TopSupportersPageState extends State<TopSupportersPage> {
         }
       }
     } catch (_) {}
+
+    if (_supporters.isEmpty) {
+      try {
+        final assetRaw = await rootBundle.loadString(
+          'services/contributors/contributors.json',
+        );
+        final parsed = _parseList(jsonDecode(assetRaw));
+        if (mounted && parsed.isNotEmpty) {
+          setState(() {
+            _supporters = parsed;
+            _loading = false;
+          });
+        }
+      } catch (_) {}
+    }
 
     try {
       final response = await http

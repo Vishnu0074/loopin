@@ -224,6 +224,24 @@ class MainActivity : AudioServiceActivity() {
                     engine.setBalance(balance)
                     result.success(null)
                 }
+                "setEq" -> {
+                    val enabled = call.argument<Boolean>("equalizerEnabled") ?: false
+                    val intensity = (call.argument<Number>("eqIntensity")?.toFloat() ?: 0f).coerceIn(0f, 1f)
+                    val rawBands = call.argument<Map<*, *>>("bands") ?: emptyMap<Any?, Any?>()
+                    val bandsDb = mutableMapOf<Float, Float>()
+                    for ((k, v) in rawBands) {
+                        val freq = k?.toString()?.toFloatOrNull() ?: continue
+                        val db = (v as? Number)?.toFloat() ?: continue
+                        bandsDb[freq] = db
+                    }
+                    engine.setEq(enabled, intensity, bandsDb)
+                    result.success(null)
+                }
+                "setSpatialActive" -> {
+                    val active = call.argument<Boolean>("active") ?: false
+                    engine.setSpatialActive(active)
+                    result.success(null)
+                }
                 "setQueue" -> {
                     val urls = call.argument<List<*>>("urls")?.mapNotNull { it?.toString() }.orEmpty()
                     val startIndex = call.argument<Number>("startIndex")?.toInt() ?: 0

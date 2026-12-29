@@ -41,6 +41,30 @@ class NativeAudioEngineService {
     } catch (_) {}
   }
 
+  Future<void> setEq({
+    required bool equalizerEnabled,
+    required double eqIntensity,
+    Map<String, double> bands = const {},
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setEq', {
+        'equalizerEnabled': equalizerEnabled,
+        'eqIntensity': eqIntensity.clamp(0.0, 1.0),
+        'bands': bands,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> setSpatialActive(bool active) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('setSpatialActive', {
+        'active': active,
+      });
+    } catch (_) {}
+  }
+
   Future<void> setQueue({
     required List<String> urls,
     int startIndex = 0,

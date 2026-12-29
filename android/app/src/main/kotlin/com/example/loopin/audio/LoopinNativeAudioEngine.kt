@@ -102,6 +102,24 @@ class LoopinNativeAudioEngine(private val context: Context) {
         )
     }
 
+    fun setEq(
+        equalizerEnabled: Boolean,
+        eqIntensity: Float,
+        bandsDb: Map<Float, Float> = emptyMap(),
+    ) {
+        setDspConfig(
+            dspConfig.copy(
+                equalizerEnabled = equalizerEnabled,
+                eqIntensity = eqIntensity.coerceIn(0f, 1f),
+                bandsDb = bandsDb,
+            ),
+        )
+    }
+
+    fun setSpatialActive(active: Boolean) {
+        setDspConfig(dspConfig.copy(spatialActive = active))
+    }
+
     fun setQueue(
         urls: List<String>,
         startIndex: Int,

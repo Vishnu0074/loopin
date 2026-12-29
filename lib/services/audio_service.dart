@@ -1891,22 +1891,36 @@ class GlobalAudioService with WidgetsBindingObserver {
         ? (spatial3dOffsetNotifier.value * math.sin(_spatial3dPhase))
             .clamp(-1.0, 1.0)
         : _audioSettings.balance;
-    // When LoopinNativeAudioEngine is active, LoopinReverbAudioProcessor owns
-    // L/R stereo panning in PCM DSP; keep DynamicsProcessing off (balance 0.0)
-    // so it never locks onto a stale channel gain.
-    final settings = _usingNativeEngine
-        ? _audioSettings.copyWith(balance: 0.0)
-        : _audioSettings.copyWith(balance: pan);
+    if (_usingNativeEngine) {
+      await Future.wait([
+        NativeAudioEngineService().setSpatialActive(spatial3dNotifier.value),
+        NativeAudioEngineService().setBalance(pan),
+        NativeAudioEngineService().setEq(
+          equalizerEnabled: _audioSettings.equalizerEnabled,
+          eqIntensity: spatial3dNotifier.value
+              ? spatial3dEqIntensityNotifier.value
+              : 0.0,
+          bands: _audioSettings.equalizerBands,
+        ),
+        NativeAudioEngineService().setReverb(
+          wetMix: spatial3dNotifier.value ? spatial3dReverbNotifier.value : 0.0,
+          roomSize: (0.45 + spatial3dAmbienceNotifier.value * 0.45)
+              .clamp(0.0, 0.95),
+          damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
+              .clamp(0.02, 0.95),
+          ambience:
+              spatial3dNotifier.value ? spatial3dAmbienceNotifier.value : 0.0,
+        ),
+      ]);
+      return;
+    }
     await AudioEffectsService().apply(
       sessionId: sessionId,
-      settings: settings,
+      settings: _audioSettings.copyWith(balance: pan),
       eqIntensity: spatial3dEqIntensityNotifier.value,
       reverb: spatial3dReverbNotifier.value,
       ambience: spatial3dAmbienceNotifier.value,
     );
-    if (_usingNativeEngine) {
-      await NativeAudioEngineService().setBalance(pan);
-    }
   }
 
   Future<bool> toggle3dAudio() => set3dAudioEnabled(!spatial3dNotifier.value);
@@ -1928,22 +1942,13 @@ class GlobalAudioService with WidgetsBindingObserver {
 
   void _refresh3dDsp() {
     unawaited(_syncNativeEngineMode());
-    final id = _usingNativeEngine
-        ? (_nativeSessionId > 0 ? _nativeSessionId : null)
-        : _player?.androidAudioSessionId;
+    if (_usingNativeEngine) {
+      unawaited(_applyNativeEffects(_nativeSessionId));
+      return;
+    }
+    final id = _player?.androidAudioSessionId;
     if (id != null && spatial3dNotifier.value) {
       unawaited(_applyNativeEffects(id));
-    } else if (_usingNativeEngine) {
-      unawaited(
-        NativeAudioEngineService().setReverb(
-          wetMix: spatial3dReverbNotifier.value,
-          roomSize: (0.45 + spatial3dAmbienceNotifier.value * 0.45)
-              .clamp(0.0, 0.95),
-          damping: (0.42 - spatial3dAmbienceNotifier.value * 0.25)
-              .clamp(0.02, 0.95),
-          ambience: spatial3dAmbienceNotifier.value,
-        ),
-      );
     }
   }
 
@@ -1953,6 +1958,9 @@ class GlobalAudioService with WidgetsBindingObserver {
     }
     final wantNative = spatial3dNotifier.value;
     if (wantNative == _usingNativeEngine) return;
+    // Turning Effects OFF stays on the native engine in zero-cost bypass mode
+    // for the current track so toggling Effects never pauses or stutters audio.
+    if (!wantNative && _usingNativeEngine) return;
 
     _nativeTransitioningMode = true;
     try {
@@ -2112,10 +2120,12 @@ class GlobalAudioService with WidgetsBindingObserver {
 
     if (!enabled) {
       _spatial3dPhase = 0.0;
-      unawaited(NativeAudioEngineService().setBalance(0.0));
-      unawaited(_syncNativeEngineMode());
-      final id = _player?.androidAudioSessionId;
       set3dPlaybackSpeed(1.0);
+      if (_usingNativeEngine) {
+        await _applyNativeEffects(_nativeSessionId);
+        return false;
+      }
+      final id = _player?.androidAudioSessionId;
       if (id != null) {
         await AudioEffectsService().apply(
           sessionId: id,
